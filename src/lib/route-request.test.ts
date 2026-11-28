@@ -16,6 +16,7 @@ import {
   parseDayRouteBody,
   parseDistanceBody,
   readJsonObject,
+  RouteEventMembershipError,
   routeJson,
 } from "./route-request";
 import { MAX_ROUTE_EVENTS } from "./validation-limits";
@@ -45,9 +46,9 @@ describe("assertEventsBelongToTrip", () => {
 
   it("rejects when any event is foreign", async () => {
     mockWhere.mockResolvedValue([{ id: "event-1" }]);
-    await expect(assertEventsBelongToTrip("trip-1", [event, { ...event, id: "event-2" }])).rejects.toThrow(
-      "Event(s) do not belong to trip"
-    );
+    const result = assertEventsBelongToTrip("trip-1", [event, { ...event, id: "event-2" }]);
+    await expect(result).rejects.toBeInstanceOf(RouteEventMembershipError);
+    await expect(result).rejects.toThrow("Event(s) do not belong to trip");
   });
 });
 

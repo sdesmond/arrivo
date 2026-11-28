@@ -87,8 +87,12 @@ vi.mock("@dnd-kit/utilities", () => ({
   CSS: { Transform: { toString: vi.fn(() => undefined) } },
 }));
 
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ status: "unavailable" }),
+}));
+
 vi.mock("@/lib/route-client", () => ({
-  getDayRouteSummary: vi.fn().mockResolvedValue({ status: "unavailable" }),
   getDayScheduleConflicts: vi.fn().mockResolvedValue([]),
 }));
 

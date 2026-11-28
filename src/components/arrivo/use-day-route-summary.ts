@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { DayRouteSummary, TransitMode, TripEvent } from "@/data/types";
-import { getDayRouteSummary } from "@/lib/route-client";
+import { api } from "@/lib/api/client";
+import { dayRouteSummary } from "@/lib/api/contract/routing";
 
 interface RouteSummaryState {
   key: string;
@@ -65,7 +66,14 @@ export function useDayRouteSummary(
   useEffect(() => {
     if (locatedEventsRef.current.length < 2 || !tripId || !tripTransitMode) return;
     let active = true;
-    void getDayRouteSummary(tripId, locatedEventsRef.current, tripTransitMode, walkThresholdMeters)
+    void api(dayRouteSummary, {
+      params: { tripId },
+      body: {
+        events: locatedEventsRef.current,
+        transitMode: tripTransitMode,
+        walkThresholdMeters: walkThresholdMeters ?? null,
+      },
+    })
       .then((summary) => {
         if (active) setRouteSummaryState({ key: routeSummaryKey, summary });
       })

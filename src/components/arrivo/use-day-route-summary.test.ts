@@ -2,14 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import type { DayRouteSummary, TripEvent } from "@/data/types";
 
-const { mockGetDayRouteSummary } = vi.hoisted(() => ({
-  mockGetDayRouteSummary: vi.fn(),
+const { mockApi } = vi.hoisted(() => ({
+  mockApi: vi.fn(),
 }));
 
-vi.mock("@/lib/route-client", () => ({
-  getDayRouteSummary: mockGetDayRouteSummary,
-}));
+vi.mock("@/lib/api/client", () => ({ api: mockApi }));
 
+import { dayRouteSummary } from "@/lib/api/contract/routing";
 import { useDayRouteSummary } from "./use-day-route-summary";
 
 function makeEvents(): TripEvent[] {
@@ -35,8 +34,8 @@ const readySummary: DayRouteSummary = {
 
 describe("useDayRouteSummary", () => {
   beforeEach(() => {
-    mockGetDayRouteSummary.mockReset();
-    mockGetDayRouteSummary.mockResolvedValue(readySummary);
+    mockApi.mockReset();
+    mockApi.mockResolvedValue(readySummary);
   });
 
   afterEach(() => {
@@ -47,33 +46,36 @@ describe("useDayRouteSummary", () => {
     const { result } = renderHook(() => useDayRouteSummary(makeEvents().slice(0, 1), "trip-1", "drive", null));
 
     expect(result.current.routeSummary).toEqual({ status: "loading" });
-    expect(mockGetDayRouteSummary).not.toHaveBeenCalled();
+    expect(mockApi).not.toHaveBeenCalled();
   });
 
   it("does not fetch without a tripId", () => {
     const { result } = renderHook(() => useDayRouteSummary(makeEvents(), undefined, "drive", null));
 
     expect(result.current.routeSummary).toEqual({ status: "loading" });
-    expect(mockGetDayRouteSummary).not.toHaveBeenCalled();
+    expect(mockApi).not.toHaveBeenCalled();
   });
 
   it("does not fetch without a transit mode", () => {
     const { result } = renderHook(() => useDayRouteSummary(makeEvents(), "trip-1", null, null));
 
     expect(result.current.routeSummary).toEqual({ status: "loading" });
-    expect(mockGetDayRouteSummary).not.toHaveBeenCalled();
+    expect(mockApi).not.toHaveBeenCalled();
   });
 
-  it("resolves a ready summary when guard conditions are satisfied", async () => {
+  it("requests the v1 summary with the trip, events and threshold", async () => {
     const events = makeEvents();
-    const { result } = renderHook(() => useDayRouteSummary(events, "trip-1", "drive", null));
+    const { result } = renderHook(() => useDayRouteSummary(events, "trip-1", "drive", 400));
 
     await waitFor(() => expect(result.current.routeSummary).toEqual(readySummary));
-    expect(mockGetDayRouteSummary).toHaveBeenCalledWith("trip-1", events, "drive", null);
+    expect(mockApi).toHaveBeenCalledWith(dayRouteSummary, {
+      params: { tripId: "trip-1" },
+      body: { events, transitMode: "drive", walkThresholdMeters: 400 },
+    });
   });
 
   it("falls back to unavailable when the fetch rejects", async () => {
-    mockGetDayRouteSummary.mockRejectedValueOnce(new Error("network down"));
+    mockApi.mockRejectedValueOnce(new Error("network down"));
     const { result } = renderHook(() => useDayRouteSummary(makeEvents(), "trip-1", "drive", null));
 
     await waitFor(() => expect(result.current.routeSummary).toEqual({ status: "unavailable" }));
@@ -87,12 +89,12 @@ describe("useDayRouteSummary", () => {
     );
 
     await waitFor(() => expect(result.current.routeSummary).toEqual(readySummary));
-    expect(mockGetDayRouteSummary).toHaveBeenCalledTimes(1);
+    expect(mockApi).toHaveBeenCalledTimes(1);
 
     rerender({ eventsArg: events.map((event) => ({ ...event })) });
 
     expect(result.current.routeSummary).toEqual(readySummary);
-    expect(mockGetDayRouteSummary).toHaveBeenCalledTimes(1);
+    expect(mockApi).toHaveBeenCalledTimes(1);
   });
 
   it("re-fetches when a located event's coordinates change", async () => {
@@ -102,12 +104,12 @@ describe("useDayRouteSummary", () => {
       { initialProps: { eventsArg: events } }
     );
 
-    await waitFor(() => expect(mockGetDayRouteSummary).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(1));
 
     const movedEvents = [events[0], { ...events[1], locationLat: 48.9 }];
     const movedSummary: DayRouteSummary = { ...readySummary, totalDistanceMeters: 900 };
     let resolveMovedRequest: ((value: DayRouteSummary) => void) | undefined;
-    mockGetDayRouteSummary.mockImplementationOnce(
+    mockApi.mockImplementationOnce(
       () =>
         new Promise<DayRouteSummary>((resolve) => {
           resolveMovedRequest = resolve;
@@ -115,9 +117,12 @@ describe("useDayRouteSummary", () => {
     );
     rerender({ eventsArg: movedEvents });
 
-    await waitFor(() => expect(mockGetDayRouteSummary).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(2));
     expect(result.current.routeSummary).toEqual({ status: "loading" });
-    expect(mockGetDayRouteSummary).toHaveBeenLastCalledWith("trip-1", movedEvents, "drive", null);
+    expect(mockApi).toHaveBeenLastCalledWith(dayRouteSummary, {
+      params: { tripId: "trip-1" },
+      body: { events: movedEvents, transitMode: "drive", walkThresholdMeters: null },
+    });
 
     resolveMovedRequest?.(movedSummary);
     await waitFor(() => expect(result.current.routeSummary).toEqual(movedSummary));
@@ -130,7 +135,7 @@ describe("useDayRouteSummary", () => {
       { initialProps: { eventsArg: events } }
     );
 
-    await waitFor(() => expect(mockGetDayRouteSummary).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(1));
 
     const reorderedEvents = [
       { ...events[1], position: 0 },
@@ -138,7 +143,7 @@ describe("useDayRouteSummary", () => {
     ];
     const reorderedSummary: DayRouteSummary = { ...readySummary, totalDistanceMeters: 900 };
     let resolveReorderedRequest: ((value: DayRouteSummary) => void) | undefined;
-    mockGetDayRouteSummary.mockImplementationOnce(
+    mockApi.mockImplementationOnce(
       () =>
         new Promise<DayRouteSummary>((resolve) => {
           resolveReorderedRequest = resolve;
@@ -146,9 +151,12 @@ describe("useDayRouteSummary", () => {
     );
     rerender({ eventsArg: reorderedEvents });
 
-    await waitFor(() => expect(mockGetDayRouteSummary).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(mockApi).toHaveBeenCalledTimes(2));
     expect(result.current.routeSummary).toEqual({ status: "loading" });
-    expect(mockGetDayRouteSummary).toHaveBeenLastCalledWith("trip-1", reorderedEvents, "drive", null);
+    expect(mockApi).toHaveBeenLastCalledWith(dayRouteSummary, {
+      params: { tripId: "trip-1" },
+      body: { events: reorderedEvents, transitMode: "drive", walkThresholdMeters: null },
+    });
 
     resolveReorderedRequest?.(reorderedSummary);
     await waitFor(() => expect(result.current.routeSummary).toEqual(reorderedSummary));
@@ -160,13 +168,16 @@ describe("useDayRouteSummary", () => {
 
     expect(result.current.locatedEvents).toHaveLength(2);
     await waitFor(() => expect(result.current.routeSummary).toEqual(readySummary));
-    expect(mockGetDayRouteSummary).toHaveBeenCalledWith("trip-1", events, "drive", null);
+    expect(mockApi).toHaveBeenCalledWith(dayRouteSummary, {
+      params: { tripId: "trip-1" },
+      body: { events, transitMode: "drive", walkThresholdMeters: null },
+    });
   });
 
   it("ignores a late resolution from a stale request after the key changes before it settles", async () => {
     const events = makeEvents();
     let resolveFirst: ((value: DayRouteSummary) => void) | undefined;
-    mockGetDayRouteSummary.mockImplementationOnce(
+    mockApi.mockImplementationOnce(
       () =>
         new Promise<DayRouteSummary>((resolve) => {
           resolveFirst = resolve;
@@ -180,7 +191,7 @@ describe("useDayRouteSummary", () => {
 
     const changedEvents = [events[0], { ...events[1], locationLat: 48.95 }];
     const changedSummary: DayRouteSummary = { ...readySummary, totalDistanceMeters: 111 };
-    mockGetDayRouteSummary.mockResolvedValueOnce(changedSummary);
+    mockApi.mockResolvedValueOnce(changedSummary);
     rerender({ eventsArg: changedEvents });
 
     await waitFor(() => expect(result.current.routeSummary).toEqual(changedSummary));
@@ -194,7 +205,7 @@ describe("useDayRouteSummary", () => {
   it("ignores a late rejection from a stale request after the key changes before it settles", async () => {
     const events = makeEvents();
     let rejectFirstRequest: ((reason?: unknown) => void) | undefined;
-    mockGetDayRouteSummary.mockImplementationOnce(
+    mockApi.mockImplementationOnce(
       () =>
         new Promise<DayRouteSummary>((resolve, reject) => {
           rejectFirstRequest = reject;
@@ -208,7 +219,7 @@ describe("useDayRouteSummary", () => {
 
     const changedEvents = [events[0], { ...events[1], locationLat: 48.95 }];
     const changedSummary: DayRouteSummary = { ...readySummary, totalDistanceMeters: 111 };
-    mockGetDayRouteSummary.mockResolvedValueOnce(changedSummary);
+    mockApi.mockResolvedValueOnce(changedSummary);
     rerender({ eventsArg: changedEvents });
 
     await waitFor(() => expect(result.current.routeSummary).toEqual(changedSummary));
@@ -221,7 +232,7 @@ describe("useDayRouteSummary", () => {
 
   it("ignores a late resolution after unmount", async () => {
     let resolveFetch: ((value: DayRouteSummary) => void) | undefined;
-    mockGetDayRouteSummary.mockImplementationOnce(
+    mockApi.mockImplementationOnce(
       () =>
         new Promise<DayRouteSummary>((resolve) => {
           resolveFetch = resolve;

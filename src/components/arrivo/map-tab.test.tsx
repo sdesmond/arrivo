@@ -19,6 +19,7 @@ const { mapConstructorSpy, markerConstructorSpy, mapInstances, markerInstances }
 });
 
 const { mockRouterPush } = vi.hoisted(() => ({ mockRouterPush: vi.fn() }));
+const { setWorkerUrlSpy } = vi.hoisted(() => ({ setWorkerUrlSpy: vi.fn() }));
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: mockRouterPush }),
@@ -71,6 +72,7 @@ vi.mock("maplibre-gl", () => {
     Marker: MockMarker,
     NavigationControl: MockNavigationControl,
     LngLatBounds: MockLngLatBounds,
+    setWorkerUrl: setWorkerUrlSpy,
   };
 });
 
@@ -108,6 +110,7 @@ describe("MapTab", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     mapConstructorSpy.mockClear();
+    setWorkerUrlSpy.mockClear();
     markerConstructorSpy.mockClear();
     mockRouterPush.mockClear();
     mapInstances.length = 0;
@@ -121,6 +124,7 @@ describe("MapTab", () => {
     expect(screen.getByText("No located stops yet")).toBeInTheDocument();
     expect(screen.queryByTestId("map-tab-container")).not.toBeInTheDocument();
     expect(mapConstructorSpy).not.toHaveBeenCalled();
+    expect(setWorkerUrlSpy).not.toHaveBeenCalled();
   });
 
   it("initializes the map with the access token and container when located items exist", () => {
@@ -130,6 +134,8 @@ describe("MapTab", () => {
 
     expect(screen.getByTestId("map-tab-container")).toBeInTheDocument();
     expect(mapConstructorSpy).toHaveBeenCalledTimes(1);
+    expect(setWorkerUrlSpy).toHaveBeenCalledWith(expect.stringMatching(/maplibre-gl-worker.*\.mjs$/));
+    expect(setWorkerUrlSpy).toHaveBeenCalledBefore(mapConstructorSpy);
     expect(mapConstructorSpy.mock.calls[0][0]).toMatchObject({
       center: [2.2945, 48.8584],
     });

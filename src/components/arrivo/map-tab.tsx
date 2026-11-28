@@ -282,6 +282,7 @@ export function MapTab({
     if (!mapContainerRef.current) return;
 
     if (!mapRef.current) {
+      maplibregl.setWorkerUrl(new URL("maplibre-gl/dist/maplibre-gl-worker.mjs", import.meta.url).href);
       const map = new maplibregl.Map({
         container: mapContainerRef.current,
         style: `${MAP_STYLE_URL}?access_token=${accessToken}`,
