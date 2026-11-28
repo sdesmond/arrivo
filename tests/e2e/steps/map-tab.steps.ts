@@ -1,4 +1,5 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Request } from "@playwright/test";
+import { DAY_ROUTE_SUMMARY_URL, expectRenderedDayRouteSummary, isDayRouteSummaryRequest } from "../day-route-summary";
 import { Before, Given, Then, When } from "../fixtures";
 
 function mapRegion(page: Page) {
@@ -223,31 +224,40 @@ Then("the Whole Trip scope is selected", async ({ page }) => {
   await expect(page.getByRole("tab", { name: "Whole Trip", selected: true })).toBeVisible();
 });
 
-// A router action that finishes after a navigation used to restore the pre-navigation URL. Delaying every POST
-// keeps the itinerary's route lookups (and any other action) in flight across the tap, which is what exposed it.
-const slowRequests = new WeakMap<Page, Set<Promise<void>>>();
+const summaryGates = new WeakMap<Page, { requests: Request[]; release: () => void }>();
 
-Given("every POST request takes {float} seconds to answer", async ({ page }, seconds: number) => {
-  const inFlight = new Set<Promise<void>>();
-  slowRequests.set(page, inFlight);
-  await page.route("**/*", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    const answered = (async () => {
-      await new Promise((resolve) => setTimeout(resolve, seconds * 1000));
-      await route.continue().catch(() => undefined);
-    })();
-    inFlight.add(answered);
-    await answered;
-    inFlight.delete(answered);
+Given("day route summary requests are held", async ({ page }) => {
+  const requests: Request[] = [];
+  const { promise, resolve } = Promise.withResolvers<void>();
+  summaryGates.set(page, { requests, release: resolve });
+  await page.route(DAY_ROUTE_SUMMARY_URL, async (route) => {
+    if (isDayRouteSummaryRequest(route.request())) {
+      requests.push(route.request());
+      await promise;
+    }
+    await route.continue();
   });
 });
 
-Then("the URL is still on the Itinerary tab once every slow request has answered", async ({ page }) => {
-  const inFlight = slowRequests.get(page);
-  if (!inFlight) throw new Error("Slow requests were not enabled for this scenario.");
-  while (inFlight.size > 0) await Promise.all([...inFlight]);
-  // Let the browser deliver the last responses and the router apply them.
-  await page.waitForTimeout(1_000);
-  await expect(page).toHaveURL(/[?&]tab=itin/, { timeout: 1_000 });
-  await expect(page).toHaveURL(/[?&]focus=/, { timeout: 1_000 });
+Given("an itinerary day route summary request is pending", async ({ page }) => {
+  await expect.poll(() => summaryGates.get(page)?.requests.length).toBeGreaterThan(0);
+});
+
+Then("the pending summary response renders with {string} still focused", async ({ page }, eventName: string) => {
+  const gate = summaryGates.get(page)!;
+  const initialRequest = gate.requests[0];
+  const { events }: { events: { id: string; name: string }[] } = initialRequest.postDataJSON();
+  const event = events.find((item) => item.name === eventName);
+  expect(event).toBeDefined();
+  const focusedItinerary = (url: URL) =>
+    url.searchParams.get("tab") === "itin" && url.searchParams.get("focus") === event!.id;
+
+  await expect(page).toHaveURL(focusedItinerary);
+  await expect(page.getByTestId("day-route-strip").getByRole("img", { name: "Route loading" })).toBeVisible();
+  const response = initialRequest.response();
+  gate.release();
+  const summary = await response;
+  expect(summary).not.toBeNull();
+  await expectRenderedDayRouteSummary(page, summary!);
+  await expect(page).toHaveURL(focusedItinerary);
 });

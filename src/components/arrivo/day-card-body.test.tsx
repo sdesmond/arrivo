@@ -3,7 +3,9 @@ import { render, screen, waitFor } from "@testing-library/react";
 import { act } from "react";
 import { ItineraryItemType, type DayItinerary } from "@/data/types";
 import { DayCardBody } from "./day-card-body";
-import { getDayRouteSummary, getDayScheduleConflicts } from "@/lib/route-client";
+import { getDayScheduleConflicts } from "@/lib/route-client";
+import { api } from "@/lib/api/client";
+import { dayRouteSummary } from "@/lib/api/contract/routing";
 
 const { mockRouterPush, mockPathname, mockSearchParams } = vi.hoisted(() => ({
   mockRouterPush: vi.fn(),
@@ -100,8 +102,12 @@ vi.mock("./day-card-bottom-add", () => ({
   ),
 }));
 
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ status: "unavailable" }),
+}));
+
 vi.mock("@/lib/route-client", () => ({
-  getDayRouteSummary: vi.fn().mockResolvedValue({ status: "unavailable" }),
   getDayScheduleConflicts: vi.fn().mockResolvedValue([]),
 }));
 
@@ -149,7 +155,7 @@ const linkedOnlyDay: DayItinerary = {
 
 describe("DayCardBody", () => {
   beforeEach(() => {
-    vi.mocked(getDayRouteSummary).mockClear();
+    vi.mocked(api).mockClear();
     vi.mocked(getDayScheduleConflicts).mockClear();
   });
 
@@ -187,7 +193,7 @@ describe("DayCardBody", () => {
   });
 
   it("falls back to unavailable when the route summary fetch rejects", async () => {
-    vi.mocked(getDayRouteSummary).mockRejectedValueOnce(new Error("network down"));
+    vi.mocked(api).mockRejectedValueOnce(new Error("network down"));
     const locatedDay: DayItinerary = {
       ...day,
       events: [
@@ -209,7 +215,7 @@ describe("DayCardBody", () => {
     await waitFor(() => expect(screen.getByTestId("day-route-strip")).toHaveTextContent("unavailable"));
   });
 
-  it("does not call getDayRouteSummary again when a rerender supplies a content-identical events array", async () => {
+  it("does not call api again when a rerender supplies a content-identical events array", async () => {
     const locatedDay: DayItinerary = {
       ...day,
       events: [
@@ -229,7 +235,7 @@ describe("DayCardBody", () => {
       />
     );
 
-    await waitFor(() => expect(getDayRouteSummary).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 
     const contentIdenticalDay: DayItinerary = {
       ...locatedDay,
@@ -247,7 +253,7 @@ describe("DayCardBody", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("day-route-strip")).toHaveTextContent("unavailable"));
-    expect(getDayRouteSummary).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledTimes(1);
   });
 
   it("issues a new route-summary request when a located event's coordinates change", async () => {
@@ -270,7 +276,7 @@ describe("DayCardBody", () => {
       />
     );
 
-    await waitFor(() => expect(getDayRouteSummary).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 
     const movedDay: DayItinerary = {
       ...locatedDay,
@@ -287,8 +293,11 @@ describe("DayCardBody", () => {
       />
     );
 
-    await waitFor(() => expect(getDayRouteSummary).toHaveBeenCalledTimes(2));
-    expect(getDayRouteSummary).toHaveBeenLastCalledWith("trip-1", movedDay.events, "drive", undefined);
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    expect(api).toHaveBeenLastCalledWith(dayRouteSummary, {
+      params: { tripId: "trip-1" },
+      body: { events: movedDay.events, transitMode: "drive", walkThresholdMeters: null },
+    });
   });
 
   it("issues a new route-summary request when a located event's position changes", async () => {
@@ -311,7 +320,7 @@ describe("DayCardBody", () => {
       />
     );
 
-    await waitFor(() => expect(getDayRouteSummary).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
 
     const reorderedDay: DayItinerary = {
       ...locatedDay,
@@ -331,8 +340,11 @@ describe("DayCardBody", () => {
       />
     );
 
-    await waitFor(() => expect(getDayRouteSummary).toHaveBeenCalledTimes(2));
-    expect(getDayRouteSummary).toHaveBeenLastCalledWith("trip-1", reorderedDay.events, "drive", undefined);
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    expect(api).toHaveBeenLastCalledWith(dayRouteSummary, {
+      params: { tripId: "trip-1" },
+      body: { events: reorderedDay.events, transitMode: "drive", walkThresholdMeters: null },
+    });
   });
 
   it("renders the Day Route Strip when two events share zero latitude and longitude", async () => {
@@ -356,7 +368,10 @@ describe("DayCardBody", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("day-route-strip")).toHaveTextContent("unavailable"));
-    expect(getDayRouteSummary).toHaveBeenCalledWith("trip-1", zeroCoordDay.events, "drive", undefined);
+    expect(api).toHaveBeenCalledWith(dayRouteSummary, {
+      params: { tripId: "trip-1" },
+      body: { events: zeroCoordDay.events, transitMode: "drive", walkThresholdMeters: null },
+    });
   });
 
   it("renders the schedule conflict badge and passes conflicting ids to DayCardDnd when conflicts exist", async () => {

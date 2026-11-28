@@ -16,7 +16,7 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 | `Content-Type`         | Every non-GET                                 | `application/json`, or `multipart/form-data` for the three document uploads and the cover image upload. Anything else is 403 `forbidden`.            |
 | `Idempotency-Key`      | Optional, only where an endpoint says **yes** | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key). |
 
-- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Every body is strict: an unknown field is 422 `validation_failed`.
+- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [day summary](#post-apiv1tripstripidroutingday-summary), where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
 - **Ids** are UUIDs and are compared case-insensitively; responses use lowercase. A malformed id in the path is 422 with the error under the parameter's name (for example `eventId`).
 - **Partial updates.** `PATCH` changes only the fields sent. Where a field is listed as nullable, `null` clears it; an absent field is kept.
@@ -70,6 +70,7 @@ Per user, in fixed one-minute windows, held in the server's memory (a restart re
 | `api`            | 600/min | Every endpoint except `GET /api/v1/meta`                                                                                     |
 | `unsplashSearch` | 30/min  | `GET /api/v1/cover-images`, on top of `api`                                                                                  |
 | `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api` |
+| `mapboxRouting`  | 120/min | `POST /api/v1/trips/:tripId/routing/day-summary`, on top of `api`                                                            |
 
 ### Deadlines
 
@@ -817,6 +818,24 @@ Returns the details and coordinates of a suggestion.
 | `sessionToken` | string, 1–255  | Required; trimmed                  |
 
 500 when the server has no `MAPBOX_ACCESS_TOKEN`, Mapbox fails or takes over 10 seconds, or it returns no location with valid coordinates.
+
+## Routing
+
+### POST /api/v1/trips/:tripId/routing/day-summary
+
+**Role** viewer · **`Idempotency-Key`** no · **Success** `200` `DayRouteSummary` with `Cache-Control: no-store`
+
+Summarizes the routes between located events in timeline order. The query uses posted event coordinates and positions and verifies that every event ID belongs to the trip.
+
+| Body field            | Type                          | Notes                                                                                                                                                                                 |
+| --------------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `events`              | `TripEvent[]`, 0–100 items    | Required. Each event has a UUID `id`, string `name` and numeric `position`. Include numeric `locationLat` and `locationLng` for located events. Additional event fields are retained. |
+| `transitMode`         | `drive`, `walk`, or `transit` | Required                                                                                                                                                                              |
+| `walkThresholdMeters` | number or `null`              | Optional. Omission defaults to `null`. Zero is allowed.                                                                                                                               |
+
+Returns `{ status: "ready", totalDistanceMeters, totalDurationSeconds, hopCount }`, with totals for the hops the provider could route. Returns `{ status: "unavailable" }` when fewer than two events have coordinates or no hop can be routed.
+
+400 `bad_request` for malformed JSON, invalid body fields (including event UUIDs), too many events or any idempotency header. 404 `not_found` when the trip is inaccessible or any event does not belong to it. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
 ## Sharing
 
