@@ -46,6 +46,8 @@ Feature: Map tab
     Given I have a trip with a routed day and another located stop
     When I tap the day 1 route strip thumbnail
     Then the Map tab is open with day 1 selected
+    And the map worker has initialized
+    And the map shows the stops "1. Museum" and "2. Cafe"
     When I select map scope "Whole Trip"
     Then the Whole Trip scope is selected
 

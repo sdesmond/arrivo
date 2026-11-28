@@ -120,6 +120,15 @@ When("I tap the day 1 route strip thumbnail", async ({ page }) => {
   await page.getByRole("button", { name: /route (overview|unavailable) for day 1/i }).click();
 });
 
+Then("the map worker has initialized", async ({ page }) => {
+  await expect
+    .poll(async () => {
+      const worker = page.workers().find((candidate) => /\/maplibre-gl-worker[.-].*\.mjs$/.test(candidate.url()));
+      return worker?.evaluate(() => "worker" in globalThis);
+    })
+    .toBe(true);
+});
+
 When("I select map scope {string}", async ({ page }, scope: string) => {
   await page.getByRole("tab", { name: scope }).click();
 });
