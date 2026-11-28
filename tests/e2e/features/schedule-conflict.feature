@@ -12,6 +12,16 @@ Feature: Schedule conflict detection
     And the schedule conflict badge is visible
     And the "Museum" row shows a schedule conflict icon
 
+  @trip-with-schedule-conflict-and-reservation
+  Scenario: A reservation on the same day does not hide a schedule conflict
+    Given I am watching schedule conflict requests
+    And I have an existing trip with days
+    And I am on the trip detail page
+    Then the linked reservation "Check-in — Torel Avantgarde" is on the itinerary
+    And a versioned schedule conflict query returns one conflict without an idempotency key
+    And the schedule conflict badge is visible
+    And the "Museum" row shows a schedule conflict icon
+
   @trip-with-schedule-conflict
   Scenario: Clicking the day-level conflict button focuses the first conflicting row
     Given I have an existing trip with days

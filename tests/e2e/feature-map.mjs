@@ -959,6 +959,7 @@ export const FEATURE_MAP = [
       "src/components/arrivo/place-row.tsx",
       "src/components/arrivo/place-row-action-bar.tsx",
       "src/lib/route.ts",
+      "src/lib/linked-events.ts",
       "src/app/api/trips/[tripId]/routing/conflicts/route.ts",
       "src/app/api/v1/trips/*/routing/**",
       "src/lib/api/contract/routing.ts",
