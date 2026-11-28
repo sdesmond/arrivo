@@ -406,3 +406,4 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-schedule-conflicts-through-the-api-plan.md`
   summary: The schedule-conflict hook posts every day event, so a day with a reservation-linked event shows no conflicts at all.
   evidence: Linked events have `linked-<uuid>` ids (`src/lib/linked-events.ts`) that the v1 contract rejects with 400, which the hook turns into no conflicts; legacy also failed on them. The same unfiltered body counts unrouted events toward the 100-event cap and routing budget. Medium; posting only located, timed, persisted events with a linked-reservation test should settle it.
+  completed: 2026-11-28 on `story/8-3-schedule-conflicts`; `use-schedule-conflicts.ts` posts only events with coordinates, `startAt` and `endAt`, and queries only when two remain. Plan: `plan-8-3-linked-event-conflicts.md`.
