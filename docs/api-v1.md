@@ -16,7 +16,7 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 | `Content-Type`         | Every non-GET                                 | `application/json`, or `multipart/form-data` for the three document uploads and the cover image upload. Anything else is 403 `forbidden`.            |
 | `Idempotency-Key`      | Optional, only where an endpoint says **yes** | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key). |
 
-- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [day summary](#post-apiv1tripstripidroutingday-summary), where it is 400 `bad_request`.
+- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
 - **Ids** are UUIDs and are compared case-insensitively; responses use lowercase. A malformed id in the path is 422 with the error under the parameter's name (for example `eventId`).
 - **Partial updates.** `PATCH` changes only the fields sent. Where a field is listed as nullable, `null` clears it; an absent field is kept.
@@ -70,7 +70,7 @@ Per user, in fixed one-minute windows, held in the server's memory (a restart re
 | `api`            | 600/min | Every endpoint except `GET /api/v1/meta`                                                                                     |
 | `unsplashSearch` | 30/min  | `GET /api/v1/cover-images`, on top of `api`                                                                                  |
 | `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api` |
-| `mapboxRouting`  | 120/min | `POST /api/v1/trips/:tripId/routing/day-summary`, on top of `api`                                                            |
+| `mapboxRouting`  | 120/min | `POST /api/v1/trips/:tripId/routing/day-summary` and `POST /api/v1/trips/:tripId/routing/conflicts`, on top of `api`         |
 
 ### Deadlines
 
@@ -834,6 +834,28 @@ Summarizes the routes between located events in timeline order. The query uses p
 | `walkThresholdMeters` | number or `null`              | Optional. Omission defaults to `null`. Zero is allowed.                                                                                                                               |
 
 Returns `{ status: "ready", totalDistanceMeters, totalDurationSeconds, hopCount }`, with totals for the hops the provider could route. Returns `{ status: "unavailable" }` when fewer than two events have coordinates or no hop can be routed.
+
+400 `bad_request` for malformed JSON, invalid body fields (including event UUIDs), too many events or any idempotency header. 404 `not_found` when the trip is inaccessible or any event does not belong to it. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
+
+### POST /api/v1/trips/:tripId/routing/conflicts
+
+**Role** viewer · **`Idempotency-Key`** no · **Success** `200` `ScheduleConflict[]` with `Cache-Control: no-store`
+
+Finds connections with too little travel time. It takes the events that have coordinates, `startAt` and `endAt`, sorts them by their posted `position` (ascending), and compares each consecutive pair; other events are skipped. A connection conflicts when the travel time plus a 10-minute buffer is longer than the gap between the first event's `endAt` and the next one's `startAt`. The query uses posted event data and verifies that every event ID belongs to the trip.
+
+The body and its limits are those of the [day summary](#post-apiv1tripstripidroutingday-summary). Send each event's `startAt` and `endAt` as ISO 8601 date-time strings with an offset (`Z` or `±HH:mm`). They are not validated: a connection whose `endAt` or next `startAt` cannot be parsed reports no conflict.
+
+Each hop is first routed in `transitMode`. It is timed as a walk instead only when both its straight-line distance and that route's distance are under `walkThresholdMeters`. A hop reports no conflict when the `transitMode` route, or the walking route it needs, cannot be fetched.
+
+| Response field        | Type   | Notes                                                              |
+| --------------------- | ------ | ------------------------------------------------------------------ |
+| `eventIndex`          | number | 0-based index of the later event among the timed, located events   |
+| `previousEventId`     | string | The event the connection leaves                                    |
+| `currentEventId`      | string | The event it cannot reach in time                                  |
+| `travelTimeSeconds`   | number | Routed travel time, without the buffer                             |
+| `scheduledGapSeconds` | number | Time between the two events; negative when their schedules overlap |
+
+Returns `[]` when nothing conflicts or fewer than two events have coordinates and both times. A hop the provider cannot route reports no conflict, so `[]` is also the answer when no hop can be routed.
 
 400 `bad_request` for malformed JSON, invalid body fields (including event UUIDs), too many events or any idempotency header. 404 `not_found` when the trip is inaccessible or any event does not belong to it. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
