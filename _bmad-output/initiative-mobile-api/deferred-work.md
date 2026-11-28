@@ -402,3 +402,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-search-and-retrieve-locations-through-the-api-plan.md`
   summary: Close cover search suggestions when the input drops below two characters.
   evidence: The search effect returns early without clearing suggestions, so stale options stay selectable; unchanged from the former search tab.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-schedule-conflicts-through-the-api-plan.md`
+  summary: The schedule-conflict hook posts every day event, so a day with a reservation-linked event shows no conflicts at all.
+  evidence: Linked events have `linked-<uuid>` ids (`src/lib/linked-events.ts`) that the v1 contract rejects with 400, which the hook turns into no conflicts; legacy also failed on them. The same unfiltered body counts unrouted events toward the 100-event cap and routing budget. Medium; posting only located, timed, persisted events with a linked-reservation test should settle it.
