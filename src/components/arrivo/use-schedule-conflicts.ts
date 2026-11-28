@@ -2,7 +2,8 @@
 
 import { useEffect, useState } from "react";
 import type { ScheduleConflict, TransitMode, TripEvent } from "@/data/types";
-import { getDayScheduleConflicts } from "@/lib/route-client";
+import { api } from "@/lib/api/client";
+import { dayScheduleConflicts } from "@/lib/api/contract/routing";
 
 interface ConflictState {
   key: string;
@@ -39,7 +40,10 @@ export function useScheduleConflicts(
   useEffect(() => {
     if (locatedEventCount < 2 || !tripId || !tripTransitMode) return;
     let active = true;
-    void getDayScheduleConflicts(tripId, events, tripTransitMode, walkThresholdMeters)
+    void api(dayScheduleConflicts, {
+      params: { tripId },
+      body: { events, transitMode: tripTransitMode, walkThresholdMeters: walkThresholdMeters ?? null },
+    })
       .then((result) => {
         if (active) setConflictState({ key: conflictsKey, conflicts: result });
       })

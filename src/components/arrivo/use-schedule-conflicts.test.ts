@@ -1,13 +1,14 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { renderHook, waitFor } from "@testing-library/react";
-import type { TripEvent } from "@/data/types";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import type { ScheduleConflict, TripEvent } from "@/data/types";
+import { dayScheduleConflicts } from "@/lib/api/contract/routing";
 
-const { mockGetDayScheduleConflicts } = vi.hoisted(() => ({
-  mockGetDayScheduleConflicts: vi.fn(),
+const { mockApi } = vi.hoisted(() => ({
+  mockApi: vi.fn(),
 }));
 
-vi.mock("@/lib/route-client", () => ({
-  getDayScheduleConflicts: mockGetDayScheduleConflicts,
+vi.mock("@/lib/api/client", () => ({
+  api: mockApi,
 }));
 
 import { useScheduleConflicts } from "./use-schedule-conflicts";
@@ -45,48 +46,66 @@ const conflict = {
 
 describe("useScheduleConflicts", () => {
   beforeEach(() => {
-    mockGetDayScheduleConflicts.mockReset();
-    mockGetDayScheduleConflicts.mockResolvedValue([conflict]);
-  });
-
-  afterEach(() => {
-    vi.clearAllMocks();
+    mockApi.mockReset();
+    mockApi.mockResolvedValue([conflict]);
   });
 
   it("returns no conflicts and does not fetch with fewer than two located events", () => {
     const { result } = renderHook(() => useScheduleConflicts(makeEvents().slice(0, 1), 1, "trip-1", "drive", null));
 
     expect(result.current).toEqual([]);
-    expect(mockGetDayScheduleConflicts).not.toHaveBeenCalled();
+    expect(mockApi).not.toHaveBeenCalled();
   });
 
   it("returns no conflicts and does not fetch without a tripId", () => {
     const { result } = renderHook(() => useScheduleConflicts(makeEvents(), 2, undefined, "drive", null));
 
     expect(result.current).toEqual([]);
-    expect(mockGetDayScheduleConflicts).not.toHaveBeenCalled();
+    expect(mockApi).not.toHaveBeenCalled();
   });
 
   it("returns no conflicts and does not fetch without a transit mode", () => {
     const { result } = renderHook(() => useScheduleConflicts(makeEvents(), 2, "trip-1", null, null));
 
     expect(result.current).toEqual([]);
-    expect(mockGetDayScheduleConflicts).not.toHaveBeenCalled();
+    expect(mockApi).not.toHaveBeenCalled();
   });
 
-  it("fetches and resolves conflicts when guard conditions are satisfied", async () => {
+  it("queries the conflicts contract without an idempotency key and returns its conflicts", async () => {
     const events = makeEvents();
-    const { result } = renderHook(() => useScheduleConflicts(events, 2, "trip-1", "drive", null));
+    const { result } = renderHook(() => useScheduleConflicts(events, 2, "trip-1", "drive", undefined));
 
     await waitFor(() => expect(result.current).toEqual([conflict]));
-    expect(mockGetDayScheduleConflicts).toHaveBeenCalledWith("trip-1", events, "drive", null);
+    expect(mockApi).toHaveBeenCalledExactlyOnceWith(dayScheduleConflicts, {
+      params: { tripId: "trip-1" },
+      body: { events, transitMode: "drive", walkThresholdMeters: null },
+    });
   });
 
-  it("falls back to no conflicts when the fetch rejects", async () => {
-    mockGetDayScheduleConflicts.mockRejectedValueOnce(new Error("network down"));
-    const { result } = renderHook(() => useScheduleConflicts(makeEvents(), 2, "trip-1", "drive", null));
+  it("forwards a numeric walk threshold", async () => {
+    const events = makeEvents();
+    const { result } = renderHook(() => useScheduleConflicts(events, 2, "trip-1", "drive", 400));
+
+    await waitFor(() => expect(result.current).toEqual([conflict]));
+    expect(mockApi).toHaveBeenCalledExactlyOnceWith(dayScheduleConflicts, {
+      params: { tripId: "trip-1" },
+      body: { events, transitMode: "drive", walkThresholdMeters: 400 },
+    });
+  });
+
+  it("falls back to no conflicts when the request rejects", async () => {
+    const { result, rerender } = renderHook(
+      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, 2, "trip-1", "drive", null),
+      { initialProps: { eventsArg: makeEvents() } }
+    );
+    await waitFor(() => expect(result.current).toEqual([conflict]));
+
+    // Identical content keeps the same key, so only the failed request can clear the earlier conflict.
+    mockApi.mockRejectedValueOnce(new Error("network down"));
+    rerender({ eventsArg: makeEvents() });
 
     await waitFor(() => expect(result.current).toEqual([]));
+    expect(mockApi).toHaveBeenCalledTimes(2);
   });
 
   it("re-fetches when the underlying events change", async () => {
@@ -99,10 +118,39 @@ describe("useScheduleConflicts", () => {
     await waitFor(() => expect(result.current).toEqual([conflict]));
 
     const updatedEvents = [events[0], { ...events[1], startAt: "2026-07-15T11:00:00Z", endAt: "2026-07-15T11:30:00Z" }];
-    mockGetDayScheduleConflicts.mockResolvedValueOnce([]);
+    mockApi.mockResolvedValueOnce([]);
     rerender({ eventsArg: updatedEvents });
 
     await waitFor(() => expect(result.current).toEqual([]));
-    expect(mockGetDayScheduleConflicts).toHaveBeenCalledTimes(2);
+    expect(mockApi).toHaveBeenCalledTimes(2);
+    expect(mockApi).toHaveBeenLastCalledWith(dayScheduleConflicts, {
+      params: { tripId: "trip-1" },
+      body: { events: updatedEvents, transitMode: "drive", walkThresholdMeters: null },
+    });
+  });
+
+  it("ignores a late response for events that have since changed", async () => {
+    let resolveStale: ((conflicts: ScheduleConflict[]) => void) | undefined;
+    mockApi.mockReturnValueOnce(
+      new Promise<ScheduleConflict[]>((resolve) => {
+        resolveStale = resolve;
+      })
+    );
+    const latest = { ...conflict, travelTimeSeconds: 900 };
+    mockApi.mockResolvedValueOnce([latest]);
+    const events = makeEvents();
+    const { result, rerender } = renderHook(
+      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, 2, "trip-1", "drive", null),
+      { initialProps: { eventsArg: events } }
+    );
+
+    rerender({ eventsArg: [events[0], { ...events[1], startAt: "2026-07-15T11:00:00Z" }] });
+    await waitFor(() => expect(result.current).toEqual([latest]));
+    await act(async () => {
+      resolveStale?.([conflict]);
+    });
+
+    expect(mockApi).toHaveBeenCalledTimes(2);
+    expect(result.current).toEqual([latest]);
   });
 });

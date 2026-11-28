@@ -87,14 +87,13 @@ vi.mock("@dnd-kit/utilities", () => ({
   CSS: { Transform: { toString: vi.fn(() => undefined) } },
 }));
 
-vi.mock("@/lib/api/client", async (original) => ({
-  ...(await original<typeof import("@/lib/api/client")>()),
-  api: vi.fn().mockResolvedValue({ status: "unavailable" }),
-}));
-
-vi.mock("@/lib/route-client", () => ({
-  getDayScheduleConflicts: vi.fn().mockResolvedValue([]),
-}));
+vi.mock("@/lib/api/client", async (original) => {
+  const { dayScheduleConflicts } = await import("@/lib/api/contract/routing");
+  return {
+    ...(await original<typeof import("@/lib/api/client")>()),
+    api: vi.fn(async (endpoint: unknown) => (endpoint === dayScheduleConflicts ? [] : { status: "unavailable" })),
+  };
+});
 
 vi.mock("./checklist-item", () => ({
   ChecklistItem: ({ checklist, isDraft, onCommitDraft, onCancelDraft, onToggleItem }: MockChecklistItemProps) => {
