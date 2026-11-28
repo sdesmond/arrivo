@@ -145,13 +145,7 @@ export function DayCardBody({
     if (propIds === optimisticIds) setOptimisticOrder(null);
   }, [propTimelineItems, optimisticOrder]);
 
-  const conflicts = useScheduleConflicts(
-    conflictEvents,
-    conflictEvents.filter((event) => event.locationLat != null && event.locationLng != null).length,
-    tripId,
-    tripTransitMode,
-    walkThresholdMeters
-  );
+  const conflicts = useScheduleConflicts(conflictEvents, tripId, tripTransitMode, walkThresholdMeters);
   const conflictingEventIds = useMemo(() => new Set(conflicts.map((conflict) => conflict.currentEventId)), [conflicts]);
   const conflictingEventNames = useMemo(() => {
     const eventsById = new Map(day.events.map((event) => [event.id, event]));

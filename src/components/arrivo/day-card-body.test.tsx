@@ -155,6 +155,28 @@ const day: DayItinerary = {
   checklists: [{ id: "checklist-1", tripDayId: "day-1", position: 2, items: [] }],
 };
 
+// Conflicts are only queried for events that have coordinates and both times.
+const timedStops = [
+  {
+    id: "event-1",
+    name: "Museum",
+    position: 0,
+    locationLat: 48.85,
+    locationLng: 2.35,
+    startAt: "2026-06-01T09:00:00Z",
+    endAt: "2026-06-01T09:30:00Z",
+  },
+  {
+    id: "event-2",
+    name: "Cafe",
+    position: 1,
+    locationLat: 48.86,
+    locationLng: 2.36,
+    startAt: "2026-06-01T09:35:00Z",
+    endAt: "2026-06-01T10:30:00Z",
+  },
+];
+
 const linkedOnlyDay: DayItinerary = {
   id: "day-2",
   dayNumber: 2,
@@ -401,13 +423,7 @@ describe("DayCardBody", () => {
 
   it("renders the schedule conflict badge and passes conflicting ids to DayCardDnd when conflicts exist", async () => {
     routing.conflicts.mockResolvedValueOnce([tightConnection]);
-    const locatedDay: DayItinerary = {
-      ...day,
-      events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
-      ],
-    };
+    const locatedDay: DayItinerary = { ...day, events: timedStops };
 
     render(
       <DayCardBody
@@ -426,13 +442,7 @@ describe("DayCardBody", () => {
 
   it("navigates with a focus param for the first conflicting event when the day-level conflict button is clicked", async () => {
     routing.conflicts.mockResolvedValueOnce([tightConnection]);
-    const locatedDay: DayItinerary = {
-      ...day,
-      events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
-      ],
-    };
+    const locatedDay: DayItinerary = { ...day, events: timedStops };
 
     render(
       <DayCardBody
@@ -452,13 +462,7 @@ describe("DayCardBody", () => {
   });
 
   it("recalculates conflicts with the optimistic event order", async () => {
-    const locatedDay: DayItinerary = {
-      ...day,
-      events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
-      ],
-    };
+    const locatedDay: DayItinerary = { ...day, events: timedStops };
 
     render(
       <DayCardBody
@@ -498,13 +502,7 @@ describe("DayCardBody", () => {
   });
 
   it("does not render the schedule conflict badge when there are zero conflicts", async () => {
-    const locatedDay: DayItinerary = {
-      ...day,
-      events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
-      ],
-    };
+    const locatedDay: DayItinerary = { ...day, events: timedStops };
 
     render(
       <DayCardBody
@@ -518,6 +516,7 @@ describe("DayCardBody", () => {
     );
 
     await waitFor(() => expect(screen.getByTestId("day-route-strip")).toHaveTextContent("unavailable"));
+    expect(callsFor(dayScheduleConflicts)).toHaveLength(1);
     expect(screen.queryByText(/tight connection/)).not.toBeInTheDocument();
     expect(screen.getByTestId("conflicting-event-ids")).toHaveTextContent("");
   });

@@ -50,22 +50,60 @@ describe("useScheduleConflicts", () => {
     mockApi.mockResolvedValue([conflict]);
   });
 
-  it("returns no conflicts and does not fetch with fewer than two located events", () => {
-    const { result } = renderHook(() => useScheduleConflicts(makeEvents().slice(0, 1), 1, "trip-1", "drive", null));
+  it("returns no conflicts and does not fetch with fewer than two events", () => {
+    const { result } = renderHook(() => useScheduleConflicts(makeEvents().slice(0, 1), "trip-1", "drive", null));
+
+    expect(result.current).toEqual([]);
+    expect(mockApi).not.toHaveBeenCalled();
+  });
+
+  it("posts only the events with coordinates, a start and an end", async () => {
+    const [hotel, museum] = makeEvents();
+    const linkedReservation: TripEvent = {
+      id: "linked-306ce8fb-4cac-4fd2-8bba-7ef8f75bf106",
+      name: "Flight TP 202",
+      linkedReservationId: "306ce8fb-4cac-4fd2-8bba-7ef8f75bf106",
+      reservationType: "flight",
+      startAt: "2026-07-15T07:00:00Z",
+      endAt: "2026-07-15T08:00:00Z",
+      position: 0,
+    };
+    const events: TripEvent[] = [
+      linkedReservation,
+      hotel,
+      { ...hotel, id: "no-latitude", locationLat: undefined },
+      { ...hotel, id: "no-longitude", locationLng: undefined },
+      { ...hotel, id: "no-start", startAt: undefined },
+      { ...hotel, id: "no-end", endAt: undefined },
+      museum,
+    ];
+    const { result } = renderHook(() => useScheduleConflicts(events, "trip-1", "drive", null));
+
+    await waitFor(() => expect(result.current).toEqual([conflict]));
+    expect(mockApi).toHaveBeenCalledExactlyOnceWith(dayScheduleConflicts, {
+      params: { tripId: "trip-1" },
+      body: { events: [hotel, museum], transitMode: "drive", walkThresholdMeters: null },
+    });
+  });
+
+  it("does not fetch when fewer than two events have coordinates and both times", () => {
+    const [hotel, museum] = makeEvents();
+    const events = [hotel, { ...museum, endAt: undefined }];
+    const { result } = renderHook(() => useScheduleConflicts(events, "trip-1", "drive", null));
 
     expect(result.current).toEqual([]);
     expect(mockApi).not.toHaveBeenCalled();
   });
 
   it("returns no conflicts and does not fetch without a tripId", () => {
-    const { result } = renderHook(() => useScheduleConflicts(makeEvents(), 2, undefined, "drive", null));
+    const { result } = renderHook(() => useScheduleConflicts(makeEvents(), undefined, "drive", null));
 
     expect(result.current).toEqual([]);
     expect(mockApi).not.toHaveBeenCalled();
   });
 
   it("returns no conflicts and does not fetch without a transit mode", () => {
-    const { result } = renderHook(() => useScheduleConflicts(makeEvents(), 2, "trip-1", null, null));
+    const { result } = renderHook(() => useScheduleConflicts(makeEvents(), "trip-1", null, null));
 
     expect(result.current).toEqual([]);
     expect(mockApi).not.toHaveBeenCalled();
@@ -73,7 +111,7 @@ describe("useScheduleConflicts", () => {
 
   it("queries the conflicts contract without an idempotency key and returns its conflicts", async () => {
     const events = makeEvents();
-    const { result } = renderHook(() => useScheduleConflicts(events, 2, "trip-1", "drive", undefined));
+    const { result } = renderHook(() => useScheduleConflicts(events, "trip-1", "drive", undefined));
 
     await waitFor(() => expect(result.current).toEqual([conflict]));
     expect(mockApi).toHaveBeenCalledExactlyOnceWith(dayScheduleConflicts, {
@@ -84,7 +122,7 @@ describe("useScheduleConflicts", () => {
 
   it("forwards a numeric walk threshold", async () => {
     const events = makeEvents();
-    const { result } = renderHook(() => useScheduleConflicts(events, 2, "trip-1", "drive", 400));
+    const { result } = renderHook(() => useScheduleConflicts(events, "trip-1", "drive", 400));
 
     await waitFor(() => expect(result.current).toEqual([conflict]));
     expect(mockApi).toHaveBeenCalledExactlyOnceWith(dayScheduleConflicts, {
@@ -95,7 +133,7 @@ describe("useScheduleConflicts", () => {
 
   it("falls back to no conflicts when the request rejects", async () => {
     const { result, rerender } = renderHook(
-      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, 2, "trip-1", "drive", null),
+      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, "trip-1", "drive", null),
       { initialProps: { eventsArg: makeEvents() } }
     );
     await waitFor(() => expect(result.current).toEqual([conflict]));
@@ -111,7 +149,7 @@ describe("useScheduleConflicts", () => {
   it("re-fetches when the underlying events change", async () => {
     const events = makeEvents();
     const { result, rerender } = renderHook(
-      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, 2, "trip-1", "drive", null),
+      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, "trip-1", "drive", null),
       { initialProps: { eventsArg: events } }
     );
 
@@ -140,7 +178,7 @@ describe("useScheduleConflicts", () => {
     mockApi.mockResolvedValueOnce([latest]);
     const events = makeEvents();
     const { result, rerender } = renderHook(
-      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, 2, "trip-1", "drive", null),
+      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, "trip-1", "drive", null),
       { initialProps: { eventsArg: events } }
     );
 

@@ -10,6 +10,12 @@ interface ConflictState {
   conflicts: ScheduleConflict[];
 }
 
+// The server only compares these. Linked reservation entries have no coordinates, and their non-UUID ids would get the
+// whole query rejected.
+function isRoutable(event: TripEvent): boolean {
+  return event.locationLat != null && event.locationLng != null && event.startAt != null && event.endAt != null;
+}
+
 function getConflictsKey(
   events: TripEvent[],
   tripId: string | undefined,
@@ -29,20 +35,24 @@ function getConflictsKey(
 
 export function useScheduleConflicts(
   events: TripEvent[],
-  locatedEventCount: number,
   tripId: string | undefined,
   tripTransitMode: TransitMode | null | undefined,
   walkThresholdMeters: number | null | undefined
 ): ScheduleConflict[] {
   const conflictsKey = getConflictsKey(events, tripId, tripTransitMode, walkThresholdMeters);
+  const routableEventCount = events.filter(isRoutable).length;
   const [conflictState, setConflictState] = useState<ConflictState>(() => ({ key: conflictsKey, conflicts: [] }));
 
   useEffect(() => {
-    if (locatedEventCount < 2 || !tripId || !tripTransitMode) return;
+    if (routableEventCount < 2 || !tripId || !tripTransitMode) return;
     let active = true;
     void api(dayScheduleConflicts, {
       params: { tripId },
-      body: { events, transitMode: tripTransitMode, walkThresholdMeters: walkThresholdMeters ?? null },
+      body: {
+        events: events.filter(isRoutable),
+        transitMode: tripTransitMode,
+        walkThresholdMeters: walkThresholdMeters ?? null,
+      },
     })
       .then((result) => {
         if (active) setConflictState({ key: conflictsKey, conflicts: result });
@@ -53,7 +63,7 @@ export function useScheduleConflicts(
     return () => {
       active = false;
     };
-  }, [events, locatedEventCount, conflictsKey, tripId, tripTransitMode, walkThresholdMeters]);
+  }, [events, routableEventCount, conflictsKey, tripId, tripTransitMode, walkThresholdMeters]);
 
   return conflictState.key === conflictsKey ? conflictState.conflicts : [];
 }
