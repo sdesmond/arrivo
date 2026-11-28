@@ -1,8 +1,9 @@
-import { expect } from "@playwright/test";
+import { expect, type Page, type Request, type Response } from "@playwright/test";
+import type { ScheduleConflict } from "../../../src/data/types";
 import { routeCache } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
 import { e2eTripDateTime } from "../e2e-seed-data";
-import { Before, Then, When } from "../fixtures";
+import { Before, Given, Then, When } from "../fixtures";
 
 interface Coords {
   lat: number;
@@ -157,6 +158,41 @@ Before({ tags: "@trip-with-freeform-between-located-items" }, async ({ scenario 
       setCurrent: true,
     },
   });
+});
+
+function isScheduleConflictsRequest(request: Request): boolean {
+  return (
+    request.method() === "POST" && /\/api\/v1\/trips\/[^/]+\/routing\/conflicts$/.test(new URL(request.url()).pathname)
+  );
+}
+
+const conflictResponses = new WeakMap<Page, Response[]>();
+
+Given("I am watching schedule conflict requests", async ({ page }) => {
+  const responses: Response[] = [];
+  conflictResponses.set(page, responses);
+  page.on("response", (response) => {
+    if (isScheduleConflictsRequest(response.request())) responses.push(response);
+  });
+});
+
+async function succeededConflicts(page: Page): Promise<ScheduleConflict[]> {
+  const responses = conflictResponses.get(page);
+  await expect.poll(() => responses?.length).toBeGreaterThan(0);
+  const response = responses![0];
+  expect(response.status()).toBe(200);
+  expect(await response.request().headerValue("idempotency-key")).toBeNull();
+  return response.json();
+}
+
+Then("a versioned schedule conflict query returns one conflict without an idempotency key", async ({ page }) => {
+  expect(await succeededConflicts(page)).toEqual([
+    expect.objectContaining({ eventIndex: 1, travelTimeSeconds: 1200, scheduledGapSeconds: 300 }),
+  ]);
+});
+
+Then("a versioned schedule conflict query returns no conflicts without an idempotency key", async ({ page }) => {
+  expect(await succeededConflicts(page)).toEqual([]);
 });
 
 Then("the schedule conflict badge is visible", async ({ page }) => {
