@@ -123,10 +123,9 @@ context: []
 
 - `npx vitest run src/lib/api src/app/api/v1/trips src/components/arrivo/use-schedule-conflicts.test.ts src/components/arrivo/day-card-body.test.tsx src/components/arrivo/day-card.test.tsx scripts/feature-map.test.mjs` -- expected: pass
 - `npm run test:e2e:affected` -- expected: pass, including `schedule-conflict.feature`
-- After review patches (tests, docs, one rename): plan Vitest command PASS (55 files, 652 tests); lint PASS (0 errors, 7 warnings); TypeScript PASS; affected E2E not rerun, held until the user asks because of the low-memory stop below.
-- **Build-validator result:** Not passed; no pass marker recorded. Results below are from before the review patches.
+- **Build-validator result:** PASS on 2026-11-28 at `6f12f680`.
   - Lint: PASS (0 errors, 7 warnings)
   - TypeScript: PASS
   - Production build: PASS
-  - Coverage: PASS (8654 tests; lines 98.43%, functions 97.85%, branches 94.6%)
-  - Affected E2E: blocked. First complete run: 893 passed, 1 failed (`reservations.feature`, "A lodging reservation and its budget survive reload until the lodging is deleted", timeout waiting for the Currency button); all `schedule-conflict` scenarios passed, and the failed scenario passed when run alone. The confirmation rerun was stopped by Claude Code for low system memory (678 passed, 216 failed with browser and worker crashes) and was not restarted.
+  - Coverage: PASS (535 files, 8657 tests; lines 98.43%, functions 97.85%, branches 94.6%)
+  - E2E: PASS (895 scenarios, 0 failed). Scoped to every change on the branch since `26fe18e9`, because the clean-tree affected run would have covered only the last, docs-only commit.

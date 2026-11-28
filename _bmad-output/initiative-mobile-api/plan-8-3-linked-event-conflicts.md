@@ -47,10 +47,9 @@ context: []
 
 - `npx vitest run src/components/arrivo/use-schedule-conflicts.test.ts src/components/arrivo/day-card-body.test.tsx src/components/arrivo/day-card.test.tsx scripts/feature-map.test.mjs` -- expected: pass
 - `npm run test:e2e:affected` -- expected: pass, including `schedule-conflict.feature`
-- **Build-validator result:** Not run; no pass marker recorded.
+- **Build-validator result:** PASS on 2026-11-28 at `6f12f680`.
   - Lint: PASS (0 errors, 7 warnings)
   - TypeScript: PASS
-  - Component tests (`src/components/arrivo`): PASS (203 files, 3120 tests); feature-map tests: PASS
-  - Production build: PASS (built by the E2E runner)
-  - Coverage: not run
-  - E2E: `@feat:schedule-conflict` PASS (7 scenarios). The affected suite was not run: held until the user asks, after the earlier low-memory stop.
+  - Production build: PASS
+  - Coverage: PASS (535 files, 8657 tests; lines 98.43%, functions 97.85%, branches 94.6%)
+  - E2E: PASS (895 scenarios, 0 failed). Scoped to every change on the branch since `26fe18e9`, because the clean-tree affected run would have covered only the last, docs-only commit.
