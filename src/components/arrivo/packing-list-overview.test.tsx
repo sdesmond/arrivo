@@ -2,6 +2,7 @@ import { expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PackingListOverview } from "./packing-list-overview";
+import { TripEditAccessProvider } from "./trip-edit-access";
 it("opens a list and shows only non-label item counts", async () => {
   const onOpen = vi.fn();
   render(
@@ -137,4 +138,23 @@ it("ends the rename override when the stored name changes", async () => {
     <PackingListOverview {...props} packingLists={[{ id: "list", tripId: "trip", name: "Theirs", position: 0 }]} />
   );
   expect(screen.getByRole("button", { name: 'Open "Theirs"' })).toBeInTheDocument();
+});
+
+it("lets a viewer open a list without rename or delete controls", () => {
+  render(
+    <TripEditAccessProvider canEdit={false}>
+      <PackingListOverview
+        packingLists={[{ id: "list", tripId: "trip", name: "Bag", position: 0 }]}
+        packingItems={[]}
+        onOpen={vi.fn()}
+        onCreated={vi.fn()}
+        onCreateList={vi.fn()}
+        onRenameList={vi.fn()}
+        onDeleteList={vi.fn()}
+      />
+    </TripEditAccessProvider>
+  );
+  expect(screen.getByRole("button", { name: 'Open "Bag"' })).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: 'Rename "Bag"' })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: 'Delete "Bag"' })).not.toBeInTheDocument();
 });

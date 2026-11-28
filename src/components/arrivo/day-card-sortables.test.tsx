@@ -43,8 +43,9 @@ vi.mock("./checklist-item", () => ({
   ),
 }));
 
-import { SortablePlaceRow, SortableNoteItem, SortableChecklistItem } from "./day-card-sortables";
+import { SortablePlaceRow, SortableNoteItem, SortableChecklistItem, DragGripPreview } from "./day-card-sortables";
 import { TripEditAccessProvider } from "./trip-edit-access";
+import { IconSize } from "@/lib/size-tokens";
 
 beforeEach(() => {
   for (const key of Object.keys(isDraggingById)) delete isDraggingById[key];
@@ -126,6 +127,46 @@ describe("day-card-sortables", () => {
   });
 });
 
+describe("day-card-sortables drag handle names", () => {
+  it("names each drag handle after its row", () => {
+    const { getByLabelText } = render(
+      <>
+        <SortablePlaceRow place={{ id: "ev-n", name: "Museum", position: 0 }} onUpdate={vi.fn()} onDelete={vi.fn()} />
+        <SortableNoteItem note={{ id: "n-n", content: "Pack bags\nand passports", position: 1 }} />
+        <SortableChecklistItem checklist={{ id: "cl-n", tripDayId: "d", position: 2, title: "Beach", items: [] }} />
+      </>
+    );
+
+    for (const name of ["Reorder Museum", "Reorder Pack bags", "Reorder Beach"]) {
+      expect(getByLabelText(name)).toHaveAttribute("title", "Drag to reorder");
+    }
+  });
+
+  it("shortens a long note and names untitled rows by their kind", () => {
+    const { getByLabelText } = render(
+      <>
+        <SortablePlaceRow place={{ id: "ev-u", name: "", position: 0 }} onUpdate={vi.fn()} onDelete={vi.fn()} />
+        <SortableNoteItem note={{ id: "n-l", content: "a".repeat(60), position: 1 }} />
+        <SortableChecklistItem checklist={{ id: "cl-u", tripDayId: "d", position: 2, items: [] }} />
+      </>
+    );
+
+    expect(getByLabelText("Reorder event")).toBeInTheDocument();
+    expect(getByLabelText(`Reorder ${"a".repeat(40)}…`)).toBeInTheDocument();
+    expect(getByLabelText("Reorder checklist")).toBeInTheDocument();
+  });
+
+  it("draws an inert, hidden grip the size of a real one for the drag preview", () => {
+    const { container } = render(<DragGripPreview />);
+    const grip = container.firstElementChild as HTMLElement;
+
+    expect(grip).toHaveAttribute("aria-hidden", "true");
+    expect(grip).toHaveClass("size-11", "items-center", "justify-center");
+    expect(grip).not.toHaveAttribute("title");
+    expect(grip.querySelector("svg")).toHaveAttribute("width", String(IconSize.rowAction));
+  });
+});
+
 describe("day-card-sortables for a viewer", () => {
   function renderAsViewer(ui: React.ReactElement) {
     return render(<TripEditAccessProvider canEdit={false}>{ui}</TripEditAccessProvider>);
@@ -155,22 +196,23 @@ describe("day-card-sortables for a viewer", () => {
     expect(sortableCalls[0].disabled).toBe(false);
     expect(getByTestId("place-row-ev-e")).not.toBeEmptyDOMElement();
   });
+
+  it("gives the drag handle a centred 44px target with a row-action-sized grip", () => {
+    const { getByTitle } = render(
+      <SortablePlaceRow place={{ id: "ev-h", name: "X", position: 0 }} onUpdate={vi.fn()} onDelete={vi.fn()} />
+    );
+    const handle = getByTitle("Drag to reorder");
+    expect(handle).toHaveClass("size-11", "items-center", "justify-center");
+    expect(handle.querySelector("svg")).toHaveAttribute("width", String(IconSize.rowAction));
+  });
 });
 
-it("sizes actual checklist listener target to 44px without changing other row targets", () => {
+it("puts the checklist drag listeners on the 44px grip", () => {
   const checklist = render(
     <SortableChecklistItem checklist={{ id: "touch-list", tripDayId: "day", position: 0, items: [] }} />
   );
   const target = checklist.getByTestId("checklist-item-touch-list").firstElementChild as HTMLElement;
-  expect(target).toHaveStyle({ width: "44px", height: "44px" });
+  expect(target).toHaveClass("size-11");
   fireEvent.pointerDown(target);
   expect(dragStart).toHaveBeenCalled();
-  const place = render(
-    <SortablePlaceRow
-      place={{ id: "place-target", name: "Place", position: 0 }}
-      onUpdate={vi.fn()}
-      onDelete={vi.fn()}
-    />
-  );
-  expect(place.getByTestId("place-row-place-target").firstElementChild).not.toHaveStyle({ width: "44px" });
 });

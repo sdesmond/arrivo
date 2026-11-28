@@ -5,6 +5,7 @@ import type { ReactElement } from "react";
 import { ChevronLeft } from "lucide-react";
 import { PackingListOverview } from "./packing-list-overview";
 import { PackingListView } from "./packing-list-view";
+import { useCanEditTrip } from "./trip-edit-access";
 import type {
   PackingItem,
   PackingTemplate,
@@ -61,6 +62,7 @@ export function PackingListsView({
   onRenameList,
   onDeleteList,
 }: PackingListsViewProps): ReactElement {
+  const canEdit = useCanEditTrip();
   const [activeListId, setActiveListId] = useState<string | null>(null);
   const [pendingCreatedList, setPendingCreatedList] = useState<PendingCreatedList | null>(null);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
@@ -143,15 +145,19 @@ export function PackingListsView({
           />
         ) : (
           <h2
-            onClick={() => {
-              setTitleDraft(activeList.name);
-              setIsEditingTitle(true);
-            }}
+            onClick={
+              canEdit
+                ? () => {
+                    setTitleDraft(activeList.name);
+                    setIsEditingTitle(true);
+                  }
+                : undefined
+            }
             style={{
               fontWeight: 600,
               fontSize: "calc(15px * var(--font-scale))",
               color: "var(--fg)",
-              cursor: "pointer",
+              cursor: canEdit ? "pointer" : "default",
             }}
           >
             {pendingTitle?.listId === activeListId && pendingTitle.from === activeList.name

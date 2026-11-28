@@ -180,7 +180,7 @@ async function reopenChecklist(page: Page, title: string) {
   const checklist = page.locator('[id^="checklist-"]').filter({ hasText: title });
   await expect(checklist).toBeVisible({ timeout: 10_000 });
   if (!(await checklist.getByPlaceholder("Add an item…").isVisible()))
-    await checklist.getByRole("button").first().click();
+    await checklist.locator("button[aria-expanded]").click();
   return checklist;
 }
 

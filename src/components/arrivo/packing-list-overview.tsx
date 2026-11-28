@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { PackingListCreateForm } from "@/components/arrivo/packing-list-create-form";
 import { PackingListDeleteDialog, type PendingPackingListDelete } from "@/components/arrivo/packing-list-delete-dialog";
+import { useCanEditTrip } from "@/components/arrivo/trip-edit-access";
 import type { PackingItem, TripPackingList } from "@/data/types";
 import { cn } from "@/lib/utils";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
@@ -32,6 +33,7 @@ export function PackingListOverview({
   onRenameList,
   onDeleteList,
 }: PackingListOverviewProps) {
+  const canEdit = useCanEditTrip();
   const [pendingDelete, setPendingDelete] = useState<PendingPackingListDelete | null>(null);
   const [renameState, setRenameState] = useState<RenameState | null>(null);
   // Shows a committed rename while the stored name is still the one it replaced. A refresh (or another editor's
@@ -159,42 +161,46 @@ export function PackingListOverview({
                       {itemCount} items
                     </span>
                   )}
-                  <button
-                    aria-label={`Rename "${list.name}"`}
-                    title={`Rename "${list.name}"`}
-                    onClick={(evt) => {
-                      evt.stopPropagation();
-                      setRenameState({ listId: list.id, value: list.name });
-                    }}
-                    className="flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-surface-2"
-                    style={{
-                      color: "var(--fg-3)",
-                      border: "none",
-                      background: "none",
-                      cursor: "pointer",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Pencil size={14} strokeWidth={1.5} />
-                  </button>
-                  <button
-                    aria-label={`Delete "${list.name}"`}
-                    title={`Delete "${list.name}"`}
-                    onClick={(evt) => {
-                      evt.stopPropagation();
-                      handleDeleteRequest(list);
-                    }}
-                    className="flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-surface-2"
-                    style={{
-                      color: "var(--fg-3)",
-                      border: "none",
-                      background: "none",
-                      cursor: "pointer",
-                      flexShrink: 0,
-                    }}
-                  >
-                    <Trash2 size={14} strokeWidth={1.5} />
-                  </button>
+                  {canEdit && (
+                    <>
+                      <button
+                        aria-label={`Rename "${list.name}"`}
+                        title={`Rename "${list.name}"`}
+                        onClick={(evt) => {
+                          evt.stopPropagation();
+                          setRenameState({ listId: list.id, value: list.name });
+                        }}
+                        className="flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-surface-2"
+                        style={{
+                          color: "var(--fg-3)",
+                          border: "none",
+                          background: "none",
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Pencil size={14} strokeWidth={1.5} />
+                      </button>
+                      <button
+                        aria-label={`Delete "${list.name}"`}
+                        title={`Delete "${list.name}"`}
+                        onClick={(evt) => {
+                          evt.stopPropagation();
+                          handleDeleteRequest(list);
+                        }}
+                        className="flex size-11 items-center justify-center rounded-lg transition-colors hover:bg-surface-2"
+                        style={{
+                          color: "var(--fg-3)",
+                          border: "none",
+                          background: "none",
+                          cursor: "pointer",
+                          flexShrink: 0,
+                        }}
+                      >
+                        <Trash2 size={14} strokeWidth={1.5} />
+                      </button>
+                    </>
+                  )}
                 </div>
               );
             })}

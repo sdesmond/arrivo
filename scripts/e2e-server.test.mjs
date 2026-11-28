@@ -15,6 +15,8 @@ describe("E2E production server settings", async () => {
       E2E_MODE: "true",
       E2E_MAPBOX_STUB: "true",
       E2E_UNSPLASH_STUB: "true",
+      E2E_UPDATE_STUB: "99.0.0",
+      UPDATE_CHECK: "true",
       STORAGE_PROVIDER: "local",
       STORAGE_LOCAL_ROOT_DIR: "store",
     });

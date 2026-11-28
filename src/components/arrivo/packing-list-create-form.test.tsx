@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PackingListCreateForm } from "./packing-list-create-form";
+import { TripEditAccessProvider } from "./trip-edit-access";
 
 function renderForm(overrides: Partial<React.ComponentProps<typeof PackingListCreateForm>> = {}) {
   const props = {
@@ -70,5 +71,26 @@ describe("PackingListCreateForm", () => {
     expect(screen.queryByRole("textbox", { name: "Packing list name" })).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "New List" }));
     expect(screen.getByRole("textbox", { name: "Packing list name" })).toHaveValue("");
+  });
+});
+
+describe("PackingListCreateForm — read-only", () => {
+  function renderViewer(hasLists: boolean) {
+    return render(
+      <TripEditAccessProvider canEdit={false}>
+        <PackingListCreateForm hasLists={hasLists} onCreateList={vi.fn()} onCreated={vi.fn()} />
+      </TripEditAccessProvider>
+    );
+  }
+
+  it("shows a shared-empty message without a create button when there are no lists", () => {
+    renderViewer(false);
+    expect(screen.getByText("No packing lists have been shared yet.")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "New List" })).not.toBeInTheDocument();
+  });
+
+  it("renders nothing beside existing lists", () => {
+    const { container } = renderViewer(true);
+    expect(container).toBeEmptyDOMElement();
   });
 });

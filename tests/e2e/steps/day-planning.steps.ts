@@ -242,6 +242,22 @@ Before({ tags: "@trip-with-three-reorder-events" }, async ({ scenario }) => {
   });
 });
 
+Before({ tags: "@trip-with-sortable-note-and-checklist" }, async ({ scenario }) => {
+  await scenario.materialize({
+    user: { setCurrent: true },
+    trip: {
+      mother: "threeDayTrip",
+      overrides: {
+        notes: [{ dayNumber: 1, position: 0, content: "Reorder note" }],
+        checklists: [
+          { dayNumber: 1, position: 1, title: "Reorder checklist", items: [{ text: "Sunscreen", position: 0 }] },
+        ],
+      },
+      setCurrent: true,
+    },
+  });
+});
+
 Before({ tags: "@day-append" }, async ({ scenario }) => {
   await scenario.materialize({
     user: { setCurrent: true },
@@ -729,6 +745,100 @@ Given("a day has events {string} and {string} in order", async ({ page }, first:
   await expect(page.locator('[id^="event-"]').filter({ hasText: second }).first()).toBeVisible();
 });
 
+async function expectLeadingHandleAtRest(page: Page, row: Locator, content: Locator) {
+  const dragHandle = row.getByTitle("Drag to reorder");
+  // Park the pointer away from every row so no hover state can reveal the handle
+  await page.mouse.move(0, 0);
+  await expectControlAtLeast44px(dragHandle);
+
+  // toBeVisible ignores opacity, so multiply it down the ancestor chain
+  await expect
+    .poll(() =>
+      dragHandle.evaluate((element) => {
+        let opacity = 1;
+        for (let node: Element | null = element; node; node = node.parentElement) {
+          opacity *= Number(getComputedStyle(node).opacity);
+        }
+        return opacity;
+      })
+    )
+    .toBe(1);
+
+  const handleBox = await dragHandle.boundingBox();
+  const contentBox = await content.boundingBox();
+  if (!handleBox || !contentBox) throw new Error("Could not locate the drag handle and row content");
+  expect(handleBox.x + handleBox.width).toBeLessThanOrEqual(contentBox.x);
+}
+
+Then("the drag handle for {string} is visible before its title without hovering", async ({ page }, name: string) => {
+  const row = page.locator('[id^="event-"]').filter({ hasText: name }).first();
+  await expectLeadingHandleAtRest(page, row, row.getByRole("button", { name, exact: true }));
+});
+
+Then("the note and checklist drag handles are visible before their content without hovering", async ({ page }) => {
+  const note = page.locator('[id^="note-"]').filter({ hasText: "Reorder note" });
+  await expectLeadingHandleAtRest(page, note, note.getByText("Reorder note"));
+  const checklist = page.locator('[id^="checklist-"]').filter({ hasText: "Reorder checklist" });
+  await expectLeadingHandleAtRest(page, checklist, checklist.getByText("Reorder checklist"));
+  await expectControlAtLeast44px(checklist.locator("button").first());
+});
+
+// Arm before the drop and await after it: reloading first would abort the still-in-flight PUT.
+async function armFirstDayOrderSave(page: Page, tripId: string) {
+  const path = `/api/v1/days/${await firstDayId(tripId)}/order`;
+  return { saved: waitForApiResponse(page, { method: "PUT", path }) };
+}
+
+When("I move the checklist above the note using the keyboard", async ({ page, scenario }) => {
+  const dragHandle = page.getByRole("button", { name: "Reorder Reorder checklist", exact: true });
+  const announcement = page.locator('[id^="DndLiveRegion"]');
+  await dragHandle.focus();
+  await page.keyboard.press("Space");
+  // dnd-kit starts listening for arrow keys only after the lift, so wait for each announcement
+  await expect(announcement.filter({ hasText: "Reorder checklist" })).toContainText("position 2 of 2");
+  // The first arrow press can land before the sensor is ready to move; repeating it is safe at the top of the list.
+  await expect(async () => {
+    await page.keyboard.press("ArrowUp");
+    await expect(announcement.filter({ hasText: "Reorder checklist" })).toContainText("position 1 of 2", {
+      timeout: 1_000,
+    });
+  }).toPass({ timeout: 10_000 });
+  const { saved } = await armFirstDayOrderSave(page, scenario.currentTrip!.id);
+  await page.keyboard.press("Space");
+  await saved;
+  await expect(dragHandle).toBeFocused();
+});
+
+When("I drag the checklist above the note by its handle", async ({ page, scenario }) => {
+  const dragHandle = page.locator('[id^="checklist-"]').getByTitle("Drag to reorder");
+  await dragHandle.scrollIntoViewIfNeeded();
+  const handleBox = await dragHandle.boundingBox();
+  const noteBox = await page.locator('[id^="note-"]').boundingBox();
+  if (!handleBox || !noteBox) throw new Error("Could not locate drag elements");
+
+  // A real mouse gesture, so a header painted over the handle would fail this step
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(noteBox.x + noteBox.width / 2, noteBox.y + noteBox.height / 2, { steps: 10 });
+  const { saved } = await armFirstDayOrderSave(page, scenario.currentTrip!.id);
+  await page.mouse.up();
+  await saved;
+});
+
+Then("the checklist should still be above the note after a reload", async ({ page }) => {
+  await reloadPage(page);
+  await openFirstDay(page);
+  const checklist = page.locator('[id^="checklist-"]');
+  const note = page.locator('[id^="note-"]');
+  await expect(checklist).toBeVisible({ timeout: 10_000 });
+  await expect(note).toBeVisible();
+  await expect(async () => {
+    const checklistBox = await checklist.boundingBox();
+    const noteBox = await note.boundingBox();
+    expect(checklistBox!.y).toBeLessThan(noteBox!.y);
+  }).toPass({ timeout: 10_000 });
+});
+
 async function dayIdOfEvent(page: Page, name: string): Promise<string> {
   const eventId = await eventIdOf(page.locator('[id^="event-"]').filter({ hasText: name }).first());
   const [row] = await withE2EDb((db) => db.select({ dayId: events.dayId }).from(events).where(eq(events.id, eventId)));
@@ -739,7 +849,6 @@ async function dayIdOfEvent(page: Page, name: string): Promise<string> {
 async function dragEventAbove(page: Page, source: string, target: string): Promise<void> {
   const sourceRow = page.locator('[id^="event-"]').filter({ hasText: source }).first();
   const targetRow = page.locator('[id^="event-"]').filter({ hasText: target }).first();
-  await sourceRow.hover();
   const dragHandle = sourceRow.locator('[aria-roledescription="sortable"]');
   await expect(dragHandle).toBeAttached({ timeout: 10_000 });
   await dragHandle.scrollIntoViewIfNeeded();
@@ -938,7 +1047,7 @@ When("I edit the note {string} to {string}", async ({ page }, oldContent: string
     method: "PATCH",
     path: `/api/v1/itinerary-notes/${await noteIdOf(noteEl)}`,
   });
-  await noteEl.getByRole("button", { name: oldContent }).click();
+  await noteEl.getByRole("button", { name: oldContent, exact: true }).click();
   const textarea = noteEl.locator("textarea");
   await textarea.fill(newContent);
   await page.keyboard.press("Enter");
@@ -997,7 +1106,8 @@ Then("the checklist should be visible on the timeline", async ({ page }) => {
 
 When("I check all items in the checklist", async ({ page }) => {
   const checklist = getLatestChecklist(page);
-  const header = checklist.getByRole("button").first();
+  // The first <button> element is the header; the drag handle before it is a span with a button role
+  const header = checklist.locator("button").first();
   const isExpanded = await checklist
     .locator('[placeholder="Add an item…"]')
     .isVisible()
@@ -1041,7 +1151,7 @@ When("I collapse the checklist", async ({ page }) => {
   }
   const isExpanded = await addInput.isVisible().catch(() => false);
   if (isExpanded) {
-    await checklist.getByRole("button").first().click();
+    await checklist.locator("button").first().click();
   }
 });
 
@@ -1110,7 +1220,7 @@ When("I clear the checklist title {string}", async ({ page }, title: string) => 
   const checklistId = await getChecklistId(checklist);
   // The reload collapsed the checklist; its title editor lives in the expanded body.
   if (!(await checklist.getByPlaceholder("Add an item…").isVisible())) {
-    await checklist.getByRole("button").first().click();
+    await checklist.locator("button[aria-expanded]").click();
   }
   const response = waitForApiResponse(page, { method: "PATCH", path: `/api/v1/checklists/${checklistId}` });
   await checklist.getByRole("button", { name: title, exact: true }).click();
@@ -1529,7 +1639,7 @@ Then("exactly one checklist with item {string} persists after reload", async ({ 
   // A reloaded checklist renders collapsed, so expand it to see its item.
   await expect(page.locator('[id^="checklist-"]')).toHaveCount(1);
   const checklist = getLatestChecklist(page);
-  await checklist.getByRole("button").first().click();
+  await checklist.locator("button[aria-expanded]").click();
   await expect(checklist.getByText(itemContent)).toBeVisible();
 });
 
@@ -1608,7 +1718,7 @@ Then("rapid checklist toggles stay visible and persist in FIFO order", async ({ 
   }
   await reloadPage(page);
   await openFirstDay(page);
-  await getLatestChecklist(page).getByRole("button").first().click();
+  await getLatestChecklist(page).locator("button[aria-expanded]").click();
   await expect(row.getByRole("button", { name: "Uncheck item", exact: true })).toBeVisible();
 });
 
@@ -1666,7 +1776,7 @@ Then("a failed checklist toggle rolls back and the next click persists", async (
   await response;
   await reloadPage(page);
   await openFirstDay(page);
-  await getLatestChecklist(page).getByRole("button").first().click();
+  await getLatestChecklist(page).locator("button[aria-expanded]").click();
   await expect(row.getByRole("button", { name: "Uncheck item", exact: true })).toBeVisible();
 });
 
@@ -1685,7 +1795,7 @@ async function reloadAndOpenLatestChecklist(page: Page): Promise<Locator> {
   await openFirstDay(page);
   const checklist = getLatestChecklist(page);
   if (!(await checklist.getByPlaceholder("Add an item…").isVisible()))
-    await checklist.getByRole("button").first().click();
+    await checklist.locator("button[aria-expanded]").click();
   await expect(checklist.getByPlaceholder("Add an item…")).toBeVisible();
   return checklist;
 }
