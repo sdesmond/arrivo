@@ -2,19 +2,19 @@
 
 Every endpoint under `/api/v1`, what it takes, what it returns and how it fails. The contracts in `src/lib/api/contract/*.ts` are the source of truth; `src/lib/api/api-reference.test.ts` fails when a route is added, removed or changes its `Idempotency-Key` support without this page following. Design decisions live in the ADRs: [contracts, replay, deadlines and uploads](decisions/adr-api-contracts.md), [authentication staging](decisions/adr-api-staged-auth.md), [client UUIDs and deletion records](decisions/adr-client-uuids-are-locked-before-the-trip-lock.md), [document scope](decisions/adr-documents-have-one-scope.md). The roadmap is [plans/mobile-api.md](plans/mobile-api.md).
 
-**Who can call it today.** Only the Arrivo web app. Requests authenticate with the Auth.js session cookie and must pass the same-origin check below, so another site or a native client cannot call it yet. App bearer tokens arrive with unified sessions (phase 6a in the plan); until then this page is for contributors and the future mobile client.
+**Who can call it today.** Only the Arrivo web app. Requests authenticate with the Auth.js session cookie and, except for the [map tile](#get-apiv1mapsstatic), must pass the same-origin check below, so another site or a native client cannot call it yet. App bearer tokens arrive with unified sessions (phase 6a in the plan); until then this page is for contributors and the future mobile client.
 
 ## Conventions
 
 ### Requests
 
-| Header                 | Required                                      | Notes                                                                                                                                                |
-| ---------------------- | --------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session cookie         | Every endpoint except `GET /api/v1/meta`      | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                |
-| `X-Arrivo-Client: web` | Every endpoint except `GET /api/v1/meta`      | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`.                                                                    |
-| Same origin            | Every endpoint except `GET /api/v1/meta`      | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.   |
-| `Content-Type`         | Every non-GET                                 | `application/json`, or `multipart/form-data` for the three document uploads and the cover image upload. Anything else is 403 `forbidden`.            |
-| `Idempotency-Key`      | Optional, only where an endpoint says **yes** | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key). |
+| Header                 | Required                                                                          | Notes                                                                                                                                                |
+| ---------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session cookie         | Every endpoint except `GET /api/v1/meta`                                          | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                |
+| `X-Arrivo-Client: web` | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`.                                                                    |
+| Same origin            | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.   |
+| `Content-Type`         | Every non-GET                                                                     | `application/json`, or `multipart/form-data` for the three document uploads and the cover image upload. Anything else is 403 `forbidden`.            |
+| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                     | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key). |
 
 - **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
@@ -26,7 +26,7 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 
 ### Responses
 
-Every response carries `Cache-Control: no-store`, except `GET /api/v1/trips/:tripId` (see its `ETag`). Success is `200` with the JSON body named under each endpoint, or `204` with no body. Optional fields are omitted when empty rather than sent as `null`.
+Every response carries `Cache-Control: no-store`, except `GET /api/v1/trips/:tripId` (see its `ETag`) and a successful [map tile](#get-apiv1mapsstatic). Success is `200` with the JSON body named under each endpoint (the map tile returns an image), or `204` with no body. Optional fields are omitted when empty rather than sent as `null`.
 
 A failure is always this envelope:
 
@@ -55,6 +55,7 @@ A failure is always this envelope:
 | 422    | `validation_failed`       | A field failed validation; see `fields`.                                                                                                                  |
 | 429    | `rate_limited`            | Too many requests; wait the `Retry-After` seconds.                                                                                                        |
 | 500    | `server_error`            | Unexpected failure. The message is always generic.                                                                                                        |
+| 502    | `upstream_error`          | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                               |
 | 503    | `deadline_exceeded`       | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                             |
 
 ### Roles
@@ -70,6 +71,7 @@ Per user, in fixed one-minute windows, held in the server's memory (a restart re
 | `api`            | 600/min | Every endpoint except `GET /api/v1/meta`                                                                                                                            |
 | `unsplashSearch` | 30/min  | `GET /api/v1/cover-images`, on top of `api`                                                                                                                         |
 | `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api`                                        |
+| `mapboxStatic`   | 120/min | `GET /api/v1/maps/static`, on top of `api`                                                                                                                          |
 | `mapboxRouting`  | 120/min | `POST /api/v1/trips/:tripId/routing/distance`, `POST /api/v1/trips/:tripId/routing/day-summary` and `POST /api/v1/trips/:tripId/routing/conflicts`, on top of `api` |
 
 ### Deadlines
@@ -742,11 +744,13 @@ Body: `{ "tripId": "<uuid>" }`. The stored file is removed after the delete comm
 
 Sets the cover to an image URL, typically a result from [cover image search](#get-apiv1cover-images).
 
-| Field                  | Type                     | Notes                                                                                          |
-| ---------------------- | ------------------------ | ---------------------------------------------------------------------------------------------- |
-| `coverImageUrl`        | string                   | Required. An `http(s)` URL, a built-in graphic or map cover, or this trip's own uploaded cover |
-| `coverPhotographer`    | string 1–200, or `null`  | Attribution; trimmed                                                                           |
-| `coverPhotographerUrl` | `http(s)` URL, or `null` | Attribution link                                                                               |
+| Field                  | Type                     | Notes                                                                                                                  |
+| ---------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `coverImageUrl`        | string                   | Required. An `http(s)` URL, a built-in graphic, a [map cover](#get-apiv1mapsstatic), or this trip's own uploaded cover |
+| `coverPhotographer`    | string 1–200, or `null`  | Attribution; trimmed                                                                                                   |
+| `coverPhotographerUrl` | `http(s)` URL, or `null` | Attribution link                                                                                                       |
+
+A map cover is the relative path `/api/v1/maps/static?lat=<lat>&lng=<lng>`, with those two query fields and no others, both in range. The earlier `/api/mapbox/static` path is 422; a trip still stored with it reads back with the new path.
 
 ### POST /api/v1/trips/:tripId/cover/image
 
@@ -818,6 +822,28 @@ Returns the details and coordinates of a suggestion.
 | `sessionToken` | string, 1–255  | Required; trimmed                  |
 
 500 when the server has no `MAPBOX_ACCESS_TOKEN`, Mapbox fails or takes over 10 seconds, or it returns no location with valid coordinates.
+
+## Maps
+
+### GET /api/v1/maps/static
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` image bytes with `Cache-Control: private, max-age=3600`
+
+Streams a 600x400 (@2x) outdoor map tile centred on a point, fetched from Mapbox with the server's token. It is the image behind a map cover. `Content-Type` is Mapbox's, or `image/jpeg` when it sends none.
+
+| Query | Type             | Notes    |
+| ----- | ---------------- | -------- |
+| `lat` | number, -90–90   | Required |
+| `lng` | number, -180–180 | Required |
+
+An `<img>` loads this URL and cannot send custom headers, so it differs from the other endpoints:
+
+- No `X-Arrivo-Client` or same-origin check. The session cookie is still required.
+- A success is privately cacheable for an hour. Failures are the usual envelope with `no-store`.
+- The request [deadline](#deadlines) does not apply: there is no 503 `deadline_exceeded`, and the server sets no time limit on the Mapbox fetch.
+- Other query fields are ignored, and the first value of a repeated `lat` or `lng` is used.
+
+A signed-in request spends the `api` bucket. It spends `mapboxStatic` only once it has passed that limit and carries no `Idempotency-Key`, and does so before the coordinates are checked, so refused coordinates still count. 400 `bad_request` for an `Idempotency-Key` header. 422 `validation_failed` names `lat` or `lng`. 500 `server_error` when the server has no `MAPBOX_ACCESS_TOKEN`. 502 `upstream_error` ("Could not load map tile.") when Mapbox cannot be reached, refuses the request or returns nothing.
 
 ## Routing
 

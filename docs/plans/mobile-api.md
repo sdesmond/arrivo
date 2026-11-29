@@ -97,8 +97,8 @@ and an OpenAPI generator over `z.toJSONSchema` are deferred to the mobile phase.
 - maps typed errors to the envelope, and sets `Cache-Control: no-store`.
 
 `/api/v1` goes into `PUBLIC_PATHS` in `src/proxy.ts`. Otherwise an expired session gets an HTML redirect instead of a 401. Handlers authenticate instead, enforced by a unit test that walks `src/app/api/v1/**/route.ts` and fails if any
-exported handler isn't built with `apiRoute`. Only a short explicit list is exempt (`meta`, and later the mobile token
-endpoints).
+exported handler isn't built with `apiRoute`. Only a short explicit list is exempt (`meta`, the map tile
+`GET /api/v1/maps/static`, and later the mobile token endpoints).
 
 ### 4. Web authentication and CSRF
 

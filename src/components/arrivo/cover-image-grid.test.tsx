@@ -13,7 +13,7 @@ const image: CoverImageSearchResult = {
 
 function renderGrid(overrides: Partial<CoverImageGridProps> = {}) {
   const props: CoverImageGridProps = {
-    mapTileUrl: "/api/mapbox/static?lng=2&lat=48",
+    mapTileUrl: "/api/v1/maps/static?lng=2&lat=48",
     mapLabel: "Map view of Paris",
     images: [image],
     hasError: false,
@@ -33,7 +33,7 @@ describe("CoverImageGrid", () => {
     fireEvent.click(screen.getByRole("button", { name: "Map view of Paris" }));
 
     expect(screen.getByTitle("Map view")).toBeInTheDocument();
-    expect(props.onImageSelected).toHaveBeenCalledWith("/api/mapbox/static?lng=2&lat=48");
+    expect(props.onImageSelected).toHaveBeenCalledWith("/api/v1/maps/static?lng=2&lat=48");
   });
 
   it("selects a photo with its photographer metadata", () => {

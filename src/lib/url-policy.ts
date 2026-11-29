@@ -43,7 +43,7 @@ function isKnownGraphicCover(value: string): boolean {
   );
 }
 
-const MAP_TILE_COVER_PATH = "/api/mapbox/static";
+export const MAP_TILE_COVER_PATH = "/api/v1/maps/static";
 
 // The picker's map view saves this same-origin tile URL; the route proxies Mapbox with the server token.
 function isMapTileCover(value: string): boolean {

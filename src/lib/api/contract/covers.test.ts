@@ -26,16 +26,20 @@ it.each([
   "http://example.com/photo.jpg",
   deriveGraphicCover("Paris"),
   `/api/storage/trip-covers/${tripId}/cover.png`,
-  "/api/mapbox/static?lng=2.3522&lat=48.8566",
+  "/api/v1/maps/static?lng=2.3522&lat=48.8566",
 ])("preserves picker URL %s", (coverImageUrl) => {
   expect(setTripCover.body.parse({ coverImageUrl })).toEqual({ coverImageUrl });
 });
-it.each(["javascript:alert(1)", "//host/image", "https://bad host/image", "/api/storage/unknown", "graphic:nope"])(
-  "rejects unsafe cover %s",
-  (coverImageUrl) => {
-    expect(setTripCover.body.safeParse({ coverImageUrl }).success).toBe(false);
-  }
-);
+it.each([
+  "javascript:alert(1)",
+  "//host/image",
+  "https://bad host/image",
+  "/api/storage/unknown",
+  "graphic:nope",
+  "/api/mapbox/static?lng=2.3522&lat=48.8566",
+])("rejects unsafe cover %s", (coverImageUrl) => {
+  expect(setTripCover.body.safeParse({ coverImageUrl }).success).toBe(false);
+});
 it("keeps attribution optional but checks any supplied photographer URL", () => {
   expect(
     setTripCover.body.parse({

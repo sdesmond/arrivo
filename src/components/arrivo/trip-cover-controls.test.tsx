@@ -165,7 +165,8 @@ describe("TripCoverControls", () => {
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
-            coverImageUrl: "/api/mapbox/static?lng=2.347&lat=48.859",
+            coverImageUrl: "/api/v1/maps/static?lng=2.347&lat=48.859",
+            coverPhotographer: "Ada",
           },
         })}
         nowISO="2026-07-01T00:00:00Z"

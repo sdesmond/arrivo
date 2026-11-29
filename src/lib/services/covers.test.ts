@@ -196,7 +196,7 @@ it("accepts every cover type the policy allows, such as a PNG", async () => {
 it.each([
   "https://images.unsplash.com/old",
   "graphic:blue/dots/plane",
-  "/api/mapbox/static?lng=1&lat=2",
+  "/api/v1/maps/static?lng=1&lat=2",
   `/api/storage/trip-covers/423e4567-e89b-12d3-a456-426614174000/map.png`,
   `/api/storage/trip-documents/${tripId}/map.png`,
 ])("never queues a previous cover that is not this trip's own file (%s)", async (coverImageUrl) => {

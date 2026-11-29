@@ -82,13 +82,3 @@ export function assertWithinRateLimit(bucket: RateLimitBucket, userId: string): 
   const result = checkRateLimit(bucket, userId, RATE_LIMITS[bucket]);
   if (result.limited) throw new RateLimitError(result.retryAfterSeconds);
 }
-
-/** For route handlers: a 429 to return when the budget is spent, otherwise null. */
-export function rateLimitedResponse(bucket: RateLimitBucket, userId: string): Response | null {
-  const result = checkRateLimit(bucket, userId, RATE_LIMITS[bucket]);
-  if (!result.limited) return null;
-  return new Response("Too many requests. Try again in a moment.", {
-    status: 429,
-    headers: { "Retry-After": String(result.retryAfterSeconds) },
-  });
-}

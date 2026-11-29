@@ -230,7 +230,7 @@ describe("CoverImagePickerSearchTab", () => {
     });
 
     await user.click(screen.getByTitle("Map view"));
-    expect(onImageSelected).toHaveBeenCalledWith(expect.stringContaining("/api/mapbox/static"));
+    expect(onImageSelected).toHaveBeenCalledWith(expect.stringContaining("/api/v1/maps/static"));
     expect(onImageSelected).toHaveBeenCalledWith(expect.stringContaining("lng=2.347"));
     expect(onImageSelected).toHaveBeenCalledWith(expect.stringContaining("lat=48.859"));
   });

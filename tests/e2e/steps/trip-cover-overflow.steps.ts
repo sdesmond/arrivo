@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { Given, Then, When } from "../fixtures";
 import { waitForApiResponse } from "../api-response";
 import { eq } from "drizzle-orm";
@@ -33,6 +33,18 @@ async function applyFirstStubCoverPhoto(page: Page): Promise<void> {
   await stubPhotoButton.click();
   await saved;
   await expect(pickerDialog).not.toBeVisible();
+}
+
+async function expectImageRendered(image: Locator): Promise<void> {
+  await expect
+    .poll(
+      () =>
+        image.evaluate(
+          (element) => element instanceof HTMLImageElement && element.complete && element.naturalWidth > 0
+        ),
+      { timeout: 10_000 }
+    )
+    .toBe(true);
 }
 
 async function openCoverOptionsMenu(page: Page): Promise<void> {
@@ -101,10 +113,6 @@ When("I open the cover picker from the cover options menu", async ({ page }) => 
 });
 
 When("I select the Paris map from the cover search", async ({ page }) => {
-  await page.route(
-    (url) => url.pathname === "/api/mapbox/static",
-    (route) => route.fulfill({ contentType: "image/png", body: COVER_UPLOAD_PNG })
-  );
   const pickerDialog = page.getByRole("dialog");
   await pickerDialog.getByRole("tab", { name: "Search" }).click();
 
@@ -133,10 +141,11 @@ When("I select the Paris map from the cover search", async ({ page }) => {
 Then("the Paris map cover persists after reload", async ({ page }) => {
   await reloadPage(page);
   const coverImage = page.locator('img[role="presentation"]').first();
-  await expect(coverImage).toHaveAttribute("src", /^\/api\/mapbox\/static\?/);
+  await expect(coverImage).toHaveAttribute("src", /^\/api\/v1\/maps\/static\?/);
   const coverUrl = new URL((await coverImage.getAttribute("src"))!, page.url());
   expect(coverUrl.searchParams.get("lng")).toBe("2.3488");
   expect(coverUrl.searchParams.get("lat")).toBe("48.8534");
+  await expectImageRendered(coverImage);
 });
 
 When("I reload the trip detail page", async ({ page }) => {
@@ -180,15 +189,7 @@ Then("the uploaded cover image persists after reloading the page", async ({ page
   await reloadPage(page);
   const coverImage = page.locator('img[role="presentation"]').first();
   await expect(coverImage).toHaveAttribute("src", /\/api\/storage\/trip-covers\//);
-  await expect
-    .poll(
-      () =>
-        coverImage.evaluate(
-          (element) => element instanceof HTMLImageElement && element.complete && element.naturalWidth > 0
-        ),
-      { timeout: 10_000 }
-    )
-    .toBe(true);
+  await expectImageRendered(coverImage);
   await page.getByTitle("Cover options").click();
   await expect(page.getByRole("menuitem", { name: "Remove Cover" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Info" })).not.toBeVisible();

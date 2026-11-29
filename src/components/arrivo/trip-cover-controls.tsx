@@ -10,6 +10,7 @@ import {
 import { CoverAttributionDialog } from "./cover-attribution-dialog";
 import { CoverImagePicker } from "./cover-image-picker";
 import type { CoverImageSelection, CoverType, TripDetailPayload } from "@/data/types";
+import { MAP_TILE_COVER_PATH } from "@/lib/url-policy";
 import { parseGraphicCover } from "@/lib/utils";
 import { setTripCover, deleteTripCover } from "@/lib/api/contract/covers";
 import { useApiMutation } from "@/lib/api/use-api-mutation";
@@ -22,7 +23,7 @@ function getCoverType(coverImageUrl?: string): CoverType {
     return "graphic";
   }
 
-  if (coverImageUrl.startsWith("/api/mapbox/static")) {
+  if (coverImageUrl.startsWith(MAP_TILE_COVER_PATH)) {
     return "map";
   }
 
