@@ -115,6 +115,11 @@ describe("map tile cover images", () => {
   it.each([
     "/api/v1/maps/static",
     "/api/v1/maps/static?lng=2.3&lat=",
+    "/api/v1/maps/static?lng=&lat=48.8",
+    "/api/v1/maps/static?lng=2.3&lat=%20",
+    "/api/v1/maps/static?lng=%20&lat=48.8",
+    "/api/v1/maps/static?lng=2.3&lat=+",
+    "/api/v1/maps/static?lng=%09%0A&lat=48.8",
     "/api/v1/maps/static?lng=abc&lat=48.8",
     "/api/v1/maps/static?lng=181&lat=48.8",
     "/api/v1/maps/static?lng=2.3&lat=91",
