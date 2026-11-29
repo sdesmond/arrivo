@@ -54,6 +54,7 @@ describe("GET /api/v1/maps/static", () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
@@ -64,7 +65,7 @@ describe("GET /api/v1/maps/static", () => {
 
     expect(fetchMock).toHaveBeenCalledWith(
       "https://api.mapbox.com/styles/v1/mapbox/outdoors-v12/static/20,10,10/600x400@2x?access_token=secret-token",
-      { headers: { Accept: "image/*" } }
+      { headers: { Accept: "image/*" }, signal: expect.any(AbortSignal) }
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("cache-control")).toBe("private, max-age=3600");
@@ -180,6 +181,60 @@ describe("GET /api/v1/maps/static", () => {
     expect(error.message).toBe("Could not load map tile.");
     expect(body).not.toContain("secret-token");
     expect(logged.flatMap((spy) => spy.mock.calls)).toEqual([["[maps] Map tile request failed:", outcome]]);
+  });
+
+  /** A Mapbox call that sends no response headers until its signal aborts. */
+  const stalled = (_url: string, { signal }: { signal: AbortSignal }) =>
+    new Promise<Response>((_resolve, reject) =>
+      signal.addEventListener("abort", () => reject(new Error("aborted: access_token=secret-token")))
+    );
+
+  it("answers 502 when Mapbox sends no response headers within ten seconds", async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(stalled);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const settled = vi.fn();
+    const pending = GET(request()).then((response) => {
+      settled();
+      return response;
+    });
+
+    await vi.advanceTimersByTimeAsync(9_999);
+    expect(settled).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+
+    await expectFailure(await pending, 502, "upstream_error");
+    expect(logged.mock.calls).toEqual([["[maps] Map tile request failed:", "timed out"]]);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("aborts the Mapbox fetch when the client goes away before the headers arrive", async () => {
+    fetchMock.mockImplementation(stalled);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const client = new AbortController();
+    const pending = GET(new Request(request().url, { signal: client.signal }));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+    client.abort();
+
+    await expectFailure(await pending, 502, "upstream_error");
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(logged.mock.calls).toEqual([["[maps] Map tile request failed:", "client disconnected"]]);
+  });
+
+  it("keeps the deadline off the tile body but the client signal on it", async () => {
+    vi.useFakeTimers();
+    const client = new AbortController();
+
+    const response = await GET(new Request(request().url, { signal: client.signal }));
+    const upstreamSignal: AbortSignal = fetchMock.mock.calls[0][1].signal;
+
+    expect(response.status).toBe(200);
+    expect(vi.getTimerCount()).toBe(0);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(upstreamSignal.aborted).toBe(false);
+    client.abort();
+    expect(upstreamSignal.aborted).toBe(true);
   });
 
   it("returns a stub PNG under the E2E flag without a token or an upstream call", async () => {

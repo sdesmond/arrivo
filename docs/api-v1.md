@@ -840,10 +840,10 @@ An `<img>` loads this URL and cannot send custom headers, so it differs from the
 
 - No `X-Arrivo-Client` or same-origin check. The session cookie is still required.
 - A success is privately cacheable for an hour. Failures are the usual envelope with `no-store`.
-- The request [deadline](#deadlines) does not apply: there is no 503 `deadline_exceeded`, and the server sets no time limit on the Mapbox fetch.
+- The request [deadline](#deadlines) does not apply: there is no 503 `deadline_exceeded`. Instead, Mapbox has 10 seconds to send its response headers, or the answer is 502 `upstream_error`. The image that follows has no time limit, and the Mapbox fetch is aborted when the client disconnects.
 - Other query fields are ignored, and the first value of a repeated `lat` or `lng` is used.
 
-A signed-in request spends the `api` bucket. It spends `mapboxStatic` only once it has passed that limit and carries no `Idempotency-Key`, and does so before the coordinates are checked, so refused coordinates still count. 400 `bad_request` for an `Idempotency-Key` header. 422 `validation_failed` names `lat` or `lng`. 500 `server_error` when the server has no `MAPBOX_ACCESS_TOKEN`. 502 `upstream_error` ("Could not load map tile.") when Mapbox cannot be reached, refuses the request or returns nothing.
+A signed-in request spends the `api` bucket. It spends `mapboxStatic` only once it has passed that limit and carries no `Idempotency-Key`, and does so before the coordinates are checked, so refused coordinates still count. 400 `bad_request` for an `Idempotency-Key` header. 422 `validation_failed` names `lat` or `lng`. 500 `server_error` when the server has no `MAPBOX_ACCESS_TOKEN`. 502 `upstream_error` ("Could not load map tile.") when Mapbox cannot be reached, does not answer in time, refuses the request or returns nothing.
 
 ## Routing
 
@@ -859,7 +859,7 @@ Returns the travel distance and time from one point to another, for example from
 | `destination` | `{ lat, lng }`                | Required; finite numbers. Ranges are not validated. |
 | `transitMode` | `drive`, `walk`, or `transit` | Required                                            |
 
-Returns `{ status: "ready", distanceMeters, durationSeconds }`. A cached route is reused for 24 hours. Returns `{ status: "unavailable" }`, not an error, when there is no fresh cached route and the provider cannot supply one.
+Returns `{ status: "ready", distanceMeters, durationSeconds }`. A cached route is reused for 24 hours. Returns `{ status: "unavailable" }`, not an error, when there is no fresh cached route and the provider cannot supply one. Mapbox has no transit profile, so a `transit` lookup with no fresh cached route is `unavailable`.
 
 400 `bad_request` for malformed JSON, an invalid body field, an unknown top-level field or any idempotency header. Only unknown top-level fields are rejected; extra keys inside `origin` and `destination` are ignored. 404 `not_found` when the trip does not exist or is inaccessible. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 

@@ -30,10 +30,10 @@ export function quantizeCoord(value: number): number {
 }
 const inFlightRouteRequests = new Map<string, Promise<RouteResult>>();
 
-const MAPBOX_PROFILE: Record<TransitMode, string> = {
+// Mapbox Directions has no transit profile.
+const MAPBOX_PROFILE: Record<Exclude<TransitMode, "transit">, string> = {
   walk: "walking",
   drive: "driving",
-  transit: "mapbox/transit",
 };
 
 export async function getRouteDistanceTime(
@@ -87,6 +87,11 @@ async function lookupRouteDistanceTime(
         distanceMeters: cachedEntry.distanceMeters,
         durationSeconds: cachedEntry.durationSeconds,
       };
+    }
+
+    // Only a cached row can answer for transit.
+    if (transitMode === "transit") {
+      return { status: "unavailable" };
     }
 
     const token = process.env.MAPBOX_ACCESS_TOKEN;
