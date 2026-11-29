@@ -422,7 +422,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Confirm the reservation drawer in the app-activity budget-and-reservation E2E step cannot be reset after it first appears.
   evidence: Maybe-false, medium if true. The retry now reopens until "Provider *" is visible but fills outside the loop; repeated affected runs under load would settle it.
-  disposition: 2026-11-29 — retained as an open test-only finding, no change in this sweep; now observed once. In the `story/8-7-refactor-sweep` affected run (926 passed, 1 failed), "Budget and reservation edits share one private Activity summary" passed the retry loop and then timed out in `provider.fill`, whose call log shows it waiting on a `?tab=res` navigation, so the drawer was reset after "Provider *" first appeared. It passed alone on rerun. Likely fix: move the fill inside the `toPass` loop in `tests/e2e/steps/app-activity.steps.ts`.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; observed twice (an affected run, then a feature run), and the budget-and-reservation scenario reloaded the whole page (document requests for `?tab=budget`, then `?tab=res`) after the Reservations tab click, in all four traced runs. The step now loads `?tab=res` afresh before opening the drawer, in `tests/e2e/steps/app-activity.steps.ts`. Six feature runs passed (32/32 each) with no reload between tab load and save.
 
 - source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
   summary: Suppress a duplicate cover search while the selected location is being retrieved.
@@ -474,3 +474,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Move the `app-activity` reservation provider fill inside the drawer `toPass` loop.
   evidence: Medium. In the story 8.7 affected run the drawer was reset after "Provider *" appeared and `provider.fill` timed out; the scenario passed alone. See the story 8.4 entry's 2026-11-29 disposition.
+  disposition: 2026-11-29 — superseded; refilling inside the loop still failed when the reload landed before Save. Fixed by loading the tab afresh (see the story 8.4 drawer entry).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
+  summary: Find why switching trip tabs right after saving an expense can reload the whole page.
+  evidence: Medium, cause unverified. In four traced E2E runs the page issued document requests for `?tab=budget` then `?tab=res` after the Reservations tab click that followed an expense save, which closes any open drawer. Suspected: a router refresh still pending when `handleTabChange` calls `history.pushState`. Settle it by reproducing by hand and tracing what triggers the navigation.

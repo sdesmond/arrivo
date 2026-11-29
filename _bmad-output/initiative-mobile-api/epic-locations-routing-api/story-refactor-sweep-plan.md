@@ -88,7 +88,7 @@ context: ["{project-root}/_bmad-output/initiative-mobile-api/AGENTS.md"]
 - A destination lookup whose retrieve returns unusable coordinates now logs `unexpected response`; it still resolves null. No suggestions logs nothing.
 - A client abort of a tile request before the headers arrive takes the existing 502 path and logs `client disconnected`.
 - `use-api-mutation.test.tsx` and `use-location-autocomplete.test.tsx` needed no edit: their existing redirect cases cover the shared mapping.
-- The Design Notes call the `app-activity` drawer flake unreproduced. It occurred once in this story's affected run; `deferred-work.md` records that, and the step is unchanged.
+- The Design Notes call the `app-activity` drawer flake unreproduced. It occurred in this story's runs and was fixed after review at the user's request: the step loads the Reservations tab afresh, because the page can reload after a tab click that follows an expense save.
 
 ## Plan Change Log
 
@@ -158,3 +158,4 @@ Planned dispositions without code: `route_cache` pruning is deferred by decision
 - Production build: PASS.
 - Coverage: PASS, 8,851 tests; lines 98.43%, functions 97.93%, branches 94.71%.
 - Affected E2E (before the review patches): FAIL, 926 passed and 1 failed (`app-activity` "Budget and reservation edits share one private Activity summary", the deferred drawer-reset finding); it passed alone. `trip-cover-overflow`, `create-trip` and `day-planning` passed in that run without step changes. A second affected run, started to get a clean result, is invalid: after 416 passes, Chromium targets and Playwright workers crashed (exit code 3221225794), 511 scenarios failed from that point, and the system reported the command stopped for low memory.
+- After the `app-activity` step fix: `@feat:app-activity` passed six times in a row (32/32 each), with the same step plus temporary logging. The complete affected run has not been repeated.
