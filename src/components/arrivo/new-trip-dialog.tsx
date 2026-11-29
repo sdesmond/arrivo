@@ -7,7 +7,8 @@ import { Field, Section } from "@/components/arrivo/form-section";
 import { DateRangePicker } from "@/components/ui/date-range-picker";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import type { NewTripDraft, RetrievedLocation } from "@/data/types";
+import type { NewTripDraft } from "@/data/types";
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
 import { FIELD_LIMITS, MAX_BUDGET_INPUT_LENGTH } from "@/lib/validation-limits";
 import { useLocationAutocomplete } from "./use-location-autocomplete";
 

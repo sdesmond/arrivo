@@ -416,3 +416,16 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Confirm the reservation drawer in the app-activity budget-and-reservation E2E step cannot be reset after it first appears.
   evidence: Maybe-false, medium if true. The retry now reopens until "Provider *" is visible but fills outside the loop; repeated affected runs under load would settle it.
+
+- source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
+  summary: Suppress a duplicate cover search while the selected location is being retrieved.
+  evidence: The programmatic input update can schedule a search with the token used by a pending retrieve.
+- source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
+  summary: Ignore cover location retrieves superseded by a later selection.
+  evidence: Either completion currently applies its location regardless of selection order.
+- source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
+  summary: Review cover location session token rotation after a failed retrieve.
+  evidence: The picker retains its token after errors even if the provider processed the retrieve.
+- source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
+  summary: Handle blank provider location labels in cover search.
+  evidence: A provider suggestion with an empty name and context is rendered as a blank option.

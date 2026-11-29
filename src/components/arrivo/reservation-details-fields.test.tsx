@@ -1,3 +1,4 @@
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ReservationType } from "@/data/types";
@@ -50,14 +51,7 @@ vi.mock("@/components/arrivo/location-lookup-input", () => ({
     resolvedValue: string | null;
     disabled?: boolean;
     onValueChange: (value: string) => void;
-    onResolved: (location: {
-      name: string;
-      fullAddress: string;
-      placeName: string;
-      country: string;
-      countryCode: string;
-      center: [number, number];
-    }) => void;
+    onResolved: (location: RetrievedLocation) => void;
     onClearResolved: () => void;
   }) => (
     <div>

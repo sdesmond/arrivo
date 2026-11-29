@@ -2,9 +2,14 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { useState, type KeyboardEvent } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import type { LocationLookupSuggestion, LocationSuggestion, RetrievedLocation } from "@/data/types";
 import { api, ApiClientError } from "@/lib/api/client";
-import { retrieveLocation as retrieveEndpoint, searchLocations as searchEndpoint } from "@/lib/api/contract/locations";
+import {
+  retrieveLocation as retrieveEndpoint,
+  searchLocations as searchEndpoint,
+  type LocationLookupSuggestion,
+  type LocationSuggestion,
+  type RetrievedLocation,
+} from "@/lib/api/contract/locations";
 import {
   useLocationAutocomplete,
   type AutocompleteSuggestionOption,

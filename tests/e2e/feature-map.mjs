@@ -412,7 +412,6 @@ export const FEATURE_MAP = [
     "src/lib/trip-activity.ts",
     // Bounds every trip-activity write.
     "src/lib/with-timeout.ts",
-    "src/app/(app)/trips/actions.ts",
     // The note steps add through the day-note API.
     "src/lib/api/**",
     "src/lib/services/itinerary-notes.ts",
@@ -563,7 +562,6 @@ export const FEATURE_MAP = [
     "tests/e2e/role-service-fixture.ts",
   ]),
   entry("deletion-concurrency", [
-    "src/app/(app)/trips/actions.ts",
     "src/lib/account-deletion.ts",
     "src/lib/services/trip-cascade.ts",
     "src/lib/account-lifecycle-locks.ts",
@@ -759,7 +757,6 @@ export const FEATURE_MAP = [
     "src/lib/route.ts",
     "src/lib/linked-events.ts",
     "src/lib/open-external-maps.ts",
-    "src/app/(app)/trips/actions.ts",
     "src/lib/date-sync.ts",
     "src/components/arrivo/trip-date-change-confirmation-dialog.tsx",
     // The "Manual events stay draggable" scenario reorders through the day-order API.
@@ -1164,7 +1161,6 @@ export const FEATURE_MAP = [
     "src/app/api/v1/trips/*/invitations/**",
     "src/app/api/v1/users/invitable/**",
     "tests/e2e/invite-picker.ts",
-    "src/app/(app)/trips/actions.ts",
     "src/lib/trip-activity.ts",
     "src/lib/invitable-users.ts",
     "src/lib/with-timeout.ts",
@@ -1290,7 +1286,6 @@ export const SHARED_GLOBS = [
   // Other API routes are mapped to the features that call them.
   "src/app/api/auth/**",
   "src/app/(app)/trips/page-client.tsx",
-  "src/app/(app)/trips/actions.ts",
   "src/app/(app)/trips/[tripId]/page-client.tsx",
   "src/app/(app)/trips/[tripId]/page.tsx",
   "src/app/(app)/trips/[tripId]/trip-detail-tab*",

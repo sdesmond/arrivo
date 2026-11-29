@@ -2,15 +2,27 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import type { LocationSuggestion } from "@/data/types";
+import { api, ApiClientError } from "@/lib/api/client";
+import {
+  retrieveLocation,
+  searchLocations,
+  type LocationSuggestion,
+  type RetrievedLocation,
+} from "@/lib/api/contract/locations";
 import { CoverLocationSearch, type CoverLocationSearchProps } from "./cover-location-search";
 
-const { searchLocations, retrieveLocation } = vi.hoisted(() => ({
-  searchLocations: vi.fn(),
-  retrieveLocation: vi.fn(),
+const { mockSearch, mockRetrieve, push } = vi.hoisted(() => ({
+  mockSearch: vi.fn(),
+  mockRetrieve: vi.fn(),
+  push: vi.fn(),
 }));
 
-vi.mock("@/app/(app)/trips/actions", () => ({ searchLocations, retrieveLocation }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn((endpoint: { path: string }) => (endpoint.path === searchLocations.path ? mockSearch() : mockRetrieve())),
+}));
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn() },
@@ -62,11 +74,18 @@ describe("CoverLocationSearch", () => {
       tokenCounter += 1;
       return `token-${tokenCounter}` as ReturnType<Crypto["randomUUID"]>;
     });
-    searchLocations.mockResolvedValue([
-      suggestion("Paris, France", "paris-fr"),
-      suggestion("Paris, Texas, United States", "paris-tx"),
-    ]);
-    retrieveLocation.mockResolvedValue({ center: [2.35, 48.86] });
+    mockSearch.mockResolvedValue({
+      suggestions: [suggestion("Paris, France", "paris-fr"), suggestion("Paris, Texas, United States", "paris-tx")],
+    });
+    const location: RetrievedLocation = {
+      name: "Paris",
+      fullAddress: "Paris, France",
+      placeName: "Paris, France",
+      country: "France",
+      countryCode: "FR",
+      center: [2.35, 48.86],
+    };
+    mockRetrieve.mockResolvedValue({ location });
   });
 
   afterEach(() => {
@@ -95,10 +114,13 @@ describe("CoverLocationSearch", () => {
 
     fireEvent.change(combobox(), { target: { value: " Par " } });
     await advance(299);
-    expect(searchLocations).not.toHaveBeenCalled();
+    expect(mockSearch).not.toHaveBeenCalled();
     await advance(1);
 
-    expect(searchLocations).toHaveBeenCalledExactlyOnceWith("Par", "token-1");
+    expect(api).toHaveBeenCalledExactlyOnceWith(searchLocations, {
+      params: {},
+      body: { query: "Par", mode: "destination", sessionToken: "token-1" },
+    });
   });
 
   it("does not search short queries or the active location query", async () => {
@@ -107,13 +129,15 @@ describe("CoverLocationSearch", () => {
     await typeAndWait("P");
     await typeAndWait("Paris");
 
-    expect(searchLocations).not.toHaveBeenCalled();
+    expect(mockSearch).not.toHaveBeenCalled();
   });
 
   it("lists simplified suggestion names, at most five", async () => {
-    searchLocations.mockResolvedValue(
-      Array.from({ length: 6 }, (_, index) => suggestion(`Place ${index}, Region, Country`, `id-${index}`))
-    );
+    mockSearch.mockResolvedValue({
+      suggestions: Array.from({ length: 6 }, (_, index) =>
+        suggestion(`Place ${index}, Region, Country`, `id-${index}`)
+      ),
+    });
     render(<Harness onLocationSelected={vi.fn()} />);
 
     await typeAndWait("Place");
@@ -132,13 +156,23 @@ describe("CoverLocationSearch", () => {
       fireEvent.mouseDown(screen.getByRole("option", { name: "Paris, Texas" }));
     });
 
-    expect(retrieveLocation).toHaveBeenCalledWith("paris-tx", "token-1");
+    expect(api).toHaveBeenNthCalledWith(1, searchLocations, {
+      params: {},
+      body: { query: "Par", mode: "destination", sessionToken: "token-1" },
+    });
+    expect(api).toHaveBeenNthCalledWith(2, retrieveLocation, {
+      params: {},
+      body: { mapboxId: "paris-tx", sessionToken: "token-1" },
+    });
     expect(onLocationSelected).toHaveBeenCalledWith({ query: "Paris, Texas", center: [2.35, 48.86] });
     expect(combobox()).toHaveValue("Paris, Texas");
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
 
     await typeAndWait("Rome");
-    expect(searchLocations).toHaveBeenLastCalledWith("Rome", expect.stringMatching(/^token-(?!1$)/));
+    expect(api).toHaveBeenLastCalledWith(searchLocations, {
+      params: {},
+      body: { query: "Rome", mode: "destination", sessionToken: expect.stringMatching(/^token-(?!1$)/) },
+    });
   });
 
   it("moves the highlight with the arrow keys and selects with Enter", async () => {
@@ -147,7 +181,7 @@ describe("CoverLocationSearch", () => {
     await typeAndWait("Par");
 
     fireEvent.keyDown(combobox(), { key: "Enter" });
-    expect(retrieveLocation).not.toHaveBeenCalled();
+    expect(mockRetrieve).not.toHaveBeenCalled();
 
     fireEvent.keyDown(combobox(), { key: "ArrowDown" });
     fireEvent.keyDown(combobox(), { key: "ArrowDown" });
@@ -162,6 +196,18 @@ describe("CoverLocationSearch", () => {
     });
 
     expect(onLocationSelected).toHaveBeenCalledWith({ query: "Paris, France", center: [2.35, 48.86] });
+  });
+
+  it("ignores address suggestions in destination search", async () => {
+    mockSearch.mockResolvedValue({
+      suggestions: [{ name: "An address", fullAddress: "An address", mapboxId: "address" }],
+    });
+    render(<Harness onLocationSelected={vi.fn()} />);
+
+    await typeAndWait("Par");
+
+    expect(mockSearch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("option")).not.toBeInTheDocument();
   });
 
   it("closes the suggestions on Escape without letting the key travel further", async () => {
@@ -180,7 +226,7 @@ describe("CoverLocationSearch", () => {
   });
 
   it("shows a toast and no suggestions when the search fails", async () => {
-    searchLocations.mockRejectedValue(new Error("down"));
+    mockSearch.mockRejectedValue(new Error("down"));
     render(<Harness onLocationSelected={vi.fn()} />);
 
     await typeAndWait("Par");
@@ -189,22 +235,52 @@ describe("CoverLocationSearch", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
+  describe.each([
+    ["unauthenticated", 401, "/sign-in"],
+    ["mfa_enrollment_required", 403, "/mfa-enrollment"],
+  ])("a %s response", (code, status, path) => {
+    it("redirects after search without showing an error toast", async () => {
+      mockSearch.mockRejectedValue(new ApiClientError(status, code, "Denied"));
+      render(<Harness onLocationSelected={vi.fn()} />);
+
+      await typeAndWait("Par");
+
+      expect(push).toHaveBeenCalledExactlyOnceWith(path);
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+
+    it("redirects after retrieve without selecting a fallback", async () => {
+      mockRetrieve.mockRejectedValue(new ApiClientError(status, code, "Denied"));
+      const onLocationSelected = vi.fn();
+      render(<Harness onLocationSelected={onLocationSelected} />);
+      await typeAndWait("Par");
+
+      await act(async () => {
+        fireEvent.mouseDown(screen.getByRole("option", { name: "Paris, France" }));
+      });
+
+      expect(push).toHaveBeenCalledExactlyOnceWith(path);
+      expect(onLocationSelected).not.toHaveBeenCalled();
+      expect(toast.error).not.toHaveBeenCalled();
+    });
+  });
+
   it("ignores a search result that arrives after the input changed", async () => {
-    let finish!: (results: LocationSuggestion[]) => void;
-    searchLocations.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    let finish!: (results: { suggestions: LocationSuggestion[] }) => void;
+    mockSearch.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
     render(<Harness onLocationSelected={vi.fn()} />);
     await typeAndWait("Par");
 
     fireEvent.change(combobox(), { target: { value: "Rome" } });
     await act(async () => {
-      finish([suggestion("Paris, France", "paris-fr")]);
+      finish({ suggestions: [suggestion("Paris, France", "paris-fr")] });
     });
 
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
   it("reports the query without a center when the retrieve fails", async () => {
-    retrieveLocation.mockRejectedValue(new Error("down"));
+    mockRetrieve.mockRejectedValue(new Error("down"));
     const onLocationSelected = vi.fn();
     render(<Harness onLocationSelected={onLocationSelected} />);
     await typeAndWait("Par");

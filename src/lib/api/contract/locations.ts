@@ -1,6 +1,32 @@
 import { z } from "zod";
-import type { LocationLookupSuggestion, LocationSuggestion, RetrievedLocation } from "@/data/types";
 import { defineEndpoint } from "../endpoint";
+
+/** A place suggestion for a trip destination. */
+export interface LocationSuggestion {
+  placeName: string;
+  country: string;
+  countryCode: string;
+  mapboxId: string;
+}
+
+/** A place or address suggestion for an event or reservation location. */
+export interface LocationLookupSuggestion {
+  name: string;
+  fullAddress: string;
+  mapboxId: string;
+  /** Present when the suggestion already carries its details, so no retrieve is needed. */
+  resolvedLocation?: RetrievedLocation;
+}
+
+export interface RetrievedLocation {
+  name: string;
+  fullAddress: string;
+  placeName: string;
+  country: string;
+  countryCode: string;
+  center: [number, number];
+}
+
 /** Mapbox Search Box rejects a longer search query. Saved addresses may be longer. */
 export const MAX_LOCATION_SEARCH_QUERY_LENGTH = 256;
 /** Mapbox Search Box session tokens group one search with its retrieve for billing. */
