@@ -429,3 +429,15 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
   summary: Handle blank provider location labels in cover search.
   evidence: A provider suggestion with an empty name and context is rendered as a blank option.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-serve-static-map-covers-through-the-api-plan.md`
+  summary: Give the Mapbox static tile fetch in `src/app/api/v1/maps/static/route.ts` a timeout and abort it when the client disconnects.
+  evidence: The fetch passes no signal (carried over from the old route), so a stalled Mapbox call is held until the runtime default instead of returning 502, while location lookups time out at 10 s.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-serve-static-map-covers-through-the-api-plan.md`
+  summary: Make `isMapTileCover` in `src/lib/url-policy.ts` refuse blank coordinates, matching the tile route.
+  evidence: A cover PUT with `lat=%20` is accepted because `Number(" ")` is 0, but the tile route answers 422, so the saved cover never renders; predates story 8.6.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-serve-static-map-covers-through-the-api-plan.md`
+  summary: Stabilize the `template-reuse` E2E scenario step that waits for the inserted checklist in day 1.
+  evidence: It failed once in a full-suite run (day 1 still showed 0 stops 15 s after the create POST) and passed alone on rerun; story 8.6 touches no checklist or packing code.
