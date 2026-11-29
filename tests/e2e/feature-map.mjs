@@ -142,6 +142,7 @@ export const FEATURE_MAP = [
       "src/app/api/v1/users/invitable/**",
       "tests/e2e/steps/api-cover-search.steps.ts",
       "src/lib/services/cover-search.ts",
+      "src/lib/services/mapbox.ts",
       "src/app/api/v1/cover-images/**",
       "src/lib/services/covers.ts",
       "src/app/api/v1/trips/*/cover/**",
@@ -589,7 +590,9 @@ export const FEATURE_MAP = [
   ]),
   entry("create-trip", [
     "src/app/api/v1/locations/**",
+    "src/lib/api/auth-redirect.ts",
     "src/lib/services/locations.ts",
+    "src/lib/services/mapbox.ts",
     "src/lib/api/contract/locations.ts",
     "src/components/arrivo/use-location-autocomplete.ts",
     "src/lib/services/cover-search.ts",
@@ -622,6 +625,7 @@ export const FEATURE_MAP = [
   entry("day-planning", [
     "src/app/api/v1/locations/**",
     "src/lib/services/locations.ts",
+    "src/lib/services/mapbox.ts",
     "src/lib/api/contract/locations.ts",
     // Row costs create, edit and remove their linked expense through the expense endpoints.
     "src/lib/services/expenses.ts",
@@ -881,6 +885,7 @@ export const FEATURE_MAP = [
   entry("reservations", [
     "src/app/api/v1/locations/**",
     "src/lib/services/locations.ts",
+    "src/lib/services/mapbox.ts",
     "src/lib/api/contract/locations.ts",
     "src/components/arrivo/use-location-autocomplete.ts",
     "tests/e2e/api-support.ts",
@@ -1039,7 +1044,9 @@ export const FEATURE_MAP = [
   ]),
   entry("trip-cover-overflow", [
     "src/app/api/v1/locations/**",
+    "src/lib/api/auth-redirect.ts",
     "src/lib/services/locations.ts",
+    "src/lib/services/mapbox.ts",
     "src/lib/api/contract/locations.ts",
     "src/lib/services/cover-search.ts",
     "src/app/api/v1/cover-images/**",

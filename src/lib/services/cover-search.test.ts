@@ -6,16 +6,24 @@ const { assertWithinRateLimit, mockSearchBoxSuggest, mockSearchBoxRetrieve } = v
   mockSearchBoxRetrieve: vi.fn(),
 }));
 vi.mock("@/lib/rate-limit", () => ({ assertWithinRateLimit }));
-vi.mock("@mapbox/search-js-core", () => ({
+vi.mock("@mapbox/search-js-core", async (original) => ({
+  MapboxError: (await original<typeof import("@mapbox/search-js-core")>()).MapboxError,
   SearchBoxCore: vi.fn(function (this: Record<string, unknown>) {
     this.suggest = mockSearchBoxSuggest;
     this.retrieve = mockSearchBoxRetrieve;
   }),
   SessionToken: vi.fn(function () {}),
 }));
+import { MapboxError } from "@mapbox/search-js-core";
 import { searchCoverImages, resolveDestinationCenter } from "./cover-search";
 import { MAX_COVER_SEARCH_PAGE, MAX_COVER_SEARCH_PAGE_SIZE } from "@/lib/validation-limits";
 const actor = { userId: "user-1" };
+// Provider failures are logged: keep them out of the test output and open to assertions.
+beforeEach(() => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+afterEach(() => vi.restoreAllMocks());
+const logged = () => vi.mocked(console.error).mock.calls;
 describe("searchCoverImages", () => {
   const mockFetch = vi.fn();
 
@@ -336,6 +344,7 @@ describe("search budgets and caps", () => {
 describe("destination center", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.stubEnv("MAPBOX_ACCESS_TOKEN", "token");
     mockSearchBoxSuggest.mockResolvedValue({ suggestions: [{ mapbox_id: "place" }] });
     mockSearchBoxRetrieve.mockResolvedValue({ features: [{ geometry: { coordinates: [2, 48] } }] });
@@ -392,6 +401,7 @@ describe("destination center", () => {
 describe("upstream failure bounds", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
     vi.useFakeTimers();
     vi.stubEnv("UNSPLASH_ACCESS_KEY", "key");
     vi.stubEnv("MAPBOX_ACCESS_TOKEN", "token");
@@ -427,5 +437,119 @@ describe("upstream failure bounds", () => {
   it("normalizes non-Error Unsplash failures", async () => {
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue("offline"));
     await expect(searchCoverImages(actor, "Paris")).rejects.toThrow("Unsplash search request failed: Unknown error");
+  });
+});
+
+describe("failure logging", () => {
+  const mockFetch = vi.fn();
+  beforeEach(() => {
+    vi.resetAllMocks();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", mockFetch);
+    vi.stubEnv("UNSPLASH_ACCESS_KEY", "secret-unsplash-key");
+    vi.stubEnv("MAPBOX_ACCESS_TOKEN", "secret-mapbox-token");
+    vi.stubEnv("E2E_UNSPLASH_STUB", "");
+    vi.stubEnv("E2E_MAPBOX_STUB", "");
+    mockSearchBoxSuggest.mockResolvedValue({ suggestions: [{ mapbox_id: "place" }] });
+    mockSearchBoxRetrieve.mockResolvedValue({ features: [{ geometry: { coordinates: [2, 48] } }] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const coverLine = "[unsplash] Cover search failed:";
+  const centerLine = "[mapbox] Destination lookup failed:";
+  const stalled = (_input: string, { signal }: { signal: AbortSignal }) =>
+    new Promise<never>((_resolve, reject) => signal.addEventListener("abort", () => reject(new Error("aborted"))));
+
+  it("logs a missing Unsplash key", async () => {
+    vi.stubEnv("UNSPLASH_ACCESS_KEY", "");
+
+    await expect(searchCoverImages(actor, "Tokyo")).rejects.toThrow("UNSPLASH_ACCESS_KEY is not configured");
+
+    expect(logged()).toEqual([[coverLine, "not configured"]]);
+  });
+
+  it.each([
+    ["a provider status", () => Promise.resolve({ ok: false, status: 403 }), "HTTP 403"],
+    [
+      "a failed request",
+      () => Promise.reject(new TypeError("fetch failed: query=Tokyo secret-unsplash-key")),
+      "request failed",
+    ],
+    [
+      "an unreadable body",
+      () => Promise.resolve({ ok: true, json: () => Promise.reject(new SyntaxError("Unexpected token")) }),
+      "unexpected response",
+    ],
+    ["an unexpected body", () => Promise.resolve({ ok: true, json: async () => ({}) }), "unexpected response"],
+  ])("logs one line for %s from Unsplash", async (_name, upstream, cause) => {
+    mockFetch.mockImplementation(upstream);
+
+    await expect(searchCoverImages(actor, "Tokyo")).rejects.toThrow("Unsplash search request failed");
+
+    expect(logged()).toEqual([[coverLine, cause]]);
+  });
+
+  it("logs an Unsplash timeout", async () => {
+    vi.useFakeTimers();
+    mockFetch.mockImplementation(stalled);
+    const outcome = expect(searchCoverImages(actor, "Tokyo")).rejects.toThrow("aborted");
+
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await outcome;
+    expect(logged()).toEqual([[coverLine, "timed out"]]);
+  });
+
+  it("logs a missing Mapbox token and still resolves null", async () => {
+    vi.stubEnv("MAPBOX_ACCESS_TOKEN", "");
+
+    await expect(resolveDestinationCenter(actor, "Paris")).resolves.toBeNull();
+
+    expect(logged()).toEqual([[centerLine, "not configured"]]);
+  });
+
+  it.each([
+    ["suggest", mockSearchBoxSuggest],
+    ["retrieve", mockSearchBoxRetrieve],
+  ])("logs the status when %s is refused and still resolves null", async (_name, provider) => {
+    provider.mockRejectedValueOnce(new MapboxError({ message: "secret-mapbox-token Paris" }, 429));
+
+    await expect(resolveDestinationCenter(actor, "Paris")).resolves.toBeNull();
+
+    expect(logged()).toEqual([[centerLine, "HTTP 429"]]);
+  });
+
+  it("logs a Mapbox timeout and still resolves null", async () => {
+    vi.useFakeTimers();
+    mockSearchBoxSuggest.mockImplementation(stalled);
+    const pending = resolveDestinationCenter(actor, "Paris");
+
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await expect(pending).resolves.toBeNull();
+    expect(logged()).toEqual([[centerLine, "timed out"]]);
+  });
+
+  it("logs unusable coordinates and still resolves null", async () => {
+    mockSearchBoxRetrieve.mockResolvedValueOnce({ features: [{}] });
+
+    await expect(resolveDestinationCenter(actor, "Paris")).resolves.toBeNull();
+
+    expect(logged()).toEqual([[centerLine, "unexpected response"]]);
+  });
+
+  it("logs nothing for a blank name, no suggestions or a successful lookup", async () => {
+    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ results: [] }) });
+    await resolveDestinationCenter(actor, " ");
+    await resolveDestinationCenter(actor, "Paris");
+    mockSearchBoxSuggest.mockResolvedValueOnce({ suggestions: [] });
+    await resolveDestinationCenter(actor, "Nowhere");
+    await searchCoverImages(actor, "Paris");
+
+    expect(logged()).toEqual([]);
   });
 });
