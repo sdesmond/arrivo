@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { RateLimitError } from "@/lib/rate-limit";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
+
 const { suggest, retrieve, construct, assertWithinRateLimit } = vi.hoisted(() => ({
   suggest: vi.fn(),
   retrieve: vi.fn(),
@@ -78,7 +80,7 @@ describe("empty input", () => {
 });
 
 describe("E2E stub", () => {
-  const paris = {
+  const paris: RetrievedLocation = {
     name: "Paris",
     fullAddress: "Paris, France",
     placeName: "Paris, France",
@@ -138,6 +140,10 @@ describe("configuration and budget", () => {
 });
 
 describe("searchDestinationLocations", () => {
+  it("returns an empty list when the provider has no suggestions", async () => {
+    await expect(searchDestinationLocations(actor, "Paris", "session")).resolves.toEqual([]);
+  });
+
   it("asks for at most five administrative places in the session", async () => {
     await searchDestinationLocations(actor, "Tokyo", "sess");
 

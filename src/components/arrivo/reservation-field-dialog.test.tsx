@@ -1,3 +1,4 @@
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -60,14 +61,7 @@ vi.mock("./location-lookup-input", () => ({
     id?: string;
     value: string;
     onValueChange: (value: string) => void;
-    onResolved: (location: {
-      name: string;
-      fullAddress: string;
-      center: [number, number];
-      placeName: string;
-      country: string;
-      countryCode: string;
-    }) => void;
+    onResolved: (location: RetrievedLocation) => void;
     onClearResolved?: () => void;
     onSubmit?: () => void;
   }) => (

@@ -100,6 +100,45 @@ When("I open the cover picker from the cover options menu", async ({ page }) => 
   await page.getByRole("menuitem", { name: "Edit Cover" }).click();
 });
 
+When("I select the Paris map from the cover search", async ({ page }) => {
+  await page.route(
+    (url) => url.pathname === "/api/mapbox/static",
+    (route) => route.fulfill({ contentType: "image/png", body: COVER_UPLOAD_PNG })
+  );
+  const pickerDialog = page.getByRole("dialog");
+  await pickerDialog.getByRole("tab", { name: "Search" }).click();
+
+  const searched = waitForApiResponse(page, { method: "GET", path: "/api/v1/locations/search" });
+  await pickerDialog.getByRole("combobox", { name: "Search location for photos" }).fill("Paris");
+  const searchParams = new URL((await searched).url()).searchParams;
+  expect(searchParams.get("query")).toBe("Paris");
+  expect(searchParams.get("mode")).toBe("destination");
+  expect(searchParams.get("sessionToken")).toBeTruthy();
+
+  const retrieved = waitForApiResponse(page, { method: "GET", path: "/api/v1/locations/retrieve" });
+  await pickerDialog.getByRole("option", { name: "Paris, France", exact: true }).click();
+  const retrieveParams = new URL((await retrieved).url()).searchParams;
+  expect(retrieveParams.get("mapboxId")).toBe("stub-paris-id");
+  expect(retrieveParams.get("sessionToken")).toBe(searchParams.get("sessionToken"));
+
+  const saved = waitForApiResponse(page, {
+    method: "PUT",
+    path: "/api/v1" + new URL(page.url()).pathname + "/cover",
+  });
+  await pickerDialog.getByRole("button", { name: "Map view of Paris, France" }).click();
+  await saved;
+  await expect(pickerDialog).not.toBeVisible();
+});
+
+Then("the Paris map cover persists after reload", async ({ page }) => {
+  await reloadPage(page);
+  const coverImage = page.locator('img[role="presentation"]').first();
+  await expect(coverImage).toHaveAttribute("src", /^\/api\/mapbox\/static\?/);
+  const coverUrl = new URL((await coverImage.getAttribute("src"))!, page.url());
+  expect(coverUrl.searchParams.get("lng")).toBe("2.3488");
+  expect(coverUrl.searchParams.get("lat")).toBe("48.8534");
+});
+
 When("I reload the trip detail page", async ({ page }) => {
   await reloadPage(page);
 });

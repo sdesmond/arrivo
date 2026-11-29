@@ -1,12 +1,24 @@
 "use client";
 
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
 import { createRandomId } from "@/lib/utils";
-import type { LocationSuggestion } from "@/data/types";
-import { searchLocations, retrieveLocation } from "@/app/(app)/trips/actions";
-import { MAX_LOCATION_SEARCH_QUERY_LENGTH } from "@/lib/api/contract/locations";
+import { api, ApiClientError } from "@/lib/api/client";
+import {
+  MAX_LOCATION_SEARCH_QUERY_LENGTH,
+  retrieveLocation,
+  searchLocations,
+  type LocationSuggestion,
+} from "@/lib/api/contract/locations";
+
+function authRedirectPath(error: unknown): string | undefined {
+  if (!(error instanceof ApiClientError)) return undefined;
+  if (error.code === "unauthenticated") return "/sign-in";
+  if (error.code === "mfa_enrollment_required") return "/mfa-enrollment";
+  return undefined;
+}
 
 function simplifyLocationName(name: string): string {
   const parts = name
@@ -34,6 +46,12 @@ export function CoverLocationSearch({
   const sessionTokenRef = useRef(createRandomId());
   const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const router = useRouter();
+  const routerRef = useRef(router);
+
+  useEffect(() => {
+    routerRef.current = router;
+  }, [router]);
 
   useEffect(() => {
     const query = value.trim();
@@ -44,14 +62,19 @@ export function CoverLocationSearch({
 
     const timerId = window.setTimeout(async () => {
       try {
-        const results = await searchLocations(query, sessionToken);
+        const { suggestions: results } = await api(searchLocations, {
+          params: {},
+          body: { query, mode: "destination", sessionToken },
+        });
         if (!active) return;
-        setSuggestions(results.slice(0, 5));
+        setSuggestions(results.filter((result) => "placeName" in result).slice(0, 5));
         setHighlightedIndex(-1);
-      } catch {
+      } catch (error) {
         if (!active) return;
         setSuggestions([]);
-        toast.error("Could not search locations");
+        const redirectPath = authRedirectPath(error);
+        if (redirectPath) routerRef.current.push(redirectPath);
+        else toast.error("Could not search locations");
       }
     }, 300);
 
@@ -68,16 +91,19 @@ export function CoverLocationSearch({
     setHighlightedIndex(-1);
 
     try {
-      const location = await retrieveLocation(suggestion.mapboxId, sessionTokenRef.current);
+      const { location } = await api(retrieveLocation, {
+        params: {},
+        body: { mapboxId: suggestion.mapboxId, sessionToken: sessionTokenRef.current },
+      });
       sessionTokenRef.current = createRandomId();
       onLocationSelected({
         query: displayName,
         center: location.center,
       });
-    } catch {
-      onLocationSelected({
-        query: displayName,
-      });
+    } catch (error) {
+      const redirectPath = authRedirectPath(error);
+      if (redirectPath) routerRef.current.push(redirectPath);
+      else onLocationSelected({ query: displayName });
     }
   }
 

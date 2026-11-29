@@ -5,7 +5,8 @@ import { SearchBoxCore, SessionToken } from "@mapbox/search-js-core";
 import type { SearchBoxAdministrativeUnitTypes, SearchBoxSuggestion } from "@mapbox/search-js-core";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
-import type { Actor, LocationLookupSuggestion, LocationSuggestion, RetrievedLocation } from "@/data/types";
+import type { Actor } from "@/data/types";
+import type { LocationLookupSuggestion, LocationSuggestion, RetrievedLocation } from "@/lib/api/contract/locations";
 
 const DESTINATION_LOCATION_TYPES: SearchBoxAdministrativeUnitTypes[] = [
   "place",

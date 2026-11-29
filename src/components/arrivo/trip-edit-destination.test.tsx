@@ -1,3 +1,4 @@
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -61,11 +62,13 @@ describe("TripEditDestination", () => {
     vi.clearAllMocks();
     mockSearchLocations.mockResolvedValue([]);
     mockRetrieveLocation.mockResolvedValue({
+      name: "Tokyo",
+      fullAddress: "Tokyo, Japan",
       placeName: "Tokyo, Japan",
       country: "Japan",
       countryCode: "JP",
       center: [139.69, 35.68],
-    });
+    } satisfies RetrievedLocation);
   });
 
   it("renders the Destination section with an input", () => {

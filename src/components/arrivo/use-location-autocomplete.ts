@@ -5,8 +5,12 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createRandomId } from "@/lib/utils";
 import { api, ApiClientError } from "@/lib/api/client";
-import { MAX_LOCATION_SEARCH_QUERY_LENGTH, retrieveLocation, searchLocations } from "@/lib/api/contract/locations";
-import type { RetrievedLocation } from "@/data/types";
+import {
+  MAX_LOCATION_SEARCH_QUERY_LENGTH,
+  retrieveLocation,
+  searchLocations,
+  type RetrievedLocation,
+} from "@/lib/api/contract/locations";
 
 export interface AutocompleteSuggestionOption {
   mapboxId: string;

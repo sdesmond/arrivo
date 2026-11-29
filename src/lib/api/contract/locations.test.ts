@@ -1,11 +1,24 @@
 // @vitest-environment node
-import { describe, expect, it } from "vitest";
-import { MAX_LOCATION_SEARCH_QUERY_LENGTH, retrieveLocation, searchLocations } from "./locations";
+import { describe, expect, expectTypeOf, it } from "vitest";
+import {
+  MAX_LOCATION_SEARCH_QUERY_LENGTH,
+  retrieveLocation,
+  searchLocations,
+  type LocationLookupSuggestion,
+  type LocationSuggestion,
+  type RetrievedLocation,
+} from "./locations";
 
 const search = { query: "Paris", mode: "destination", sessionToken: "session" };
 const retrieve = { mapboxId: "mapbox-id", sessionToken: "session" };
 
 describe("searchLocations", () => {
+  it("types the response envelope for both search modes", () => {
+    expectTypeOf<NonNullable<typeof searchLocations.result>>().toEqualTypeOf<{
+      suggestions: LocationSuggestion[] | LocationLookupSuggestion[];
+    }>();
+  });
+
   it("is a GET on the search path", () => {
     expect(searchLocations).toMatchObject({ method: "GET", path: "/api/v1/locations/search" });
   });
@@ -43,6 +56,10 @@ describe("searchLocations", () => {
 });
 
 describe("retrieveLocation", () => {
+  it("types the response envelope with the resolved location", () => {
+    expectTypeOf<NonNullable<typeof retrieveLocation.result>>().toEqualTypeOf<{ location: RetrievedLocation }>();
+  });
+
   it("is a GET on the retrieve path", () => {
     expect(retrieveLocation).toMatchObject({ method: "GET", path: "/api/v1/locations/retrieve" });
   });

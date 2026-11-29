@@ -1,3 +1,4 @@
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -236,11 +237,13 @@ describe("NewTripDialog", () => {
         },
       ]);
       mockRetrieveLocation.mockResolvedValue({
+        name: "Paris",
+        fullAddress: "Paris, France",
         placeName: "Paris, France",
         country: "France",
         countryCode: "FR",
         center: [2.35, 48.85],
-      });
+      } satisfies RetrievedLocation);
     });
 
     afterEach(() => {

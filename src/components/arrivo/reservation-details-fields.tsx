@@ -7,7 +7,8 @@ import { ReservationAnchorFieldset } from "@/components/arrivo/reservation-ancho
 import { ANCHOR_LABELS, SERVICE_NUMBER_LABELS } from "@/components/arrivo/reservation-type-badge";
 import type { ReservationDraft } from "@/components/arrivo/use-reservation-draft";
 import { REQUIRES_END_AT } from "@/lib/reservation-types";
-import type { ReservationType, RetrievedLocation, SavedLocationValue } from "@/data/types";
+import type { ReservationType, SavedLocationValue } from "@/data/types";
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 export interface ReservationDetailsFieldsProps {
