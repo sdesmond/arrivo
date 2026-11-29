@@ -492,12 +492,17 @@ When("I add a private reservation for Activity", async ({ page, scenario }) => {
       await page.getByRole("button", { name: "Reservations", exact: true }).click();
     await expect(addReservation).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
-  // The tab switch navigates; a menu opened mid-navigation is reset, so reopen it until Flight can be chosen.
+  // The tab switch navigates; a menu or drawer opened mid-navigation is reset, so reopen until the drawer shows.
+  const provider = page.getByLabel("Provider *");
+  const flight = page.getByRole("menuitem", { name: "Flight" });
   await expect(async () => {
-    if (!(await page.getByRole("menuitem", { name: "Flight" }).isVisible())) await addReservation.click();
-    await page.getByRole("menuitem", { name: "Flight" }).click({ timeout: 2_000 });
+    if (!(await provider.isVisible())) {
+      if (!(await flight.isVisible())) await addReservation.click({ timeout: 2_000 });
+      await flight.click({ timeout: 2_000 });
+    }
+    await expect(provider).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
-  await page.getByLabel("Provider *").fill(PRIVATE_RESERVATION_PROVIDER);
+  await provider.fill(PRIVATE_RESERVATION_PROVIDER);
   const since = Date.now();
   const response = waitForApiResponse(page, {
     method: "POST",
