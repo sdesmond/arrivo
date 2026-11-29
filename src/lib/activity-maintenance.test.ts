@@ -1,14 +1,16 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
-const { after, drainPendingFileDeletions, purgeExpiredIdempotencyKeys } = vi.hoisted(() => ({
+const { after, drainPendingFileDeletions, purgeExpiredIdempotencyKeys, purgeExpiredRoutes } = vi.hoisted(() => ({
   after: vi.fn(),
   drainPendingFileDeletions: vi.fn(),
   purgeExpiredIdempotencyKeys: vi.fn(),
+  purgeExpiredRoutes: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after }));
 vi.mock("@/lib/file-cleanup", () => ({ drainPendingFileDeletions }));
 vi.mock("@/lib/idempotency-retention", () => ({ purgeExpiredIdempotencyKeys }));
+vi.mock("@/lib/route-cache-retention", () => ({ purgeExpiredRoutes }));
 vi.mock("@/db", () => ({ db: {} }));
 import {
   ACTIVITY_MAINTENANCE_LOCK,
@@ -62,6 +64,8 @@ describe("activity maintenance", () => {
     expect(drainPendingFileDeletions).toHaveBeenCalledOnce();
     // And it deletes replay records past their retention.
     expect(purgeExpiredIdempotencyKeys).toHaveBeenCalledOnce();
+    // And cached routes, which hold coordinates, past their reuse window.
+    expect(purgeExpiredRoutes).toHaveBeenCalledOnce();
     after.mockImplementationOnce(() => {
       throw new Error("private");
     });
