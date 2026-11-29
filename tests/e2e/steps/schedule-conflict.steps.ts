@@ -1,56 +1,18 @@
 import { expect, type Page, type Request, type Response } from "@playwright/test";
-import type { ScheduleConflict } from "../../../src/data/types";
-import { routeCache } from "../../../src/db/schema";
-import { withE2EDb } from "../e2e-db";
+import { TransitMode, type GeoCoords, type ScheduleConflict } from "../../../src/data/types";
 import { e2eTripDateTime, type ReservationSeed } from "../e2e-seed-data";
 import { Before, Given, Then, When } from "../fixtures";
+import { seedRouteCache } from "../route-cache";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
 
-interface Coords {
-  lat: number;
-  lng: number;
-}
+const CONFLICT_ORIGIN: GeoCoords = { lat: 48.8566, lng: 2.3522 };
+const CONFLICT_DESTINATION: GeoCoords = { lat: 48.8576, lng: 2.3532 };
 
-async function seedRouteCache(
-  origin: Coords,
-  destination: Coords,
-  transitMode: string,
-  distanceMeters: number,
-  durationSeconds: number
-): Promise<void> {
-  await withE2EDb(async (db) => {
-    await db
-      .insert(routeCache)
-      .values({
-        originLat: origin.lat,
-        originLng: origin.lng,
-        destLat: destination.lat,
-        destLng: destination.lng,
-        transitMode,
-        distanceMeters,
-        durationSeconds,
-      })
-      .onConflictDoUpdate({
-        target: [
-          routeCache.originLat,
-          routeCache.originLng,
-          routeCache.destLat,
-          routeCache.destLng,
-          routeCache.transitMode,
-        ],
-        set: { distanceMeters, durationSeconds, fetchedAt: new Date() },
-      });
-  });
-}
+const NO_CONFLICT_ORIGIN: GeoCoords = { lat: 48.9, lng: 2.4 };
+const NO_CONFLICT_DESTINATION: GeoCoords = { lat: 48.901, lng: 2.401 };
 
-const CONFLICT_ORIGIN: Coords = { lat: 48.8566, lng: 2.3522 };
-const CONFLICT_DESTINATION: Coords = { lat: 48.8576, lng: 2.3532 };
-
-const NO_CONFLICT_ORIGIN: Coords = { lat: 48.9, lng: 2.4 };
-const NO_CONFLICT_DESTINATION: Coords = { lat: 48.901, lng: 2.401 };
-
-const FREEFORM_ORIGIN: Coords = { lat: 48.8, lng: 2.3 };
-const FREEFORM_DESTINATION: Coords = { lat: 48.801, lng: 2.301 };
+const FREEFORM_ORIGIN: GeoCoords = { lat: 48.8, lng: 2.3 };
+const FREEFORM_DESTINATION: GeoCoords = { lat: 48.801, lng: 2.301 };
 
 async function materializeConflictTrip(
   scenario: ScenarioFixtureContext,
@@ -58,7 +20,7 @@ async function materializeConflictTrip(
 ): Promise<void> {
   // 20 minutes of seeded travel time against a 5-minute scheduled gap forces a conflict
   // deterministically, without depending on a live Mapbox lookup.
-  await seedRouteCache(CONFLICT_ORIGIN, CONFLICT_DESTINATION, "drive", 500, 1200);
+  await seedRouteCache(CONFLICT_ORIGIN, CONFLICT_DESTINATION, TransitMode.Drive, 500, 1200);
   await scenario.materialize({
     user: { setCurrent: true },
     trip: {
@@ -109,7 +71,7 @@ Before({ tags: "@trip-with-schedule-conflict-and-reservation" }, async ({ scenar
 
 Before({ tags: "@trip-without-schedule-conflict" }, async ({ scenario }) => {
   // 5 minutes of seeded travel time against a 4-hour scheduled gap comfortably fits, deterministically.
-  await seedRouteCache(NO_CONFLICT_ORIGIN, NO_CONFLICT_DESTINATION, "drive", 500, 300);
+  await seedRouteCache(NO_CONFLICT_ORIGIN, NO_CONFLICT_DESTINATION, TransitMode.Drive, 500, 300);
   await scenario.materialize({
     user: { setCurrent: true },
     trip: {
@@ -144,7 +106,7 @@ Before({ tags: "@trip-without-schedule-conflict" }, async ({ scenario }) => {
 Before({ tags: "@trip-with-freeform-between-located-items" }, async ({ scenario }) => {
   // The Freeform Item ("Pack snacks") sits between two Located Items and has no coordinates,
   // so it must be skipped — the conflict is still evaluated directly between Cafe and Landmark.
-  await seedRouteCache(FREEFORM_ORIGIN, FREEFORM_DESTINATION, "drive", 500, 1200);
+  await seedRouteCache(FREEFORM_ORIGIN, FREEFORM_DESTINATION, TransitMode.Drive, 500, 1200);
   await scenario.materialize({
     user: { setCurrent: true },
     trip: {

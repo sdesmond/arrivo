@@ -53,6 +53,15 @@ Feature: Linked Events
     When I view the trip list
     Then the Now Card shows the "Check-in" Linked Event with the "Now" pill and "Linked" badge
 
+  Scenario: Now Card shows the distance and duration to the next event
+    Given my next event has a cached route from my shared location
+    And I am signed in
+    And I am watching route distance requests
+    When I view the trip list
+    Then the Now Card shows the cached distance and duration from a versioned query without an idempotency key
+    When I reload the trip list
+    Then the Now Card shows the cached distance and duration from a versioned query without an idempotency key
+
   Scenario: Tapping the itinerary CTA opens Reservations with the type picker
     Given I am signed in
     And I start from the default future three-day trip

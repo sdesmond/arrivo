@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GeoHintStatus, RouteResult, TransitMode, TripEvent } from "@/data/types";
-import { getRouteDistanceTime } from "@/lib/route-client";
+import { api } from "@/lib/api/client";
+import { eventDistance } from "@/lib/api/contract/routing";
 
 const REFRESH_INTERVAL_MS = 60_000;
 const GEOLOCATION_TIMEOUT_MS = 3000;
@@ -135,12 +136,14 @@ export function useRouteForEvent(
 
       navigator.geolocation.getCurrentPosition(
         (position) => {
-          getRouteDistanceTime(
-            tripId,
-            { lat: position.coords.latitude, lng: position.coords.longitude },
-            destination,
-            transitMode
-          )
+          api(eventDistance, {
+            params: { tripId },
+            body: {
+              origin: { lat: position.coords.latitude, lng: position.coords.longitude },
+              destination,
+              transitMode,
+            },
+          })
             .then((result) => publishResult(requestId, result))
             .catch(() => publishResult(requestId, { status: "unavailable" }));
         },
