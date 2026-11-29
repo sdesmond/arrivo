@@ -1050,7 +1050,8 @@ export const FEATURE_MAP = [
     "src/app/api/v1/trips/*/cover/**",
     "src/components/arrivo/cover-*.tsx",
     "src/components/arrivo/trip-cover.tsx",
-    "src/app/api/mapbox/static/**",
+    "src/app/api/v1/maps/**",
+    "src/lib/api/contract/maps.ts",
     ...STORAGE,
   ]),
   entry("trip-delete", [

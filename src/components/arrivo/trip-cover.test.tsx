@@ -29,10 +29,10 @@ describe("TripCover", () => {
   });
 
   it("renders a full-bleed image when coverImageUrl is a relative path (e.g. Mapbox proxy tile)", () => {
-    render(<TripCover name="Tokyo" coverImageUrl="/api/mapbox/static?lng=2.347&lat=48.859" />);
+    render(<TripCover name="Tokyo" coverImageUrl="/api/v1/maps/static?lng=2.347&lat=48.859" />);
 
     const image = screen.getByRole("presentation");
-    expect(image).toHaveAttribute("src", "/api/mapbox/static?lng=2.347&lat=48.859");
+    expect(image).toHaveAttribute("src", "/api/v1/maps/static?lng=2.347&lat=48.859");
     expect(image).toHaveStyle({ objectFit: "cover" });
     expect(document.querySelector(".cover-stripes")).not.toBeInTheDocument();
   });

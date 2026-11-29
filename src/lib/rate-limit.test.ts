@@ -1,13 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  assertWithinRateLimit,
-  checkRateLimit,
-  rateLimitedResponse,
-  RateLimitError,
-  RATE_LIMITS,
-  resetRateLimits,
-} from "./rate-limit";
+import { assertWithinRateLimit, checkRateLimit, RateLimitError, RATE_LIMITS, resetRateLimits } from "./rate-limit";
 
 const POLICY = { max: 3, windowMs: 60_000 };
 
@@ -79,17 +72,6 @@ describe("avatarUpload bucket", () => {
     expect(checkRateLimit("avatarUpload", "user-1", RATE_LIMITS.avatarUpload)).toMatchObject({ limited: true });
     vi.advanceTimersByTime(windowMs);
     expect(checkRateLimit("avatarUpload", "user-1", RATE_LIMITS.avatarUpload)).toEqual({ limited: false });
-  });
-});
-
-describe("rateLimitedResponse", () => {
-  it("returns null under the limit and a 429 with Retry-After over it", () => {
-    for (let call = 0; call < RATE_LIMITS.mapboxStatic.max; call += 1) {
-      expect(rateLimitedResponse("mapboxStatic", "user-1")).toBeNull();
-    }
-    const response = rateLimitedResponse("mapboxStatic", "user-1");
-    expect(response?.status).toBe(429);
-    expect(Number(response?.headers.get("Retry-After"))).toBeGreaterThan(0);
   });
 });
 

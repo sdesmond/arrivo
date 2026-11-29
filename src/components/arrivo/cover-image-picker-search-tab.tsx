@@ -8,6 +8,7 @@ import { CoverLocationSearch } from "@/components/arrivo/cover-location-search";
 import type { CoverImageSearchResult, CoverImageSelection } from "@/data/types";
 import { api } from "@/lib/api/client";
 import { resolveDestinationCenter, searchCoverImages } from "@/lib/api/contract/cover-images";
+import { MAP_TILE_COVER_PATH } from "@/lib/url-policy";
 
 const PHOTO_PAGE_SIZE = 19;
 
@@ -25,7 +26,7 @@ function buildMapTileUrl(center?: [number, number]) {
     lat: center[1].toString(),
   });
 
-  return `/api/mapbox/static?${searchParams.toString()}`;
+  return `${MAP_TILE_COVER_PATH}?${searchParams.toString()}`;
 }
 
 export function CoverImagePickerSearchTab({

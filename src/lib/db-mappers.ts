@@ -20,6 +20,7 @@ import {
   userWishlistDestinations,
   userCompanions,
 } from "@/db/schema";
+import { MAP_TILE_COVER_PATH } from "@/lib/url-policy";
 import { getTripStatus } from "@/lib/utils";
 import { ExpenseCategory } from "@/data/types";
 import type {
@@ -61,6 +62,14 @@ export function isTransitMode(value: string): value is TransitMode {
   return VALID_TRANSIT_MODES.some((transitMode) => transitMode === value);
 }
 
+const LEGACY_MAP_TILE_COVER_PREFIX = "/api/mapbox/static?";
+
+/** Map covers saved before the proxy moved under `/api/v1` still hold the old path; the row is left as stored. */
+function toCurrentCoverImageUrl(value: string): string {
+  if (!value.startsWith(LEGACY_MAP_TILE_COVER_PREFIX)) return value;
+  return `${MAP_TILE_COVER_PATH}?${value.slice(LEGACY_MAP_TILE_COVER_PREFIX.length)}`;
+}
+
 export function dbTripToType(row: typeof trips.$inferSelect, options?: { role?: CollaboratorRole }): Trip {
   const isViewer = options?.role === "viewer";
   return {
@@ -69,7 +78,7 @@ export function dbTripToType(row: typeof trips.$inferSelect, options?: { role?: 
     startDate: row.startDate ?? undefined,
     endDate: row.endDate ?? undefined,
     status: getTripStatus(row.startDate, row.endDate),
-    coverImageUrl: row.coverImageUrl ?? undefined,
+    coverImageUrl: row.coverImageUrl ? toCurrentCoverImageUrl(row.coverImageUrl) : undefined,
     coverPhotographer: row.coverPhotographer ?? undefined,
     coverPhotographerUrl: row.coverPhotographerUrl ?? undefined,
     destinationName: row.destinationName ?? undefined,

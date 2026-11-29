@@ -66,6 +66,11 @@ const EXEMPT: Record<string, { reason: string; handlers: string[] }> = {
       "Public unauthenticated GET that lets clients discover the API version before signing in; apiRoute is auth-first and POST-only.",
     handlers: ["GET"],
   },
+  "src/app/api/v1/maps/static/route.ts": {
+    reason:
+      "Streams an image, which apiRoute cannot return (JSON or 204 only), to an <img> that cannot send X-Arrivo-Client, so there is no CSRF or same-origin check; it applies auth, rate limits, validation and the error envelope itself.",
+    handlers: ["GET"],
+  },
 };
 
 describe("scanRouteSource", () => {

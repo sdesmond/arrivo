@@ -123,6 +123,22 @@ describe("dbTripToType", () => {
     expect(result.tags).toEqual(["beach", "city"]);
   });
 
+  it("rewrites a stored legacy map cover to the versioned path, keeping the query", () => {
+    const result = dbTripToType({ ...BASE_TRIP, coverImageUrl: "/api/mapbox/static?lat=1&lng=2" });
+    expect(result.coverImageUrl).toBe("/api/v1/maps/static?lat=1&lng=2");
+  });
+
+  it.each([
+    "/api/v1/maps/static?lat=1&lng=2",
+    "/api/mapbox/static",
+    "/api/mapbox/static/other?lat=1&lng=2",
+    "https://example.com/api/mapbox/static?lat=1&lng=2",
+    "/api/storage/trip-covers/trip-1/cover.png",
+    "graphic:blue/dots/plane",
+  ])("leaves the cover %s unchanged", (coverImageUrl) => {
+    expect(dbTripToType({ ...BASE_TRIP, coverImageUrl }).coverImageUrl).toBe(coverImageUrl);
+  });
+
   it("maps coverImageUrl and notes when present", () => {
     const result = dbTripToType({
       ...BASE_TRIP,
