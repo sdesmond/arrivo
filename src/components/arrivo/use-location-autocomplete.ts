@@ -4,7 +4,8 @@ import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { createRandomId } from "@/lib/utils";
-import { api, ApiClientError } from "@/lib/api/client";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
+import { api } from "@/lib/api/client";
 import {
   MAX_LOCATION_SEARCH_QUERY_LENGTH,
   retrieveLocation,
@@ -40,14 +41,6 @@ export interface UseLocationAutocompleteResult {
   handleKeyDown: (event: KeyboardEvent<HTMLInputElement>) => boolean;
   handleSuggestionSelect: (suggestion: AutocompleteSuggestionOption) => Promise<void>;
   reset: () => void;
-}
-
-/** Where a lost session sends the user, as in `useApiMutation`; undefined for every other failure. */
-function authRedirectPath(error: unknown): string | undefined {
-  if (!(error instanceof ApiClientError)) return undefined;
-  if (error.code === "unauthenticated") return "/sign-in";
-  if (error.code === "mfa_enrollment_required") return "/mfa-enrollment";
-  return undefined;
 }
 
 export function useLocationAutocomplete({

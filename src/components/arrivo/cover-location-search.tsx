@@ -5,20 +5,14 @@ import { useRouter } from "next/navigation";
 import { Search } from "lucide-react";
 import { toast } from "sonner";
 import { createRandomId } from "@/lib/utils";
-import { api, ApiClientError } from "@/lib/api/client";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
+import { api } from "@/lib/api/client";
 import {
   MAX_LOCATION_SEARCH_QUERY_LENGTH,
   retrieveLocation,
   searchLocations,
   type LocationSuggestion,
 } from "@/lib/api/contract/locations";
-
-function authRedirectPath(error: unknown): string | undefined {
-  if (!(error instanceof ApiClientError)) return undefined;
-  if (error.code === "unauthenticated") return "/sign-in";
-  if (error.code === "mfa_enrollment_required") return "/mfa-enrollment";
-  return undefined;
-}
 
 function simplifyLocationName(name: string): string {
   const parts = name
@@ -44,6 +38,10 @@ export function CoverLocationSearch({
   onLocationSelected,
 }: CoverLocationSearchProps) {
   const sessionTokenRef = useRef(createRandomId());
+  // Advanced by every pick and edit, so only the latest pick may apply its retrieve.
+  const retrieveRequestRef = useRef(0);
+  // The picked name is not searched for until the user edits the input.
+  const pickedQueryRef = useRef<string | null>(null);
   const [suggestions, setSuggestions] = useState<LocationSuggestion[]>([]);
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const router = useRouter();
@@ -55,22 +53,27 @@ export function CoverLocationSearch({
 
   useEffect(() => {
     const query = value.trim();
-    if (query.length < 2 || (activeLocation && query === activeLocation.query)) return;
+    if (query.length < 2 || query === pickedQueryRef.current) return;
+    if (activeLocation && query === activeLocation.query) return;
 
     let active = true;
     const sessionToken = sessionTokenRef.current;
+    // A pick that leaves the value unchanged does not rerun this effect, so its search checks for one itself.
+    const isCurrent = () => active && query !== pickedQueryRef.current;
 
     const timerId = window.setTimeout(async () => {
+      if (!isCurrent()) return;
       try {
         const { suggestions: results } = await api(searchLocations, {
           params: {},
           body: { query, mode: "destination", sessionToken },
         });
-        if (!active) return;
-        setSuggestions(results.filter((result) => "placeName" in result).slice(0, 5));
+        if (!isCurrent()) return;
+        const places = results.filter((result) => "placeName" in result);
+        setSuggestions(places.filter((place) => place.placeName.trim() !== "").slice(0, 5));
         setHighlightedIndex(-1);
       } catch (error) {
-        if (!active) return;
+        if (!isCurrent()) return;
         setSuggestions([]);
         const redirectPath = authRedirectPath(error);
         if (redirectPath) routerRef.current.push(redirectPath);
@@ -86,6 +89,11 @@ export function CoverLocationSearch({
 
   async function handleSuggestionSelect(suggestion: LocationSuggestion) {
     const displayName = simplifyLocationName(suggestion.placeName);
+    const requestId = ++retrieveRequestRef.current;
+    // This pick closes its search session: the next search starts a new one while the retrieve is still pending.
+    const sessionToken = sessionTokenRef.current;
+    sessionTokenRef.current = createRandomId();
+    pickedQueryRef.current = displayName.trim();
     onValueChange(displayName);
     setSuggestions([]);
     setHighlightedIndex(-1);
@@ -93,18 +101,29 @@ export function CoverLocationSearch({
     try {
       const { location } = await api(retrieveLocation, {
         params: {},
-        body: { mapboxId: suggestion.mapboxId, sessionToken: sessionTokenRef.current },
+        body: { mapboxId: suggestion.mapboxId, sessionToken },
       });
-      sessionTokenRef.current = createRandomId();
+      if (requestId !== retrieveRequestRef.current) return;
       onLocationSelected({
         query: displayName,
         center: location.center,
       });
     } catch (error) {
+      if (requestId !== retrieveRequestRef.current) return;
       const redirectPath = authRedirectPath(error);
       if (redirectPath) routerRef.current.push(redirectPath);
       else onLocationSelected({ query: displayName });
     }
+  }
+
+  function handleInputChange(nextValue: string) {
+    retrieveRequestRef.current += 1;
+    pickedQueryRef.current = null;
+    if (nextValue.trim().length < 2) {
+      setSuggestions([]);
+      setHighlightedIndex(-1);
+    }
+    onValueChange(nextValue);
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -165,7 +184,7 @@ export function CoverLocationSearch({
           placeholder="Search location"
           autoComplete="off"
           onChange={(event) => {
-            onValueChange(event.target.value);
+            handleInputChange(event.target.value);
           }}
           onKeyDown={handleKeyDown}
           style={{
@@ -207,8 +226,8 @@ export function CoverLocationSearch({
               id={`cover-image-search-suggestion-${index}`}
               role="option"
               aria-selected={highlightedIndex === index}
+              className="flex min-h-11 items-center px-2.5 py-2"
               style={{
-                padding: "8px 10px",
                 borderRadius: 6,
                 cursor: "pointer",
                 color: "var(--fg)",
