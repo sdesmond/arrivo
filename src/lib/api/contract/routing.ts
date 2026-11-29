@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { TransitMode, type DayRouteSummary, type ScheduleConflict, type TripEvent } from "@/data/types";
+import {
+  TransitMode,
+  type DayRouteSummary,
+  type RouteResult,
+  type ScheduleConflict,
+  type TripEvent,
+} from "@/data/types";
 import { MAX_ROUTE_EVENTS } from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 
@@ -13,8 +19,8 @@ const routingEvent: z.ZodType<TripEvent, TripEvent> = z.looseObject({
   locationLng: z.number().optional(),
 });
 
+const routeParams = z.object({ tripId: uuidLower });
 // Both day queries take the same input, so a client builds one request for either.
-const dayRouteParams = z.object({ tripId: uuidLower });
 const dayRouteBody = z.strictObject({
   events: z.array(routingEvent).max(MAX_ROUTE_EVENTS),
   transitMode: z.enum(TransitMode),
@@ -24,13 +30,23 @@ const dayRouteBody = z.strictObject({
 export const dayRouteSummary = defineEndpoint<DayRouteSummary>()({
   method: "POST",
   path: "/api/v1/trips/:tripId/routing/day-summary",
-  params: dayRouteParams,
+  params: routeParams,
   body: dayRouteBody,
 });
 
 export const dayScheduleConflicts = defineEndpoint<ScheduleConflict[]>()({
   method: "POST",
   path: "/api/v1/trips/:tripId/routing/conflicts",
-  params: dayRouteParams,
+  params: routeParams,
   body: dayRouteBody,
+});
+
+// No range rules: any finite coordinate is routed, and one the provider rejects comes back unavailable.
+const coords = z.object({ lat: z.number(), lng: z.number() });
+
+export const eventDistance = defineEndpoint<RouteResult>()({
+  method: "POST",
+  path: "/api/v1/trips/:tripId/routing/distance",
+  params: routeParams,
+  body: z.strictObject({ origin: coords, destination: coords, transitMode: z.enum(TransitMode) }),
 });

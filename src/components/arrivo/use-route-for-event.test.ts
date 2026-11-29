@@ -2,14 +2,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import type { TripEvent } from "@/data/types";
 
-const { mockGetRouteDistanceTime } = vi.hoisted(() => ({
-  mockGetRouteDistanceTime: vi.fn(),
+const { mockApi } = vi.hoisted(() => ({
+  mockApi: vi.fn(),
 }));
 
-vi.mock("@/lib/route-client", () => ({
-  getRouteDistanceTime: mockGetRouteDistanceTime,
+vi.mock("@/lib/api/client", () => ({
+  api: mockApi,
 }));
 
+import { eventDistance } from "@/lib/api/contract/routing";
 import { useRouteForEvent } from "./use-route-for-event";
 
 function makeEvent(overrides: Partial<TripEvent> = {}): TripEvent {
@@ -64,11 +65,16 @@ async function flushMicrotasks() {
 
 const fakePosition = { coords: { latitude: 40, longitude: -70 } } as GeolocationPosition;
 
+interface PendingRequest {
+  resolve: (result: unknown) => void;
+  reject: (reason: Error) => void;
+}
+
 describe("useRouteForEvent", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    mockGetRouteDistanceTime.mockReset();
-    mockGetRouteDistanceTime.mockResolvedValue({ status: "ready", distanceMeters: 500, durationSeconds: 300 });
+    mockApi.mockReset();
+    mockApi.mockResolvedValue({ status: "ready", distanceMeters: 500, durationSeconds: 300 });
     setDocumentHidden(false);
     mockGeolocation(vi.fn());
     mockPermissions(mockPermissionStatus("granted"));
@@ -93,16 +99,15 @@ describe("useRouteForEvent", () => {
 
       expect(result.current.routeResult).toEqual({ status: "ready", distanceMeters: 500, durationSeconds: 300 });
       expect(result.current.geolocationStatus).toBeNull();
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledWith(
-        "trip-1",
-        { lat: 40, lng: -70 },
-        { lat: 48.8606, lng: 2.3376 },
-        "walk"
-      );
+      expect(mockApi).toHaveBeenCalledWith(eventDistance, {
+        params: { tripId: "trip-1" },
+        body: { origin: { lat: 40, lng: -70 }, destination: { lat: 48.8606, lng: 2.3376 }, transitMode: "walk" },
+      });
+      expect(mockApi.mock.calls[0][1]).not.toHaveProperty("idempotencyKey");
     });
 
     it("returns unavailable when the fetch rejects", async () => {
-      mockGetRouteDistanceTime.mockRejectedValue(new Error("boom"));
+      mockApi.mockRejectedValue(new Error("boom"));
       mockGeolocation((success) => success(fakePosition));
       const { result } = renderHook(() => useRouteForEvent(makeEvent(), "trip-1", "walk"));
 
@@ -129,7 +134,7 @@ describe("useRouteForEvent", () => {
       await flushMicrotasks();
 
       expect(result.current.routeResult).toBeNull();
-      expect(mockGetRouteDistanceTime).not.toHaveBeenCalled();
+      expect(mockApi).not.toHaveBeenCalled();
     });
 
     it("returns nulls immediately when the event has no coordinates", () => {
@@ -138,7 +143,7 @@ describe("useRouteForEvent", () => {
       );
       expect(result.current.routeResult).toBeNull();
       expect(result.current.geolocationStatus).toBeNull();
-      expect(mockGetRouteDistanceTime).not.toHaveBeenCalled();
+      expect(mockApi).not.toHaveBeenCalled();
     });
 
     it("does not request geolocation when mounted in a hidden tab", () => {
@@ -157,7 +162,7 @@ describe("useRouteForEvent", () => {
         distanceMeters: number;
         durationSeconds: number;
       }) => void = () => {};
-      mockGetRouteDistanceTime.mockImplementation(
+      mockApi.mockImplementation(
         () =>
           new Promise((resolve) => {
             resolveRoute = resolve;
@@ -178,7 +183,7 @@ describe("useRouteForEvent", () => {
     it("ignores a stale request after a newer refresh resolves", async () => {
       const resolvers: Array<(result: { status: "ready"; distanceMeters: number; durationSeconds: number }) => void> =
         [];
-      mockGetRouteDistanceTime.mockImplementation(
+      mockApi.mockImplementation(
         () =>
           new Promise((resolve) => {
             resolvers.push(resolve);
@@ -199,6 +204,60 @@ describe("useRouteForEvent", () => {
       expect(result.current.routeResult).toEqual({ status: "ready", distanceMeters: 800, durationSeconds: 600 });
     });
 
+    it("ignores a stale rejection after a newer refresh resolves", async () => {
+      const rejecters: Array<(reason: Error) => void> = [];
+      mockApi
+        .mockImplementationOnce(
+          () =>
+            new Promise((_resolve, reject) => {
+              rejecters.push(reject);
+            })
+        )
+        .mockResolvedValue({ status: "ready", distanceMeters: 800, durationSeconds: 600 });
+      mockGeolocation((success) => success(fakePosition));
+      const { result } = renderHook(() => useRouteForEvent(makeEvent(), "trip-1", "walk"));
+
+      await flushMicrotasks();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(60_000);
+      });
+      rejecters[0](new Error("late"));
+      await flushMicrotasks();
+
+      expect(result.current.routeResult).toEqual({ status: "ready", distanceMeters: 800, durationSeconds: 600 });
+    });
+
+    it.each([
+      ["response", (settle: PendingRequest) => settle.resolve({ status: "ready", distanceMeters: 100 })],
+      ["rejection", (settle: PendingRequest) => settle.reject(new Error("late"))],
+    ])("ignores a late %s for the previous destination", async (_label, settleLate) => {
+      const pending: PendingRequest[] = [];
+      mockApi.mockImplementation(
+        () =>
+          new Promise((resolve, reject) => {
+            pending.push({ resolve, reject });
+          })
+      );
+      mockGeolocation((success) => success(fakePosition));
+      const { result, rerender } = renderHook(({ event }) => useRouteForEvent(event, "trip-1", "walk"), {
+        initialProps: { event: makeEvent() },
+      });
+
+      await flushMicrotasks();
+      rerender({ event: makeEvent({ locationLat: 48.85, locationLng: 2.35 }) });
+      await flushMicrotasks();
+      expect(pending).toHaveLength(2);
+      settleLate(pending[0]);
+      await flushMicrotasks();
+
+      expect(result.current.routeResult).toEqual({ status: "loading" });
+
+      pending[1].resolve({ status: "ready", distanceMeters: 800, durationSeconds: 600 });
+      await flushMicrotasks();
+
+      expect(result.current.routeResult).toEqual({ status: "ready", distanceMeters: 800, durationSeconds: 600 });
+    });
+
     it("uses a bounded geolocation request", async () => {
       const getCurrentPosition = vi.fn();
       mockGeolocation(getCurrentPosition);
@@ -214,13 +273,13 @@ describe("useRouteForEvent", () => {
       renderHook(() => useRouteForEvent(makeEvent(), "trip-1", "walk"));
 
       await flushMicrotasks();
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledTimes(1);
+      expect(mockApi).toHaveBeenCalledTimes(1);
 
       await act(async () => {
         await vi.advanceTimersByTimeAsync(60_000);
       });
 
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledTimes(2);
+      expect(mockApi).toHaveBeenCalledTimes(2);
     });
 
     it("pauses refresh when document is hidden", async () => {
@@ -228,7 +287,7 @@ describe("useRouteForEvent", () => {
       renderHook(() => useRouteForEvent(makeEvent(), "trip-1", "walk"));
 
       await flushMicrotasks();
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledTimes(1);
+      expect(mockApi).toHaveBeenCalledTimes(1);
 
       act(() => setDocumentHidden(true));
 
@@ -236,7 +295,7 @@ describe("useRouteForEvent", () => {
         await vi.advanceTimersByTimeAsync(120_000);
       });
 
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledTimes(1);
+      expect(mockApi).toHaveBeenCalledTimes(1);
     });
 
     it("resumes refresh when the tab becomes visible again", async () => {
@@ -244,7 +303,7 @@ describe("useRouteForEvent", () => {
       renderHook(() => useRouteForEvent(makeEvent(), "trip-1", "walk"));
 
       await flushMicrotasks();
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledTimes(1);
+      expect(mockApi).toHaveBeenCalledTimes(1);
 
       act(() => setDocumentHidden(true));
       act(() => setDocumentHidden(false));
@@ -253,7 +312,7 @@ describe("useRouteForEvent", () => {
         await vi.advanceTimersByTimeAsync(60_000);
       });
 
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledTimes(3);
+      expect(mockApi).toHaveBeenCalledTimes(3);
     });
 
     it("cleans up the interval and listener on unmount", async () => {
@@ -262,7 +321,7 @@ describe("useRouteForEvent", () => {
       const { unmount } = renderHook(() => useRouteForEvent(makeEvent(), "trip-1", "walk"));
 
       await flushMicrotasks();
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledTimes(1);
+      expect(mockApi).toHaveBeenCalledTimes(1);
 
       unmount();
 
@@ -270,7 +329,7 @@ describe("useRouteForEvent", () => {
         await vi.advanceTimersByTimeAsync(120_000);
       });
 
-      expect(mockGetRouteDistanceTime).toHaveBeenCalledTimes(1);
+      expect(mockApi).toHaveBeenCalledTimes(1);
       expect(removeEventListenerSpy).toHaveBeenCalledWith("visibilitychange", expect.any(Function));
     });
   });
