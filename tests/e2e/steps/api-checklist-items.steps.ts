@@ -25,7 +25,7 @@ async function expandPackingChecklist(page: Page) {
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
   const checklist = page.locator('[id^="checklist-"]').filter({ hasText: "API packing" });
   if (!(await checklist.getByPlaceholder("Add an item…").isVisible()))
-    await checklist.getByRole("button").first().click();
+    await checklist.locator("button[aria-expanded]").click();
   return checklist;
 }
 When("I create a checklist item with a client UUID concurrently", async ({ page, scenario }) => {

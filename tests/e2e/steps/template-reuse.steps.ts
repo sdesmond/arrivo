@@ -167,7 +167,7 @@ Then(
     const checklist = page.locator('[id^="checklist-"]').filter({ hasText: title });
     await expect(checklist).toBeVisible({ timeout: 10_000 });
     if (!(await checklist.getByPlaceholder("Add an item…").isVisible()))
-      await checklist.getByRole("button").first().click();
+      await checklist.locator("button[aria-expanded]").click();
     await expect(checklist.locator("[data-checklist-item-id]")).toHaveText(expected);
     await expect(checklist.getByRole("button", { name: "Uncheck item" })).toHaveCount(0);
     const stored = await withE2EDb((db) =>

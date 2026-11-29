@@ -15,6 +15,8 @@ const E2E_FLAGS = {
   E2E_MODE: "true",
   E2E_MAPBOX_STUB: "true",
   E2E_UNSPLASH_STUB: "true",
+  E2E_UPDATE_STUB: "99.0.0",
+  UPDATE_CHECK: "true",
 };
 
 // Seconds before an app server closes an idle Postgres connection. postgres.js keeps a pool's connections open forever

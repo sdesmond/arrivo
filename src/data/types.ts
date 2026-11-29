@@ -1562,3 +1562,9 @@ export interface ShareDialogData {
   currentCollaboratorId: string | null;
   invitations: Invitation[];
 }
+
+/** A published release newer than the running version. */
+export interface AvailableUpdate {
+  version: string;
+  url: string;
+}

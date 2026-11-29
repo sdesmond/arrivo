@@ -114,7 +114,7 @@ Then("the checklist API state {string} persists after reload", async ({ page }, 
   const checklist = page.locator('[id^="checklist-"]').filter({ hasText: "API packing" });
   if (value === "true") await expect(checklist.getByLabel("Complete")).toBeVisible();
   else {
-    await checklist.getByRole("button").first().click();
+    await checklist.locator("button[aria-expanded]").click();
     await expect(checklist.getByTitle("Check item")).toBeVisible();
   }
 });
@@ -184,7 +184,8 @@ Given("my checklist API session has been revoked", async ({ page, scenario }) =>
 });
 When("I uncheck the checklist item through the UI", async ({ page }) => {
   const checklist = page.locator('[id^="checklist-"]').filter({ hasText: "API packing" });
-  if (!(await checklist.getByTitle("Uncheck item").isVisible())) await checklist.getByRole("button").first().click();
+  if (!(await checklist.getByTitle("Uncheck item").isVisible()))
+    await checklist.locator("button[aria-expanded]").click();
   const pending = waitForApiResponse(page, { method: "PATCH", path: itemUrl(state(page).itemId) });
   await checklist.getByTitle("Uncheck item").click();
   const response = await pending;

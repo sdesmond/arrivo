@@ -183,7 +183,7 @@ When("in the second tab I check the live checklist item", async ({ page, scenari
   if (!secondTabPage) throw new Error("No second tab is open.");
   scenario.setValue("checklistLiveDocumentOrigin", await page.evaluate(() => performance.timeOrigin));
   const checklist = secondTabPage.locator('[id^="checklist-"]').filter({ hasText: "Live API checklist" });
-  await checklist.getByRole("button").first().click();
+  await checklist.locator("button[aria-expanded]").click();
   const itemId = await checklist.locator("[data-checklist-item-id]").getAttribute("data-checklist-item-id");
   if (!itemId) throw new Error("Live checklist item missing.");
   const pending = waitForApiResponse(secondTabPage, { method: "PATCH", path: `/api/v1/checklist-items/${itemId}` });

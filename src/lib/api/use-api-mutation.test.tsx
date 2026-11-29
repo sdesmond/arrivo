@@ -16,6 +16,7 @@ const router = {
   prefetch: vi.fn(),
   back: vi.fn(),
   forward: vi.fn(),
+  bfcacheId: "test",
 };
 beforeEach(() => {
   vi.clearAllMocks();
