@@ -99,13 +99,14 @@ Given("I have a co-manager with a staged contributor removal in their own sessio
   await expect(coManagerPage.getByText("Will be removed on Save")).toBeVisible();
 });
 
-When("I remove the {string} from the trip and save", async ({ page, scenario }, _contributorLabel: string) => {
+// The quoted role only labels the sentence, so it is matched without being captured: each capture needs a parameter.
+When(/^I remove the "(?:contributor|co-manager)" from the trip and save$/, async ({ page, scenario }) => {
   await removeNamedContributorAndSave(page, scenario);
 });
 
 Then(
-  "the {string} session shows a message that they were removed from the trip, naming me",
-  async ({ scenario }, _sessionLabel: string) => {
+  /^the "(?:contributor|co-manager)" session shows a message that they were removed from the trip, naming me$/,
+  async ({ scenario }) => {
     await assertRevocationModalNamesRemover(scenario);
   }
 );
@@ -139,11 +140,11 @@ Then("the staged removal was discarded", async ({ page, scenario }) => {
   await expect(page.getByTitle(`Remove ${stagedTargetName}`)).toBeVisible();
 });
 
-When("the {string} session clicks OK", async ({ scenario }, _sessionLabel: string) => {
+When(/^the "(?:contributor|co-manager)" session clicks OK$/, async ({ scenario }) => {
   await getRemovedPage(scenario).getByRole("button", { name: "OK", exact: true }).click();
 });
 
-Then("the {string} session is on the trips page", async ({ scenario }, _sessionLabel: string) => {
+Then(/^the "(?:contributor|co-manager)" session is on the trips page$/, async ({ scenario }) => {
   await getRemovedPage(scenario).waitForURL("**/trips");
 });
 
