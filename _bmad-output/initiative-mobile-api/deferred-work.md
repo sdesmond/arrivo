@@ -389,6 +389,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-search-and-retrieve-locations-through-the-api-plan.md`
   summary: Log a safe provider failure detail for /api/v1 routes that wrap third-party errors.
   evidence: errorResponse logs only the error name, so a missing Mapbox token, timeout, provider 4xx and bad coordinates look identical to a self-hoster; the former server actions logged the message. Any added log must not include tokens or request URLs.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; a failed location search or retrieve, destination lookup or cover search logs one line naming the service and a cause (`not configured`, `timed out`, `HTTP <status>`, `unexpected response` or `request failed`), never an error message (`describeProviderFailure`, `src/lib/services/mapbox.ts`). Responses and `errorResponse` logging are unchanged, so a route that answers 500 still logs its `[api] Unexpected error` line too. Tests: `mapbox.test.ts` and the "failure logging" blocks in `locations.test.ts` and `cover-search.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-search-and-retrieve-locations-through-the-api-plan.md`
   summary: Cap the location search query at Mapbox's 256-character limit.
   evidence: The contract and location inputs allow 300 (FIELD_LIMITS.locationAddress); Mapbox documents 256 for the Search Box suggest query, so 257-300 characters spend budget and return 500. The former actions forwarded any length.
@@ -396,12 +397,15 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-search-and-retrieve-locations-through-the-api-plan.md`
   summary: Share the Mapbox location types, coordinate schema and timeout wrapper between locations.ts and cover-search.ts.
   evidence: Both services declare the same administrative type list, coordinate tuple and 10 s abort handling; a change to one will drift from the other.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; `src/lib/services/mapbox.ts` holds the one definition of the administrative types, the coordinate schema and the 10 s timeout, used by `locations.ts`, `cover-search.ts` and, for the timeout, the static tile route. Tests: `mapbox.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-search-and-retrieve-locations-through-the-api-plan.md`
   summary: Before story 8.5 moves the cover typeahead onto the endpoints, guard it against parallel requests.
   evidence: cover-location-search.tsx applies any retrieve that resolves, re-searches the picked name if the retrieve takes over 300 ms, and rotates the session token only on success; serial server actions currently mask the first two.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; covered by the four story 8.5 entries below (duplicate search, superseded retrieve, token rotation, blank label). Tests: `cover-location-search.test.tsx`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-search-and-retrieve-locations-through-the-api-plan.md`
   summary: Close cover search suggestions when the input drops below two characters.
   evidence: The search effect returns early without clearing suggestions, so stale options stay selectable; unchanged from the former search tab.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; an edit that leaves fewer than two characters closes the list. Tests: "closes the suggestions when the input drops to ..." in `cover-location-search.test.tsx`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-schedule-conflicts-through-the-api-plan.md`
   summary: The schedule-conflict hook posts every day event, so a day with a reservation-linked event shows no conflicts at all.
@@ -410,34 +414,63 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Prune or bound `route_cache`, which keeps travelers' live origin coordinates indefinitely.
   evidence: Nothing in `src/` deletes `route_cache` rows; 24 hours is only the reuse window, and distance lookups key rows on the traveler's current position. Predates story 8.4.
+  disposition: 2026-11-29 — deferred by decision; pruning needs its own retention decision. Still open: `src/lib/route.ts` only reads and upserts `routeCache`, and nothing in `src/` deletes from it.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Fix the transit routing profile so uncached transit lookups are not always unavailable.
   evidence: `src/lib/route.ts` maps transit to `mapbox/transit` inside a URL that already has `mapbox/`; Mapbox Directions also documents no transit profile. Predates story 8.4.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`, for the wasted call only; an uncached transit lookup now returns `unavailable` without calling Mapbox, and a fresh cached row is still returned. Transit routing stays unavailable (Directions has no transit profile) and no other profile stands in for it. Tests: `route.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Confirm the reservation drawer in the app-activity budget-and-reservation E2E step cannot be reset after it first appears.
   evidence: Maybe-false, medium if true. The retry now reopens until "Provider *" is visible but fills outside the loop; repeated affected runs under load would settle it.
+  disposition: 2026-11-29 — retained as an open test-only finding, no change in this sweep; now observed once. In the `story/8-7-refactor-sweep` affected run (926 passed, 1 failed), "Budget and reservation edits share one private Activity summary" passed the retry loop and then timed out in `provider.fill`, whose call log shows it waiting on a `?tab=res` navigation, so the drawer was reset after "Provider *" first appeared. It passed alone on rerun. Likely fix: move the fill inside the `toPass` loop in `tests/e2e/steps/app-activity.steps.ts`.
 
 - source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
   summary: Suppress a duplicate cover search while the selected location is being retrieved.
   evidence: The programmatic input update can schedule a search with the token used by a pending retrieve.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; the picked name is not searched for until the input is edited, including a search already debounced or in flight when the pick leaves the value unchanged. Tests: `cover-location-search.test.tsx`.
 - source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
   summary: Ignore cover location retrieves superseded by a later selection.
   evidence: Either completion currently applies its location regardless of selection order.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; only the latest pick applies its retrieve, success or failure, and a later edit also discards it, auth redirect included. Tests: "a superseded retrieve that ..." in `cover-location-search.test.tsx`.
 - source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
   summary: Review cover location session token rotation after a failed retrieve.
   evidence: The picker retains its token after errors even if the provider processed the retrieve.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; the token rotates at the pick, so the retrieve uses the search's token and the next search a new one whether or not the retrieve succeeds. Tests: `cover-location-search.test.tsx`.
 - source_plan: epic-locations-routing-api/story-move-the-cover-picker-to-the-location-endpoints-plan.md
   summary: Handle blank provider location labels in cover search.
   evidence: A provider suggestion with an empty name and context is rendered as a blank option.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; suggestions with a blank `placeName` are dropped before the list is cut to five. Tests: `cover-location-search.test.tsx`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-serve-static-map-covers-through-the-api-plan.md`
   summary: Give the Mapbox static tile fetch in `src/app/api/v1/maps/static/route.ts` a timeout and abort it when the client disconnects.
   evidence: The fetch passes no signal (carried over from the old route), so a stalled Mapbox call is held until the runtime default instead of returning 502, while location lookups time out at 10 s.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; a tile fetch with no response headers after 10 s is 502 `upstream_error` and logs `timed out`, and the request's abort signal stops the upstream fetch and its body. Documented in `docs/api-v1.md`. Tests: `maps/static/route.test.ts` (service-level; no E2E disconnects a real client).
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-serve-static-map-covers-through-the-api-plan.md`
   summary: Make `isMapTileCover` in `src/lib/url-policy.ts` refuse blank coordinates, matching the tile route.
   evidence: A cover PUT with `lat=%20` is accepted because `Number(" ")` is 0, but the tile route answers 422, so the saved cover never renders; predates story 8.6.
+  completed: 2026-11-29 on `story/8-7-refactor-sweep`; `isMapTileCover` refuses a blank `lat` or `lng`, so the write is the existing 422. A cover already saved that way is not rewritten. Tests: `url-policy.test.ts`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-serve-static-map-covers-through-the-api-plan.md`
   summary: Stabilize the `template-reuse` E2E scenario step that waits for the inserted checklist in day 1.
   evidence: It failed once in a full-suite run (day 1 still showed 0 stops 15 s after the create POST) and passed alone on rerun; story 8.6 touches no checklist or packing code.
+  disposition: 2026-11-29 — retained as an unreproduced test-only finding. The story 8.5 full run recorded the same packing-template reuse timeout once; both passed alone and no cause is established.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
+  summary: Log a safe cause when a Directions lookup fails.
+  evidence: Medium. `src/lib/route.ts` returns `unavailable` for a missing token, timeout, provider status or thrown error without logging, so a self-hoster cannot tell them apart. Predates story 8.7.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
+  summary: Log `not configured` when the static tile route has no Mapbox token.
+  evidence: Low. The route throws a plain `Error`, so `errorResponse` logs only the error name. Predates story 8.7.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
+  summary: Make the trip creation cover failure log safe.
+  evidence: Low. `generateTripCover` logs the whole error, message and cause included, and a failed cover search there now logs that line after the safe `[unsplash]` one. Predates story 8.7.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
+  summary: Close cover search suggestions when the input returns to the active location's query.
+  evidence: Low. The search effect returns early without clearing, so the list for the previous text stays selectable. Predates story 8.7.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
+  summary: Raise the cover search input to the 44px target.
+  evidence: Low. `cover-location-search.tsx` gives the combobox 8px vertical padding on 0.875rem text and no minimum height. Predates story 8.7.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
+  summary: Move the `app-activity` reservation provider fill inside the drawer `toPass` loop.
+  evidence: Medium. In the story 8.7 affected run the drawer was reset after "Provider *" appeared and `provider.fill` timed out; the scenario passed alone. See the story 8.4 entry's 2026-11-29 disposition.
