@@ -410,9 +410,18 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Prune or bound `route_cache`, which keeps travelers' live origin coordinates indefinitely.
   evidence: Nothing in `src/` deletes `route_cache` rows; 24 hours is only the reuse window, and distance lookups key rows on the traveler's current position. Predates story 8.4.
+  completed: 2026-11-29 on `chore/8-4-deferred`; the housekeeping pass deletes routes older than the 24 hour reuse window (`src/lib/route-cache-retention.ts`). The pass runs on web page loads at most every 12 hours per process, so an idle install keeps rows until the next visit. Tests: `route-cache-retention.test.ts`, `route-cache-retention.feature`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Fix the transit routing profile so uncached transit lookups are not always unavailable.
   evidence: `src/lib/route.ts` maps transit to `mapbox/transit` inside a URL that already has `mapbox/`; Mapbox Directions also documents no transit profile. Predates story 8.4.
+  completed: 2026-11-29 on `chore/8-4-deferred`; an uncached transit lookup now returns unavailable without calling Mapbox. Real transit estimates would need another provider.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Confirm the reservation drawer in the app-activity budget-and-reservation E2E step cannot be reset after it first appears.
   evidence: Maybe-false, medium if true. The retry now reopens until "Provider *" is visible but fills outside the loop; repeated affected runs under load would settle it.
+  completed: 2026-11-29 on `chore/8-4-deferred`; confirmed it can be reset. The cause is an app defect, filed below.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
+  summary: Saving on the trip page can reload the whole page and discard an open drawer or dialog.
+  evidence: The expense modal, budget recalculation, reservation create and delete, and trip save call `router.refresh()` directly, overlapping the live refresh for the same write; Next 16.4.6 then hard-navigates (`completeHardNavigation` after two mismatched refreshes in `render-tree.js`). Reproduced with the pre-8.4 `app-activity.steps.ts` reservation step, 100 repeats on 6 workers: 3 to 10 failures per 81 to 101 runs, with document requests for `?tab=budget` then `?tab=res`. Fix together with the stalled refresh queue below.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
+  summary: Switching tabs during a coordinated refresh stalls the shared refresh queue, so later refreshes never run.
+  evidence: A `useLiveRefresh` refresh aborted by a tab switch (`history.pushState`) never leaves `isPending`, so `coordinateRefresh` stays busy and every queued refresh waits; Next discards a pending refresh action when a restore arrives (`app-router-instance.js`). Observed only with the five save paths above moved to `useRefreshAfterWrite` (that change failed 11 of 101 runs and was dropped); that `useApiMutation` writes stall the same way without it is inferred from the code, not observed. The queue must release, and redo, a discarded refresh before any more writes move onto it.
