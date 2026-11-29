@@ -486,13 +486,13 @@ When("I add a private expense for Activity", async ({ page, scenario }) => {
 When("I add a private reservation for Activity", async ({ page, scenario }) => {
   const trip = scenario.currentTrip!;
   const addReservation = page.getByRole("button", { name: "Add Reservation" });
-  // A tab click before the page hydrates does nothing; re-click (a no-op once the tab is active) until its content shows.
+  // Load the tab afresh: a tab click after the expense save can be followed by a full page reload, which resets an
+  // open drawer at any point.
   await expect(async () => {
-    if (!(await addReservation.isVisible()))
-      await page.getByRole("button", { name: "Reservations", exact: true }).click();
+    await page.goto(`/trips/${trip.id}?tab=res`);
     await expect(addReservation).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
-  // The tab switch navigates; a menu or drawer opened mid-navigation is reset, so reopen until the drawer shows.
+  // A click before the page hydrates does nothing, so reopen until the drawer shows.
   const provider = page.getByLabel("Provider *");
   const flight = page.getByRole("menuitem", { name: "Flight" });
   await expect(async () => {
