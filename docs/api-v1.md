@@ -16,7 +16,7 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 | `Content-Type`         | Every non-GET                                 | `application/json`, or `multipart/form-data` for the three document uploads and the cover image upload. Anything else is 403 `forbidden`.            |
 | `Idempotency-Key`      | Optional, only where an endpoint says **yes** | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key). |
 
-- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
+- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
 - **Ids** are UUIDs and are compared case-insensitively; responses use lowercase. A malformed id in the path is 422 with the error under the parameter's name (for example `eventId`).
 - **Partial updates.** `PATCH` changes only the fields sent. Where a field is listed as nullable, `null` clears it; an absent field is kept.
@@ -65,12 +65,12 @@ Sharing reads and invitation creation require **manager**; insufficient member r
 
 Per user, in fixed one-minute windows, held in the server's memory (a restart resets them):
 
-| Bucket           | Limit   | Applies to                                                                                                                   |
-| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| `api`            | 600/min | Every endpoint except `GET /api/v1/meta`                                                                                     |
-| `unsplashSearch` | 30/min  | `GET /api/v1/cover-images`, on top of `api`                                                                                  |
-| `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api` |
-| `mapboxRouting`  | 120/min | `POST /api/v1/trips/:tripId/routing/day-summary` and `POST /api/v1/trips/:tripId/routing/conflicts`, on top of `api`         |
+| Bucket           | Limit   | Applies to                                                                                                                                                          |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `api`            | 600/min | Every endpoint except `GET /api/v1/meta`                                                                                                                            |
+| `unsplashSearch` | 30/min  | `GET /api/v1/cover-images`, on top of `api`                                                                                                                         |
+| `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api`                                        |
+| `mapboxRouting`  | 120/min | `POST /api/v1/trips/:tripId/routing/distance`, `POST /api/v1/trips/:tripId/routing/day-summary` and `POST /api/v1/trips/:tripId/routing/conflicts`, on top of `api` |
 
 ### Deadlines
 
@@ -820,6 +820,22 @@ Returns the details and coordinates of a suggestion.
 500 when the server has no `MAPBOX_ACCESS_TOKEN`, Mapbox fails or takes over 10 seconds, or it returns no location with valid coordinates.
 
 ## Routing
+
+### POST /api/v1/trips/:tripId/routing/distance
+
+**Role** viewer · **`Idempotency-Key`** no · **Success** `200` `RouteResult` with `Cache-Control: no-store`
+
+Returns the travel distance and time from one point to another, for example from the traveler's location to their next event. The trip only authorizes the query: the coordinates are the posted ones and are not matched to its events.
+
+| Body field    | Type                          | Notes                                               |
+| ------------- | ----------------------------- | --------------------------------------------------- |
+| `origin`      | `{ lat, lng }`                | Required; finite numbers. Ranges are not validated. |
+| `destination` | `{ lat, lng }`                | Required; finite numbers. Ranges are not validated. |
+| `transitMode` | `drive`, `walk`, or `transit` | Required                                            |
+
+Returns `{ status: "ready", distanceMeters, durationSeconds }`. A cached route is reused for 24 hours. Returns `{ status: "unavailable" }`, not an error, when there is no fresh cached route and the provider cannot supply one.
+
+400 `bad_request` for malformed JSON, an invalid body field, an unknown top-level field or any idempotency header. Only unknown top-level fields are rejected; extra keys inside `origin` and `destination` are ignored. 404 `not_found` when the trip does not exist or is inaccessible. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
 ### POST /api/v1/trips/:tripId/routing/day-summary
 

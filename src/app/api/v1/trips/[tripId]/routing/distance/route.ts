@@ -1,0 +1,20 @@
+import { eventDistance as contract } from "@/lib/api/contract/routing";
+import { ApiError } from "@/lib/api/errors";
+import { apiRoute } from "@/lib/api/route";
+import { assertWithinRateLimit } from "@/lib/rate-limit";
+import { getRouteDistanceTime } from "@/lib/route";
+import { requireTripRole } from "@/lib/services/trip-access";
+
+export const POST = apiRoute(
+  {
+    ...contract,
+    body: contract.body.catch(() => {
+      throw new ApiError(400, "bad_request", "Invalid routing request.");
+    }),
+  },
+  async ({ actor, params, body }) => {
+    await requireTripRole(params.tripId, actor.userId, "viewer");
+    assertWithinRateLimit("mapboxRouting", actor.userId);
+    return getRouteDistanceTime(body.origin, body.destination, body.transitMode);
+  }
+);

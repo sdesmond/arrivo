@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { TransitMode } from "@/data/types";
 import { MAX_ROUTE_EVENTS } from "@/lib/validation-limits";
-import { dayRouteSummary, dayScheduleConflicts } from "./routing";
+import { dayRouteSummary, dayScheduleConflicts, eventDistance } from "./routing";
 
 const event = {
   id: "61dc23a9-15c4-4456-98b2-b9a1647ee211",
@@ -60,5 +60,47 @@ describe.each([
     { unexpected: true },
   ])("rejects invalid payload fields %j", (patch) => {
     expect(schema.safeParse({ ...valid, ...patch }).success).toBe(false);
+  });
+});
+
+describe("eventDistance", () => {
+  const schema = eventDistance.body;
+  const distance = { origin: { lat: 0, lng: -122.3321 }, destination: { lat: 47.6205, lng: 0 }, transitMode: "walk" };
+
+  it("defines the versioned POST", () => {
+    expect(eventDistance.method).toBe("POST");
+    expect(eventDistance.path).toBe("/api/v1/trips/:tripId/routing/distance");
+    expect(schema.parse(distance)).toEqual(distance);
+  });
+
+  it("validates and normalizes the trip UUID", () => {
+    expect(eventDistance.params.parse({ tripId: event.id.toUpperCase() })).toEqual({ tripId: event.id });
+    expect(eventDistance.params.safeParse({ tripId: "invalid" }).success).toBe(false);
+  });
+
+  it.each(Object.values(TransitMode))("accepts transit mode %s", (transitMode) => {
+    expect(schema.parse({ ...distance, transitMode }).transitMode).toBe(transitMode);
+  });
+
+  it("applies no range rules to coordinates and ignores extra coordinate fields", () => {
+    const origin = { lat: 500, lng: -500 };
+    expect(schema.parse({ ...distance, origin: { ...origin, accuracy: 5 } }).origin).toEqual(origin);
+  });
+
+  it.each([
+    ["unknown top-level field", { ...distance, unexpected: true }],
+    ["missing origin", { ...distance, origin: undefined }],
+    ["missing destination", { ...distance, destination: undefined }],
+    ["missing transit mode", { ...distance, transitMode: undefined }],
+    ["unknown mode", { ...distance, transitMode: "boat" }],
+    ["null origin", { ...distance, origin: null }],
+    ["missing latitude", { ...distance, origin: { lng: 2 } }],
+    ["missing longitude", { ...distance, destination: { lat: 2 } }],
+    ["string latitude", { ...distance, origin: { lat: "1", lng: 2 } }],
+    ["null longitude", { ...distance, destination: { lat: 1, lng: null } }],
+    ["NaN latitude", { ...distance, origin: { lat: Number.NaN, lng: 2 } }],
+    ["infinite longitude", { ...distance, destination: { lat: 1, lng: Number.POSITIVE_INFINITY } }],
+  ])("rejects %s", (_label, body) => {
+    expect(schema.safeParse(body).success).toBe(false);
   });
 });
