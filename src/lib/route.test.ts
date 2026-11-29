@@ -256,11 +256,10 @@ describe("getRouteDistanceTime", () => {
     expect(url).toContain("/directions/v5/mapbox/driving/");
   });
 
-  it("maps transit mode to the mapbox/transit profile", async () => {
-    await getRouteDistanceTime(origin, destination, "transit");
+  it("reports an uncached transit route unavailable without calling the provider", async () => {
+    await expect(getRouteDistanceTime(origin, destination, "transit")).resolves.toEqual({ status: "unavailable" });
 
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
-    expect(url).toContain("/directions/v5/mapbox/mapbox/transit/");
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("rounds distance and duration to integers", async () => {

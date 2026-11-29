@@ -30,10 +30,10 @@ export function quantizeCoord(value: number): number {
 }
 const inFlightRouteRequests = new Map<string, Promise<RouteResult>>();
 
-const MAPBOX_PROFILE: Record<TransitMode, string> = {
+// Mapbox Directions has no transit profile, so an uncached transit route is unavailable.
+const MAPBOX_PROFILE: Partial<Record<TransitMode, string>> = {
   walk: "walking",
   drive: "driving",
-  transit: "mapbox/transit",
 };
 
 export async function getRouteDistanceTime(
@@ -90,11 +90,11 @@ async function lookupRouteDistanceTime(
     }
 
     const token = process.env.MAPBOX_ACCESS_TOKEN;
-    if (!token) {
+    const profile = MAPBOX_PROFILE[transitMode];
+    if (!token || !profile) {
       return { status: "unavailable" };
     }
 
-    const profile = MAPBOX_PROFILE[transitMode];
     const url = `https://api.mapbox.com/directions/v5/mapbox/${profile}/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?access_token=${token}`;
 
     const response = await fetch(url, { signal: AbortSignal.timeout(DIRECTIONS_TIMEOUT_MS) });

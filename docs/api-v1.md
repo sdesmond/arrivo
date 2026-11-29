@@ -833,7 +833,7 @@ Returns the travel distance and time from one point to another, for example from
 | `destination` | `{ lat, lng }`                | Required; finite numbers. Ranges are not validated. |
 | `transitMode` | `drive`, `walk`, or `transit` | Required                                            |
 
-Returns `{ status: "ready", distanceMeters, durationSeconds }`. A cached route is reused for 24 hours and then deleted by background maintenance. Returns `{ status: "unavailable" }`, not an error, when there is no fresh cached route and the provider cannot supply one.
+Returns `{ status: "ready", distanceMeters, durationSeconds }`. A cached route is reused for 24 hours and then deleted by background maintenance. Returns `{ status: "unavailable" }`, not an error, when there is no fresh cached route and the provider cannot supply one. The provider has no transit routing, so `transit` is `unavailable` unless a route is already cached.
 
 400 `bad_request` for malformed JSON, an invalid body field, an unknown top-level field or any idempotency header. Only unknown top-level fields are rejected; extra keys inside `origin` and `destination` are ignored. 404 `not_found` when the trip does not exist or is inaccessible. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
