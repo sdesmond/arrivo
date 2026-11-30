@@ -3,7 +3,7 @@ title: "Event distance through the API and remove legacy routing handlers"
 type: "feature"
 ticket: "4"
 created: "2026-11-28"
-status: "built"
+status: done
 baseline_revision: "3d562eb25ee8a4484d34491415f44421d10a9750"
 route: "full"
 route_source: "auto"

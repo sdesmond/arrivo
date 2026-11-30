@@ -72,7 +72,7 @@ Given("I am watching for legacy location and routing requests", async ({ page })
   legacyRequests.set(page, paths);
   page.on("request", (request) => {
     const { pathname } = new URL(request.url());
-    if (pathname.startsWith("/api/mapbox/") || pathname.startsWith("/api/routing/")) paths.push(pathname);
+    if (pathname.startsWith("/api/mapbox/") || /^\/api\/trips\/[^/]+\/routing\//.test(pathname)) paths.push(pathname);
   });
 });
 

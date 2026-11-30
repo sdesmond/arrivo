@@ -3,7 +3,7 @@ title: "Verify locations and routing end to end"
 type: "chore"
 ticket: "8"
 created: "2026-11-29"
-status: "built"
+status: done
 baseline_revision: "b30c167df5f7a38478237f711b77f769749a0077"
 route: "full"
 route_source: "auto"

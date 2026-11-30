@@ -3,7 +3,7 @@ title: "Move the cover picker to the location endpoints"
 type: "refactor"
 ticket: 5
 created: "2026-11-29"
-status: "built"
+status: done
 baseline_revision: "928f26a49227e67891ef0ecad2da22a3b426bb50"
 route: "full"
 route_source: "auto"

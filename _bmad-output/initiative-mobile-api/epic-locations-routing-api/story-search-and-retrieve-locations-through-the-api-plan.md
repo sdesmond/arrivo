@@ -3,7 +3,7 @@ title: "Search and retrieve locations through the API"
 type: "refactor"
 ticket: "1"
 created: "2026-11-27"
-status: "built"
+status: done
 baseline_revision: "1eb42382b8985701a6b07bfade2b70bf49b5de0a"
 route: "full"
 route_source: "auto"
