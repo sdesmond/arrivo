@@ -367,6 +367,12 @@ export const FEATURE_MAP = [
     "src/lib/activity-maintenance.ts",
     "tests/e2e/idempotency-retention-fixture.ts",
   ]),
+  entry("route-cache-retention", [
+    "src/lib/route-cache-retention.ts",
+    // Schedules the sweep on dynamic requests.
+    "src/lib/activity-maintenance.ts",
+    "tests/e2e/route-cache-retention-fixture.ts",
+  ]),
   entry("request-deadline", [
     "src/lib/request-deadline.ts",
     "src/lib/services/request-deadline-error.ts",
@@ -480,6 +486,8 @@ export const FEATURE_MAP = [
     "src/lib/route-request.ts",
     "src/app/(app)/trips/[tripId]/trip-itinerary-view.tsx",
     "src/lib/route.ts",
+    // Owns the cache reuse window.
+    "src/lib/route-cache-retention.ts",
   ]),
   entry("auth", [
     ...PASSWORD_RULES,
@@ -785,6 +793,7 @@ export const FEATURE_MAP = [
       "src/lib/api/contract/routing.ts",
       "src/lib/route-request.ts",
       "src/lib/route.ts",
+      "src/lib/route-cache-retention.ts",
       "src/components/arrivo/day-card.tsx",
       "src/components/arrivo/day-card-body.tsx",
       "src/components/arrivo/day-route-strip.tsx",
@@ -999,6 +1008,7 @@ export const FEATURE_MAP = [
     "src/components/arrivo/place-row.tsx",
     "src/components/arrivo/place-row-action-bar.tsx",
     "src/lib/route.ts",
+    "src/lib/route-cache-retention.ts",
     "src/app/api/v1/trips/*/routing/**",
     "src/lib/api/contract/routing.ts",
     "src/lib/route-request.ts",
