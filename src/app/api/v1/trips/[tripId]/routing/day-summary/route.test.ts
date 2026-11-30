@@ -25,6 +25,7 @@ vi.mock("@/lib/route-request", async (original) => ({
 vi.mock("@/lib/route", () => ({ getDayRouteSummary: mocks.summary }));
 
 import { POST } from "./route";
+import { ApiError } from "@/lib/api/errors";
 import { RateLimitError } from "@/lib/rate-limit";
 import { RouteEventMembershipError } from "@/lib/route-request";
 import { TripNotFoundError } from "@/lib/services/trip-access";
@@ -87,11 +88,23 @@ it("maps foreign or missing events to a v1 404 without routing", async () => {
   expect(mocks.summary).not.toHaveBeenCalled();
 });
 
+it("rejects an anonymous read with 401 before any query or routing", async () => {
+  mocks.auth.mockRejectedValue(new ApiError(401, "unauthenticated", "Sign in."));
+  const response = await POST(request(), context);
+  expect(response.status).toBe(401);
+  expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });
+  expect(mocks.role).not.toHaveBeenCalled();
+  expect(mocks.limit).not.toHaveBeenCalled();
+  expect(mocks.membership).not.toHaveBeenCalled();
+  expect(mocks.summary).not.toHaveBeenCalled();
+});
+
 it("rejects denied trip access before event ownership or routing", async () => {
   mocks.role.mockRejectedValue(new TripNotFoundError());
   const response = await POST(request(), context);
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ error: { code: "not_found" } });
+  expect(mocks.limit).not.toHaveBeenCalledWith("mapboxRouting", "user");
   expect(mocks.membership).not.toHaveBeenCalled();
   expect(mocks.summary).not.toHaveBeenCalled();
 });

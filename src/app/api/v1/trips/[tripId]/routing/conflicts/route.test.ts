@@ -29,6 +29,7 @@ vi.mock("@/db", () => ({
 vi.mock("@/lib/route", () => ({ getDayScheduleConflicts: mocks.conflicts }));
 
 import { POST } from "./route";
+import { ApiError } from "@/lib/api/errors";
 import { RateLimitError } from "@/lib/rate-limit";
 import { RouteEventMembershipError } from "@/lib/route-request";
 import { TripNotFoundError } from "@/lib/services/trip-access";
@@ -172,6 +173,16 @@ it("maps foreign or missing events to a v1 404 without routing", async () => {
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ error: { code: "not_found" } });
   expect(mocks.conflicts).not.toHaveBeenCalled();
+});
+
+it("rejects an anonymous read with 401 before any query or routing", async () => {
+  mocks.auth.mockRejectedValue(new ApiError(401, "unauthenticated", "Sign in."));
+  const response = await post();
+  expect(response.status).toBe(401);
+  expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });
+  expect(mocks.role).not.toHaveBeenCalled();
+  expect(mocks.limit).not.toHaveBeenCalled();
+  expectNoRouting();
 });
 
 it("rejects denied trip access before the rate limit, event ownership or routing", async () => {

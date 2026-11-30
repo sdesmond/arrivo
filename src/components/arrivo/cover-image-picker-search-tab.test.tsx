@@ -326,6 +326,111 @@ describe("CoverImagePickerSearchTab", () => {
     expect(mockSearchCoverImages.mock.calls.length).toBe(callsBefore);
   });
 
+  describe("superseded location", () => {
+    const lyonLocation: RetrievedLocation = {
+      name: "Lyon",
+      fullAddress: "Lyon, France",
+      placeName: "Lyon, France",
+      country: "France",
+      countryCode: "FR",
+      center: [4.83, 45.76],
+    };
+
+    function createDeferred<Value>() {
+      let resolve!: (value: Value) => void;
+      let reject!: (reason: Error) => void;
+      const promise = new Promise<Value>((onResolve, onReject) => {
+        resolve = onResolve;
+        reject = onReject;
+      });
+      return { promise, resolve, reject };
+    }
+
+    async function pickLyon() {
+      mockSearchLocations.mockResolvedValue({
+        suggestions: [mockSuggestion({ placeName: "Lyon, France", mapboxId: "mapbox-lyon" })],
+      });
+      mockRetrieveLocation.mockResolvedValue({ location: lyonLocation });
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "Lyon" } });
+      fireEvent.mouseDown(await screen.findByRole("option", { name: "Lyon, France" }));
+    }
+
+    async function chooseLyon() {
+      await pickLyon();
+      await screen.findByRole("button", { name: "Alt lyon" });
+    }
+
+    async function expectOnlyLyon() {
+      expect(screen.getByRole("button", { name: "Alt lyon" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Alt paris" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("status", { name: /loading images/i })).not.toBeInTheDocument();
+      expect(toast.error).not.toHaveBeenCalled();
+      await userEvent.setup().click(screen.getByTitle("Map view"));
+      expect(defaultProps.onImageSelected).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("lng=4.83&lat=45.76")
+      );
+    }
+
+    type Deferred<Value> = ReturnType<typeof createDeferred<Value>>;
+
+    it.each([
+      ["succeeds", (lookup: Deferred<[number, number]>) => lookup.resolve([2.35, 48.86])],
+      ["fails", (lookup: Deferred<[number, number]>) => lookup.reject(new Error("lookup failed"))],
+    ])("drops an earlier destination lookup that %s after a second location is chosen", async (_label, settle) => {
+      const lookup = createDeferred<[number, number]>();
+      mockResolveDestinationCenter.mockReturnValueOnce(lookup.promise);
+      mockSearchCoverImages.mockResolvedValue([makeImage("lyon")]);
+      render(<CoverImagePickerSearchTab {...defaultProps} destinationName="Paris" />);
+      expect(mockResolveDestinationCenter).toHaveBeenCalledExactlyOnceWith("Paris");
+
+      await chooseLyon();
+      await act(async () => {
+        settle(lookup);
+      });
+
+      expect(mockSearchCoverImages).toHaveBeenCalledExactlyOnceWith("Lyon, France", expect.any(Object));
+      await expectOnlyLyon();
+    });
+
+    it.each([
+      ["succeeds", (search: Deferred<CoverImageSearchResult[]>) => search.resolve([makeImage("paris")])],
+      ["fails", (search: Deferred<CoverImageSearchResult[]>) => search.reject(new Error("search failed"))],
+    ])("drops an earlier photo search that %s after a second location is chosen", async (_label, settle) => {
+      const search = createDeferred<CoverImageSearchResult[]>();
+      mockSearchCoverImages.mockReturnValueOnce(search.promise).mockResolvedValue([makeImage("lyon")]);
+      render(<CoverImagePickerSearchTab {...defaultProps} destinationName="Paris" center={[2.35, 48.86]} />);
+      expect(mockSearchCoverImages).toHaveBeenCalledExactlyOnceWith("Paris", expect.any(Object));
+
+      await chooseLyon();
+      await act(async () => {
+        settle(search);
+      });
+
+      await expectOnlyLyon();
+    });
+
+    it("keeps loading when an earlier photo search settles while the second location is still pending", async () => {
+      const earlier = createDeferred<CoverImageSearchResult[]>();
+      const later = createDeferred<CoverImageSearchResult[]>();
+      mockSearchCoverImages.mockReturnValueOnce(earlier.promise).mockReturnValueOnce(later.promise);
+      render(<CoverImagePickerSearchTab {...defaultProps} destinationName="Paris" center={[2.35, 48.86]} />);
+
+      await pickLyon();
+      await waitFor(() => expect(mockSearchCoverImages).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        earlier.resolve([makeImage("paris")]);
+      });
+
+      expect(screen.getByRole("status", { name: /loading images/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Alt paris" })).not.toBeInTheDocument();
+
+      await act(async () => {
+        later.resolve([makeImage("lyon")]);
+      });
+      await expectOnlyLyon();
+    });
+  });
+
   describe("location autocomplete", () => {
     it("calls searchLocations when user types 2+ characters", async () => {
       mockSearchLocations.mockResolvedValue({ suggestions: [mockSuggestion()] });

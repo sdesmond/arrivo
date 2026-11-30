@@ -23,6 +23,7 @@ vi.mock("@/db", () => ({
 vi.mock("@/lib/route", () => ({ getRouteDistanceTime: mocks.distance }));
 
 import { POST } from "./route";
+import { ApiError } from "@/lib/api/errors";
 import { RateLimitError } from "@/lib/rate-limit";
 import { TripNotFoundError } from "@/lib/services/trip-access";
 
@@ -86,6 +87,16 @@ it("returns 200 unavailable when the provider is unavailable and no route is cac
   expect(await response.json()).toEqual({ status: "unavailable" });
   expect(mocks.cachedRoutes).toHaveBeenCalledTimes(1);
   expect(provider).not.toHaveBeenCalled();
+});
+
+it("rejects an anonymous read with 401 before any query or routing", async () => {
+  mocks.auth.mockRejectedValue(new ApiError(401, "unauthenticated", "Sign in."));
+  const response = await post();
+  expect(response.status).toBe(401);
+  expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });
+  expect(mocks.role).not.toHaveBeenCalled();
+  expect(mocks.limit).not.toHaveBeenCalled();
+  expect(mocks.distance).not.toHaveBeenCalled();
 });
 
 it("rejects an inaccessible or missing trip before the routing budget or routing", async () => {
