@@ -60,7 +60,7 @@ function contractKeys(): string[] {
 function documentedSections(): Map<string, string> {
   const sections = new Map<string, string>();
   const headings = [...reference.matchAll(/^#{2,3} (GET|POST|PUT|PATCH|DELETE) (\/api\/v1\S*)$/gm)];
-  headings.forEach((match, index) => {
+  headings.forEach((match) => {
     const start = match.index + match[0].length;
     const rest = reference.slice(start);
     const nextHeading = rest.search(/^#{1,3} /m);

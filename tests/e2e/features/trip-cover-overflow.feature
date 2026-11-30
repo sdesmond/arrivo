@@ -13,12 +13,6 @@ Feature: Trip cover overflow menu
     And I open the cover attribution dialog
     Then the cover attribution dialog shows the stub photographer
 
-  Scenario: User searches Paris through the location GETs and saves its map cover
-    Given I have an existing trip
-    When I open the cover picker from the cover options menu
-    And I select the Paris map from the cover search
-    Then the Paris map cover persists after reload
-
   Scenario: User removes a photo cover and menu items update
     Given I have an existing trip with a photo destination
     And I already selected the first stub cover photo

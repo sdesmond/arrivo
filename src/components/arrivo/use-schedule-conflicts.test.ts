@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import type { ScheduleConflict, TripEvent } from "@/data/types";
 import { dayScheduleConflicts } from "@/lib/api/contract/routing";
+import { deriveLinkedEvents } from "@/lib/linked-events";
 
 const { mockApi } = vi.hoisted(() => ({
   mockApi: vi.fn(),
@@ -59,17 +60,23 @@ describe("useScheduleConflicts", () => {
 
   it("posts only the events with coordinates, a start and an end", async () => {
     const [hotel, museum] = makeEvents();
-    const linkedReservation: TripEvent = {
-      id: "linked-306ce8fb-4cac-4fd2-8bba-7ef8f75bf106",
-      name: "Flight TP 202",
-      linkedReservationId: "306ce8fb-4cac-4fd2-8bba-7ef8f75bf106",
-      reservationType: "flight",
-      startAt: "2026-07-15T07:00:00Z",
-      endAt: "2026-07-15T08:00:00Z",
-      position: 0,
-    };
+    const linkedEvents = deriveLinkedEvents([
+      {
+        id: "306ce8fb-4cac-4fd2-8bba-7ef8f75bf106",
+        tripId: "trip-1",
+        type: "flight",
+        provider: "TP",
+        serviceNumber: "202",
+        startAt: "2026-07-15T07:00:00Z",
+        endAt: "2026-07-15T08:00:00Z",
+        startLocationLat: 38.77,
+        startLocationLng: -9.13,
+        endLocationLat: 49.01,
+        endLocationLng: 2.55,
+      },
+    ]);
     const events: TripEvent[] = [
-      linkedReservation,
+      ...linkedEvents,
       hotel,
       { ...hotel, id: "no-latitude", locationLat: undefined },
       { ...hotel, id: "no-longitude", locationLng: undefined },
@@ -190,5 +197,28 @@ describe("useScheduleConflicts", () => {
 
     expect(mockApi).toHaveBeenCalledTimes(2);
     expect(result.current).toEqual([latest]);
+  });
+
+  it("ignores a late rejection for events that have since changed", async () => {
+    let rejectStale: ((reason: Error) => void) | undefined;
+    mockApi.mockReturnValueOnce(
+      new Promise<ScheduleConflict[]>((_resolve, reject) => {
+        rejectStale = reject;
+      })
+    );
+    const events = makeEvents();
+    const { result, rerender } = renderHook(
+      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, "trip-1", "drive", null),
+      { initialProps: { eventsArg: events } }
+    );
+
+    rerender({ eventsArg: [events[0], { ...events[1], startAt: "2026-07-15T11:00:00Z" }] });
+    await waitFor(() => expect(result.current).toEqual([conflict]));
+    await act(async () => {
+      rejectStale?.(new Error("network down"));
+    });
+
+    expect(mockApi).toHaveBeenCalledTimes(2);
+    expect(result.current).toEqual([conflict]);
   });
 });
