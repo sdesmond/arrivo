@@ -473,18 +473,23 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Log a safe cause when a Directions lookup fails.
   evidence: Medium. `src/lib/route.ts` returns `unavailable` for a missing token, timeout, provider status or thrown error without logging, so a self-hoster cannot tell them apart. Predates story 8.7.
+  completed: 2026-11-30 on `fix/epic-8-logging-cover-search`; each failed walk or drive lookup logs `[maps] Directions lookup failed:` with `HTTP <status>`, `timed out`, `unexpected response` or `request failed`, and a missing token logs `not configured` once per process. A transit miss logs nothing. Tests: `route.test.ts`. Plan: `plan-epic-8-logging-cover-search.md`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Log `not configured` when the static tile route has no Mapbox token.
   evidence: Low. The route throws a plain `Error`, so `errorResponse` logs only the error name. Predates story 8.7.
+  completed: 2026-11-30 on `fix/epic-8-logging-cover-search`; the route logs `[maps] Map tile request failed: not configured` before the unchanged 500. Tests: `maps/static/route.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Make the trip creation cover failure log safe.
   evidence: Low. `generateTripCover` logs the whole error, message and cause included, and a failed cover search there now logs that line after the safe `[unsplash]` one. Predates story 8.7.
+  completed: 2026-11-30 on `fix/epic-8-logging-cover-search`; failures log `[covers] Trip cover failed:` with `HTTP <status>`, `timed out`, `not configured` or `request failed`, and a missing token skips the tile fetch. Tests: `trip-cover-generation.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Close cover search suggestions when the input returns to the active location's query.
   evidence: Low. The search effect returns early without clearing, so the list for the previous text stays selectable. Predates story 8.7.
+  completed: 2026-11-30 on `fix/epic-8-logging-cover-search`; an edit back to the active location's query clears the suggestions and the highlight. Tests: "closes the suggestions when the input returns to the active location's query" in `cover-location-search.test.tsx`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Raise the cover search input to the 44px target.
   evidence: Low. `cover-location-search.tsx` gives the combobox 8px vertical padding on 0.875rem text and no minimum height. Predates story 8.7.
+  completed: 2026-11-30 on `fix/epic-8-logging-cover-search`; the input has `min-h-11` (44px). Tests: `cover-location-search.test.tsx`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Move the `app-activity` reservation provider fill inside the drawer `toPass` loop.
   evidence: Medium. In the story 8.7 affected run the drawer was reset after "Provider *" appeared and `provider.fill` timed out; the scenario passed alone. See the story 8.4 entry's 2026-11-29 disposition.
@@ -495,6 +500,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: Close the epic 8 logging and cover search items D2–D6 (safe Directions failure log, static tile `not configured` log, safe trip cover log, close cover suggestions on return to the active query, 44px cover search input).
   evidence: Split from the epic 8 deferred-work plan on 2026-11-29 so `route_cache` retention ships alone; each item keeps its original story 8.7 entry above.
+  completed: 2026-11-30 on `fix/epic-8-logging-cover-search`; D2–D6 closed, see each story 8.7 entry above. Plan: `plan-epic-8-logging-cover-search.md`.
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: Investigate (time box ~2 h) and fix only an established cause for the full-page reload when switching trip tabs right after saving an expense (D7).
   evidence: Split from the epic 8 deferred-work plan on 2026-11-29; cause unverified, needs reproduction first. See the story 8.7 entry above.

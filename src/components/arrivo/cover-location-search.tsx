@@ -119,7 +119,9 @@ export function CoverLocationSearch({
   function handleInputChange(nextValue: string) {
     retrieveRequestRef.current += 1;
     pickedQueryRef.current = null;
-    if (nextValue.trim().length < 2) {
+    const query = nextValue.trim();
+    // Neither a short query nor the active location's query is searched, so their earlier suggestions would go stale.
+    if (query.length < 2 || (activeLocation && query === activeLocation.query)) {
       setSuggestions([]);
       setHighlightedIndex(-1);
     }
@@ -183,6 +185,7 @@ export function CoverLocationSearch({
           maxLength={MAX_LOCATION_SEARCH_QUERY_LENGTH}
           placeholder="Search location"
           autoComplete="off"
+          className="min-h-11"
           onChange={(event) => {
             handleInputChange(event.target.value);
           }}

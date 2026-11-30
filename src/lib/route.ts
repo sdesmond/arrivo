@@ -3,6 +3,7 @@ import { db } from "@/db";
 import { routeCache } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import { ROUTE_CACHE_TTL_MS } from "@/lib/route-cache-retention";
+import { PROVIDER_TIMED_OUT } from "@/lib/services/mapbox";
 
 export function resolveEffectiveMode(
   hopDistanceMeters: number,
@@ -35,6 +36,25 @@ const MAPBOX_PROFILE: Record<Exclude<TransitMode, "transit">, string> = {
   walk: "walking",
   drive: "driving",
 };
+
+// Every hop of every itinerary render looks a route up, so a token-less instance would log this on each one.
+let loggedMissingToken = false;
+
+/** Lets tests see the once-per-process "not configured" line again. */
+export function resetDirectionsLogState(): void {
+  loggedMissingToken = false;
+}
+
+/** Logs only a fixed cause: the error message or the URL can carry the token and the trip's coordinates. */
+function logDirectionsFailure(cause: string): void {
+  console.error("[maps] Directions lookup failed:", cause);
+}
+
+function describeDirectionsError(error: unknown): string {
+  if (error instanceof DOMException && error.name === "TimeoutError") return PROVIDER_TIMED_OUT;
+  if (error instanceof SyntaxError) return "unexpected response";
+  return "request failed";
+}
 
 export async function getRouteDistanceTime(
   origin: GeoCoords,
@@ -96,6 +116,10 @@ async function lookupRouteDistanceTime(
 
     const token = process.env.MAPBOX_ACCESS_TOKEN;
     if (!token) {
+      if (!loggedMissingToken) {
+        loggedMissingToken = true;
+        logDirectionsFailure("not configured");
+      }
       return { status: "unavailable" };
     }
 
@@ -104,12 +128,14 @@ async function lookupRouteDistanceTime(
 
     const response = await fetch(url, { signal: AbortSignal.timeout(DIRECTIONS_TIMEOUT_MS) });
     if (!response.ok) {
+      logDirectionsFailure(`HTTP ${response.status}`);
       return { status: "unavailable" };
     }
 
     const data = await response.json();
-    const route = data.routes?.[0];
+    const route = data?.routes?.[0];
     if (!route) {
+      logDirectionsFailure("unexpected response");
       return { status: "unavailable" };
     }
 
@@ -139,7 +165,8 @@ async function lookupRouteDistanceTime(
       });
 
     return { status: "ready", distanceMeters, durationSeconds };
-  } catch {
+  } catch (error) {
+    logDirectionsFailure(describeDirectionsError(error));
     return { status: "unavailable" };
   }
 }

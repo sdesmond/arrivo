@@ -91,6 +91,7 @@ describe("generateTripCover", () => {
   });
 
   it("gives up on a tile fetch that outlasts the timeout and stores nothing", async () => {
+    vi.stubEnv("MAPBOX_ACCESS_TOKEN", "token");
     const timeout = new AbortController();
     const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockReturnValue(timeout.signal);
     storedCoverType("map");
@@ -106,7 +107,7 @@ describe("generateTripCover", () => {
     timeout.abort(new DOMException("timed out", "TimeoutError"));
     await expect(cover).resolves.toBeNull();
     expect(mocks.put).not.toHaveBeenCalled();
-    expect(console.error).toHaveBeenCalled();
+    expect(console.error).toHaveBeenCalledWith("[covers] Trip cover failed:", "timed out");
   });
 
   it("does nothing for the map type without coordinates", async () => {
@@ -115,20 +116,72 @@ describe("generateTripCover", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("logs a failed tile fetch and returns null", async () => {
-    storedCoverType("map");
-    mockFetch.mockResolvedValue({ ok: false, status: 500 });
-    await expect(
-      generateTripCover({ ...base, destinationName: "Paris", destinationCenter: [1, 2] })
-    ).resolves.toBeNull();
-    expect(mocks.put).not.toHaveBeenCalled();
-    expect(console.error).toHaveBeenCalled();
-  });
+  describe("failure logging", () => {
+    const mapRequest = { ...base, destinationName: "Paris", destinationCenter: [2.3488, 48.8534] as [number, number] };
 
-  it("logs a thrown search and returns null", async () => {
-    storedCoverType("photo");
-    mocks.search.mockRejectedValue(new Error("down"));
-    await expect(generateTripCover({ ...base, destinationName: "Paris" })).resolves.toBeNull();
-    expect(console.error).toHaveBeenCalledWith("Cover image fetch failed:", expect.any(Error));
+    beforeEach(() => {
+      vi.stubEnv("MAPBOX_ACCESS_TOKEN", "secret-token");
+    });
+
+    function expectOnlyLine(cause: string) {
+      expect(vi.mocked(console.error).mock.calls).toEqual([["[covers] Trip cover failed:", cause]]);
+      const text = JSON.stringify(vi.mocked(console.error).mock.calls);
+      for (const secret of ["secret-token", "api.mapbox.com", "2.3488", "48.8534", "Paris"]) {
+        expect(text).not.toContain(secret);
+      }
+    }
+
+    it("logs the status of a failed tile fetch and returns null", async () => {
+      storedCoverType("map");
+      mockFetch.mockResolvedValue({ ok: false, status: 500 });
+      await expect(generateTripCover(mapRequest)).resolves.toBeNull();
+      expect(mocks.put).not.toHaveBeenCalled();
+      expectOnlyLine("HTTP 500");
+    });
+
+    it("logs a tile fetch timeout", async () => {
+      storedCoverType("map");
+      mockFetch.mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError"));
+      await expect(generateTripCover(mapRequest)).resolves.toBeNull();
+      expectOnlyLine("timed out");
+    });
+
+    it("skips the tile fetch when no token is configured", async () => {
+      vi.stubEnv("MAPBOX_ACCESS_TOKEN", "");
+      storedCoverType("map");
+      await expect(generateTripCover(mapRequest)).resolves.toBeNull();
+      expect(mockFetch).not.toHaveBeenCalled();
+      expectOnlyLine("not configured");
+    });
+
+    it("logs a storage failure without its message", async () => {
+      storedCoverType("map");
+      mockFetch.mockResolvedValue({ ok: true, blob: async () => new Blob(["bytes"], { type: "image/jpeg" }) });
+      mocks.put.mockRejectedValue(new Error("disk full at secret-token"));
+      await expect(generateTripCover(mapRequest)).resolves.toBeNull();
+      expectOnlyLine("request failed");
+    });
+
+    it("logs a fetch error without its message", async () => {
+      storedCoverType("map");
+      mockFetch.mockRejectedValue(new TypeError("fetch failed: https://api.mapbox.com/?access_token=secret-token"));
+      await expect(generateTripCover(mapRequest)).resolves.toBeNull();
+      expectOnlyLine("request failed");
+    });
+
+    it("logs a failed preference read without its message", async () => {
+      mocks.select.mockReturnValueOnce({
+        from: () => ({ where: async () => Promise.reject(new Error("connection to Paris refused")) }),
+      });
+      await expect(generateTripCover(mapRequest)).resolves.toBeNull();
+      expectOnlyLine("request failed");
+    });
+
+    it("logs a thrown photo search and returns null", async () => {
+      storedCoverType("photo");
+      mocks.search.mockRejectedValue(new Error("Paris lookup failed"));
+      await expect(generateTripCover({ ...base, destinationName: "Paris" })).resolves.toBeNull();
+      expectOnlyLine("request failed");
+    });
   });
 });

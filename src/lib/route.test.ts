@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 
 const { mockSelect, mockInsert, mockFrom, mockWhere, mockLimit, mockValues, mockOnConflictDoUpdate, schemaTokens } =
   vi.hoisted(() => {
@@ -47,6 +47,7 @@ import {
   resolveEffectiveMode,
   getRouteDistanceTime,
   quantizeCoord,
+  resetDirectionsLogState,
 } from "./route";
 import { ROUTE_CACHE_TTL_MS } from "./route-cache-retention";
 
@@ -267,6 +268,103 @@ describe("getRouteDistanceTime", () => {
     const result = await getRouteDistanceTime(origin, destination, "walk");
 
     expect(result).toEqual({ status: "unavailable" });
+  });
+
+  describe("failure logging", () => {
+    let logged: MockInstance<typeof console.error>;
+
+    beforeEach(() => {
+      resetDirectionsLogState();
+      logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+      logged.mockRestore();
+    });
+
+    function expectOnlyLine(cause: string) {
+      expect(logged.mock.calls).toEqual([["[maps] Directions lookup failed:", cause]]);
+      const text = JSON.stringify(logged.mock.calls);
+      for (const secret of ["test-token", "48.8566", "2.3522", "48.8584", "2.2945", "api.mapbox.com"]) {
+        expect(text).not.toContain(secret);
+      }
+    }
+
+    it("logs a missing token once across lookups", async () => {
+      delete process.env.MAPBOX_ACCESS_TOKEN;
+
+      await getRouteDistanceTime(origin, destination, "walk");
+      await getRouteDistanceTime(origin, destination, "drive");
+
+      expectOnlyLine("not configured");
+    });
+
+    it("logs the status of a non-OK response", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({ ok: false, status: 401, json: () => Promise.resolve({ message: "test-token" }) })
+      );
+
+      expect(await getRouteDistanceTime(origin, destination, "walk")).toEqual({ status: "unavailable" });
+      expectOnlyLine("HTTP 401");
+    });
+
+    it("logs a timeout", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new DOMException("The operation timed out.", "TimeoutError")));
+
+      await getRouteDistanceTime(origin, destination, "walk");
+
+      expectOnlyLine("timed out");
+    });
+
+    it("logs a response with no routes as unexpected", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve({ routes: [] }) }));
+
+      await getRouteDistanceTime(origin, destination, "walk");
+
+      expectOnlyLine("unexpected response");
+    });
+
+    it("logs a null body as unexpected", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: () => Promise.resolve(null) }));
+
+      expect(await getRouteDistanceTime(origin, destination, "walk")).toEqual({ status: "unavailable" });
+      expectOnlyLine("unexpected response");
+    });
+
+    it("logs an unparseable body as unexpected", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue({ ok: true, json: () => Promise.reject(new SyntaxError("Unexpected token")) })
+      );
+
+      await getRouteDistanceTime(origin, destination, "walk");
+
+      expectOnlyLine("unexpected response");
+    });
+
+    it("logs any other thrown error without its message", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi
+          .fn()
+          .mockRejectedValue(
+            new TypeError("fetch failed: https://api.mapbox.com/2.3522,48.8566?access_token=test-token")
+          )
+      );
+
+      await getRouteDistanceTime(origin, destination, "walk");
+
+      expectOnlyLine("request failed");
+    });
+
+    it("logs nothing for a transit miss or a cache hit", async () => {
+      await getRouteDistanceTime(origin, destination, "transit");
+      mockLimit.mockResolvedValue([{ distanceMeters: 500, durationSeconds: 300, fetchedAt: new Date() }]);
+      await getRouteDistanceTime(origin, destination, "walk");
+
+      expect(logged).not.toHaveBeenCalled();
+    });
   });
 
   it("maps walk mode to the walking profile", async () => {
