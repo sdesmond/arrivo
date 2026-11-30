@@ -52,11 +52,14 @@ describe("run-e2e helpers", async () => {
   it("threads grep into the playwright args only when present", () => {
     expect(buildPlaywrightArgs(false, undefined)).toEqual(["playwright", "test"]);
     expect(buildPlaywrightArgs(true, undefined)).toEqual(["playwright", "test", "--ui"]);
+    // An affected run can select only features whose scenarios are all skipped (@fixme), which playwright-bdd
+    // generates no spec for; that is a pass, not "No tests found".
     expect(buildPlaywrightArgs(false, "@feat:trips|@feat:auth")).toEqual([
       "playwright",
       "test",
       "--grep",
       "@feat:trips|@feat:auth",
+      "--pass-with-no-tests",
     ]);
   });
 
@@ -188,7 +191,13 @@ describe("runner integration", async () => {
       ["db:migrate:e2e", "/arrivo_e2e_bootstrap"],
     ]);
     expect(commands[4].args).toEqual(["bddgen"]);
-    expect(commands[5].args).toEqual(["playwright", "test", "--grep", "@feat:auth|@feat:app-bootstrap"]);
+    expect(commands[5].args).toEqual([
+      "playwright",
+      "test",
+      "--grep",
+      "@feat:auth|@feat:app-bootstrap",
+      "--pass-with-no-tests",
+    ]);
     expect(process.env.E2E_DATABASE_URL).toBe("postgres://host/arrivo_e2e");
   });
   it.each([
