@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ReservationFieldDialog } from "./reservation-field-dialog";
-import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({

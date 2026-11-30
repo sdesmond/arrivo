@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { PLACEHOLDER_STYLE, ReservationInlineTextField } from "./reservation-inline-text-field";
-import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 const toastError = vi.fn();
 vi.mock("sonner", () => ({
