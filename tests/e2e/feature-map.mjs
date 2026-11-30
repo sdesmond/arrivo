@@ -486,6 +486,7 @@ export const FEATURE_MAP = [
     "src/lib/route-request.ts",
     "src/app/(app)/trips/[tripId]/trip-itinerary-view.tsx",
     "src/lib/route.ts",
+    "src/lib/services/mapbox.ts",
     // Owns the cache reuse window.
     "src/lib/route-cache-retention.ts",
   ]),
@@ -1008,6 +1009,7 @@ export const FEATURE_MAP = [
     "src/components/arrivo/place-row.tsx",
     "src/components/arrivo/place-row-action-bar.tsx",
     "src/lib/route.ts",
+    "src/lib/services/mapbox.ts",
     "src/lib/route-cache-retention.ts",
     "src/app/api/v1/trips/*/routing/**",
     "src/lib/api/contract/routing.ts",
