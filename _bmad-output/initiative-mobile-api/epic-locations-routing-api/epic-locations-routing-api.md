@@ -6,6 +6,7 @@ covers: [R4, R7]
 after: []
 assignee: ""
 risk: medium
+status: done
 ---
 
 # Location search and routing through the API
@@ -47,3 +48,8 @@ Move location search/retrieve, existing routing handlers, and the /api/mapbox/st
 - Decision (2026-11-27): Stored old-prefix cover URLs are rewritten to the new path when read in db-mappers.ts, not by migration (initiative Done when 4 allows no new migrations) and not by keeping an alias route.
 - Decision (2026-11-27): Tracer is 8.1 (location search and retrieve); 8.2 day route summary follows as the least certain story. The breakdown runs as one linear chain because every story edits feature-map.mjs and docs/api-v1.md.
 - Inception approved 2026-11-27: eight entries in tickets.toml.
+- Decision (2026-11-30): Epic closed. All three Done when items verified by closure check; user's full E2E run on `d7e5b357` (same files as `feature/api-v1` at `ec3f44ac`) passed 1368 of 1368, with `template-reuse` still marked `@fixme`.
+- Decision (2026-11-30): Migrations `0015` and `0016` accepted as exceptions to initiative Done when 4.
+- Decision (2026-11-30): Carried past closure in `deferred-work.md`: tab-switch full-page reload after saving an expense (D7), maintenance pass on API-only or idle instances, and the trip page refresh stall behind the `template-reuse` skip, which needs an owner before the initiative closes.
+- Decision (2026-11-30): Accepted that transit routing stays unavailable, and that foreign-event and access-denial checks for location and routing rest on mocked unit tests without real-HTTP E2E.
+- Decision (2026-11-30): Accepted boundary drift: cover validation refuses blank coordinates (`9771e785`) and cover generation logging changed (#609).

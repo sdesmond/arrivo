@@ -3,7 +3,7 @@ title: "Day route summary through the API"
 type: "feature"
 ticket: "2"
 created: "2026-11-28"
-status: "built"
+status: done
 baseline_revision: "2591c07d2f8ad1c4c05c840707e2c1203eabeda8"
 route: "full"
 route_source: "auto"

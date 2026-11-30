@@ -3,7 +3,7 @@ title: "Serve static map covers through the API"
 type: "refactor"
 ticket: "6"
 created: "2026-11-29"
-status: "built"
+status: done
 baseline_revision: "df9549bb83ca5f4ef6f378045953f70af329be51"
 route: "full"
 route_source: "auto"

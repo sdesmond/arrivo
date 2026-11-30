@@ -456,6 +456,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Stabilize the `template-reuse` E2E scenario step that waits for the inserted checklist in day 1.
   evidence: It failed once in a full-suite run (day 1 still showed 0 stops 15 s after the create POST) and passed alone on rerun; story 8.6 touches no checklist or packing code.
   disposition: 2026-11-29 — retained as an unreproduced test-only finding. The story 8.5 full run recorded the same packing-template reuse timeout once; both passed alone and no cause is established.
+  superseded: 2026-11-30 — cause diagnosed as a product bug; tracked by the `source_plan: none` entry "Fix the trip page's refresh stall".
 
 - source_plan: none
   summary: Fix the trip page's refresh stall when a URL change lands on an in-flight `router.refresh()`, then remove `@fixme` from the `template-reuse` scenario.
@@ -510,3 +511,4 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: The `template-reuse` "checklist titled \"Reuse Kit\" should appear in day 1" timeout now recurs in every full-suite run, so it needs a real fix, not a retry.
   evidence: Failed in both full runs on `fix/epic-8-deferred-work` (2026-11-29 and 2026-11-30), after one failure each in stories 8.5 and 8.6; passes alone. Failure snapshot: day 1 still "0 stops" and no checklist after the awaited create POST. The snapshot's day buttons read Fri Jan 1 to Sun Jan 3 while the trip header says Jan 11 to Jan 13, 2027, which may point at how the inserted checklist picks its day. Unverified.
+  superseded: 2026-11-30 — cause diagnosed as a product bug; tracked by the `source_plan: none` entry "Fix the trip page's refresh stall".

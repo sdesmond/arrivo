@@ -3,7 +3,7 @@ title: "Location and routing refactor sweep"
 type: "refactor"
 ticket: "7"
 created: "2026-11-29"
-status: "built"
+status: done
 baseline_revision: "ddd57a3f60616248ceffcd79643f38874bb7d20f"
 route: "full"
 route_source: "auto"

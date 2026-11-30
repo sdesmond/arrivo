@@ -3,7 +3,7 @@ title: "Schedule conflicts through the API"
 type: "feature"
 ticket: "3"
 created: "2026-11-28"
-status: "built"
+status: done
 baseline_revision: "26fe18e96cbe76e851db2294ca10f538b7bf2da4"
 route: "full"
 route_source: "auto"
