@@ -279,6 +279,240 @@ describe("CoverLocationSearch", () => {
     expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
   });
 
+  type Finish = (retrieval: ReturnType<typeof deferredRetrieve>) => void;
+
+  const succeed: Finish = (retrieval) => retrieval.resolve([1, 2]);
+  const fail: Finish = (retrieval) => retrieval.reject(new Error("down"));
+  const loseSession: Finish = (retrieval) => retrieval.reject(new ApiClientError(401, "unauthenticated", "Denied"));
+
+  /** A retrieve the test settles by hand. */
+  function deferredRetrieve() {
+    let resolve!: (center: [number, number]) => void;
+    let reject!: (error: unknown) => void;
+    mockRetrieve.mockReturnValueOnce(
+      new Promise((resolvePromise, rejectPromise) => {
+        resolve = (center) => resolvePromise({ location: { center } });
+        reject = rejectPromise;
+      })
+    );
+    return { resolve, reject };
+  }
+
+  function lastSearchToken(): string {
+    const searches = vi.mocked(api).mock.calls.filter(([endpoint]) => endpoint.path === searchLocations.path);
+    return (searches.at(-1)?.[1].body as { sessionToken: string }).sessionToken;
+  }
+
+  async function pick(name: string): Promise<void> {
+    await act(async () => {
+      fireEvent.mouseDown(screen.getByRole("option", { name }));
+    });
+  }
+
+  async function settle(action: () => void): Promise<void> {
+    await act(async () => {
+      action();
+    });
+  }
+
+  it("does not search for the picked name while the retrieve is pending", async () => {
+    const retrieval = deferredRetrieve();
+    render(<Harness onLocationSelected={vi.fn()} />);
+    await typeAndWait("Par");
+
+    await pick("Paris, Texas");
+    await advance(1_000);
+
+    expect(mockSearch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    await settle(() => retrieval.resolve([1, 2]));
+    await advance(1_000);
+    expect(mockSearch).toHaveBeenCalledOnce();
+  });
+
+  it("drops a debounced search when the pick leaves the input unchanged", async () => {
+    deferredRetrieve();
+    render(<Harness onLocationSelected={vi.fn()} />);
+    await typeAndWait("Par");
+    // The old suggestions are still listed while this search waits out its debounce.
+    fireEvent.change(combobox(), { target: { value: "Paris, Texas" } });
+
+    await pick("Paris, Texas");
+    await advance(1_000);
+
+    expect(mockSearch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it("ignores an in-flight search that answers after a pick left the input unchanged", async () => {
+    deferredRetrieve();
+    render(<Harness onLocationSelected={vi.fn()} />);
+    await typeAndWait("Par");
+    let finish!: (results: { suggestions: LocationSuggestion[] }) => void;
+    mockSearch.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+    await typeAndWait("Paris, Texas");
+
+    await pick("Paris, Texas");
+    await settle(() => finish({ suggestions: [suggestion("Paris, Texas, United States", "paris-tx")] }));
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a failure", new Error("down")],
+    ["a lost session", new ApiClientError(401, "unauthenticated", "Denied")],
+  ])("ignores an in-flight search that rejects with %s after a pick left the input unchanged", async (_name, error) => {
+    deferredRetrieve();
+    render(<Harness onLocationSelected={vi.fn()} />);
+    await typeAndWait("Par");
+    let fail!: (reason: unknown) => void;
+    mockSearch.mockReturnValueOnce(new Promise((_resolve, reject) => (fail = reject)));
+    await typeAndWait("Paris, Texas");
+
+    await pick("Paris, Texas");
+    await settle(() => fail(error));
+
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("searches for a picked name again once the user has typed something else", async () => {
+    deferredRetrieve();
+    render(<Harness onLocationSelected={vi.fn()} />);
+    await typeAndWait("Par");
+    await pick("Paris, Texas");
+
+    await typeAndWait("Rome");
+    await typeAndWait("Paris, Texas");
+
+    expect(mockSearch).toHaveBeenCalledTimes(3);
+  });
+
+  describe.each([
+    ["succeeds", succeed],
+    ["fails", fail],
+    ["loses the session", loseSession],
+  ])("a superseded retrieve that %s", (_name, finish) => {
+    it("applies nothing after a later pick has settled", async () => {
+      const first = deferredRetrieve();
+      const second = deferredRetrieve();
+      const onLocationSelected = vi.fn();
+      render(<Harness onLocationSelected={onLocationSelected} />);
+      await typeAndWait("Par");
+      await pick("Paris, France");
+      await typeAndWait("Pari");
+      await pick("Paris, Texas");
+      await settle(() => second.resolve([3, 4]));
+
+      await settle(() => finish(first));
+
+      expect(onLocationSelected).toHaveBeenCalledExactlyOnceWith({ query: "Paris, Texas", center: [3, 4] });
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("applies nothing while a later pick is still pending", async () => {
+      const first = deferredRetrieve();
+      deferredRetrieve();
+      const onLocationSelected = vi.fn();
+      render(<Harness onLocationSelected={onLocationSelected} />);
+      await typeAndWait("Par");
+      // Both options are clicked before the list closes.
+      const texas = screen.getByRole("option", { name: "Paris, Texas" });
+      await act(async () => {
+        fireEvent.mouseDown(screen.getByRole("option", { name: "Paris, France" }));
+        fireEvent.mouseDown(texas);
+      });
+      expect(mockRetrieve).toHaveBeenCalledTimes(2);
+
+      await settle(() => finish(first));
+
+      expect(onLocationSelected).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+    });
+
+    it("applies nothing after the user types", async () => {
+      const first = deferredRetrieve();
+      const onLocationSelected = vi.fn();
+      render(<Harness onLocationSelected={onLocationSelected} />);
+      await typeAndWait("Par");
+      await pick("Paris, France");
+      fireEvent.change(combobox(), { target: { value: "Rome" } });
+
+      await settle(() => finish(first));
+
+      expect(onLocationSelected).not.toHaveBeenCalled();
+      expect(push).not.toHaveBeenCalled();
+      expect(combobox()).toHaveValue("Rome");
+    });
+  });
+
+  it.each([
+    ["succeeds", succeed],
+    ["fails", fail],
+  ])("retrieves with the search's token and searches with a new one when the retrieve %s", async (_name, finish) => {
+    const retrieval = deferredRetrieve();
+    render(<Harness onLocationSelected={vi.fn()} />);
+    await typeAndWait("Par");
+    await pick("Paris, Texas");
+
+    expect(api).toHaveBeenLastCalledWith(retrieveLocation, {
+      params: {},
+      body: { mapboxId: "paris-tx", sessionToken: "token-1" },
+    });
+
+    // The next search starts its own session even while the retrieve is still pending.
+    await typeAndWait("Rome");
+    const nextToken = lastSearchToken();
+    expect(nextToken).not.toBe("token-1");
+
+    await settle(() => finish(retrieval));
+    await typeAndWait("Lyon");
+    expect(lastSearchToken()).toBe(nextToken);
+  });
+
+  it.each(["P", "", " P "])("closes the suggestions when the input drops to %j", async (value) => {
+    render(<Harness onLocationSelected={vi.fn()} />);
+    await typeAndWait("Par");
+    fireEvent.keyDown(combobox(), { key: "ArrowDown" });
+
+    fireEvent.change(combobox(), { target: { value } });
+
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(combobox()).toHaveAttribute("aria-expanded", "false");
+    expect(combobox()).not.toHaveAttribute("aria-activedescendant");
+  });
+
+  it("does not list suggestions with a blank label, and fills the list from those that follow", async () => {
+    mockSearch.mockResolvedValue({
+      suggestions: [
+        suggestion("", "blank"),
+        suggestion("  ", "spaces"),
+        ...Array.from({ length: 5 }, (_, index) => suggestion(`Place ${index}`, `id-${index}`)),
+      ],
+    });
+    render(<Harness onLocationSelected={vi.fn()} />);
+
+    await typeAndWait("Place");
+
+    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
+      "Place 0",
+      "Place 1",
+      "Place 2",
+      "Place 3",
+      "Place 4",
+    ]);
+  });
+
+  it("gives every suggestion a row at least 44px tall", async () => {
+    render(<Harness onLocationSelected={vi.fn()} />);
+
+    await typeAndWait("Par");
+
+    for (const option of screen.getAllByRole("option")) {
+      expect(option).toHaveClass("flex", "min-h-11", "items-center");
+    }
+  });
+
   it("reports the query without a center when the retrieve fails", async () => {
     mockRetrieve.mockRejectedValue(new Error("down"));
     const onLocationSelected = vi.fn();

@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { z } from "zod";
 import type { Endpoint } from "./endpoint";
+import { authRedirectPath } from "./auth-redirect";
 import { api, ApiClientError } from "./client";
 import { coordinateRefresh } from "@/lib/refresh-coordinator";
 
@@ -152,12 +153,13 @@ export function useApiMutation<Result, Params extends z.ZodType, Body extends z.
           if (errorFields && mounted.current) {
             setFields((current) => ({ ...current, [options.key ?? UNKEYED]: errorFields }));
           }
-          if (error.code === "unauthenticated" || error.code === "mfa_enrollment_required") {
+          const redirectPath = authRedirectPath(error);
+          if (redirectPath) {
             authLost.current = true;
             for (const resolve of refreshWaiters.current) resolve();
             refreshWaiters.current.clear();
             options.onAuthLost?.();
-            router.push(error.code === "unauthenticated" ? "/sign-in" : "/mfa-enrollment");
+            router.push(redirectPath);
           } else {
             // An unmounted caller cannot handle its expected code, so the toast is the only report left.
             if (!mounted.current || !options.expectedCodes?.includes(error.code)) toast.error(error.message);

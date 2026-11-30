@@ -2,6 +2,7 @@ import { requireApiUser } from "@/lib/api/auth";
 import { getStaticMap } from "@/lib/api/contract/maps";
 import { ApiError, errorResponse } from "@/lib/api/errors";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
+import { PROVIDER_TIMED_OUT, withMapboxTimeout } from "@/lib/services/mapbox";
 
 const MAPBOX_STATIC_STYLE = "mapbox/outdoors-v12";
 const MAPBOX_STATIC_ZOOM = 10;
@@ -17,13 +18,23 @@ function tileResponse(body: BodyInit, contentType: string): Response {
 }
 
 /**
- * Logs only the upstream status: a fetch error is dropped on purpose, since its message or cause can carry the
- * request URL, which holds the token.
+ * Logs only the upstream status, a timeout or a client disconnect: a fetch error is dropped on purpose, since its
+ * message or cause can carry the request URL, which holds the token.
+ *
+ * The timeout covers the wait for response headers; `clientSignal` also stops the body once the client goes away.
  */
-async function fetchTile(url: string): Promise<Response> {
-  const upstream = await fetch(url, { headers: { Accept: "image/*" } }).catch(() => null);
+async function fetchTile(url: string, clientSignal: AbortSignal): Promise<Response> {
+  let outcome = "network error";
+  const upstream = await withMapboxTimeout(
+    (timeoutSignal) =>
+      fetch(url, { headers: { Accept: "image/*" }, signal: AbortSignal.any([clientSignal, timeoutSignal]) }),
+    (cause) => {
+      if (cause === PROVIDER_TIMED_OUT) outcome = cause;
+    }
+  ).catch(() => null);
   if (!upstream?.ok || !upstream.body) {
-    console.error("[maps] Map tile request failed:", upstream?.status ?? "network error");
+    if (clientSignal.aborted) outcome = "client disconnected";
+    console.error("[maps] Map tile request failed:", upstream?.status ?? outcome);
     throw new ApiError(502, "upstream_error", "Could not load map tile.");
   }
   return tileResponse(upstream.body, upstream.headers.get("content-type") ?? "image/jpeg");
@@ -49,7 +60,8 @@ export async function GET(request: Request): Promise<Response> {
     const token = process.env.MAPBOX_ACCESS_TOKEN;
     if (!token) throw new Error("MAPBOX_ACCESS_TOKEN is not configured");
     return await fetchTile(
-      `https://api.mapbox.com/styles/v1/${MAPBOX_STATIC_STYLE}/static/${lng},${lat},${MAPBOX_STATIC_ZOOM}/${MAPBOX_STATIC_SIZE}?access_token=${token}`
+      `https://api.mapbox.com/styles/v1/${MAPBOX_STATIC_STYLE}/static/${lng},${lat},${MAPBOX_STATIC_ZOOM}/${MAPBOX_STATIC_SIZE}?access_token=${token}`,
+      request.signal
     );
   } catch (error) {
     return errorResponse(error);

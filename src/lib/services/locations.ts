@@ -1,23 +1,19 @@
 import "server-only";
 
-import { z } from "zod";
 import { SearchBoxCore, SessionToken } from "@mapbox/search-js-core";
-import type { SearchBoxAdministrativeUnitTypes, SearchBoxSuggestion } from "@mapbox/search-js-core";
+import type { SearchBoxSuggestion } from "@mapbox/search-js-core";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
+import {
+  ADMINISTRATIVE_LOCATION_TYPES,
+  ProviderResponseError,
+  mapboxCoordinates,
+  withMapboxTimeout,
+} from "@/lib/services/mapbox";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 import type { Actor } from "@/data/types";
 import type { LocationLookupSuggestion, LocationSuggestion, RetrievedLocation } from "@/lib/api/contract/locations";
 
-const DESTINATION_LOCATION_TYPES: SearchBoxAdministrativeUnitTypes[] = [
-  "place",
-  "locality",
-  "neighborhood",
-  "region",
-  "country",
-];
 const SUGGESTION_LIMIT = 5;
-const MAPBOX_TIMEOUT_MS = 10_000;
-const mapboxCoordinates = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 
 function buildPlaceName(props: Pick<SearchBoxSuggestion, "name" | "context" | "feature_type">): string {
   const name = props.name ?? "";
@@ -73,26 +69,24 @@ async function callMapbox<Result>(
   failurePrefix: string,
   request: (search: SearchBoxCore, signal: AbortSignal) => Promise<Result>
 ): Promise<Result> {
+  const logFailure = (cause: string) => console.error(`[mapbox] ${failurePrefix}:`, cause);
   const token = process.env.MAPBOX_ACCESS_TOKEN;
   if (!token) {
+    logFailure("not configured");
     throw new Error("MAPBOX_ACCESS_TOKEN is not configured");
   }
 
   assertWithinRateLimit("mapboxSearch", actor.userId);
 
   const search = new SearchBoxCore({ accessToken: token });
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), MAPBOX_TIMEOUT_MS);
 
   try {
-    return await request(search, controller.signal);
+    return await withMapboxTimeout((signal) => request(search, signal), logFailure);
   } catch (error) {
     if (error instanceof Error) {
       throw new Error(`${failurePrefix}: ${error.message}`, { cause: error });
     }
     throw new Error(`${failurePrefix}: Unknown error`);
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -110,7 +104,7 @@ export async function searchDestinationLocations(
   return callMapbox(actor, "Location search failed", async (search, signal) => {
     const response = await search.suggest(query, {
       sessionToken: new SessionToken(sessionToken),
-      types: new Set(DESTINATION_LOCATION_TYPES),
+      types: new Set(ADMINISTRATIVE_LOCATION_TYPES),
       limit: SUGGESTION_LIMIT,
       signal,
     });
@@ -170,11 +164,11 @@ export async function retrieveLocation(
     });
 
     const feature = response.features[0];
-    if (!feature) throw new Error("No feature returned from retrieve");
-    if (!feature.geometry) throw new Error("No geometry in retrieve response");
+    if (!feature) throw new ProviderResponseError("No feature returned from retrieve");
+    if (!feature.geometry) throw new ProviderResponseError("No geometry in retrieve response");
 
     const center = mapboxCoordinates.safeParse(feature.geometry.coordinates);
-    if (!center.success) throw new Error("Invalid coordinates in retrieve response");
+    if (!center.success) throw new ProviderResponseError("Invalid coordinates in retrieve response");
 
     const props = feature.properties;
     const placeName = buildPlaceName(props);

@@ -51,11 +51,14 @@ function isMapTileCover(value: string): boolean {
   const params = new URLSearchParams(value.slice(MAP_TILE_COVER_PATH.length + 1));
   const keys = [...params.keys()].sort();
   if (keys.length !== 2 || keys[0] !== "lat" || keys[1] !== "lng") return false;
-  const lat = Number(params.get("lat"));
-  const lng = Number(params.get("lng"));
+  const rawLat = params.get("lat") ?? "";
+  const rawLng = params.get("lng") ?? "";
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
   return (
-    params.get("lat") !== "" &&
-    params.get("lng") !== "" &&
+    // `Number(" ")` is 0, and the tile route refuses a blank value.
+    rawLat.trim() !== "" &&
+    rawLng.trim() !== "" &&
     Number.isFinite(lat) &&
     Number.isFinite(lng) &&
     Math.abs(lat) <= 90 &&

@@ -256,11 +256,30 @@ describe("getRouteDistanceTime", () => {
     expect(url).toContain("/directions/v5/mapbox/driving/");
   });
 
-  it("maps transit mode to the mapbox/transit profile", async () => {
-    await getRouteDistanceTime(origin, destination, "transit");
+  it.each([
+    ["no cached row", []],
+    [
+      "only a stale cached row",
+      [{ distanceMeters: 999, durationSeconds: 999, fetchedAt: new Date(Date.now() - 25 * 60 * 60 * 1000) }],
+    ],
+  ])("reports transit with %s as unavailable without calling Mapbox", async (_name, rows) => {
+    mockLimit.mockResolvedValue(rows);
 
-    const url = (fetch as ReturnType<typeof vi.fn>).mock.calls[0][0] as string;
-    expect(url).toContain("/directions/v5/mapbox/mapbox/transit/");
+    const result = await getRouteDistanceTime(origin, destination, "transit");
+
+    expect(result).toEqual({ status: "unavailable" });
+    expect(mockSelect).toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("still returns a fresh cached transit row", async () => {
+    mockLimit.mockResolvedValue([{ distanceMeters: 500, durationSeconds: 300, fetchedAt: new Date() }]);
+
+    const result = await getRouteDistanceTime(origin, destination, "transit");
+
+    expect(result).toEqual({ status: "ready", distanceMeters: 500, durationSeconds: 300 });
+    expect(fetch).not.toHaveBeenCalled();
   });
 
   it("rounds distance and duration to integers", async () => {

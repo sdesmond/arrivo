@@ -6,7 +6,14 @@ import { isHttpUrl } from "@/lib/url-policy";
 import { MAX_COVER_SEARCH_PAGE, MAX_COVER_SEARCH_PAGE_SIZE } from "@/lib/validation-limits";
 import { MAX_COVER_PHOTOGRAPHER_LENGTH } from "@/lib/api/contract/covers";
 import { SearchBoxCore, SessionToken } from "@mapbox/search-js-core";
-import type { SearchBoxAdministrativeUnitTypes, SearchBoxSuggestion } from "@mapbox/search-js-core";
+import type { SearchBoxSuggestion } from "@mapbox/search-js-core";
+import {
+  ADMINISTRATIVE_LOCATION_TYPES,
+  ProviderResponseError,
+  describeProviderFailure,
+  mapboxCoordinates,
+  withMapboxTimeout,
+} from "@/lib/services/mapbox";
 import type { Actor, CoverImageSearchResult } from "@/data/types";
 
 interface SearchCoverImagesOptions {
@@ -27,11 +34,17 @@ const unsplashResult = z.object({
   description: z.string().nullish(),
 });
 const unsplashResponse = z.object({ results: z.array(z.unknown()) });
-const mapboxCoordinates = z.tuple([z.number().min(-180).max(180), z.number().min(-90).max(90)]);
 
 const DEFAULT_COVER_IMAGE_PAGE = 1;
 const DEFAULT_COVER_IMAGE_PAGE_SIZE = 19;
-const LOCATION_TYPES: SearchBoxAdministrativeUnitTypes[] = ["place", "locality", "neighborhood", "region", "country"];
+
+function logDestinationFailure(cause: string): void {
+  console.error("[mapbox] Destination lookup failed:", cause);
+}
+
+function logCoverFailure(cause: string): void {
+  console.error("[unsplash] Cover search failed:", cause);
+}
 
 function simplifySearchQuery(query: string): string {
   const parts = query
@@ -88,37 +101,39 @@ export async function resolveDestinationCenter(
   }
 
   const token = process.env.MAPBOX_ACCESS_TOKEN;
-  if (!token) return null;
+  if (!token) {
+    logDestinationFailure("not configured");
+    return null;
+  }
 
   assertWithinRateLimit("mapboxSearch", actor.userId);
 
   const sessionToken = crypto.randomUUID();
   const search = new SearchBoxCore({ accessToken: token });
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 10_000);
 
   try {
-    const suggest = await search.suggest(destinationName, {
-      sessionToken: new SessionToken(sessionToken),
-      types: new Set(LOCATION_TYPES),
-      limit: 1,
-      signal: controller.signal,
-    });
+    return await withMapboxTimeout(async (signal) => {
+      const suggest = await search.suggest(destinationName, {
+        sessionToken: new SessionToken(sessionToken),
+        types: new Set(ADMINISTRATIVE_LOCATION_TYPES),
+        limit: 1,
+        signal,
+      });
 
-    const first = suggest.suggestions[0];
-    if (!first?.mapbox_id) return null;
+      const first = suggest.suggestions[0];
+      if (!first?.mapbox_id) return null;
 
-    const retrieved = await search.retrieve({ mapbox_id: first.mapbox_id } as unknown as SearchBoxSuggestion, {
-      sessionToken: new SessionToken(sessionToken),
-      signal: controller.signal,
-    });
+      const retrieved = await search.retrieve({ mapbox_id: first.mapbox_id } as unknown as SearchBoxSuggestion, {
+        sessionToken: new SessionToken(sessionToken),
+        signal,
+      });
 
-    const parsed = mapboxCoordinates.safeParse(retrieved.features[0]?.geometry?.coordinates);
-    return parsed.success ? parsed.data : null;
+      const parsed = mapboxCoordinates.safeParse(retrieved.features[0]?.geometry?.coordinates);
+      if (!parsed.success) throw new ProviderResponseError("Invalid coordinates in retrieve response");
+      return parsed.data;
+    }, logDestinationFailure);
   } catch {
     return null;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -132,6 +147,7 @@ export async function searchCoverImages(
   const perPage = options.perPage ?? DEFAULT_COVER_IMAGE_PAGE_SIZE;
 
   if (!key && process.env.E2E_UNSPLASH_STUB !== "true") {
+    logCoverFailure("not configured");
     throw new Error("UNSPLASH_ACCESS_KEY is not configured");
   }
 
@@ -170,11 +186,11 @@ export async function searchCoverImages(
     );
 
     if (!response.ok) {
-      throw new Error(`Unsplash search error: ${response.status}`);
+      throw new ProviderResponseError(`Unsplash search error: ${response.status}`, response.status);
     }
 
     const body = unsplashResponse.safeParse(await response.json());
-    if (!body.success) throw new Error("Unsplash returned an unexpected response");
+    if (!body.success) throw new ProviderResponseError("Unsplash returned an unexpected response");
     const results: CoverImageSearchResult[] = [];
     for (const candidate of body.data.results) {
       const parsed = unsplashResult.safeParse(candidate);
@@ -192,6 +208,7 @@ export async function searchCoverImages(
     if (dropped > 0) console.warn(`[cover-search] dropped ${dropped} malformed Unsplash result(s)`);
     return results;
   } catch (error) {
+    logCoverFailure(describeProviderFailure(error, controller.signal));
     if (error instanceof Error) {
       throw new Error(`Unsplash search request failed: ${error.message}`, { cause: error });
     }

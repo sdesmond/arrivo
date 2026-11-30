@@ -12,7 +12,8 @@ const { suggest, retrieve, construct, assertWithinRateLimit } = vi.hoisted(() =>
   assertWithinRateLimit: vi.fn(),
 }));
 
-vi.mock("@mapbox/search-js-core", () => ({
+vi.mock("@mapbox/search-js-core", async (original) => ({
+  MapboxError: (await original<typeof import("@mapbox/search-js-core")>()).MapboxError,
   // Regular functions (not arrows) so `new SearchBoxCore()` works as a constructor.
   SearchBoxCore: vi.fn(function (this: Record<string, unknown>, options: unknown) {
     construct(options);
@@ -29,6 +30,7 @@ vi.mock("@/lib/rate-limit", async (original) => ({
   assertWithinRateLimit,
 }));
 
+import { MapboxError } from "@mapbox/search-js-core";
 import { retrieveLocation, searchAddressLocations, searchDestinationLocations } from "./locations";
 
 const actor = { userId: "user-1" };
@@ -49,12 +51,17 @@ beforeEach(() => {
   vi.stubEnv("E2E_MAPBOX_STUB", "");
   suggest.mockResolvedValue({ suggestions: [] });
   retrieve.mockResolvedValue(feature({ name: "Tokyo" }));
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
 });
+
+/** Every line the service logged, as the arguments it passed. */
+const logged = () => vi.mocked(console.error).mock.calls;
 
 describe("empty input", () => {
   it.each([
@@ -344,5 +351,75 @@ describe("provider failures", () => {
     await vi.advanceTimersByTimeAsync(1);
 
     await expect(outcome).resolves.toMatch(/failed: aborted$/);
+  });
+});
+
+describe("failure logging", () => {
+  const providerCalls = [
+    [calls[0][0], calls[0][1], suggest, "[mapbox] Location search failed:"],
+    [calls[1][0], calls[1][1], suggest, "[mapbox] Location search failed:"],
+    [calls[2][0], calls[2][1], retrieve, "[mapbox] Location retrieve failed:"],
+  ] as const;
+
+  it.each(providerCalls)("%s logs one line when the token is missing", async (_name, call, _provider, line) => {
+    vi.stubEnv("MAPBOX_ACCESS_TOKEN", "");
+
+    await expect(call()).rejects.toThrow("MAPBOX_ACCESS_TOKEN is not configured");
+
+    expect(logged()).toEqual([[line, "not configured"]]);
+  });
+
+  it.each(providerCalls)("%s logs only the provider status", async (_name, call, provider, line) => {
+    provider.mockRejectedValueOnce(new MapboxError({ message: "bad token test-mapbox-token for Tokyo" }, 401));
+
+    await expect(call()).rejects.toThrow("bad token");
+
+    expect(logged()).toEqual([[line, "HTTP 401"]]);
+  });
+
+  it.each(providerCalls)("%s logs a category for a failed request", async (_name, call, provider, line) => {
+    provider.mockRejectedValueOnce(new TypeError("fetch failed: access_token=test-mapbox-token&q=Tokyo"));
+
+    await expect(call()).rejects.toThrow("fetch failed");
+
+    expect(logged()).toEqual([[line, "request failed"]]);
+  });
+
+  it.each(providerCalls)("%s logs a timeout", async (_name, call, provider, line) => {
+    vi.useFakeTimers();
+    provider.mockImplementation(
+      (_input: unknown, options: { signal: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          options.signal.addEventListener("abort", () => reject(new Error("aborted")));
+        })
+    );
+    const outcome = expect(call()).rejects.toThrow("aborted");
+
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await outcome;
+    expect(logged()).toEqual([[line, "timed out"]]);
+  });
+
+  it.each([
+    ["no feature", { features: [] }],
+    ["no geometry", { features: [{ properties: {} }] }],
+    ["bad coordinates", feature({}, [181, 0])],
+  ])("logs an unexpected response for %s", async (_name, response) => {
+    retrieve.mockResolvedValue(response);
+
+    await expect(retrieveLocation(actor, "mapbox-id", "sess")).rejects.toThrow("Location retrieve failed");
+
+    expect(logged()).toEqual([["[mapbox] Location retrieve failed:", "unexpected response"]]);
+  });
+
+  it("logs nothing for a successful call or a spent budget", async () => {
+    await searchDestinationLocations(actor, "Tokyo", "sess");
+    assertWithinRateLimit.mockImplementation(() => {
+      throw new RateLimitError(7);
+    });
+    await expect(searchDestinationLocations(actor, "Tokyo", "sess")).rejects.toBeInstanceOf(RateLimitError);
+
+    expect(logged()).toEqual([]);
   });
 });
