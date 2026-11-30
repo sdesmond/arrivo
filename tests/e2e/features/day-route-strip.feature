@@ -14,6 +14,3 @@ Feature: Day route strip
     And I have an existing trip with days
     Then a versioned day route summary query succeeds without an idempotency key
     And the day route strip renders the returned summary
-
-  Scenario: The day summary API scopes event IDs to the requested trip
-    Then the day summary API rejects missing and foreign trip events

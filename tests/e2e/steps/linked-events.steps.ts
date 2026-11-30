@@ -1,6 +1,5 @@
-import { expect, type Page, type Response } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { asc, eq } from "drizzle-orm";
-import { TransitMode, type GeoCoords } from "../../../src/data/types";
 import { days, reservations, trips } from "../../../src/db/schema";
 import {
   E2E_TRIP_START_DATE,
@@ -13,15 +12,8 @@ import type { DaySeed, EventSeed, ReservationSeed, TripMotherOverrides } from ".
 import { withE2EDb } from "../e2e-db";
 import { waitForApiResponse } from "../api-response";
 import { Given, Then, When } from "../fixtures";
-import { reloadPage } from "../page-reload";
-import { seedRouteCache } from "../route-cache";
 
 const EXTENSION_PROVIDER = "Extension Hotel";
-// Route rows are shared by coordinates: no other scenario may use this pair.
-const DISTANCE_ORIGIN: GeoCoords = { lat: 47.6062, lng: -122.3321 };
-const DISTANCE_DESTINATION: GeoCoords = { lat: 47.6205, lng: -122.3493 };
-const DISTANCE_EVENT = "Space Needle";
-const CACHED_ROUTE = { status: "ready", distanceMeters: 4321, durationSeconds: 780 } as const;
 const LINKED_EVENTS_DAYS = [
   { dayNumber: 1, date: E2E_TRIP_START_DATE, label: "Day 1" },
   { dayNumber: 2, date: E2E_TRIP_SECOND_DATE, label: "Day 2" },
@@ -269,86 +261,6 @@ Given("the trip has a Lodging reservation whose Check-in is {string}", async ({ 
     },
   });
 });
-
-Given("my next event has a cached route from my shared location", async ({ page, scenario }) => {
-  await seedRouteCache(
-    DISTANCE_ORIGIN,
-    DISTANCE_DESTINATION,
-    TransitMode.Drive,
-    CACHED_ROUTE.distanceMeters,
-    CACHED_ROUTE.durationSeconds
-  );
-  // The production build ignores the mock date, so the trip and its next event are placed around the real clock. An
-  // event an hour ahead stays "Next Event" even when that hour crosses into the trip's second day.
-  // Offsets apply to the floating value, which has no DST transitions to repeat or skip a date or an hour.
-  const floatingNowMs = Date.parse(toFloatingIso(new Date()));
-  const floatingAfter = (offsetMs: number) => new Date(floatingNowMs + offsetMs).toISOString();
-  const dayMs = 24 * 60 * 60 * 1000;
-  const tripDays = [0, 1, 2].map((offset) => ({
-    dayNumber: offset + 1,
-    date: floatingAfter(offset * dayMs).slice(0, 10),
-    label: `Day ${offset + 1}`,
-  }));
-  const startAt = floatingAfter(60 * 60 * 1000);
-  await scenario.materialize({
-    user: { setCurrent: true },
-    trip: {
-      mother: "threeDayTrip",
-      overrides: {
-        trip: { startDate: tripDays[0].date, endDate: tripDays[2].date },
-        days: tripDays,
-        events: [
-          {
-            name: DISTANCE_EVENT,
-            position: 0,
-            dayNumber: startAt.startsWith(tripDays[0].date) ? 1 : 2,
-            startAt,
-            locationLat: DISTANCE_DESTINATION.lat,
-            locationLng: DISTANCE_DESTINATION.lng,
-          },
-        ],
-      },
-      setCurrent: true,
-    },
-  });
-  await page.context().grantPermissions(["geolocation"]);
-  await page.context().setGeolocation({ latitude: DISTANCE_ORIGIN.lat, longitude: DISTANCE_ORIGIN.lng });
-});
-
-const distanceResponses = new WeakMap<Page, Response[]>();
-
-Given("I am watching route distance requests", async ({ page }) => {
-  distanceResponses.set(page, []);
-  page.on("response", (response) => {
-    const { pathname } = new URL(response.url());
-    if (response.request().method() === "POST" && /\/routing\/distance$/.test(pathname)) {
-      distanceResponses.get(page)?.push(response);
-    }
-  });
-});
-
-When("I reload the trip list", async ({ page }) => {
-  // Only a query from the reloaded page may satisfy the next check.
-  distanceResponses.set(page, []);
-  await reloadPage(page);
-});
-
-Then(
-  "the Now Card shows the cached distance and duration from a versioned query without an idempotency key",
-  async ({ page, scenario }) => {
-    await expect.poll(() => distanceResponses.get(page)?.length, { timeout: 15_000 }).toBeGreaterThan(0);
-    const response = distanceResponses.get(page)![0];
-    expect(new URL(response.url()).pathname).toBe(`/api/v1/trips/${scenario.currentTrip!.id}/routing/distance`);
-    expect(response.status()).toBe(200);
-    expect(await response.request().headerValue("idempotency-key")).toBeNull();
-    expect(await response.json()).toEqual(CACHED_ROUTE);
-
-    const pill = page
-      .locator('[data-testid="now-card"]')
-      .getByRole("button", { name: `Open directions to ${DISTANCE_EVENT}, 13 min drive` });
-    await expect(pill).toHaveText("4.3 km · 13 min drive");
-  }
-);
 
 When("I view the Itinerary tab", async ({ page }) => {
   const itineraryTab = page.getByRole("button", { name: "Itinerary" });

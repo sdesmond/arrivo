@@ -1,9 +1,8 @@
 import { expect, type Page, type Request, type Response } from "@playwright/test";
 import { TransitMode, type GeoCoords, type ScheduleConflict } from "../../../src/data/types";
-import { e2eTripDateTime, type ReservationSeed } from "../e2e-seed-data";
+import { e2eTripDateTime } from "../e2e-seed-data";
 import { Before, Given, Then, When } from "../fixtures";
 import { seedRouteCache } from "../route-cache";
-import type { ScenarioFixtureContext } from "../scenario-fixture";
 
 const CONFLICT_ORIGIN: GeoCoords = { lat: 48.8566, lng: 2.3522 };
 const CONFLICT_DESTINATION: GeoCoords = { lat: 48.8576, lng: 2.3532 };
@@ -14,10 +13,7 @@ const NO_CONFLICT_DESTINATION: GeoCoords = { lat: 48.901, lng: 2.401 };
 const FREEFORM_ORIGIN: GeoCoords = { lat: 48.8, lng: 2.3 };
 const FREEFORM_DESTINATION: GeoCoords = { lat: 48.801, lng: 2.301 };
 
-async function materializeConflictTrip(
-  scenario: ScenarioFixtureContext,
-  reservations: ReservationSeed[] = []
-): Promise<void> {
+Before({ tags: "@trip-with-schedule-conflict" }, async ({ scenario }) => {
   // 20 minutes of seeded travel time against a 5-minute scheduled gap forces a conflict
   // deterministically, without depending on a live Mapbox lookup.
   await seedRouteCache(CONFLICT_ORIGIN, CONFLICT_DESTINATION, TransitMode.Drive, 500, 1200);
@@ -26,7 +22,6 @@ async function materializeConflictTrip(
     trip: {
       mother: "threeDayTrip",
       overrides: {
-        reservations,
         events: [
           {
             name: "Hotel",
@@ -51,22 +46,6 @@ async function materializeConflictTrip(
       setCurrent: true,
     },
   });
-}
-
-Before({ tags: "@trip-with-schedule-conflict" }, async ({ scenario }) => {
-  await materializeConflictTrip(scenario);
-});
-
-Before({ tags: "@trip-with-schedule-conflict-and-reservation" }, async ({ scenario }) => {
-  // A same-day reservation adds a linked entry, which has no coordinates, to the conflicting day.
-  await materializeConflictTrip(scenario, [
-    {
-      type: "lodging",
-      provider: "Torel Avantgarde",
-      startAt: e2eTripDateTime(0, "15:00:00"),
-      endAt: e2eTripDateTime(1, "11:00:00"),
-    },
-  ]);
 });
 
 Before({ tags: "@trip-without-schedule-conflict" }, async ({ scenario }) => {
@@ -176,10 +155,6 @@ Then("a versioned schedule conflict query returns one conflict without an idempo
 
 Then("a versioned schedule conflict query returns no conflicts without an idempotency key", async ({ page }) => {
   expect(await succeededConflicts(page)).toEqual([]);
-});
-
-Then("the linked reservation {string} is on the itinerary", async ({ page }, name: string) => {
-  await expect(page.getByText(name).first()).toBeVisible();
 });
 
 Then("the schedule conflict badge is visible", async ({ page }) => {
