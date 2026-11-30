@@ -132,6 +132,20 @@ describe("CoverLocationSearch", () => {
     expect(mockSearch).not.toHaveBeenCalled();
   });
 
+  it("closes the suggestions when the input returns to the active location's query", async () => {
+    render(<Harness initialValue="Paris" activeLocation={{ query: "Paris" }} onLocationSelected={vi.fn()} />);
+    await typeAndWait("Pari");
+    expect(screen.getByRole("listbox")).toBeInTheDocument();
+    fireEvent.keyDown(combobox(), { key: "ArrowDown" });
+
+    await typeAndWait("Paris");
+
+    expect(mockSearch).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("listbox")).not.toBeInTheDocument();
+    expect(combobox()).toHaveAttribute("aria-expanded", "false");
+    expect(combobox()).not.toHaveAttribute("aria-activedescendant");
+  });
+
   it("lists simplified suggestion names, at most five", async () => {
     mockSearch.mockResolvedValue({
       suggestions: Array.from({ length: 6 }, (_, index) =>
@@ -503,9 +517,10 @@ describe("CoverLocationSearch", () => {
     ]);
   });
 
-  it("gives every suggestion a row at least 44px tall", async () => {
+  it("gives the input and every suggestion a row at least 44px tall", async () => {
     render(<Harness onLocationSelected={vi.fn()} />);
 
+    expect(combobox()).toHaveClass("min-h-11");
     await typeAndWait("Par");
 
     for (const option of screen.getAllByRole("option")) {
