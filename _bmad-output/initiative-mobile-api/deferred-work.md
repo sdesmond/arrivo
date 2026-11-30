@@ -415,6 +415,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Prune or bound `route_cache`, which keeps travelers' live origin coordinates indefinitely.
   evidence: Nothing in `src/` deletes `route_cache` rows; 24 hours is only the reuse window, and distance lookups key rows on the traveler's current position. Predates story 8.4.
   disposition: 2026-11-29 — deferred by decision; pruning needs its own retention decision. Still open: `src/lib/route.ts` only reads and upserts `routeCache`, and nothing in `src/` deletes from it.
+  completed: 2026-11-29 on `fix/epic-8-deferred-work`; rows are reused for 24 h (`ROUTE_CACHE_TTL_MS`) and deleted by the next maintenance pass after that (throttled by `ACTIVITY_MAINTENANCE_INTERVAL_HOURS`, max 20 batches per pass). The shared maintenance pass runs `purgeExpiredRouteCache` (`src/lib/route-cache-retention.ts`) in bounded batches, backed by `route_cache_fetched_at_idx` (`drizzle/0016_glamorous_the_hood.sql`). Plan: `plan-epic-8-deferred-work.md`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-event-distance-through-the-api-and-remove-legacy-routing-han-plan.md`
   summary: Fix the transit routing profile so uncached transit lookups are not always unavailable.
   evidence: `src/lib/route.ts` maps transit to `mapbox/transit` inside a URL that already has `mapbox/`; Mapbox Directions also documents no transit profile. Predates story 8.4.
@@ -491,3 +492,15 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Find why switching trip tabs right after saving an expense can reload the whole page.
   evidence: Medium, cause unverified. In four traced E2E runs the page issued document requests for `?tab=budget` then `?tab=res` after the Reservations tab click that followed an expense save, which closes any open drawer. Suspected: a router refresh still pending when `handleTabChange` calls `history.pushState`. Settle it by reproducing by hand and tracing what triggers the navigation.
+- source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
+  summary: Close the epic 8 logging and cover search items D2–D6 (safe Directions failure log, static tile `not configured` log, safe trip cover log, close cover suggestions on return to the active query, 44px cover search input).
+  evidence: Split from the epic 8 deferred-work plan on 2026-11-29 so `route_cache` retention ships alone; each item keeps its original story 8.7 entry above.
+- source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
+  summary: Investigate (time box ~2 h) and fix only an established cause for the full-page reload when switching trip tabs right after saving an expense (D7).
+  evidence: Split from the epic 8 deferred-work plan on 2026-11-29; cause unverified, needs reproduction first. See the story 8.7 entry above.
+- source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
+  summary: Run the shared maintenance pass (activity, idempotency and route-cache sweeps) on instances that serve only `/api/v1` traffic or sit idle.
+  evidence: `scheduleActivityMaintenance` is called only from `src/app/(app)/layout.tsx` and `src/app/(app)/admin/activity/actions.ts`, throttled to 12 h per process, so an API-only instance never deletes expired `route_cache`, `idempotency_keys` or activity rows. Medium; pre-existing, surfaced by the route-cache retention review.
+- source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
+  summary: The `template-reuse` "checklist titled \"Reuse Kit\" should appear in day 1" timeout now recurs in every full-suite run, so it needs a real fix, not a retry.
+  evidence: Failed in both full runs on `fix/epic-8-deferred-work` (2026-11-29 and 2026-11-30), after one failure each in stories 8.5 and 8.6; passes alone. Failure snapshot: day 1 still "0 stops" and no checklist after the awaited create POST. The snapshot's day buttons read Fri Jan 1 to Sun Jan 3 while the trip header says Jan 11 to Jan 13, 2027, which may point at how the inserted checklist picks its day. Unverified.
