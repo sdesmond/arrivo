@@ -1,14 +1,16 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
-const { after, drainPendingFileDeletions, purgeExpiredIdempotencyKeys } = vi.hoisted(() => ({
+const { after, drainPendingFileDeletions, purgeExpiredIdempotencyKeys, purgeExpiredRouteCache } = vi.hoisted(() => ({
   after: vi.fn(),
   drainPendingFileDeletions: vi.fn(),
   purgeExpiredIdempotencyKeys: vi.fn(),
+  purgeExpiredRouteCache: vi.fn(),
 }));
 vi.mock("next/server", () => ({ after }));
 vi.mock("@/lib/file-cleanup", () => ({ drainPendingFileDeletions }));
 vi.mock("@/lib/idempotency-retention", () => ({ purgeExpiredIdempotencyKeys }));
+vi.mock("@/lib/route-cache-retention", () => ({ purgeExpiredRouteCache }));
 vi.mock("@/db", () => ({ db: {} }));
 import {
   ACTIVITY_MAINTENANCE_LOCK,
@@ -62,6 +64,14 @@ describe("activity maintenance", () => {
     expect(drainPendingFileDeletions).toHaveBeenCalledOnce();
     // And it deletes replay records past their retention.
     expect(purgeExpiredIdempotencyKeys).toHaveBeenCalledOnce();
+    // And it deletes route rows past the reuse window, after the replay sweep.
+    expect(purgeExpiredRouteCache).toHaveBeenCalledOnce();
+    expect(purgeExpiredRouteCache.mock.invocationCallOrder[0]).toBeGreaterThan(
+      purgeExpiredIdempotencyKeys.mock.invocationCallOrder[0]
+    );
+    expect(drainPendingFileDeletions.mock.invocationCallOrder[0]).toBeGreaterThan(
+      purgeExpiredRouteCache.mock.invocationCallOrder[0]
+    );
     after.mockImplementationOnce(() => {
       throw new Error("private");
     });

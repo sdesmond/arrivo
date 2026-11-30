@@ -2,6 +2,7 @@ import type { DayRouteSummary, GeoCoords, RouteResult, ScheduleConflict, Transit
 import { db } from "@/db";
 import { routeCache } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
+import { ROUTE_CACHE_TTL_MS } from "@/lib/route-cache-retention";
 
 export function resolveEffectiveMode(
   hopDistanceMeters: number,
@@ -21,7 +22,6 @@ export function resolveEffectiveMode(
   return tripTransitMode;
 }
 
-const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const DIRECTIONS_TIMEOUT_MS = 3000;
 const ROUTE_CACHE_COORD_PRECISION = 6;
 
@@ -81,7 +81,7 @@ async function lookupRouteDistanceTime(
       .limit(1);
 
     const cachedEntry = cached[0];
-    if (cachedEntry && Date.now() - cachedEntry.fetchedAt.getTime() < CACHE_TTL_MS) {
+    if (cachedEntry && Date.now() - cachedEntry.fetchedAt.getTime() < ROUTE_CACHE_TTL_MS) {
       return {
         status: "ready",
         distanceMeters: cachedEntry.distanceMeters,

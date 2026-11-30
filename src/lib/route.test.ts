@@ -48,6 +48,7 @@ import {
   getRouteDistanceTime,
   quantizeCoord,
 } from "./route";
+import { ROUTE_CACHE_TTL_MS } from "./route-cache-retention";
 
 describe("resolveEffectiveMode", () => {
   it("walks when a hop is below the configured threshold", () => {
@@ -199,6 +200,32 @@ describe("getRouteDistanceTime", () => {
 
     expect(fetch).toHaveBeenCalledOnce();
     expect(result).toEqual({ status: "ready", distanceMeters: 1235, durationSeconds: 567 });
+  });
+
+  it("reuses a cached route until the shared retention window ends", async () => {
+    const nowMs = Date.parse("2026-11-29T12:00:00.000Z");
+    const dateNow = vi.spyOn(Date, "now").mockReturnValue(nowMs);
+    try {
+      expect(ROUTE_CACHE_TTL_MS).toBe(24 * 60 * 60 * 1000);
+      mockLimit.mockResolvedValue([
+        { distanceMeters: 999, durationSeconds: 999, fetchedAt: new Date(nowMs - ROUTE_CACHE_TTL_MS + 1) },
+      ]);
+
+      expect(await getRouteDistanceTime(origin, destination, "walk")).toEqual({
+        status: "ready",
+        distanceMeters: 999,
+        durationSeconds: 999,
+      });
+      expect(fetch).not.toHaveBeenCalled();
+
+      mockLimit.mockResolvedValue([
+        { distanceMeters: 999, durationSeconds: 999, fetchedAt: new Date(nowMs - ROUTE_CACHE_TTL_MS) },
+      ]);
+      await getRouteDistanceTime(origin, destination, "walk");
+      expect(fetch).toHaveBeenCalledOnce();
+    } finally {
+      dateNow.mockRestore();
+    }
   });
 
   it("returns unavailable when the API call times out", async () => {
