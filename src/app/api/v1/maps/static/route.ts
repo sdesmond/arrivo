@@ -58,7 +58,10 @@ export async function GET(request: Request): Promise<Response> {
     if (process.env.E2E_MAPBOX_STUB === "true")
       return tileResponse(Buffer.from(E2E_STUB_TILE_BASE64, "base64"), "image/png");
     const token = process.env.MAPBOX_ACCESS_TOKEN;
-    if (!token) throw new Error("MAPBOX_ACCESS_TOKEN is not configured");
+    if (!token) {
+      console.error("[maps] Map tile request failed:", "not configured");
+      throw new Error("MAPBOX_ACCESS_TOKEN is not configured");
+    }
     return await fetchTile(
       `https://api.mapbox.com/styles/v1/${MAPBOX_STATIC_STYLE}/static/${lng},${lat},${MAPBOX_STATIC_ZOOM}/${MAPBOX_STATIC_SIZE}?access_token=${token}`,
       request.signal

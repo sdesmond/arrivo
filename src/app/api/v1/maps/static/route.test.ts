@@ -151,11 +151,15 @@ describe("GET /api/v1/maps/static", () => {
 
   it("answers 500 without calling Mapbox when the token is not configured", async () => {
     vi.stubEnv("MAPBOX_ACCESS_TOKEN", "");
-    vi.spyOn(console, "error").mockImplementation(() => {});
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
 
     await expectFailure(await GET(request()), 500, "server_error");
 
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(logged.mock.calls).toEqual([
+      ["[maps] Map tile request failed:", "not configured"],
+      ["[api] Unexpected error:", "Error"],
+    ]);
   });
 
   it.each([
