@@ -457,6 +457,19 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   evidence: It failed once in a full-suite run (day 1 still showed 0 stops 15 s after the create POST) and passed alone on rerun; story 8.6 touches no checklist or packing code.
   disposition: 2026-11-29 — retained as an unreproduced test-only finding. The story 8.5 full run recorded the same packing-template reuse timeout once; both passed alone and no cause is established.
 
+- source_plan: none
+  summary: Fix the trip page's refresh stall when a URL change lands on an in-flight `router.refresh()`, then remove `@fixme` from the `template-reuse` scenario.
+  evidence: |
+    Product bug, not a test flake (diagnosed 2026-11-30). A `pushState`/`replaceState` (tab switch), back/forward or `router.push` during a pending refresh makes Next mark it discarded (`next/dist/client/components/app-router-instance.js`, `dispatchAction`/`handleResult`) and never settle the promise it passed to `startTransition`. The `useTransition` around our `router.refresh()` (`use-live-refresh.ts`, `use-api-mutation.ts`, `use-refresh-after-write.ts`) stays pending forever, so `src/lib/refresh-coordinator.ts` never advances and every later refresh on the page waits until reload: saved edits and live updates stop appearing.
+    Repro: the `template-reuse` scenario with Chromium CPU throttled 8x (CDP `Emulation.setCPUThrottlingRate`) fails every run; full-suite load hits it in every recent full run. Instrumented timeline: live refresh starts after the pull, tab-switch `pushState` lands ~1 s later, the live refresh never settles, the checklist POST's refresh stays queued.
+    Fix options: (1) patch Next so a discarded action settles its promise with the current state (fixes every trigger and hook; re-check on each Next bump; report upstream); (2) app-level recovery: the coordinator detects discards and re-runs the refresh, and the hooks stop relying on `isPending`; (3) defer our own history writes until the queue is idle: covers only tab switches, and the late write collapsed day 1 in the throttled scenario.
+    Partial option-3 attempt and the throttled regression scenario are in the local stash "template-reuse: partial queueHistoryWrite fix + throttled regression scenario (refresh discard stall)" on `fix/template-reuse-flake`.
+    Separate test-only bug: `the template {string} holds exactly ...` (`save-trip-as-template.steps.ts`) looks templates up by name across all users, so parallel copies of a scenario collide (seen with `--repeat-each`).
+
+- source_plan: none
+  summary: Stabilize the `reservations` scenario "A lodging reservation and its budget survive reload until the lodging is deleted", whose currency-button click timed out under full-suite load.
+  evidence: Full run on `fix/template-reuse-flake` (2026-11-30, 4 workers): `budget.steps.ts:154` click on the budget dialog's `Currency:` button resolved the element but never completed within 30 s. Passed 3 of 3 alone. Unrelated to that branch (E2E runner flag and a skipped scenario). Cause unverified; the dialog may still be animating or covered when the click fires.
+
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Log a safe cause when a Directions lookup fails.
   evidence: Medium. `src/lib/route.ts` returns `unavailable` for a missing token, timeout, provider status or thrown error without logging, so a self-hoster cannot tell them apart. Predates story 8.7.

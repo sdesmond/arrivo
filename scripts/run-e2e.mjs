@@ -262,7 +262,9 @@ function prepareServerPort({ serverMode, port, rootDir }) {
 }
 
 export function buildPlaywrightArgs(ui, grep) {
-  return ["playwright", "test", ...(ui ? ["--ui"] : []), ...(grep ? ["--grep", grep] : [])];
+  // A filtered run may select only features whose scenarios are all skipped (@fixme), for which playwright-bdd
+  // generates no spec; finding no tests there is a pass.
+  return ["playwright", "test", ...(ui ? ["--ui"] : []), ...(grep ? ["--grep", grep, "--pass-with-no-tests"] : [])];
 }
 
 // Interprets affected-e2e.mjs stdout into an action. "FULL" (or empty/garbage, defensively) runs
