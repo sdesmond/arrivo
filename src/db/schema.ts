@@ -199,6 +199,7 @@ export const routeCache = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.originLat, table.originLng, table.destLat, table.destLng, table.transitMode] }),
+    index("route_cache_fetched_at_idx").on(table.fetchedAt),
   ]
 );
 
