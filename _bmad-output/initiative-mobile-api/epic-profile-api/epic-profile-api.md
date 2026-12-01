@@ -40,4 +40,15 @@ Migrate profile, avatar, loyalty numbers, wishlist, and companion operations. Co
 - Branch workflow: Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1.
 - Story inheritance: Every new story entry and story file in this epic must explicitly carry this branch workflow; retain it when pulling, refining, or handing off a story.
 
-- Inception: Story breakdown and exact test intent are completed when this epic is selected.
+- Inception: completed 2026-12-01; six entries in tickets.toml beside this file.
+- Decision: 2026-12-01 — Tracer bullet is entry 1 (profile fields via GET/PATCH /api/v1/me); the avatar upload (entry 2, highest risk) follows it.
+- Decision: 2026-12-01 — Entries 2→3→4 are serialized because each edits profile/actions.ts, actions.test.ts, contract/profile.ts, docs/api-v1.md, feature-map.mjs and the profile E2E files; no parallel lanes.
+- Decision: 2026-12-01 — This epic removes only its eight profile actions from profile/actions.ts and deletes avatar-actions.ts; changePassword, deleteAccount and security-actions.ts stay for epic-account-security-api, which waits on entry 9.4.
+- Decision: 2026-12-01 — GET /api/v1/me returns the profile plus loyalty numbers, wishlist and companions in one payload (mobile needs a read; the web page stays server-rendered).
+- Decision: 2026-12-01 — Loyalty, wishlist and companion deletes stay owner-scoped: another user's id returns 204 and changes nothing (no existence leak); a companion PATCH on another user's id is 404.
+- Decision: 2026-12-01 — Companion edit becomes a partial PATCH (omitted fields kept, explicit null clears), reversing today's full overwrite, per the initiative's partial-PATCH rule.
+- Decision: 2026-12-01 — The replaced avatar file goes through the pending-file-deletion queue inside the swap transaction instead of a bare delete; no migration needed (0014 exists).
+- Decision: 2026-12-01 — Duplicate username moves from the error string to v1 409; the UI keeps the same message.
+- Decision: 2026-12-01 — Every JSON write takes Idempotency-Key; the avatar upload is exempt per the multipart convention.
+- Decision: 2026-12-01 — Reorder endpoints (PUT .../order) for the three lists are deferred: no reorder UI or action exists today.
+- Decision: 2026-12-01 — Refactor sweep (9.5) and a closing end-to-end verify story (9.6) included; 9.6 mutation-checks every absence assertion (epic 8 retro P1).
