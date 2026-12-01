@@ -531,7 +531,7 @@ function profileAvatar(page: Page) {
 }
 
 When("I upload a profile photo", async ({ page, scenario }) => {
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "PUT", path: "/api/v1/me/avatar" });
   await page.locator('input[type="file"][accept="image/jpeg,image/png,image/webp"]').setInputFiles({
     name: "avatar.png",
     mimeType: "image/png",
@@ -543,7 +543,7 @@ When("I upload a profile photo", async ({ page, scenario }) => {
 });
 
 When("I remove my profile photo", async ({ page }) => {
-  const removed = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const removed = waitForApiResponse(page, { method: "DELETE", path: "/api/v1/me/avatar" });
   await page.getByRole("button", { name: "Remove photo" }).click();
   await removed;
 });

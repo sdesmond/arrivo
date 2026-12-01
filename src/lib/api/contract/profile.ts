@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CoverType, TransitMode, type UserProfile } from "@/data/types";
 import { validateUsername } from "@/lib/username";
+import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/utils";
 import { FIELD_LIMITS, isValidIsoDate, MAX_WALK_THRESHOLD_METERS, overLimitMessage } from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 
@@ -66,4 +67,24 @@ export const updateProfile = defineEndpoint<{ name: string | null; username: str
   path: "/api/v1/me",
   params: z.object({}),
   body: updateProfileBody,
+});
+
+/**
+ * Replaces the signed-in user's photo with the uploaded image (multipart `file` part), re-encoded as a 256x256 WebP.
+ * Answers with the new image URL. No `Idempotency-Key`: each attempt stores a fresh file.
+ */
+export const uploadAvatar = defineEndpoint<{ image: string }>()({
+  method: "PUT",
+  path: "/api/v1/me/avatar",
+  params: z.object({}),
+  body: z.strictObject({}),
+  multipart: { maxFileBytes: MAX_AVATAR_UPLOAD_BYTES },
+});
+
+/** Removes the signed-in user's photo. Answers `{ image: null }`, also when there was none. */
+export const removeAvatar = defineEndpoint<{ image: null }>()({
+  method: "DELETE",
+  path: "/api/v1/me/avatar",
+  params: z.object({}),
+  body: z.strictObject({}),
 });

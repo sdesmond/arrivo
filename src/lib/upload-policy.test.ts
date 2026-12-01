@@ -100,6 +100,7 @@ describe("upload-policy", () => {
   it.each(["image/heic", "image/gif", "image/avif", "image/svg+xml", "application/pdf", ""])(
     "rejects %s avatar uploads",
     (type) => {
+      expect(() => assertValidAvatarUpload(new File(["x"], "me", { type }))).toThrow(UploadInvalidError);
       expect(() => assertValidAvatarUpload(new File(["x"], "me", { type }))).toThrow(
         "Unsupported photo type. Choose JPG, PNG, or WEBP."
       );
@@ -113,6 +114,7 @@ describe("upload-policy", () => {
 
     const over = new File(["x"], "me.png", { type: "image/png" });
     Object.defineProperty(over, "size", { value: 5 * 1024 * 1024 + 1 });
+    expect(() => assertValidAvatarUpload(over)).toThrow(UploadTooLargeError);
     expect(() => assertValidAvatarUpload(over)).toThrow("Photo is too large. Max 5 MB.");
   });
 

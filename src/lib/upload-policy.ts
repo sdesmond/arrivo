@@ -187,11 +187,11 @@ export async function assertUploadContentMatchesType(file: File): Promise<void> 
 
 export function assertValidAvatarUpload(file: File): void {
   if (!AVATAR_UPLOAD_MIME_TYPE_SET.has(file.type)) {
-    throw new Error(AVATAR_UPLOAD_TYPE_ERROR);
+    throw new UploadInvalidError(AVATAR_UPLOAD_TYPE_ERROR);
   }
 
   if (file.size > MAX_AVATAR_UPLOAD_BYTES) {
-    throw new Error(`Photo is too large. Max ${MAX_AVATAR_UPLOAD_BYTES / (1024 * 1024)} MB.`);
+    throw new UploadTooLargeError(`Photo is too large. Max ${MAX_AVATAR_UPLOAD_BYTES / (1024 * 1024)} MB.`);
   }
 }
 

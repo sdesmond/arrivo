@@ -16,11 +16,6 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
   api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
 }));
 
-vi.mock("./avatar-actions", () => ({
-  uploadAvatar: vi.fn(),
-  removeAvatar: vi.fn(),
-}));
-
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
