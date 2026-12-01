@@ -1,0 +1,77 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Edit profile fields through the API"
+description = "Tracer: extract updateProfile into src/lib/services/profile.ts (PROFILE_PATCH_KEYS whitelist, passport/known-traveler encryption, username change under lockUserForUpdate with UsernameChanged activity, duplicate username as v1 409), add src/lib/api/contract/profile.ts (the one profile contract later stories extend) with GET /api/v1/me (profile plus loyalty numbers, wishlist and companions ordered by position, read through getUserById) and partial PATCH /api/v1/me taking Idempotency-Key, document a Profile section in docs/api-v1.md, register contract/profile.ts, services/profile.ts and src/app/api/v1/me/route.ts (specific paths, not api/v1/me/**, so epic 10's /me routes stay out) in feature-map.mjs, switch identity-section, passport-section and preferences-section to api() with a router refresh so the sidebar name updates, switch the username, preferences and travel-document E2E waits in profile.steps.ts from server-action to API waits, and delete updateProfile and its tests from profile/actions.ts (changePassword and deleteAccount stay for epic 10)."
+verify = "profile.feature display name scenario (extended with a reload), username, passport and preferences scenarios plus preferences-cover-type.feature and preferences-date-format.feature pass on the production build; route tests cover unauthenticated, MFA-enrollment 403, unknown key 422, duplicate username 409, the TRAVEL_DOCUMENTS_NEED_KEY refusal, a replayed PATCH, and that GET /me omits passwordHash, MFA secret, recovery codes and role/admin columns."
+covers = ["R5", "R7"]
+after = ["1.10", "8.8"]
+hitl = false
+risk = "medium"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Upload and remove the avatar through the API"
+description = "Move uploadAvatar and removeAvatar into src/lib/services/profile-avatar.ts behind PUT and DELETE /api/v1/me/avatar (PUT returns 200 with {image} because identity-section reads it; multipart, MAX_AVATAR_UPLOAD_BYTES; assertValidAvatarUpload changed to throw UploadInvalidError/UploadTooLargeError like assertValidCoverUpload so limits map to 422/413 instead of 500; avatarUpload limit via assertWithinRateLimit as 429; processAvatarImage, swapImage under the row lock, discard the new file on failure, old file queued with queueFileDeletions inside swapImage's transaction instead of a bare delete), no Idempotency-Key per the upload convention; extend contract/profile.ts, document it with the avatarUpload rate-limit row and add it to the multipart Content-Type row, register the service in the STORAGE group and me/avatar/** under profile, switch identity-section's avatar control to api() with a router refresh for the sidebar avatar, switch the two avatar E2E waits to API waits, delete avatar-actions.ts and its tests."
+verify = "profile.feature avatar upload and remove scenarios pass after reload on the production build; service and route tests cover oversize, wrong type, decoded-format mismatch, rate limit, unauthenticated, a failed DB write discarding the stored file, and the old file queued for deletion."
+covers = ["R5", "R7"]
+after = [1]
+hitl = false
+risk = "high"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Loyalty numbers and wishlist through the API"
+description = "Extract add/delete loyalty number and wishlist destination into src/lib/services/profile-lists.ts (FIELD_LIMITS returned as 422 field errors instead of today's thrown errors, max-position append under the user lock, client-generated IDs with same-id retry returning the row and different content 409, new DeletionRecordResource values loyalty-number and wishlist-destination so a create retried after delete is 409, client-id lock before lockUserForUpdate), expose POST /api/v1/me/loyalty-numbers, DELETE /api/v1/me/loyalty-numbers/:id, POST /api/v1/me/wishlist and DELETE /api/v1/me/wishlist/:id (deletes owner-scoped: another user's id is 204 and changes nothing), all with Idempotency-Key, on contract/profile.ts; document them, register the service and me/loyalty-numbers/** and me/wishlist/** under profile, switch loyalty-section and wishlist-section to api() and the wishlist-add E2E wait to an API wait, and delete the four actions and tests."
+verify = "New profile.feature loyalty add/delete and wishlist add/delete scenarios (reusing the existing add-wishlist step) pass after reload; route tests cover another user's id returning 204 with that row untouched, repeated delete 204, a replayed POST, a retried id with different content 409, and field-limit 422."
+covers = ["R5", "R7"]
+after = [2]
+hitl = false
+risk = "low"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 4
+type = "story"
+title = "Companions through the API"
+description = "Extract addCompanion, updateCompanion and deleteCompanion into src/lib/services/companions.ts (MAX_COMPANIONS, name/age/expiry validation on create as well as edit, closing today's unvalidated age on add, passport encryption, client-generated IDs with the story-3 retry, deletion-record (companion) and lock-order rules), expose POST /api/v1/me/companions, partial PATCH and idempotent owner-scoped DELETE /api/v1/me/companions/:id (another user's id is 204 and changes nothing), all with Idempotency-Key, on contract/profile.ts (PATCH changes only sent fields, explicit null clears, replacing today's full overwrite); document them, register the service and me/companions/** under profile, switch companions-section and companion-row to api(), and delete the three actions and tests."
+verify = "profile.feature add and delete companion scenarios (extended with a reload) plus a new companion edit scenario pass after reload; a new companions-section.test.tsx and service tests prove an omitted field is kept and null clears it; route tests cover the companion limit, a foreign companion PATCH as 404, and unauthenticated."
+covers = ["R5", "R7"]
+after = [3]
+hitl = false
+risk = "medium"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 5
+type = "story"
+title = "Refactor sweep"
+description = "Resolve cleanup identified in stories 1-4 and their deferred review findings with public contracts unchanged."
+verify = "Rerun the targeted checks the cleanup diff names and verify each deferred finding has a recorded disposition."
+covers = ["R7"]
+after = [1, 2, 3, 4]
+hitl = false
+risk = "low"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 6
+type = "story"
+title = "Verify profile end to end"
+description = "Exercise profile fields, avatar, loyalty, wishlist and companions together on the production build with scenario-owned users, plus an invariant pass: unauthenticated and MFA-enrollment denial, cross-user ids, upload limits, rate limit, encryption at rest, and no POST to the eight migrated profile actions or avatar-actions.ts (changePassword, deleteAccount and security-actions stay for epic 10); every absence assertion is mutation-checked once (epic 8 retro P1)."
+verify = "Run the combined scenario and reload, and record in the plan a table of each invariant with the test that proves it."
+covers = ["R5", "R7"]
+after = [5]
+hitl = false
+risk = "medium"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]

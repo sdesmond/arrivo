@@ -67,7 +67,7 @@ id = 10
 slug = "epic-account-security-api"
 title = "Signed-in account security through the API"
 covers = ["R5","R7"]
-after = [{ epic = 1, needs = "Validated API contracts, security wrapper, client mutation semantics, and shared test infrastructure from pilot entries 1.1–1.10." }, { epic = 9, needs = "The profile migration's final profile actions/caller baseline, also edited by password changes and account deletion." }]
+after = [{ epic = 1, needs = "Validated API contracts, security wrapper, client mutation semantics, and shared test infrastructure from pilot entries 1.1–1.10." }, { epic = 9, needs = "The profile migration's final profile actions/caller baseline (entry 9.4, the last story editing profile/actions.ts), also edited by password changes and account deletion." }]
 
 [[epic]]
 id = 11
