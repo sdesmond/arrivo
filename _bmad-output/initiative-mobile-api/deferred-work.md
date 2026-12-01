@@ -512,3 +512,11 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: The `template-reuse` "checklist titled \"Reuse Kit\" should appear in day 1" timeout now recurs in every full-suite run, so it needs a real fix, not a retry.
   evidence: Failed in both full runs on `fix/epic-8-deferred-work` (2026-11-29 and 2026-11-30), after one failure each in stories 8.5 and 8.6; passes alone. Failure snapshot: day 1 still "0 stops" and no checklist after the awaited create POST. The snapshot's day buttons read Fri Jan 1 to Sun Jan 3 while the trip header says Jan 11 to Jan 13, 2027, which may point at how the inserted checklist picks its day. Unverified.
   superseded: 2026-11-30 — cause diagnosed as a product bug; tracked by the `source_plan: none` entry "Fix the trip page's refresh stall".
+- source_plan: `_bmad-output/initiative-mobile-api/plan-routing-mapbox-spend.md`
+  summary: Eight `api.feature` checklist lifecycle scenarios fail on a hard-coded "Fri, Jan 1" day button.
+  evidence: `tests/e2e/api-support.ts:82` matches `/Fri, Jan 1 .*stops/`, but `E2E_TRIP_START_DATE` is the first day of the month after next (UTC), 2027-02-01 since 2026-12-01 UTC. Failed in the 2026-11-30 full run that crossed that boundary; not rerun. High: should fail on every branch until the month turns again.
+  completed: 2026-12-01 in PR #611 (`fix/e2e-date-dependent-scenarios`).
+- source_plan: `_bmad-output/initiative-mobile-api/plan-routing-mapbox-spend.md`
+  summary: `linked-events` "Reservation before trip startDate" fails while the UTC month and the local month differ.
+  evidence: `selectCalendarDate` in `tests/e2e/steps/linked-events.steps.ts` counts month steps from `getUTCMonth()` while the calendar opens on the local month. Failed once in the 2026-11-30 run; cause read from code, not reproduced. Low: month-boundary hours only.
+  completed: 2026-12-01 in PR #611 (`fix/e2e-date-dependent-scenarios`).
