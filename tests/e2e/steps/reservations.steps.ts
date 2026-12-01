@@ -173,7 +173,8 @@ async function selectCalendarDate(page: Page, anchorLabel: string, dateString: s
   const day = Number(dayString);
   const today = new Date();
   const targetMonthIndex = year * 12 + (month - 1);
-  const currentMonthIndex = today.getUTCFullYear() * 12 + today.getUTCMonth();
+  // The calendar opens on the local month; playwright.config.ts pins runner and browser to one timezone.
+  const currentMonthIndex = today.getFullYear() * 12 + today.getMonth();
   const stepCount = targetMonthIndex - currentMonthIndex;
   const navButtonName = stepCount >= 0 ? /Go to the Next Month/i : /Go to the Previous Month/i;
   const targetDataDay = `${month}/${day}/${year}`;
