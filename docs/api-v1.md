@@ -247,6 +247,24 @@ The one public endpoint, so a client can discover the API before signing in. It 
 { "apiVersion": 1, "capabilities": ["idempotency-key", "sharing-invitations"] }
 ```
 
+## Profile
+
+The signed-in user's own account fields. There is no id in the path: the session names the user.
+
+### GET /api/v1/me
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `UserProfile`
+
+Returns the profile: `id`, `name`, `username`, `image`, `dateFormat`, `currency`, `distanceUnit`, `transitMode`, `walkThresholdMeters`, `defaultCoverType`, `warningThreshold`, `dangerThreshold`, `passportNumber`, `passportExpiry`, `passportNationality`, `knownTravelerNumber`, plus `loyaltyNumbers`, `wishlistDestinations` and `companions`, each in position order. It never includes a password hash, MFA secret, recovery codes or role. A session with MFA enrollment still pending returns 403 `mfa_enrollment_required`; no session returns 401 `unauthenticated`.
+
+### PATCH /api/v1/me
+
+**Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `{ name: string | null, username: string }`
+
+Partial edit. Body (strict, every key optional): `name` (trimmed, at most 100 characters; empty clears it), `username` (3–30 characters, letters, numbers, dots, dashes, underscores; stored lowercased), `dateFormat` (`MM/DD/YYYY` or `DD/MM/YYYY`), `currency` (3-letter ISO code), `distanceUnit` (`imperial` or `metric`), `transitMode` (`walk`, `drive`, `transit` or `null`), `walkThresholdMeters` (positive integer up to 5000, or `null`), `defaultCoverType` (`photo`, `map`, `graphic`), `passportNumber` (at most 20), `passportExpiry` (`YYYY-MM-DD` or `null`), `passportNationality` (at most 50), `knownTravelerNumber` (at most 20), `warningThreshold` and `dangerThreshold` (0–100). An omitted key is unchanged; an explicit `null` clears `passportNumber`, `passportExpiry`, `passportNationality`, `knownTravelerNumber`, `transitMode` and `walkThresholdMeters`. Any other key, such as `role`, returns 422 `validation_failed` and writes nothing. A failed `username` rule is reported under `fields.username` with a message naming the rule (length, or allowed characters). An empty body returns 200 with the current `name` and `username` and writes nothing.
+
+The warning threshold must stay below the danger threshold; a sent value is checked against the stored value of the other. A passport or known traveler number is stored encrypted, and setting one on a server without `DATA_ENCRYPTION_KEY` returns 422 `validation_failed`; clearing needs no key. A username already taken returns 409 `conflict` ("That username is taken."). A real username change records one `username_changed` activity event with the previous username. Repeating a request with the same `Idempotency-Key` and body returns the original response without writing or recording activity again.
+
 ## Trips
 
 ### POST /api/v1/trips

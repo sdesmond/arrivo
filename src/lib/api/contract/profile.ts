@@ -1,0 +1,69 @@
+import { z } from "zod";
+import { CoverType, TransitMode, type UserProfile } from "@/data/types";
+import { validateUsername } from "@/lib/username";
+import { FIELD_LIMITS, isValidIsoDate, MAX_WALK_THRESHOLD_METERS, overLimitMessage } from "@/lib/validation-limits";
+import { defineEndpoint } from "../endpoint";
+
+/** The signed-in user's profile with loyalty numbers, wishlist and companions in position order. No credentials. */
+export const getProfile = defineEndpoint<UserProfile>()({
+  method: "GET",
+  path: "/api/v1/me",
+  params: z.object({}),
+  body: z.strictObject({}),
+});
+
+const limited = (label: string, max: number) => z.string().max(max, overLimitMessage(label, max));
+const percentage = (label: string) =>
+  z
+    .number()
+    .int(`${label} must be a whole number.`)
+    .min(0, `${label} must be between 0 and 100.`)
+    .max(100, `${label} must be between 0 and 100.`);
+
+/** Fields that stay as they were when omitted; `null` clears the nullable ones. */
+export const updateProfileBody = z.strictObject({
+  name: z.string().trim().max(FIELD_LIMITS.profileName, overLimitMessage("Name", FIELD_LIMITS.profileName)).optional(),
+  username: z
+    .string()
+    .superRefine((value, context) => {
+      const message = validateUsername(value);
+      if (message) context.addIssue({ code: "custom", message });
+    })
+    .optional(),
+  dateFormat: z.enum(["MM/DD/YYYY", "DD/MM/YYYY"], "Invalid date format.").optional(),
+  currency: z
+    .string()
+    .refine((value) => /^[A-Z]{3}$/.test(value), { message: "Currency must be a 3-letter ISO code." })
+    .optional(),
+  distanceUnit: z.enum(["imperial", "metric"], "Invalid distance unit.").optional(),
+  transitMode: z
+    .enum(Object.values(TransitMode) as [TransitMode, ...TransitMode[]], "Invalid transit mode.")
+    .nullable()
+    .optional(),
+  walkThresholdMeters: z
+    .number()
+    .int("Walk threshold must be a positive integer.")
+    .positive("Walk threshold must be a positive integer.")
+    .max(MAX_WALK_THRESHOLD_METERS, `Walk threshold must be ${MAX_WALK_THRESHOLD_METERS} meters or less.`)
+    .nullable()
+    .optional(),
+  defaultCoverType: z.enum(Object.values(CoverType) as [CoverType, ...CoverType[]], "Invalid cover type.").optional(),
+  passportNumber: limited("Passport number", FIELD_LIMITS.passportNumber).nullable().optional(),
+  passportExpiry: z
+    .string()
+    .refine(isValidIsoDate, { message: "Passport expiry must be a valid date (YYYY-MM-DD)." })
+    .nullable()
+    .optional(),
+  passportNationality: limited("Nationality", FIELD_LIMITS.passportNationality).nullable().optional(),
+  knownTravelerNumber: limited("Known traveler number", FIELD_LIMITS.knownTravelerNumber).nullable().optional(),
+  warningThreshold: percentage("Warning threshold").optional(),
+  dangerThreshold: percentage("Danger threshold").optional(),
+});
+
+/** Partial edit of the signed-in user's own profile fields. Answers with the saved name and username only. */
+export const updateProfile = defineEndpoint<{ name: string | null; username: string }>()({
+  method: "PATCH",
+  path: "/api/v1/me",
+  params: z.object({}),
+  body: updateProfileBody,
+});
