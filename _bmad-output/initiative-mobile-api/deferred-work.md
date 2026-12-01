@@ -528,3 +528,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: `linked-events` "Reservation before trip startDate" fails while the UTC month and the local month differ.
   evidence: `selectCalendarDate` in `tests/e2e/steps/linked-events.steps.ts` counts month steps from `getUTCMonth()` while the calendar opens on the local month. Failed once in the 2026-11-30 run; cause read from code, not reproduced. Low: month-boundary hours only.
   completed: 2026-12-01 in PR #611 (`fix/e2e-date-dependent-scenarios`).
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/story-edit-profile-fields-through-the-api-plan.md`
+  summary: Split `preferences-section.tsx` (~394 lines) and `identity-section.tsx` (~269 lines) below the ~250-line component guideline.
+  evidence: plan-reviewer flagged both as oversized; story 9.1 only swapped the save call, so splitting was out of scope.
