@@ -8,13 +8,13 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 
 ### Requests
 
-| Header                 | Required                                                                          | Notes                                                                                                                                                |
-| ---------------------- | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session cookie         | Every endpoint except `GET /api/v1/meta`                                          | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                |
-| `X-Arrivo-Client: web` | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`.                                                                    |
-| Same origin            | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.   |
-| `Content-Type`         | Every non-GET                                                                     | `application/json`, or `multipart/form-data` for the three document uploads and the cover image upload. Anything else is 403 `forbidden`.            |
-| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                     | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key). |
+| Header                 | Required                                                                          | Notes                                                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Session cookie         | Every endpoint except `GET /api/v1/meta`                                          | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                        |
+| `X-Arrivo-Client: web` | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`.                                                                            |
+| Same origin            | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.           |
+| `Content-Type`         | Every non-GET                                                                     | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`. |
+| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                     | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).         |
 
 - **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
@@ -73,6 +73,7 @@ Per user, in fixed one-minute windows, held in the server's memory (a restart re
 | `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api`                                                         |
 | `mapboxStatic`   | 120/min | `GET /api/v1/maps/static`, on top of `api`                                                                                                                                           |
 | `mapboxRouting`  | 120/min | One per Mapbox Directions lookup made by `POST /api/v1/trips/:tripId/routing/distance`, `.../routing/day-summary` and `.../routing/conflicts` ([details](#routing)), on top of `api` |
+| `avatarUpload`   | 10/min  | `PUT /api/v1/me/avatar`, checked after the file passes validation and before it is decoded, on top of `api`                                                                          |
 
 ### Deadlines
 
@@ -264,6 +265,20 @@ Returns the profile: `id`, `name`, `username`, `image`, `dateFormat`, `currency`
 Partial edit. Body (strict, every key optional): `name` (trimmed, at most 100 characters; empty clears it), `username` (3–30 characters, letters, numbers, dots, dashes, underscores; stored lowercased), `dateFormat` (`MM/DD/YYYY` or `DD/MM/YYYY`), `currency` (3-letter ISO code), `distanceUnit` (`imperial` or `metric`), `transitMode` (`walk`, `drive`, `transit` or `null`), `walkThresholdMeters` (positive integer up to 5000, or `null`), `defaultCoverType` (`photo`, `map`, `graphic`), `passportNumber` (at most 20), `passportExpiry` (`YYYY-MM-DD` or `null`), `passportNationality` (at most 50), `knownTravelerNumber` (at most 20), `warningThreshold` and `dangerThreshold` (0–100). An omitted key is unchanged; an explicit `null` clears `passportNumber`, `passportExpiry`, `passportNationality`, `knownTravelerNumber`, `transitMode` and `walkThresholdMeters`. Any other key, such as `role`, returns 422 `validation_failed` and writes nothing. A failed `username` rule is reported under `fields.username` with a message naming the rule (length, or allowed characters). An empty body returns 200 with the current `name` and `username` and writes nothing.
 
 The warning threshold must stay below the danger threshold; a sent value is checked against the stored value of the other. A passport or known traveler number is stored encrypted, and setting one on a server without `DATA_ENCRYPTION_KEY` returns 422 `validation_failed`; clearing needs no key. A username already taken returns 409 `conflict` ("That username is taken."). A real username change records one `username_changed` activity event with the previous username. Repeating a request with the same `Idempotency-Key` and body returns the original response without writing or recording activity again.
+
+### PUT /api/v1/me/avatar
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ image: string }`
+
+Replaces the profile photo. Multipart with one part named `file` and no other fields; up to 5 MB of JPEG, PNG or WebP. The server checks that the bytes match the declared type, then decodes the image, applies its EXIF orientation, center-crops it to a square and stores a 256x256 WebP with all metadata dropped. Answers with the URL of the stored image, also returned as `image` by `GET /api/v1/me`. The previous photo's file is removed after the change commits. A retry stores a fresh file and replaces the photo again.
+
+A type other than JPEG, PNG or WebP, bytes that do not match the declared type, or an image that cannot be decoded returns 422 `validation_failed` with the reason under `fields.file`; a missing `file` part or any other field is 422 too. A file over 5 MB returns 413 `payload_too_large`. More than 10 uploads in a minute returns 429 `rate_limited` with `Retry-After`. Nothing is stored or changed on any of these.
+
+### DELETE /api/v1/me/avatar
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ image: null }`
+
+Removes the profile photo and, after the change commits, its file. Body: `{}`. Repeatable: with no photo set it still returns 200.
 
 ## Trips
 
