@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   role: vi.fn(),
   limit: vi.fn(),
+  available: vi.fn(),
+  spend: vi.fn(),
   membership: vi.fn(),
   summary: vi.fn(),
 }));
@@ -17,6 +19,8 @@ vi.mock("@/lib/services/trip-access", async (original) => ({
 vi.mock("@/lib/rate-limit", async (original) => ({
   ...(await original<typeof import("@/lib/rate-limit")>()),
   assertWithinRateLimit: mocks.limit,
+  assertRateLimitAvailable: mocks.available,
+  spendRateLimitToken: mocks.spend,
 }));
 vi.mock("@/lib/route-request", async (original) => ({
   ...(await original<typeof import("@/lib/route-request")>()),
@@ -65,10 +69,13 @@ it("returns the viewer's uncached summary after authorization and event ownershi
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(await response.json()).toEqual(ready);
   expect(mocks.role).toHaveBeenCalledWith(tripId, "user", "viewer");
-  expect(mocks.limit).toHaveBeenCalledWith("mapboxRouting", "user");
+  expect(mocks.available).toHaveBeenCalledWith("mapboxRouting", "user");
+  expect(mocks.limit).not.toHaveBeenCalledWith("mapboxRouting", "user");
   expect(mocks.membership).toHaveBeenCalledWith(tripId, events);
-  expect(mocks.summary).toHaveBeenCalledWith(events, "drive", 0);
-  expect(mocks.role).toHaveBeenCalledBefore(mocks.membership);
+  expect(mocks.summary).toHaveBeenCalledWith(events, "drive", 0, expect.any(Function));
+  expect(mocks.spend).not.toHaveBeenCalled();
+  expect(mocks.role).toHaveBeenCalledBefore(mocks.available);
+  expect(mocks.available).toHaveBeenCalledBefore(mocks.membership);
   expect(mocks.membership).toHaveBeenCalledBefore(mocks.summary);
 });
 
@@ -77,7 +84,16 @@ it("returns 200 when routing is unavailable and normalizes an omitted threshold"
   const response = await POST(request(JSON.stringify({ events, transitMode: "walk" })), context);
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ status: "unavailable" });
-  expect(mocks.summary).toHaveBeenCalledWith(events, "walk", null);
+  expect(mocks.summary).toHaveBeenCalledWith(events, "walk", null, expect.any(Function));
+});
+
+it.each([true, false])("lets each lookup charge the actor's routing budget (granted: %s)", async (granted) => {
+  mocks.spend.mockReturnValue(granted);
+  await POST(request(), context);
+  const spendLookup: () => boolean = mocks.summary.mock.calls[0][3];
+
+  expect(spendLookup()).toBe(granted);
+  expect(mocks.spend.mock.calls).toEqual([["mapboxRouting", "user"]]);
 });
 
 it("maps foreign or missing events to a v1 404 without routing", async () => {
@@ -95,6 +111,7 @@ it("rejects an anonymous read with 401 before any query or routing", async () =>
   expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });
   expect(mocks.role).not.toHaveBeenCalled();
   expect(mocks.limit).not.toHaveBeenCalled();
+  expect(mocks.available).not.toHaveBeenCalled();
   expect(mocks.membership).not.toHaveBeenCalled();
   expect(mocks.summary).not.toHaveBeenCalled();
 });
@@ -104,7 +121,7 @@ it("rejects denied trip access before event ownership or routing", async () => {
   const response = await POST(request(), context);
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ error: { code: "not_found" } });
-  expect(mocks.limit).not.toHaveBeenCalledWith("mapboxRouting", "user");
+  expect(mocks.available).not.toHaveBeenCalled();
   expect(mocks.membership).not.toHaveBeenCalled();
   expect(mocks.summary).not.toHaveBeenCalled();
 });
@@ -133,13 +150,14 @@ it("rejects an idempotency header on the read-only POST", async () => {
 });
 
 it("provides retry guidance when the routing budget is exhausted", async () => {
-  mocks.limit.mockImplementation((bucket) => {
-    if (bucket === "mapboxRouting") throw new RateLimitError(8);
+  mocks.available.mockImplementation(() => {
+    throw new RateLimitError(8);
   });
   const response = await POST(request(), context);
   expect(response.status).toBe(429);
   expect(response.headers.get("retry-after")).toBe("8");
   expect(await response.json()).toMatchObject({ error: { code: "rate_limited" } });
+  expect(mocks.spend).not.toHaveBeenCalled();
   expect(mocks.membership).not.toHaveBeenCalled();
   expect(mocks.summary).not.toHaveBeenCalled();
 });

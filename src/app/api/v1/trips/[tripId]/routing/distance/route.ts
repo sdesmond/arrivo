@@ -1,8 +1,8 @@
 import { eventDistance as contract } from "@/lib/api/contract/routing";
 import { ApiError } from "@/lib/api/errors";
 import { apiRoute } from "@/lib/api/route";
-import { assertWithinRateLimit } from "@/lib/rate-limit";
-import { getRouteDistanceTime } from "@/lib/route";
+import { assertRateLimitAvailable, spendRateLimitToken } from "@/lib/rate-limit";
+import { getRouteDistanceTime, roundLiveOrigin } from "@/lib/route";
 import { requireTripRole } from "@/lib/services/trip-access";
 
 export const POST = apiRoute(
@@ -14,7 +14,9 @@ export const POST = apiRoute(
   },
   async ({ actor, params, body }) => {
     await requireTripRole(params.tripId, actor.userId, "viewer");
-    assertWithinRateLimit("mapboxRouting", actor.userId);
-    return getRouteDistanceTime(body.origin, body.destination, body.transitMode);
+    assertRateLimitAvailable("mapboxRouting", actor.userId);
+    return getRouteDistanceTime(roundLiveOrigin(body.origin), body.destination, body.transitMode, () =>
+      spendRateLimitToken("mapboxRouting", actor.userId)
+    );
   }
 );
