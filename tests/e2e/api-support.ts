@@ -79,7 +79,8 @@ export async function lifecycleInput(page: Page, tripId: string) {
   return current.lifecycle;
 }
 export async function expandLifecycleDay(page: Page) {
-  const toggle = page.getByRole("button", { name: /Fri, Jan 1 .*stops/ });
+  // Day 1. Not matched by date: seeded trip dates move with the calendar.
+  const toggle = page.getByRole("button", { name: /\d+ stops/ }).first();
   if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
 }
 export async function timelineSnapshot(dayId: string) {
