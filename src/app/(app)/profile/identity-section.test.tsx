@@ -8,11 +8,6 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
   api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
 }));
 
-vi.mock("./avatar-actions", () => ({
-  uploadAvatar: vi.fn(),
-  removeAvatar: vi.fn(),
-}));
-
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
@@ -40,9 +35,12 @@ vi.mock("@/components/arrivo/form-section", () => ({
 
 import { ProfileIdentitySection } from "./identity-section";
 import { api, ApiClientError } from "@/lib/api/client";
-import { updateProfile as updateProfileEndpoint } from "@/lib/api/contract/profile";
+import {
+  removeAvatar as removeAvatarEndpoint,
+  updateProfile as updateProfileEndpoint,
+  uploadAvatar as uploadAvatarEndpoint,
+} from "@/lib/api/contract/profile";
 const sent = (body: object) => [updateProfileEndpoint, { params: {}, body }] as const;
-import { removeAvatar, uploadAvatar } from "./avatar-actions";
 import { toast } from "sonner";
 import type { UserProfile } from "@/data/types";
 
@@ -195,11 +193,25 @@ function pngFile(size?: number): File {
   return file;
 }
 
+const uploadCalls = () => vi.mocked(api).mock.calls.filter(([endpoint]) => endpoint === uploadAvatarEndpoint);
+const removeCalls = () => vi.mocked(api).mock.calls.filter(([endpoint]) => endpoint === removeAvatarEndpoint);
+function mockAvatarCall(implementation: () => Promise<unknown>) {
+  const fallback = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(((endpoint: unknown, input: unknown) =>
+    endpoint === uploadAvatarEndpoint || endpoint === removeAvatarEndpoint
+      ? implementation()
+      : fallback(endpoint as never, input as never)) as never);
+}
+
 describe("ProfileIdentitySection — profile photo", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(uploadAvatar).mockResolvedValue({ ok: true, image: NEW_PHOTO_URL });
-    vi.mocked(removeAvatar).mockResolvedValue({ ok: true, image: null });
+    vi.mocked(api).mockReset();
+    vi.mocked(api).mockImplementation((async (endpoint: unknown) => {
+      if (endpoint === uploadAvatarEndpoint) return { image: NEW_PHOTO_URL };
+      if (endpoint === removeAvatarEndpoint) return { image: null };
+      return { name: null, username: "x" };
+    }) as never);
   });
 
   it("shows initials and an Upload photo button when there is no photo", () => {
@@ -263,8 +275,7 @@ describe("ProfileIdentitySection — profile photo", () => {
     chooseFile(getFileInput(container), file);
 
     await waitFor(() => expect(container.querySelector("img")).toHaveAttribute("src", NEW_PHOTO_URL));
-    const sent = vi.mocked(uploadAvatar).mock.calls[0][0];
-    expect(sent.get("file")).toBe(file);
+    expect(uploadCalls()[0][1]).toEqual({ params: {}, body: {}, file });
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Replace photo" })).toBeInTheDocument();
   });
@@ -275,7 +286,7 @@ describe("ProfileIdentitySection — profile photo", () => {
 
     chooseFile(input, pngFile());
 
-    await waitFor(() => expect(uploadAvatar).toHaveBeenCalled());
+    await waitFor(() => expect(uploadCalls()).toHaveLength(1));
     expect(input.value).toBe("");
   });
 
@@ -285,7 +296,7 @@ describe("ProfileIdentitySection — profile photo", () => {
     chooseFile(getFileInput(container), new File(["x"], "me.gif", { type: "image/gif" }));
 
     expect(toast.error).toHaveBeenCalledWith("Choose a JPG, PNG, or WEBP photo up to 5 MB.");
-    expect(uploadAvatar).not.toHaveBeenCalled();
+    expect(uploadCalls()).toHaveLength(0);
   });
 
   it("rejects a file over 5 MB client-side", () => {
@@ -294,7 +305,7 @@ describe("ProfileIdentitySection — profile photo", () => {
     chooseFile(getFileInput(container), pngFile(5 * 1024 * 1024 + 1));
 
     expect(toast.error).toHaveBeenCalledWith("Choose a JPG, PNG, or WEBP photo up to 5 MB.");
-    expect(uploadAvatar).not.toHaveBeenCalled();
+    expect(uploadCalls()).toHaveLength(0);
   });
 
   it("ignores an empty selection", () => {
@@ -302,12 +313,14 @@ describe("ProfileIdentitySection — profile photo", () => {
 
     fireEvent.change(getFileInput(container), { target: { files: [] } });
 
-    expect(uploadAvatar).not.toHaveBeenCalled();
+    expect(uploadCalls()).toHaveLength(0);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("shows the server message and keeps the current photo when the upload is refused", async () => {
-    vi.mocked(uploadAvatar).mockResolvedValue({ ok: false, error: "Couldn't read that image" });
+    mockAvatarCall(async () => {
+      throw new ApiClientError(422, "validation_failed", "Couldn't read that image");
+    });
     const { container } = render(<ProfileIdentitySection user={photoUser} />);
 
     chooseFile(getFileInput(container), pngFile());
@@ -316,13 +329,15 @@ describe("ProfileIdentitySection — profile photo", () => {
     expect(container.querySelector("img")).toHaveAttribute("src", PHOTO_URL);
   });
 
-  it("shows a generic error when the upload action throws", async () => {
-    vi.mocked(uploadAvatar).mockRejectedValue(new Error("db down"));
+  it("shows a generic error when the upload fails without an API error", async () => {
+    mockAvatarCall(async () => {
+      throw new Error("db down");
+    });
     const { container } = render(<ProfileIdentitySection user={baseUser} />);
 
     chooseFile(getFileInput(container), pngFile());
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't update your photo. Try again."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not save changes. Try again."));
     expect(container.querySelector("img")).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Upload photo" })).not.toHaveAttribute("aria-disabled", "true")
@@ -331,8 +346,8 @@ describe("ProfileIdentitySection — profile photo", () => {
 
   it("shows a pending state, keeps focus on the button, and blocks a second pick while uploading", async () => {
     const user = userEvent.setup({ delay: null });
-    let finish: (value: { ok: true; image: string }) => void = () => {};
-    vi.mocked(uploadAvatar).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let finish: (value: { image: string }) => void = () => {};
+    mockAvatarCall(() => new Promise((resolve) => (finish = resolve as typeof finish)));
     const click = vi.spyOn(HTMLInputElement.prototype, "click");
     const { container } = render(<ProfileIdentitySection user={baseUser} />);
     screen.getByRole("button", { name: "Upload photo" }).focus();
@@ -346,7 +361,7 @@ describe("ProfileIdentitySection — profile photo", () => {
     await user.click(pending);
     expect(click).not.toHaveBeenCalled();
 
-    await act(async () => finish({ ok: true, image: NEW_PHOTO_URL }));
+    await act(async () => finish({ image: NEW_PHOTO_URL }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Replace photo" })).toBeInTheDocument());
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace photo" }));
     click.mockRestore();
@@ -359,7 +374,8 @@ describe("ProfileIdentitySection — profile photo", () => {
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
 
     await waitFor(() => expect(container.querySelector("img")).toBeNull());
-    expect(removeAvatar).toHaveBeenCalledTimes(1);
+    expect(removeCalls()).toHaveLength(1);
+    expect(removeCalls()[0][1]).toEqual({ params: {}, body: {} });
     expect(screen.getByText("A")).toBeInTheDocument();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Upload photo" }));
     expect(screen.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument();
@@ -367,8 +383,8 @@ describe("ProfileIdentitySection — profile photo", () => {
 
   it("shows a pending state while removing", async () => {
     const user = userEvent.setup({ delay: null });
-    let finish: (value: { ok: true; image: null }) => void = () => {};
-    vi.mocked(removeAvatar).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let finish: (value: { image: null }) => void = () => {};
+    mockAvatarCall(() => new Promise((resolve) => (finish = resolve as typeof finish)));
     render(<ProfileIdentitySection user={photoUser} />);
 
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
@@ -376,24 +392,28 @@ describe("ProfileIdentitySection — profile photo", () => {
     const removeButton = screen.getByRole("button", { name: "Remove photo" });
     await waitFor(() => expect(removeButton).toHaveAttribute("aria-busy", "true"));
     expect(removeButton).toHaveAttribute("aria-disabled", "true");
-    await act(async () => finish({ ok: true, image: null }));
+    await act(async () => finish({ image: null }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument());
   });
 
   it("keeps the photo and shows an error when removal fails", async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(removeAvatar).mockRejectedValue(new Error("db down"));
+    mockAvatarCall(async () => {
+      throw new Error("db down");
+    });
     const { container } = render(<ProfileIdentitySection user={photoUser} />);
 
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't remove your photo. Try again."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not save changes. Try again."));
     expect(container.querySelector("img")).toHaveAttribute("src", PHOTO_URL);
   });
 
   it("shows the server message when removal is refused", async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(removeAvatar).mockResolvedValue({ ok: false, error: "Nope" });
+    mockAvatarCall(async () => {
+      throw new ApiClientError(500, "server_error", "Nope");
+    });
     render(<ProfileIdentitySection user={photoUser} />);
 
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
@@ -435,7 +455,7 @@ describe("ProfileIdentitySection — profile photo", () => {
   });
 
   it("keeps the in-picture control visible while a photo is uploading", async () => {
-    vi.mocked(uploadAvatar).mockReturnValue(new Promise(() => {}));
+    mockAvatarCall(() => new Promise(() => {}));
     const { container } = render(<ProfileIdentitySection user={baseUser} />);
 
     chooseFile(getFileInput(container), pngFile());

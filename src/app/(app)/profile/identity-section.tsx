@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { Camera, LoaderCircle } from "lucide-react";
 import type { ChangeEvent } from "react";
 import { Section, Field } from "@/components/arrivo/form-section";
@@ -9,9 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { ApiClientError } from "@/lib/api/client";
-import { updateProfile } from "@/lib/api/contract/profile";
+import { removeAvatar, updateProfile, uploadAvatar } from "@/lib/api/contract/profile";
 import { useApiMutation } from "@/lib/api/use-api-mutation";
-import { removeAvatar, uploadAvatar } from "./avatar-actions";
 import type { UserProfile } from "@/data/types";
 import { normalizeUsername, validateUsername } from "@/lib/username";
 import {
@@ -45,7 +44,9 @@ export function ProfileIdentitySection({ user, onDirtyChange }: ProfileIdentityS
   const { mutate: saveProfile, isPending } = useApiMutation(updateProfile);
   const [image, setImage] = useState<string | null>(user.image ?? null);
   const [photoOperation, setPhotoOperation] = useState<"upload" | "remove" | null>(null);
-  const [isPhotoPending, startPhotoTransition] = useTransition();
+  const { mutate: sendAvatar } = useApiMutation(uploadAvatar);
+  const { mutate: deleteAvatar } = useApiMutation(removeAvatar);
+  const isPhotoPending = photoOperation !== null;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadButtonRef = useRef<HTMLButtonElement>(null);
   const initials = getInitials({ ...user, name: name || null });
@@ -103,43 +104,30 @@ export function ProfileIdentitySection({ user, onDirtyChange }: ProfileIdentityS
     }
 
     setPhotoOperation("upload");
-    startPhotoTransition(async () => {
-      try {
-        const formData = new FormData();
-        formData.set("file", file);
-        const result = await uploadAvatar(formData);
-        if (result.ok) {
-          setImage(result.image);
-        } else {
-          toast.error(result.error);
-        }
-      } catch {
-        toast.error("Couldn't update your photo. Try again.");
-      } finally {
-        setPhotoOperation(null);
+    // The hook toasts the server's message and refreshes the page, so the sidebar avatar follows.
+    void sendAvatar(
+      { params: {}, body: {}, file },
+      {
+        onSuccess: (result) => setImage(result.image),
+        onSettled: () => setPhotoOperation(null),
       }
-    });
+    );
   }
 
   function handleRemovePhoto() {
     if (isPhotoPending) return;
     setPhotoOperation("remove");
-    startPhotoTransition(async () => {
-      try {
-        const result = await removeAvatar();
-        if (result.ok) {
+    void deleteAvatar(
+      { params: {}, body: {} },
+      {
+        onSuccess: (result) => {
           setImage(result.image);
           // The Remove button is about to unmount; keep keyboard focus inside the section.
           uploadButtonRef.current?.focus();
-        } else {
-          toast.error(result.error);
-        }
-      } catch {
-        toast.error("Couldn't remove your photo. Try again.");
-      } finally {
-        setPhotoOperation(null);
+        },
+        onSettled: () => setPhotoOperation(null),
       }
-    });
+    );
   }
 
   return (
