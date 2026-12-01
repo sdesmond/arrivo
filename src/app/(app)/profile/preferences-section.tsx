@@ -1,14 +1,15 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { CurrencyPicker } from "@/components/arrivo/currency-picker";
 import { Section, Field } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { listSupportedCurrencies } from "@/lib/currencies";
-import { toast } from "sonner";
-import { updateProfile } from "./actions";
+import { updateProfile } from "@/lib/api/contract/profile";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
+import type { z } from "zod";
 import { Car, Footprints, TrainFront } from "lucide-react";
 import { CoverType, TransitMode } from "@/data/types";
 import type { TransitMode as TransitModeValue, UserProfile } from "@/data/types";
@@ -56,7 +57,7 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
   const [coverType, setCoverType] = useState<string>(user.defaultCoverType ?? CoverType.Photo);
   const [warningThreshold, setWarningThreshold] = useState(user.warningThreshold ?? 80);
   const [dangerThreshold, setDangerThreshold] = useState(user.dangerThreshold ?? 90);
-  const [isPending, startTransition] = useTransition();
+  const { mutate: saveProfile, isPending } = useApiMutation(updateProfile);
 
   function computeDirty(
     dateFormat: string,
@@ -212,25 +213,19 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
   }
 
   function handleSave() {
-    startTransition(async () => {
-      const patch: Parameters<typeof updateProfile>[0] = {};
-      if (dateFormat !== (user.dateFormat ?? "MM/DD/YYYY")) patch.dateFormat = dateFormat;
-      if (currency !== (user.currency ?? "USD")) patch.currency = currency;
-      if (distanceUnit !== (user.distanceUnit ?? "imperial")) patch.distanceUnit = distanceUnit;
-      if (transitMode !== (user.transitMode ?? TransitMode.Drive)) patch.transitMode = transitMode;
-      if (walkThresholdMeters !== (user.walkThresholdMeters ?? null)) patch.walkThresholdMeters = walkThresholdMeters;
-      if (coverType !== (user.defaultCoverType ?? CoverType.Photo)) patch.defaultCoverType = coverType as CoverType;
-      if (warningThreshold !== (user.warningThreshold ?? 80) || dangerThreshold !== (user.dangerThreshold ?? 90)) {
-        patch.warningThreshold = warningThreshold;
-        patch.dangerThreshold = dangerThreshold;
-      }
-      const result = await updateProfile(patch);
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      onDirtyChange?.(false);
-    });
+    const patch: z.input<typeof updateProfile.body> = {};
+    if (dateFormat !== (user.dateFormat ?? "MM/DD/YYYY")) patch.dateFormat = dateFormat as typeof patch.dateFormat;
+    if (currency !== (user.currency ?? "USD")) patch.currency = currency;
+    if (distanceUnit !== (user.distanceUnit ?? "imperial"))
+      patch.distanceUnit = distanceUnit as typeof patch.distanceUnit;
+    if (transitMode !== (user.transitMode ?? TransitMode.Drive)) patch.transitMode = transitMode;
+    if (walkThresholdMeters !== (user.walkThresholdMeters ?? null)) patch.walkThresholdMeters = walkThresholdMeters;
+    if (coverType !== (user.defaultCoverType ?? CoverType.Photo)) patch.defaultCoverType = coverType as CoverType;
+    if (warningThreshold !== (user.warningThreshold ?? 80) || dangerThreshold !== (user.dangerThreshold ?? 90)) {
+      patch.warningThreshold = warningThreshold;
+      patch.dangerThreshold = dangerThreshold;
+    }
+    void saveProfile({ params: {}, body: patch }, { onSuccess: () => onDirtyChange?.(false) });
   }
 
   const walkThresholdOptions = distanceUnit === "imperial" ? IMPERIAL_WALK_THRESHOLDS : METRIC_WALK_THRESHOLDS;

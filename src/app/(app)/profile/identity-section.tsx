@@ -8,7 +8,9 @@ import { ProfileAvatar } from "@/components/arrivo/profile-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
-import { updateProfile } from "./actions";
+import { ApiClientError } from "@/lib/api/client";
+import { updateProfile } from "@/lib/api/contract/profile";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
 import { removeAvatar, uploadAvatar } from "./avatar-actions";
 import type { UserProfile } from "@/data/types";
 import { normalizeUsername, validateUsername } from "@/lib/username";
@@ -40,7 +42,7 @@ function getInitials(user: UserProfile): string {
 export function ProfileIdentitySection({ user, onDirtyChange }: ProfileIdentitySectionProps) {
   const [name, setName] = useState(user.name ?? "");
   const [username, setUsername] = useState(user.username);
-  const [isPending, startTransition] = useTransition();
+  const { mutate: saveProfile, isPending } = useApiMutation(updateProfile);
   const [image, setImage] = useState<string | null>(user.image ?? null);
   const [photoOperation, setPhotoOperation] = useState<"upload" | "remove" | null>(null);
   const [isPhotoPending, startPhotoTransition] = useTransition();
@@ -67,14 +69,16 @@ export function ProfileIdentitySection({ user, onDirtyChange }: ProfileIdentityS
   const usernameError = validateUsername(username);
 
   function handleSave() {
-    startTransition(async () => {
-      const result = await updateProfile({ name, ...(isUsernameDirty ? { username } : {}) });
-      if (result.error) {
-        toast.error(result.error);
-        return;
+    void saveProfile(
+      { params: {}, body: { name, ...(isUsernameDirty ? { username } : {}) } },
+      {
+        expectedCodes: ["conflict"],
+        onSuccess: () => onDirtyChange?.(false),
+        onError: (error) => {
+          if (error instanceof ApiClientError && error.code === "conflict") toast.error(error.message);
+        },
       }
-      onDirtyChange?.(false);
-    });
+    );
   }
 
   const isDirty = isNameDirty || isUsernameDirty;

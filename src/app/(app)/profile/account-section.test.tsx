@@ -5,10 +5,16 @@ import userEvent from "@testing-library/user-event";
 
 vi.mock("./actions", () => ({
   changePassword: vi.fn().mockResolvedValue({}),
-  updateProfile: vi.fn().mockResolvedValue({}),
   deleteAccount: vi.fn().mockResolvedValue(undefined),
 }));
-import { changePassword, updateProfile } from "./actions";
+import { changePassword } from "./actions";
+import { api } from "@/lib/api/client";
+import { updateProfile } from "@/lib/api/contract/profile";
+
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
+}));
 
 vi.mock("./avatar-actions", () => ({
   uploadAvatar: vi.fn(),
@@ -78,13 +84,13 @@ describe("ProfileAccountSection — one Account section", () => {
     }
   });
 
-  it("saves name and username through the existing profile action", async () => {
+  it("saves name and username through PATCH /me", async () => {
     const user = userEvent.setup();
     renderSection();
     await user.clear(screen.getByLabelText("Name"));
     await user.type(screen.getByLabelText("Name"), "Renamed");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(updateProfile).toHaveBeenCalledWith({ name: "Renamed" });
+    await waitFor(() => expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { name: "Renamed" } }));
   });
 
   it("is dirty only for name and username changes", async () => {
