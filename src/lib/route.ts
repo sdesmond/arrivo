@@ -29,6 +29,17 @@ const ROUTE_CACHE_COORD_PRECISION = 6;
 export function quantizeCoord(value: number): number {
   return Number(value.toFixed(ROUTE_CACHE_COORD_PRECISION));
 }
+
+// About 11 m. Origins that round to the same value share a cache key, so jitter within that cell adds no lookups.
+const LIVE_ORIGIN_COORD_PRECISION = 4;
+
+export function roundLiveOrigin(origin: GeoCoords): GeoCoords {
+  return {
+    lat: Number(origin.lat.toFixed(LIVE_ORIGIN_COORD_PRECISION)),
+    lng: Number(origin.lng.toFixed(LIVE_ORIGIN_COORD_PRECISION)),
+  };
+}
+
 const inFlightRouteRequests = new Map<string, Promise<RouteResult>>();
 
 // Mapbox Directions has no transit profile.
@@ -56,16 +67,21 @@ function describeDirectionsError(error: unknown): string {
   return "request failed";
 }
 
+/**
+ * `spendLookup` is asked once before each Directions call this request starts; a refusal answers `unavailable`.
+ * Cache hits and lookups shared with one already in flight never ask.
+ */
 export async function getRouteDistanceTime(
   origin: GeoCoords,
   destination: GeoCoords,
-  transitMode: TransitMode
+  transitMode: TransitMode,
+  spendLookup?: () => boolean
 ): Promise<RouteResult> {
   const requestKey = `${quantizeCoord(origin.lat)}:${quantizeCoord(origin.lng)}:${quantizeCoord(destination.lat)}:${quantizeCoord(destination.lng)}:${transitMode}`;
   const existingRequest = inFlightRouteRequests.get(requestKey);
   if (existingRequest) return existingRequest;
 
-  const request = lookupRouteDistanceTime(origin, destination, transitMode);
+  const request = lookupRouteDistanceTime(origin, destination, transitMode, spendLookup);
   inFlightRouteRequests.set(requestKey, request);
 
   try {
@@ -78,7 +94,8 @@ export async function getRouteDistanceTime(
 async function lookupRouteDistanceTime(
   origin: GeoCoords,
   destination: GeoCoords,
-  transitMode: TransitMode
+  transitMode: TransitMode,
+  spendLookup: (() => boolean) | undefined
 ): Promise<RouteResult> {
   const originLat = quantizeCoord(origin.lat);
   const originLng = quantizeCoord(origin.lng);
@@ -125,6 +142,8 @@ async function lookupRouteDistanceTime(
 
     const profile = MAPBOX_PROFILE[transitMode];
     const url = `https://api.mapbox.com/directions/v5/mapbox/${profile}/${origin.lng},${origin.lat};${destination.lng},${destination.lat}?access_token=${token}`;
+
+    if (spendLookup && !spendLookup()) return { status: "unavailable" };
 
     const response = await fetch(url, { signal: AbortSignal.timeout(DIRECTIONS_TIMEOUT_MS) });
     if (!response.ok) {
@@ -187,9 +206,10 @@ async function resolveHopRoute(
   origin: GeoCoords,
   destination: GeoCoords,
   tripTransitMode: TransitMode,
-  walkThresholdMeters: number | null | undefined
+  walkThresholdMeters: number | null | undefined,
+  spendLookup: (() => boolean) | undefined
 ): Promise<RouteResult> {
-  const firstRoute = await getRouteDistanceTime(origin, destination, tripTransitMode);
+  const firstRoute = await getRouteDistanceTime(origin, destination, tripTransitMode, spendLookup);
   if (firstRoute.status !== "ready") return firstRoute;
   if (walkThresholdMeters === null || walkThresholdMeters === undefined) return firstRoute;
   if (getStraightLineDistanceMeters(origin, destination) >= walkThresholdMeters) return firstRoute;
@@ -197,7 +217,7 @@ async function resolveHopRoute(
   const effectiveMode = resolveEffectiveMode(firstRoute.distanceMeters, tripTransitMode, walkThresholdMeters);
   if (effectiveMode === tripTransitMode) return firstRoute;
 
-  return getRouteDistanceTime(origin, destination, effectiveMode);
+  return getRouteDistanceTime(origin, destination, effectiveMode, spendLookup);
 }
 
 function hasLocation(event: TripEvent): boolean {
@@ -214,7 +234,8 @@ function hasSchedule(event: TripEvent): boolean {
 async function resolveDayHopRoutes(
   sortedLocatedEvents: TripEvent[],
   tripTransitMode: TransitMode,
-  walkThresholdMeters: number | null | undefined
+  walkThresholdMeters: number | null | undefined,
+  spendLookup: (() => boolean) | undefined
 ): Promise<RouteResult[]> {
   const settledHops = await Promise.allSettled(
     sortedLocatedEvents
@@ -224,7 +245,8 @@ async function resolveDayHopRoutes(
           { lat: sortedLocatedEvents[index].locationLat!, lng: sortedLocatedEvents[index].locationLng! },
           { lat: destinationEvent.locationLat!, lng: destinationEvent.locationLng! },
           tripTransitMode,
-          walkThresholdMeters
+          walkThresholdMeters,
+          spendLookup
         )
       )
   );
@@ -236,13 +258,14 @@ async function resolveDayHopRoutes(
 export async function getDayRouteSummary(
   events: TripEvent[],
   tripTransitMode: TransitMode,
-  walkThresholdMeters: number | null | undefined
+  walkThresholdMeters: number | null | undefined,
+  spendLookup?: () => boolean
 ): Promise<DayRouteSummary> {
   const locatedEvents = events.filter(hasLocation).sort((first, second) => first.position - second.position);
 
   if (locatedEvents.length < 2) return { status: "unavailable" };
 
-  const routes = await resolveDayHopRoutes(locatedEvents, tripTransitMode, walkThresholdMeters);
+  const routes = await resolveDayHopRoutes(locatedEvents, tripTransitMode, walkThresholdMeters, spendLookup);
 
   let totalDistanceMeters = 0;
   let totalDurationSeconds = 0;
@@ -266,14 +289,15 @@ export async function getDayScheduleConflicts(
   events: TripEvent[],
   tripId: string,
   tripTransitMode: TransitMode,
-  walkThresholdMeters?: number | null
+  walkThresholdMeters?: number | null,
+  spendLookup?: () => boolean
 ): Promise<ScheduleConflict[]> {
   const timedLocatedEvents = events
     .filter(hasLocation)
     .filter(hasSchedule)
     .sort((first, second) => first.position - second.position);
 
-  const routes = await resolveDayHopRoutes(timedLocatedEvents, tripTransitMode, walkThresholdMeters);
+  const routes = await resolveDayHopRoutes(timedLocatedEvents, tripTransitMode, walkThresholdMeters, spendLookup);
 
   const conflicts: ScheduleConflict[] = [];
 
