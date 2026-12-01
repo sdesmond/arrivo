@@ -47,6 +47,7 @@ import {
   resolveEffectiveMode,
   getRouteDistanceTime,
   quantizeCoord,
+  roundLiveOrigin,
   resetDirectionsLogState,
 } from "./route";
 import { ROUTE_CACHE_TTL_MS } from "./route-cache-retention";
@@ -1069,5 +1070,232 @@ describe("getDayScheduleConflicts", () => {
         scheduledGapSeconds: 900,
       },
     ]);
+  });
+});
+
+describe("roundLiveOrigin", () => {
+  it("rounds both coordinates to 4 decimal places", () => {
+    expect(roundLiveOrigin({ lat: 48.856649, lng: -2.352251 })).toEqual({ lat: 48.8566, lng: -2.3523 });
+  });
+
+  it("collapses GPS jitter after the 4th decimal to one origin", () => {
+    expect(roundLiveOrigin({ lat: 48.856601, lng: 2.352204 })).toEqual(
+      roundLiveOrigin({ lat: 48.856639, lng: 2.352241 })
+    );
+  });
+});
+
+describe("Directions lookup budget", () => {
+  const origin = { lat: 48.8566, lng: 2.3522 };
+  const destination = { lat: 48.8584, lng: 2.2945 };
+  const freshRow = { distanceMeters: 500, durationSeconds: 300, fetchedAt: new Date() };
+  // About 222 m apart, under a 400 m walk threshold.
+  const walkStops = [NEAR_ORIGIN, NEAR_DESTINATION].map((coords, position) => ({
+    id: `walk-${position}`,
+    name: `Walk ${position}`,
+    position,
+    locationLat: coords.lat,
+    locationLng: coords.lng,
+    startAt: "2026-07-15T09:00:00Z",
+    endAt: "2026-07-15T09:00:00Z",
+  }));
+  let logged: MockInstance<typeof console.error>;
+
+  function createBudget(tokens: number) {
+    let remaining = tokens;
+    return vi.fn(() => {
+      if (remaining === 0) return false;
+      remaining -= 1;
+      return true;
+    });
+  }
+
+  // Stops are about 1.1 km apart; the stubbed provider answers every drive hop with 500 m and 700 s.
+  function timedStops(count: number) {
+    return Array.from({ length: count }, (_unused, position) => ({
+      id: `stop-${position}`,
+      name: `Stop ${position}`,
+      position,
+      locationLat: 48 + position / 100,
+      locationLng: 2,
+      startAt: "2026-07-15T09:00:00Z",
+      endAt: "2026-07-15T09:00:00Z",
+    }));
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetDirectionsLogState();
+    logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    process.env.MAPBOX_ACCESS_TOKEN = "test-token";
+    mockLimit.mockReset().mockResolvedValue([]);
+    mockWhere.mockReturnValue({ limit: mockLimit });
+    mockFrom.mockReturnValue({ where: mockWhere });
+    mockSelect.mockReturnValue({ from: mockFrom });
+    mockOnConflictDoUpdate.mockResolvedValue(undefined);
+    mockValues.mockReturnValue({ onConflictDoUpdate: mockOnConflictDoUpdate });
+    mockInsert.mockReturnValue({ values: mockValues });
+    stubFetchByProfile({ driving: { distance: 500, duration: 700 } });
+  });
+
+  afterEach(() => {
+    logged.mockRestore();
+    vi.unstubAllGlobals();
+    delete process.env.MAPBOX_ACCESS_TOKEN;
+  });
+
+  it("answers a jittered origin's second poll from the cache row the first one wrote", async () => {
+    const spendLookup = createBudget(10);
+
+    await getRouteDistanceTime(roundLiveOrigin({ lat: 48.856601, lng: 2.352204 }), destination, "drive", spendLookup);
+    mockLimit.mockResolvedValue([freshRow]);
+    const second = await getRouteDistanceTime(
+      roundLiveOrigin({ lat: 48.856639, lng: 2.352241 }),
+      destination,
+      "drive",
+      spendLookup
+    );
+
+    expect(second).toEqual({ status: "ready", distanceMeters: 500, durationSeconds: 300 });
+    expect(mockWhere.mock.calls[1]).toEqual(mockWhere.mock.calls[0]);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(vi.mocked(fetch).mock.calls[0][0]).toContain("/2.3522,48.8566;2.2945,48.8584?");
+    expect(mockValues).toHaveBeenCalledOnce();
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ originLat: 48.8566, originLng: 2.3522 }));
+    expect(spendLookup).toHaveBeenCalledOnce();
+  });
+
+  it("spends before calling the provider", async () => {
+    const spendLookup = createBudget(1);
+
+    await getRouteDistanceTime(origin, destination, "drive", spendLookup);
+
+    expect(spendLookup).toHaveBeenCalledBefore(vi.mocked(fetch));
+  });
+
+  it("answers unavailable without a provider call, cache write or log when the budget refuses", async () => {
+    const result = await getRouteDistanceTime(origin, destination, "drive", createBudget(0));
+
+    expect(result).toEqual({ status: "unavailable" });
+    expect(fetch).not.toHaveBeenCalled();
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(logged).not.toHaveBeenCalled();
+  });
+
+  it("still charges a lookup the provider fails", async () => {
+    stubFetchByProfile({});
+    const spendLookup = createBudget(1);
+
+    await getRouteDistanceTime(origin, destination, "drive", spendLookup);
+
+    expect(spendLookup).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["a cache hit", [freshRow], "drive", "test-token"],
+    ["a transit miss", [], "transit", "test-token"],
+    ["a missing token", [], "drive", ""],
+  ] as const)("spends nothing on %s", async (_name, rows, transitMode, token) => {
+    mockLimit.mockResolvedValue(rows);
+    process.env.MAPBOX_ACCESS_TOKEN = token;
+    const spendLookup = createBudget(10);
+
+    await getRouteDistanceTime(origin, destination, transitMode, spendLookup);
+
+    expect(spendLookup).not.toHaveBeenCalled();
+  });
+
+  it("charges only the initiator of a shared in-flight lookup", async () => {
+    const initiator = createBudget(1);
+    const follower = createBudget(1);
+
+    const results = await Promise.all([
+      getRouteDistanceTime(origin, destination, "drive", initiator),
+      getRouteDistanceTime(origin, destination, "drive", follower),
+    ]);
+
+    expect(results[1]).toEqual(results[0]);
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(initiator).toHaveBeenCalledOnce();
+    expect(follower).not.toHaveBeenCalled();
+  });
+
+  it("shares the initiator's refusal with a follower that still has budget", async () => {
+    const follower = createBudget(1);
+
+    const results = await Promise.all([
+      getRouteDistanceTime(origin, destination, "drive", createBudget(0)),
+      getRouteDistanceTime(origin, destination, "drive", follower),
+    ]);
+
+    expect(results).toEqual([{ status: "unavailable" }, { status: "unavailable" }]);
+    expect(fetch).not.toHaveBeenCalled();
+    expect(follower).not.toHaveBeenCalled();
+  });
+
+  it("spends nothing on a day whose hops are all cached", async () => {
+    mockLimit.mockResolvedValue([freshRow]);
+    const spendLookup = createBudget(0);
+
+    const result = await getDayRouteSummary(timedStops(5), "drive", null, spendLookup);
+
+    expect(result).toEqual({ status: "ready", totalDistanceMeters: 2000, totalDurationSeconds: 1200, hopCount: 4 });
+    expect(spendLookup).not.toHaveBeenCalled();
+  });
+
+  it("spends one token per uncached hop", async () => {
+    const spendLookup = createBudget(120);
+
+    await getDayRouteSummary(timedStops(5), "drive", null, spendLookup);
+
+    expect(fetch).toHaveBeenCalledTimes(4);
+    expect(spendLookup).toHaveBeenCalledTimes(4);
+  });
+
+  it("totals only the hops routed before the budget ran out", async () => {
+    const result = await getDayRouteSummary(timedStops(21), "drive", null, createBudget(10));
+
+    expect(fetch).toHaveBeenCalledTimes(10);
+    expect(result).toEqual({ status: "ready", totalDistanceMeters: 5000, totalDurationSeconds: 7000, hopCount: 10 });
+  });
+
+  it("skips conflicts for the hops left unrouted when the budget ran out", async () => {
+    const conflicts = await getDayScheduleConflicts(timedStops(21), "trip-1", "drive", null, createBudget(10));
+
+    expect(fetch).toHaveBeenCalledTimes(10);
+    expect(conflicts).toHaveLength(10);
+  });
+
+  it.each([
+    ["day summary", (spendLookup: () => boolean) => getDayRouteSummary(walkStops, "drive", 400, spendLookup)],
+    [
+      "schedule conflicts",
+      (spendLookup: () => boolean) => getDayScheduleConflicts(walkStops, "trip-1", "drive", 400, spendLookup),
+    ],
+  ])("charges the walk re-lookup separately for the %s", async (_name, run) => {
+    stubFetchByProfile({ driving: { distance: 350, duration: 90 }, walking: { distance: 300, duration: 240 } });
+    const spendLookup = createBudget(120);
+
+    await run(spendLookup);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(spendLookup).toHaveBeenCalledTimes(2);
+  });
+
+  it("leaves a hop unavailable when the budget refuses its walk re-lookup", async () => {
+    stubFetchByProfile({ driving: { distance: 350, duration: 90 }, walking: { distance: 300, duration: 240 } });
+
+    const result = await getDayRouteSummary(walkStops, "drive", 400, createBudget(1));
+
+    expect(fetch).toHaveBeenCalledOnce();
+    expect(result).toEqual({ status: "unavailable" });
+  });
+
+  it("keeps 6-decimal precision on event-to-event hops", async () => {
+    const stops = timedStops(2).map((stop) => ({ ...stop, locationLng: 2.123456 }));
+
+    await getDayRouteSummary(stops, "drive", null, createBudget(1));
+
+    expect(mockValues).toHaveBeenCalledWith(expect.objectContaining({ originLng: 2.123456, destLng: 2.123456 }));
   });
 });
