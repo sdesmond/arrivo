@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { assertWithinRateLimit, checkRateLimit, RateLimitError, RATE_LIMITS, resetRateLimits } from "./rate-limit";
+import {
+  assertRateLimitAvailable,
+  assertWithinRateLimit,
+  checkRateLimit,
+  RateLimitError,
+  RATE_LIMITS,
+  resetRateLimits,
+  spendRateLimitToken,
+} from "./rate-limit";
 
 const POLICY = { max: 3, windowMs: 60_000 };
 
@@ -58,6 +66,57 @@ describe("assertWithinRateLimit", () => {
     }
     expect(() => assertWithinRateLimit("unsplashSearch", "user-1")).toThrow(RateLimitError);
     expect(() => assertWithinRateLimit("unsplashSearch", "user-1")).toThrow(/Too many requests/);
+  });
+});
+
+describe("assertRateLimitAvailable", () => {
+  const { max, windowMs } = RATE_LIMITS.mapboxRouting;
+
+  function spend(times: number) {
+    for (let call = 0; call < times; call += 1) spendRateLimitToken("mapboxRouting", "user-1");
+  }
+
+  it("never counts against the budget", () => {
+    for (let call = 0; call < max + 1; call += 1) assertRateLimitAvailable("mapboxRouting", "user-1");
+    expect(globalThis.__rateLimitWindows?.size ?? 0).toBe(0);
+
+    spend(max - 1);
+    assertRateLimitAvailable("mapboxRouting", "user-1");
+    assertRateLimitAvailable("mapboxRouting", "user-1");
+    expect(spendRateLimitToken("mapboxRouting", "user-1")).toBe(true);
+  });
+
+  it("throws with the retry delay once the window is spent", () => {
+    spend(max);
+    vi.advanceTimersByTime(20_000);
+
+    expect(() => assertRateLimitAvailable("mapboxRouting", "user-1")).toThrow(RateLimitError);
+    expect(() => assertRateLimitAvailable("mapboxRouting", "user-1")).toThrow(
+      expect.objectContaining({ retryAfterSeconds: 40 })
+    );
+    expect(() => assertRateLimitAvailable("mapboxRouting", "user-2")).not.toThrow();
+    expect(() => assertRateLimitAvailable("mapboxSearch", "user-1")).not.toThrow();
+  });
+
+  it("passes again once the spent window has passed", () => {
+    spend(max);
+    vi.advanceTimersByTime(windowMs);
+
+    expect(() => assertRateLimitAvailable("mapboxRouting", "user-1")).not.toThrow();
+  });
+});
+
+describe("spendRateLimitToken", () => {
+  it("grants one token per call, then refuses at the limit until the window passes", () => {
+    const { max, windowMs } = RATE_LIMITS.mapboxRouting;
+    for (let call = 0; call < max; call += 1) {
+      expect(spendRateLimitToken("mapboxRouting", "user-1")).toBe(true);
+    }
+    expect(spendRateLimitToken("mapboxRouting", "user-1")).toBe(false);
+    expect(spendRateLimitToken("mapboxRouting", "user-2")).toBe(true);
+
+    vi.advanceTimersByTime(windowMs);
+    expect(spendRateLimitToken("mapboxRouting", "user-1")).toBe(true);
   });
 });
 

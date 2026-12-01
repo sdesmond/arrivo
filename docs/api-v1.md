@@ -66,13 +66,13 @@ Sharing reads and invitation creation require **manager**; insufficient member r
 
 Per user, in fixed one-minute windows, held in the server's memory (a restart resets them):
 
-| Bucket           | Limit   | Applies to                                                                                                                                                          |
-| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `api`            | 600/min | Every endpoint except `GET /api/v1/meta`                                                                                                                            |
-| `unsplashSearch` | 30/min  | `GET /api/v1/cover-images`, on top of `api`                                                                                                                         |
-| `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api`                                        |
-| `mapboxStatic`   | 120/min | `GET /api/v1/maps/static`, on top of `api`                                                                                                                          |
-| `mapboxRouting`  | 120/min | `POST /api/v1/trips/:tripId/routing/distance`, `POST /api/v1/trips/:tripId/routing/day-summary` and `POST /api/v1/trips/:tripId/routing/conflicts`, on top of `api` |
+| Bucket           | Limit   | Applies to                                                                                                                                                                           |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `api`            | 600/min | Every endpoint except `GET /api/v1/meta`                                                                                                                                             |
+| `unsplashSearch` | 30/min  | `GET /api/v1/cover-images`, on top of `api`                                                                                                                                          |
+| `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api`                                                         |
+| `mapboxStatic`   | 120/min | `GET /api/v1/maps/static`, on top of `api`                                                                                                                                           |
+| `mapboxRouting`  | 120/min | One per Mapbox Directions lookup made by `POST /api/v1/trips/:tripId/routing/distance`, `.../routing/day-summary` and `.../routing/conflicts` ([details](#routing)), on top of `api` |
 
 ### Deadlines
 
@@ -847,6 +847,10 @@ A signed-in request spends the `api` bucket. It spends `mapboxStatic` only once 
 
 ## Routing
 
+The three routing queries share the `mapboxRouting` [budget](#rate-limits), which is charged per provider lookup, not per request. Each Mapbox Directions call costs one token, whether or not it succeeds. A cached route, a `transit` lookup, a server with no Mapbox token and a lookup shared with an identical one already in flight cost nothing.
+
+A request that arrives with the budget already spent is 429 `rate_limited` with `Retry-After` in seconds, even if every route it needs is cached. If the budget runs out partway through a request, each remaining lookup is unavailable and the response is still 200. A request sharing an in-flight lookup also shares its outcome, including that refusal.
+
 ### POST /api/v1/trips/:tripId/routing/distance
 
 **Role** viewer · **`Idempotency-Key`** no · **Success** `200` `RouteResult` with `Cache-Control: no-store`
@@ -859,7 +863,9 @@ Returns the travel distance and time from one point to another, for example from
 | `destination` | `{ lat, lng }`                | Required; finite numbers. Ranges are not validated. |
 | `transitMode` | `drive`, `walk`, or `transit` | Required                                            |
 
-Returns `{ status: "ready", distanceMeters, durationSeconds }`. A cached route is reused for 24 hours. Returns `{ status: "unavailable" }`, not an error, when there is no fresh cached route and the provider cannot supply one. Mapbox has no transit profile, so a `transit` lookup with no fresh cached route is `unavailable`.
+`origin` is rounded to 4 decimal places (about 11 m) before the cache lookup and the provider call. Origins that round to the same value share a route, so GPS jitter within that cell causes no new lookups. `destination` is not rounded this way.
+
+Returns `{ status: "ready", distanceMeters, durationSeconds }`. A cached route is reused for 24 hours. Each Mapbox Directions call costs one `mapboxRouting` token. Returns `{ status: "unavailable" }`, not an error, when there is no fresh cached route and the provider cannot supply one or the budget has [run out](#routing). Mapbox has no transit profile, so a `transit` lookup with no fresh cached route is `unavailable`.
 
 400 `bad_request` for malformed JSON, an invalid body field, an unknown top-level field or any idempotency header. Only unknown top-level fields are rejected; extra keys inside `origin` and `destination` are ignored. 404 `not_found` when the trip does not exist or is inaccessible. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
@@ -875,7 +881,9 @@ Summarizes the routes between located events in timeline order. The query uses p
 | `transitMode`         | `drive`, `walk`, or `transit` | Required                                                                                                                                                                              |
 | `walkThresholdMeters` | number or `null`              | Optional. Omission defaults to `null`. Zero is allowed.                                                                                                                               |
 
-Returns `{ status: "ready", totalDistanceMeters, totalDurationSeconds, hopCount }`, with totals for the hops the provider could route. Returns `{ status: "unavailable" }` when fewer than two events have coordinates or no hop can be routed.
+Returns `{ status: "ready", totalDistanceMeters, totalDurationSeconds, hopCount }`, with totals for the routed hops. Returns `{ status: "unavailable" }` when fewer than two events have coordinates or no hop can be routed.
+
+Each Mapbox Directions call costs one `mapboxRouting` token, so a hop that also needs a walking route can cost two. Hops left when the budget [runs out](#routing) are not routed and are missing from the totals and `hopCount`; which hops those are is not guaranteed.
 
 400 `bad_request` for malformed JSON, invalid body fields (including event UUIDs), too many events or any idempotency header. 404 `not_found` when the trip is inaccessible or any event does not belong to it. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
@@ -888,6 +896,8 @@ Finds connections with too little travel time. It takes the events that have coo
 The body and its limits are those of the [day summary](#post-apiv1tripstripidroutingday-summary). Send each event's `startAt` and `endAt` as ISO 8601 date-time strings with an offset (`Z` or `±HH:mm`). They are not validated: a connection whose `endAt` or next `startAt` cannot be parsed reports no conflict.
 
 Each hop is first routed in `transitMode`. It is timed as a walk instead only when both its straight-line distance and that route's distance are under `walkThresholdMeters`. A hop reports no conflict when the `transitMode` route, or the walking route it needs, cannot be fetched.
+
+Each Mapbox Directions call, the walking one included, costs one `mapboxRouting` token. A hop left unrouted because the budget [ran out](#routing) reports no conflict.
 
 | Response field        | Type   | Notes                                                              |
 | --------------------- | ------ | ------------------------------------------------------------------ |

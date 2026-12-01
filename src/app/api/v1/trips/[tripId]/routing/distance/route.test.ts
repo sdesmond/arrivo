@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
   role: vi.fn(),
   limit: vi.fn(),
+  available: vi.fn(),
+  spend: vi.fn(),
   distance: vi.fn(),
   cachedRoutes: vi.fn(),
 }));
@@ -16,11 +18,16 @@ vi.mock("@/lib/services/trip-access", async (original) => ({
 vi.mock("@/lib/rate-limit", async (original) => ({
   ...(await original<typeof import("@/lib/rate-limit")>()),
   assertWithinRateLimit: mocks.limit,
+  assertRateLimitAvailable: mocks.available,
+  spendRateLimitToken: mocks.spend,
 }));
 vi.mock("@/db", () => ({
   db: { select: () => ({ from: () => ({ where: () => ({ limit: mocks.cachedRoutes }) }) }) },
 }));
-vi.mock("@/lib/route", () => ({ getRouteDistanceTime: mocks.distance }));
+vi.mock("@/lib/route", async (original) => ({
+  ...(await original<typeof import("@/lib/route")>()),
+  getRouteDistanceTime: mocks.distance,
+}));
 
 import { POST } from "./route";
 import { ApiError } from "@/lib/api/errors";
@@ -66,12 +73,47 @@ it("returns the viewer's route uncached, authorizing and rate limiting before ro
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(await response.json()).toEqual(ready);
   expect(mocks.role).toHaveBeenCalledWith(tripId, "user", "viewer");
-  expect(mocks.limit).toHaveBeenCalledWith("mapboxRouting", "user");
-  expect(mocks.distance).toHaveBeenCalledWith(valid.origin, valid.destination, "walk");
-  const routingLimitCall = mocks.limit.mock.calls.findIndex(([bucket]) => bucket === "mapboxRouting");
-  const routingLimitOrder = mocks.limit.mock.invocationCallOrder[routingLimitCall];
-  expect(mocks.role.mock.invocationCallOrder[0]).toBeLessThan(routingLimitOrder);
-  expect(routingLimitOrder).toBeLessThan(mocks.distance.mock.invocationCallOrder[0]);
+  expect(mocks.available).toHaveBeenCalledWith("mapboxRouting", "user");
+  expect(mocks.limit).not.toHaveBeenCalledWith("mapboxRouting", "user");
+  expect(mocks.distance).toHaveBeenCalledWith(valid.origin, valid.destination, "walk", expect.any(Function));
+  expect(mocks.spend).not.toHaveBeenCalled();
+  expect(mocks.role).toHaveBeenCalledBefore(mocks.available);
+  expect(mocks.available).toHaveBeenCalledBefore(mocks.distance);
+});
+
+it("rounds the live origin to 4 decimals and leaves the destination as posted", async () => {
+  const origin = { lat: 48.856649, lng: 2.352251 };
+  const destination = { lat: 48.858449, lng: 2.294551 };
+
+  await post(JSON.stringify({ ...valid, origin, destination }));
+
+  const rounded = { lat: 48.8566, lng: 2.3523 };
+  expect(mocks.distance).toHaveBeenCalledWith(rounded, destination, "walk", expect.any(Function));
+});
+
+it.each([true, false])("lets each lookup charge the actor's routing budget (granted: %s)", async (granted) => {
+  mocks.spend.mockReturnValue(granted);
+  await post();
+  const spendLookup: () => boolean = mocks.distance.mock.calls[0][3];
+
+  expect(spendLookup()).toBe(granted);
+  expect(mocks.spend.mock.calls).toEqual([["mapboxRouting", "user"]]);
+});
+
+it("returns 200 unavailable when the budget empties between the start check and the lookup", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/route")>("@/lib/route");
+  mocks.distance.mockImplementation(actual.getRouteDistanceTime);
+  mocks.spend.mockReturnValue(false);
+  vi.stubEnv("MAPBOX_ACCESS_TOKEN", "test-token");
+  const provider = vi.fn();
+  vi.stubGlobal("fetch", provider);
+
+  const response = await post();
+
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ status: "unavailable" });
+  expect(mocks.spend).toHaveBeenCalledOnce();
+  expect(provider).not.toHaveBeenCalled();
 });
 
 it("returns 200 unavailable when the provider is unavailable and no route is cached", async () => {
@@ -96,6 +138,7 @@ it("rejects an anonymous read with 401 before any query or routing", async () =>
   expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });
   expect(mocks.role).not.toHaveBeenCalled();
   expect(mocks.limit).not.toHaveBeenCalled();
+  expect(mocks.available).not.toHaveBeenCalled();
   expect(mocks.distance).not.toHaveBeenCalled();
 });
 
@@ -104,7 +147,7 @@ it("rejects an inaccessible or missing trip before the routing budget or routing
   const response = await post();
   expect(response.status).toBe(404);
   expect(await response.json()).toMatchObject({ error: { code: "not_found" } });
-  expect(mocks.limit).not.toHaveBeenCalledWith("mapboxRouting", "user");
+  expect(mocks.available).not.toHaveBeenCalled();
   expect(mocks.distance).not.toHaveBeenCalled();
 });
 
@@ -139,12 +182,13 @@ it("rejects a malformed path trip ID as a validation failure", async () => {
 });
 
 it("provides retry guidance when the routing budget is exhausted", async () => {
-  mocks.limit.mockImplementation((bucket) => {
-    if (bucket === "mapboxRouting") throw new RateLimitError(8);
+  mocks.available.mockImplementation(() => {
+    throw new RateLimitError(8);
   });
   const response = await post();
   expect(response.status).toBe(429);
   expect(response.headers.get("retry-after")).toBe("8");
   expect(await response.json()).toMatchObject({ error: { code: "rate_limited" } });
+  expect(mocks.spend).not.toHaveBeenCalled();
   expect(mocks.distance).not.toHaveBeenCalled();
 });
