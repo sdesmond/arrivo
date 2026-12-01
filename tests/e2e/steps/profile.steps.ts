@@ -4,6 +4,7 @@ import { collaborators, invitations, trips } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
 import { Given, When, Then } from "../fixtures";
 import type { ScenarioUserRecord } from "../scenario-fixture";
+import { waitForApiResponse } from "../api-response";
 import { waitForServerActionResponse } from "../server-action";
 import { reloadPage } from "../page-reload";
 
@@ -40,8 +41,9 @@ When("I update my name to {string}", async ({ page }, name: string) => {
 });
 
 When("I save my Account details", async ({ page }) => {
+  const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
   await page.getByRole("button", { name: "Save" }).click();
-  await page.waitForTimeout(500);
+  await saved;
 });
 
 Then("my name {string} should appear in the sidebar", async ({ page }, name: string) => {
@@ -58,7 +60,7 @@ When("I change my username to a new one and save", async ({ page, scenario }) =>
   const usernameInput = page.locator("#profile-username");
   await expect(usernameInput).toHaveValue(user.username);
   await usernameInput.fill(username);
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
   await page.getByRole("button", { name: "Save" }).click();
   await saved;
   await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
@@ -85,7 +87,7 @@ When("I set currency to {string}", async ({ page }, currency: string) => {
 });
 
 When("I save the Preferences section", async ({ page }) => {
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
   await page.getByRole("button", { name: "Save" }).click();
   await saved;
   await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
@@ -236,7 +238,7 @@ Then(
 );
 
 When("I save my travel documents", async ({ page }) => {
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await saved;
 });

@@ -11,6 +11,7 @@ Feature: User profile page
     When I navigate to the Account section
     And I update my name to "E2E Profile User"
     And I save my Account details
+    And I reload the page
     Then my name "E2E Profile User" should appear in the sidebar
 
   Scenario: Upload a profile photo
