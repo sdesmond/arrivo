@@ -1382,6 +1382,22 @@ describe("getUserById", () => {
     expect((await getUserById("user-1"))?.image).toBeNull();
   });
 
+  it("never selects credentials, MFA secrets, recovery codes or the role", async () => {
+    mockUserRow(userRow);
+    await getUserById("user-1");
+    const selected = Object.keys(mockDbSelect.mock.calls[0][0]);
+    for (const forbidden of [
+      "passwordHash",
+      "totpSecret",
+      "totpPendingSecret",
+      "totpLastStep",
+      "recoveryCodes",
+      "role",
+    ]) {
+      expect(selected).not.toContain(forbidden);
+    }
+  });
+
   it("returns null for an unknown user", async () => {
     mockUserRow(undefined);
     expect(await getUserById("missing")).toBeNull();

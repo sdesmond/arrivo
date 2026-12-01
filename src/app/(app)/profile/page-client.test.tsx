@@ -5,7 +5,6 @@ import { CollaboratorRole, DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import type { UserProfile } from "@/data/types";
 
 vi.mock("./actions", () => ({
-  updateProfile: vi.fn(),
   addLoyaltyNumber: vi.fn(),
   deleteLoyaltyNumber: vi.fn(),
   addWishlistDestination: vi.fn(),

@@ -1,13 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Copy } from "lucide-react";
 import { Section, Field } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
-import { toast } from "sonner";
-import { updateProfile } from "./actions";
+import { updateProfile } from "@/lib/api/contract/profile";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
 import type { UserProfile } from "@/data/types";
 import { copyToClipboard } from "@/lib/clipboard";
 import { FIELD_LIMITS, overLimitMessage } from "@/lib/validation-limits";
@@ -22,7 +22,7 @@ export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
   const [passportExpiry, setPassportExpiry] = useState<string | undefined>(user.passportExpiry ?? undefined);
   const [passportNationality, setPassportNationality] = useState(user.passportNationality ?? "");
   const [knownTravelerNumber, setKnownTravelerNumber] = useState(user.knownTravelerNumber ?? "");
-  const [isPending, startTransition] = useTransition();
+  const { mutate: saveProfile, isPending } = useApiMutation(updateProfile);
 
   function computeDirty(
     passportNumber: string,
@@ -53,19 +53,18 @@ export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
   const hasError = !!(passportNumberError || nationalityError || ktnError);
 
   function handleSave() {
-    startTransition(async () => {
-      const result = await updateProfile({
-        passportNumber: passportNumber || null,
-        passportExpiry: passportExpiry,
-        passportNationality: passportNationality || null,
-        knownTravelerNumber: knownTravelerNumber || null,
-      });
-      if (result.error) {
-        toast.error(result.error);
-        return;
-      }
-      onDirtyChange?.(false);
-    });
+    void saveProfile(
+      {
+        params: {},
+        body: {
+          passportNumber: passportNumber || null,
+          passportExpiry: passportExpiry ?? null,
+          passportNationality: passportNationality || null,
+          knownTravelerNumber: knownTravelerNumber || null,
+        },
+      },
+      { onSuccess: () => onDirtyChange?.(false) }
+    );
   }
 
   const isDirty = computeDirty(passportNumber, passportExpiry, passportNationality, knownTravelerNumber);

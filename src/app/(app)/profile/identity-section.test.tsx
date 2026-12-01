@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("./actions", () => ({
-  updateProfile: vi.fn().mockResolvedValue({}),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
 }));
 
 vi.mock("./avatar-actions", () => ({
@@ -38,7 +39,9 @@ vi.mock("@/components/arrivo/form-section", () => ({
 }));
 
 import { ProfileIdentitySection } from "./identity-section";
-import { updateProfile } from "./actions";
+import { api, ApiClientError } from "@/lib/api/client";
+import { updateProfile as updateProfileEndpoint } from "@/lib/api/contract/profile";
+const sent = (body: object) => [updateProfileEndpoint, { params: {}, body }] as const;
 import { removeAvatar, uploadAvatar } from "./avatar-actions";
 import { toast } from "sonner";
 import type { UserProfile } from "@/data/types";
@@ -143,7 +146,7 @@ describe("ProfileIdentitySection — username", () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
     await user.click(screen.getByRole("button", { name: /save/i }));
-    expect(updateProfile).toHaveBeenCalledWith({ name: "Alice", username: "alice.w" });
+    await waitFor(() => expect(api).toHaveBeenCalledWith(...sent({ name: "Alice", username: "alice.w" })));
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
@@ -157,17 +160,18 @@ describe("ProfileIdentitySection — username", () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
     await user.click(screen.getByRole("button", { name: /save/i }));
-    expect(updateProfile).toHaveBeenCalledWith({ name: "Alice Smith" });
+    await waitFor(() => expect(api).toHaveBeenCalledWith(...sent({ name: "Alice Smith" })));
   });
 
   it("toasts the server error when the username is taken", async () => {
-    vi.mocked(updateProfile).mockResolvedValueOnce({ error: "That username is taken." });
+    vi.mocked(api).mockRejectedValueOnce(new ApiClientError(409, "conflict", "That username is taken."));
     const user = userEvent.setup({ delay: null });
     render(<ProfileIdentitySection user={baseUser} />);
     const usernameInput = screen.getByLabelText("Username");
     await user.clear(usernameInput);
     await user.type(usernameInput, "bob");
     await user.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     expect(toast.error).toHaveBeenCalledWith("That username is taken.");
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   });

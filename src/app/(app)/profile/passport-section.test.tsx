@@ -3,8 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("./actions", () => ({
-  updateProfile: vi.fn().mockResolvedValue({}),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
 }));
 
 vi.mock("sonner", () => ({
@@ -167,13 +168,19 @@ describe("PassportSection", () => {
     expect(screen.getByRole("button", { name: /save/i })).not.toBeDisabled();
   });
 
-  it("calls updateProfile with updated passport number on save", async () => {
-    const { updateProfile } = await import("./actions");
+  it("patches /me with the updated passport number on save", async () => {
+    const { api } = await import("@/lib/api/client");
+    const { updateProfile } = await import("@/lib/api/contract/profile");
     const user = userEvent.setup();
     render(<PassportSection user={baseUser} />);
     await user.type(screen.getByPlaceholderText("e.g. A12345678"), "CD999");
     await user.click(screen.getByRole("button", { name: /save/i }));
-    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ passportNumber: "CD999" }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, {
+        params: {},
+        body: expect.objectContaining({ passportNumber: "CD999", passportExpiry: null }),
+      })
+    );
   });
 
   it("shows error and disables Save when passport number exceeds 20 chars (AC8)", async () => {

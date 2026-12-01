@@ -18,9 +18,7 @@ import bcrypt from "bcryptjs";
 import {
   AccountDeletionFailure,
   ActivityEventType,
-  CoverType,
   SignInNotice,
-  TransitMode,
   type ChangePasswordResult,
   type PasswordPolicy,
 } from "@/data/types";
@@ -28,28 +26,25 @@ import { recordActivity } from "@/lib/activity";
 import { lockUserForUpdate } from "@/lib/server-action-locks";
 import { deleteOwnAccount } from "@/lib/account-deletion";
 import { runAccountDeletionEffects } from "@/lib/account-deletion-effects";
-import { isUniqueViolation } from "@/lib/error-utils";
+import { TRAVEL_DOCUMENTS_NEED_KEY, travelDocumentsNeedKey } from "@/lib/services/profile";
 import {
   PASSWORD_BCRYPT_COST,
   PASSWORD_POLICY_UNAVAILABLE_ERROR,
   validatePasswordAgainstPolicy,
 } from "@/lib/password-policy";
 import { readPasswordPolicy } from "@/lib/password-policy-store";
-import { normalizeUsername, validateUsername } from "@/lib/username";
 import {
   FIELD_LIMITS,
   isValidIsoDate,
   isWithinSignInPasswordLimit,
   MAX_COMPANION_AGE,
   MAX_COMPANIONS,
-  MAX_WALK_THRESHOLD_METERS,
   overLimitMessage,
 } from "@/lib/validation-limits";
-import { encryptOptionalField, isFieldEncryptionConfigured } from "@/lib/field-encryption";
+import { encryptOptionalField } from "@/lib/field-encryption";
 import { accountTarget, checkThrottle, clearFailures, lockoutMessage, recordFailure } from "@/lib/auth-throttle";
 import { lockCurrentSecurityVersion } from "@/lib/session-version";
 import type {
-  UpdateUserProfilePatch,
   AddLoyaltyNumberInput,
   AddWishlistDestinationInput,
   AddCompanionInput,
@@ -59,151 +54,6 @@ import type {
 } from "@/data/types";
 
 const COMPANION_LIMIT_EXCEEDED = "CAP_EXCEEDED";
-const TRAVEL_DOCUMENTS_NEED_KEY = "Saving travel documents needs DATA_ENCRYPTION_KEY set on the server.";
-
-// Passport and Known Traveler Numbers are stored encrypted; clearing them (null/"") needs no key.
-function travelDocumentsNeedKey(patch: { passportNumber?: string | null; knownTravelerNumber?: string | null }) {
-  return !!(patch.passportNumber || patch.knownTravelerNumber) && !isFieldEncryptionConfigured();
-}
-
-// A server action receives whatever the client sends, so the TypeScript type alone does not stop a crafted call
-// from carrying `role`, `passwordHash`, MFA columns, etc. Only these keys may reach the users table.
-const PROFILE_PATCH_KEYS = [
-  "name",
-  "username",
-  "dateFormat",
-  "currency",
-  "distanceUnit",
-  "transitMode",
-  "walkThresholdMeters",
-  "defaultCoverType",
-  "passportNumber",
-  "passportExpiry",
-  "passportNationality",
-  "knownTravelerNumber",
-  "warningThreshold",
-  "dangerThreshold",
-] as const satisfies readonly (keyof UpdateUserProfilePatch)[];
-
-function pickProfilePatch(patch: UpdateUserProfilePatch): UpdateUserProfilePatch {
-  const picked: Record<string, unknown> = {};
-  for (const key of PROFILE_PATCH_KEYS) {
-    if (patch[key] !== undefined) picked[key] = patch[key];
-  }
-  return picked as UpdateUserProfilePatch;
-}
-
-export async function updateProfile(patch: UpdateUserProfilePatch): Promise<{ error?: string }> {
-  const session = await requireUser();
-
-  // Trim name and validate the trimmed value; normalize empty string to null
-  const trimmedName = patch.name !== undefined ? patch.name.trim() : undefined;
-  if (trimmedName !== undefined && trimmedName.length > FIELD_LIMITS.profileName) {
-    return { error: overLimitMessage("Name", FIELD_LIMITS.profileName) };
-  }
-  const usernameError = patch.username !== undefined ? validateUsername(patch.username) : null;
-  if (usernameError) return { error: usernameError };
-  if (patch.passportNumber !== undefined && patch.passportNumber !== null) {
-    if (patch.passportNumber.length > FIELD_LIMITS.passportNumber)
-      return { error: overLimitMessage("Passport number", FIELD_LIMITS.passportNumber) };
-  }
-  if (patch.passportNationality !== undefined && patch.passportNationality !== null) {
-    if (patch.passportNationality.length > FIELD_LIMITS.passportNationality)
-      return { error: overLimitMessage("Nationality", FIELD_LIMITS.passportNationality) };
-  }
-  if (patch.knownTravelerNumber !== undefined && patch.knownTravelerNumber !== null) {
-    if (patch.knownTravelerNumber.length > FIELD_LIMITS.knownTravelerNumber)
-      return { error: overLimitMessage("Known traveler number", FIELD_LIMITS.knownTravelerNumber) };
-  }
-  if (patch.currency !== undefined && patch.currency !== "") {
-    if (!/^[A-Z]{3}$/.test(patch.currency)) return { error: "Currency must be a 3-letter ISO code." };
-  }
-  if (patch.dateFormat !== undefined) {
-    if (!["MM/DD/YYYY", "DD/MM/YYYY"].includes(patch.dateFormat)) return { error: "Invalid date format." };
-  }
-  if (patch.distanceUnit !== undefined) {
-    if (!["imperial", "metric"].includes(patch.distanceUnit)) return { error: "Invalid distance unit." };
-  }
-  if (patch.transitMode !== undefined && patch.transitMode !== null) {
-    const validModes = Object.values(TransitMode) as string[];
-    if (!validModes.includes(patch.transitMode)) {
-      return { error: "Invalid transit mode." };
-    }
-  }
-  if (patch.walkThresholdMeters !== undefined && patch.walkThresholdMeters !== null) {
-    if (!Number.isInteger(patch.walkThresholdMeters) || patch.walkThresholdMeters <= 0) {
-      return { error: "Walk threshold must be a positive integer." };
-    }
-    if (patch.walkThresholdMeters > MAX_WALK_THRESHOLD_METERS) {
-      return { error: `Walk threshold must be ${MAX_WALK_THRESHOLD_METERS} meters or less.` };
-    }
-  }
-  if (patch.defaultCoverType !== undefined) {
-    const validCoverTypes = Object.values(CoverType) as string[];
-    if (!validCoverTypes.includes(patch.defaultCoverType)) {
-      return { error: "Invalid cover type." };
-    }
-  }
-  if (patch.passportExpiry !== undefined && !isValidIsoDate(patch.passportExpiry)) {
-    return { error: "Passport expiry must be a valid date (YYYY-MM-DD)." };
-  }
-  if (patch.warningThreshold !== undefined && (patch.warningThreshold < 0 || patch.warningThreshold > 100)) {
-    return { error: "Warning threshold must be between 0 and 100." };
-  }
-  if (patch.dangerThreshold !== undefined && (patch.dangerThreshold < 0 || patch.dangerThreshold > 100)) {
-    return { error: "Danger threshold must be between 0 and 100." };
-  }
-  if (patch.warningThreshold !== undefined || patch.dangerThreshold !== undefined) {
-    const effectiveWarning = patch.warningThreshold ?? 80;
-    const effectiveDanger = patch.dangerThreshold ?? 90;
-    if (effectiveWarning >= effectiveDanger) {
-      return { error: "Warning threshold must be less than danger threshold." };
-    }
-  }
-
-  if (travelDocumentsNeedKey(patch)) return { error: TRAVEL_DOCUMENTS_NEED_KEY };
-
-  const dbPatch: Omit<UpdateUserProfilePatch, "name"> & { name?: string | null } = pickProfilePatch(patch);
-  if (trimmedName !== undefined) dbPatch.name = trimmedName || null;
-  if (patch.username !== undefined) dbPatch.username = normalizeUsername(patch.username);
-  if (patch.passportNumber !== undefined) dbPatch.passportNumber = encryptOptionalField(patch.passportNumber);
-  if (patch.knownTravelerNumber !== undefined) {
-    dbPatch.knownTravelerNumber = encryptOptionalField(patch.knownTravelerNumber);
-  }
-
-  // A username change needs the row's old username and proof the value really changed, so it is locked, read and
-  // updated in one transaction. Other edits keep the plain update.
-  let renamedFrom: string | undefined;
-  try {
-    if (dbPatch.username !== undefined) {
-      const newUsername = dbPatch.username;
-      renamedFrom = await db.transaction(async (transaction) => {
-        await lockUserForUpdate(transaction, session.id!);
-        const [current] = await transaction
-          .select({ username: users.username })
-          .from(users)
-          .where(eq(users.id, session.id!));
-        await transaction.update(users).set(dbPatch).where(eq(users.id, session.id!));
-        return current && current.username !== newUsername ? current.username : undefined;
-      });
-    } else {
-      await db.update(users).set(dbPatch).where(eq(users.id, session.id!));
-    }
-  } catch (error) {
-    if (isUniqueViolation(error)) return { error: "That username is taken." };
-    return { error: "Something went wrong." };
-  }
-  // After commit, with the pre-change username and the stable ID; the new value is deliberately not stored.
-  if (renamedFrom !== undefined) {
-    recordActivity({
-      type: ActivityEventType.UsernameChanged,
-      actor: { id: session.id!, username: renamedFrom },
-    });
-  }
-  revalidatePath("/profile");
-  revalidatePath("/trips");
-  return {};
-}
 
 export async function addLoyaltyNumber(input: AddLoyaltyNumberInput): Promise<void> {
   const session = await requireUser();
