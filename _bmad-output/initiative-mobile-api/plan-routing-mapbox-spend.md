@@ -67,7 +67,7 @@ context:
 - [x] `src/lib/rate-limit.test.ts`, `src/lib/rate-limit.ts` -- a non-counting check that throws `RateLimitError` when the bucket is spent (e.g. `assertRateLimitAvailable`), and a non-throwing one-token spend returning whether it was granted. Test: peek never counts; peek after a spent window throws with `retryAfterSeconds`; spend returns false at the limit.
 - [x] `src/app/api/v1/trips/[tripId]/routing/*/route.test.ts`, `route.ts` -- replace `assertWithinRateLimit` with the start check (same position) and pass the one-token spend as the lookup budget; distance rounds the origin with the helper. Test: empty budget → 429 before membership and routing, with no token spent; the spend callback passed to the engine charges `mapboxRouting` for the actor; distance passes the rounded origin.
 - [x] `docs/api-v1.md` -- rate-limit row and the three Routing sections.
-- [ ] `_bmad-output/initiative-mobile-api/deferred-work.md` -- `completed:` line under the source entry.
+- [x] `_bmad-output/initiative-mobile-api/deferred-work.md` -- `completed:` line under the source entry.
 
 **Acceptance Criteria:**
 
@@ -89,7 +89,7 @@ The callback is an inline `() => boolean` parameter, not a new exported type. It
 
 An earlier run (2026-11-30) failed 9 date-dependent E2E scenarios unrelated to this change; PR #611 fixed them. `baseline_revision` predates that merge, so a diff from it also lists its three test files.
 
-**Open:** the `deferred-work.md` source entry is not on this branch (only in commit `79bfef6f`, branch `docs/epic-8-retrospective`), so its `completed:` line is not added.
+**Resolved (2026-12-01):** the `deferred-work.md` source entry reached this branch through PR #612, and its `completed:` line is added.
 
 ## Review Triage Log
 
