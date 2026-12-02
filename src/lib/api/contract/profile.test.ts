@@ -1,6 +1,15 @@
 import { expect, it } from "vitest";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/utils";
-import { getProfile, removeAvatar, updateProfile, uploadAvatar } from "./profile";
+import {
+  addLoyaltyNumber,
+  addWishlistDestination,
+  deleteLoyaltyNumber,
+  deleteWishlistDestination,
+  getProfile,
+  removeAvatar,
+  updateProfile,
+  uploadAvatar,
+} from "./profile";
 
 it("declares GET and PATCH on /api/v1/me", () => {
   expect(getProfile.method).toBe("GET");
@@ -75,4 +84,53 @@ it("declares a multipart PUT and a plain DELETE on /api/v1/me/avatar, both with 
     expect(endpoint.body.safeParse({}).success).toBe(true);
     expect(endpoint.body.safeParse({ extra: 1 }).success).toBe(false);
   }
+});
+
+const id = "123E4567-E89B-12D3-A456-426614174000";
+
+it("declares the four list endpoints", () => {
+  expect([addLoyaltyNumber.method, addLoyaltyNumber.path]).toEqual(["POST", "/api/v1/me/loyalty-numbers"]);
+  expect([deleteLoyaltyNumber.method, deleteLoyaltyNumber.path, deleteLoyaltyNumber.status]).toEqual([
+    "DELETE",
+    "/api/v1/me/loyalty-numbers/:id",
+    204,
+  ]);
+  expect([addWishlistDestination.method, addWishlistDestination.path]).toEqual(["POST", "/api/v1/me/wishlist"]);
+  expect([deleteWishlistDestination.method, deleteWishlistDestination.path, deleteWishlistDestination.status]).toEqual([
+    "DELETE",
+    "/api/v1/me/wishlist/:id",
+    204,
+  ]);
+});
+
+it("trims values and lowercases the client id", () => {
+  expect(addLoyaltyNumber.body.parse({ id, programName: "  Sky  ", memberNumber: " 42 " })).toEqual({
+    id: id.toLowerCase(),
+    programName: "Sky",
+    memberNumber: "42",
+  });
+  expect(addWishlistDestination.body.parse({ id, name: "  Kyoto " })).toEqual({ id: id.toLowerCase(), name: "Kyoto" });
+  expect(deleteLoyaltyNumber.params.parse({ id }).id).toBe(id.toLowerCase());
+  expect(deleteWishlistDestination.params.parse({ id }).id).toBe(id.toLowerCase());
+});
+
+it("requires every field, rejects blanks, unknown keys and overruns with the limit message", () => {
+  const messageFor = (result: { success: boolean; error?: { issues: { message: string }[] } }) =>
+    result.error?.issues[0].message;
+  expect(addLoyaltyNumber.body.safeParse({ id, programName: "Sky" }).success).toBe(false);
+  expect(addLoyaltyNumber.body.safeParse({ id, programName: "  ", memberNumber: "1" }).success).toBe(false);
+  expect(addLoyaltyNumber.body.safeParse({ id, programName: "Sky", memberNumber: "1", extra: 1 }).success).toBe(false);
+  expect(addLoyaltyNumber.body.safeParse({ programName: "Sky", memberNumber: "1" }).success).toBe(false);
+  expect(messageFor(addLoyaltyNumber.body.safeParse({ id, programName: "x".repeat(101), memberNumber: "1" }))).toBe(
+    "Program name must be 100 characters or fewer."
+  );
+  expect(messageFor(addLoyaltyNumber.body.safeParse({ id, programName: "Sky", memberNumber: "x".repeat(51) }))).toBe(
+    "Member number must be 50 characters or fewer."
+  );
+  expect(addWishlistDestination.body.safeParse({ id, name: " " }).success).toBe(false);
+  expect(addWishlistDestination.body.safeParse({ id, name: "Kyoto", extra: 1 }).success).toBe(false);
+  expect(messageFor(addWishlistDestination.body.safeParse({ id, name: "x".repeat(101) }))).toBe(
+    "Destination name must be 100 characters or fewer."
+  );
+  expect(deleteLoyaltyNumber.params.safeParse({ id: "nope" }).success).toBe(false);
 });

@@ -250,7 +250,7 @@ Then("no inline save success message should appear", async ({ page }) => {
 When("I add a wishlist destination named {string}", async ({ page }, name: string) => {
   const input = page.getByPlaceholder("e.g. Kyoto, Japan");
   await input.fill(name);
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "POST", path: "/api/v1/me/wishlist" });
   await input.press("Enter");
   await saved;
   await expect(page.getByRole("tabpanel", { name: "Traveler" }).getByText(name, { exact: true })).toBeVisible();
@@ -591,4 +591,49 @@ Then("the removed profile photo file should no longer be served", async ({ page,
   const url = scenario.getValue<string>(AVATAR_URL_KEY)!;
   const response = await page.request.get(url);
   expect(response.status()).toBe(404);
+});
+
+When("I add the loyalty number {string} for {string}", async ({ page }, memberNumber: string, program: string) => {
+  await page.getByPlaceholder("Program name").fill(program);
+  const input = page.getByPlaceholder("Member #");
+  await input.fill(memberNumber);
+  const saved = waitForApiResponse(page, { method: "POST", path: "/api/v1/me/loyalty-numbers" });
+  await input.press("Enter");
+  await saved;
+  await expect(page.getByRole("tabpanel", { name: "Traveler" }).getByText(memberNumber, { exact: true })).toBeVisible();
+});
+
+When("I remove the loyalty number for {string}", async ({ page }, program: string) => {
+  const removed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "DELETE" &&
+      new URL(response.url()).pathname.startsWith("/api/v1/me/loyalty-numbers/") &&
+      response.status() === 204
+  );
+  await page.getByRole("button", { name: `Remove ${program}`, exact: true }).click();
+  await removed;
+});
+
+When("I remove the wishlist destination {string}", async ({ page }, name: string) => {
+  const removed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "DELETE" &&
+      new URL(response.url()).pathname.startsWith("/api/v1/me/wishlist/") &&
+      response.status() === 204
+  );
+  await page.getByRole("button", { name: `Remove ${name}`, exact: true }).click();
+  await removed;
+});
+
+When("I reload the profile page on the Traveler section", async ({ page }) => {
+  await reloadPage(page);
+  await page.getByRole("tab", { name: "Traveler" }).click();
+});
+
+Then("the Traveler section should show {string}", async ({ page }, text: string) => {
+  await expect(page.getByRole("tabpanel", { name: "Traveler" }).getByText(text, { exact: true })).toBeVisible();
+});
+
+Then("the Traveler section should not show {string}", async ({ page }, text: string) => {
+  await expect(page.getByRole("tabpanel", { name: "Traveler" }).getByText(text, { exact: true })).toHaveCount(0);
 });

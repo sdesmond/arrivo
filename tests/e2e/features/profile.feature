@@ -120,6 +120,27 @@ Feature: User profile page
     When I click the copy button for the loyalty number
     Then I see the copied to clipboard toast
 
+  Scenario: Adding and removing a loyalty number persists across a reload
+    Given I am on the profile page
+    When I navigate to the Traveler section
+    And I add the loyalty number "SM-9001" for "SkyMiles"
+    And I reload the profile page on the Traveler section
+    Then the Traveler section should show "SM-9001"
+    When I remove the loyalty number for "SkyMiles"
+    And I reload the profile page on the Traveler section
+    Then the Traveler section should not show "SM-9001"
+    And the Traveler section should show "TA-123456"
+
+  Scenario: Adding and removing a wishlist destination persists across a reload
+    Given I am on the profile page
+    When I navigate to the Traveler section
+    And I add a wishlist destination named "Lisbon"
+    And I reload the profile page on the Traveler section
+    Then the Traveler section should show "Lisbon"
+    When I remove the wishlist destination "Lisbon"
+    And I reload the profile page on the Traveler section
+    Then the Traveler section should not show "Lisbon"
+
   Scenario Outline: Profile icon controls have usable targets on desktop and mobile
     Given I am on the profile page
     When I use a profile viewport width of <width> pixels

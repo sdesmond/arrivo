@@ -134,6 +134,8 @@ it.each([
   ["packing-list", "This packing list was deleted. Create it again to start a new list."],
   ["packing-template", "This template was deleted. Create it again to start a new template."],
   ["packing-template-item", "This template item was deleted. Add it again to create a new one."],
+  ["loyalty-number", "This loyalty number was deleted. Add it again to create a new one."],
+  ["wishlist-destination", "This destination was deleted. Add it again to create a new one."],
 ] as const)("refuses a recently deleted %s id as a conflict", async (resource, message) => {
   const { transaction, calls } = fakeTransaction([{ key: "any" }]);
   const refusal = refuseRecentlyDeleted(transaction, resource, documentId);

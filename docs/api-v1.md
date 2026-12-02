@@ -280,6 +280,32 @@ A type other than JPEG, PNG or WebP, bytes that do not match the declared type, 
 
 Removes the profile photo and, after the change commits, its file. Body: `{}`. Repeatable: with no photo set it still returns 200.
 
+### POST /api/v1/me/loyalty-numbers
+
+**Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `LoyaltyNumber`
+
+Adds a loyalty number to the end of the caller's list. Body (strict): `id` (a client-chosen UUID, stored lowercased), `programName` (trimmed, required, at most 100 characters) and `memberNumber` (trimmed, required, at most 50). Answers with the row: `id`, `programName`, `memberNumber` and `position`. A blank or over-limit value returns 422 `validation_failed` with the message under `fields.programName` or `fields.memberNumber`, and writes nothing.
+
+Follows the client id rules below: repeating the same `id` with the same content returns the stored row without writing; the same `id` with different content returns 409 `conflict`; an `id` owned by another user returns 404 `not_found`; the `id` of a number deleted within the last 24 hours returns 409 `conflict`. Repeating a request with the same `Idempotency-Key` and body returns the original response without writing again, or 409 `conflict` if that row has since been removed or changed.
+
+### DELETE /api/v1/me/loyalty-numbers/:id
+
+**Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
+
+Removes one of the caller's own loyalty numbers and remembers its `id` for 24 hours, so a late retry of the add cannot bring it back. Body: `{}`. An `id` that is absent, already deleted or owned by another user also returns 204 and changes nothing.
+
+### POST /api/v1/me/wishlist
+
+**Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `WishlistDestination`
+
+Adds a destination to the end of the caller's wishlist. Body (strict): `id` (a client-chosen UUID, stored lowercased) and `name` (trimmed, required, at most 100 characters). Answers with the row: `id`, `name` and `position`. A blank or over-limit `name` returns 422 `validation_failed` with the message under `fields.name`, and writes nothing. The client id, retry and replay rules are the same as for `POST /api/v1/me/loyalty-numbers`.
+
+### DELETE /api/v1/me/wishlist/:id
+
+**Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
+
+Removes one of the caller's own wishlist destinations and remembers its `id` for 24 hours. Body: `{}`. An `id` that is absent, already deleted or owned by another user also returns 204 and changes nothing.
+
 ## Trips
 
 ### POST /api/v1/trips
