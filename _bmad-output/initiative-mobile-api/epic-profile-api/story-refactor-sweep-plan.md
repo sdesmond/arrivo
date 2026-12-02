@@ -3,7 +3,7 @@ title: "Profile refactor sweep"
 type: "refactor"
 ticket: "5"
 created: "2026-12-02"
-status: "built"
+status: done
 baseline_revision: "7db269f3a571130c89906e171043e6fe4402995c"
 route: "full"
 route_source: "auto"

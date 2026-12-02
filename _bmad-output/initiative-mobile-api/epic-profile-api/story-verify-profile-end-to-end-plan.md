@@ -3,7 +3,7 @@ title: "Verify profile end to end"
 type: "chore"
 ticket: "6"
 created: "2026-12-02"
-status: "built"
+status: done
 baseline_revision: "7faf5f0983e28330615a52aa70c908e5d8ff8747"
 route: "full"
 route_source: "auto"

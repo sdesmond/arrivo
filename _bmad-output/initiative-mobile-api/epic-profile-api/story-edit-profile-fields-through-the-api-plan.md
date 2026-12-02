@@ -3,7 +3,7 @@ title: "Edit profile fields through the API"
 type: "feature"
 ticket: "1"
 created: "2026-12-01"
-status: "built"
+status: done
 baseline_revision: "108829bd72f403072391201ca2b36e5253e0395b"
 route: "full"
 route_source: "auto"
