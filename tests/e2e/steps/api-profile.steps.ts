@@ -14,7 +14,6 @@ interface ProfileApiState {
   otherUsername?: string;
   responses: APIResponse[];
   foreignRows?: Awaited<ReturnType<typeof readForeignRows>>;
-  lastAvatar?: { url: string; body: Buffer };
   documentCompanionId?: string;
 }
 const states = new WeakMap<Page, ProfileApiState>();
@@ -236,83 +235,6 @@ Then("the foreign collection rows retain their values and owners", async ({ page
   expect(after.loyalty, "Foreign loyalty row after deletion").toEqual(before.loyalty);
   expect(after.wishlist, "Foreign wishlist row after deletion").toEqual(before.wishlist);
   expect(after.companion, "Foreign companion row after edit and deletion").toEqual(before.companion);
-});
-
-// A valid 1x1 PNG so the quota is exercised after validation.
-const avatarPng = Buffer.from(
-  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-  "base64"
-);
-
-async function uploadAvatar(page: Page, file = { name: "avatar.png", mimeType: "image/png", buffer: avatarPng }) {
-  const response = await (
-    await apiClient(page)
-  ).put("/api/v1/me/avatar", {
-    headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
-    multipart: { file },
-  });
-  state(page).responses.push(response);
-  return response;
-}
-
-async function saveAvatar(page: Page) {
-  const response = await uploadAvatar(page);
-  expect(response.status()).toBe(200);
-  const { image } = await response.json();
-  expect(image).toMatch(/^\/api\/storage\/user-avatars\//);
-  return image as string;
-}
-
-async function readAvatar(page: Page, url: string) {
-  const image = await page.request.get(url);
-  expect(image.status()).toBe(200);
-  expect(image.headers()["content-type"]).toContain("image/webp");
-  return image.body();
-}
-
-async function saveAvatarBaseline(page: Page) {
-  const url = await saveAvatar(page);
-  state(page).lastAvatar = { url, body: await readAvatar(page, url) };
-}
-
-When("I upload a valid avatar through the profile API", async ({ page }) => saveAvatarBaseline(page));
-
-When("I attempt to upload an oversized avatar through the profile API", async ({ page }) => {
-  const oversized = Buffer.alloc(5 * 1024 * 1024 + 1);
-  avatarPng.copy(oversized);
-  await uploadAvatar(page, { name: "oversized.png", mimeType: "image/png", buffer: oversized });
-});
-
-When("I attempt to upload an unsupported avatar through the profile API", async ({ page }) => {
-  await uploadAvatar(page, { name: "avatar.txt", mimeType: "text/plain", buffer: Buffer.from("Synthetic text file") });
-});
-
-When("I fill the avatar upload quota with valid photos", async ({ page }) => {
-  for (let attempt = 1; attempt < 10; attempt++) await saveAvatar(page);
-  await saveAvatarBaseline(page);
-});
-
-When("I attempt another valid avatar upload through the profile API", async ({ page }) => {
-  await uploadAvatar(page);
-});
-
-Then("the response includes a positive Retry-After", async ({ page }) => {
-  const retryAfter = state(page).responses.at(-1)!.headers()["retry-after"];
-  expect(retryAfter).toMatch(/^\d+$/);
-  expect(Number(retryAfter)).toBeGreaterThan(0);
-});
-
-Then("my last successful avatar is still current", async ({ page }) => {
-  const current = state(page);
-  const response = await (
-    await apiClient(page)
-  ).get("/api/v1/me", {
-    headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
-  });
-  expect(response.status()).toBe(200);
-  const { url, body } = current.lastAvatar!;
-  expect((await response.json()).image, "Current avatar URL after rejected upload").toBe(url);
-  expect(await readAvatar(page, url), "Avatar bytes at the same URL after rejected upload").toEqual(body);
 });
 
 const userDocuments = { passportNumber: "SYNTH-OWNER", knownTravelerNumber: "900000011" };

@@ -46,24 +46,6 @@ Feature: Profile API
     Then the foreign companion edit answers 404 and the deletions answer 204
     And the foreign collection rows retain their values and owners
 
-  Scenario: Invalid avatar uploads preserve the current photo
-    Given a signed-in user with loyalty numbers, wishlist destinations and companions for the profile API
-    When I upload a valid avatar through the profile API
-    And I attempt to upload an oversized avatar through the profile API
-    Then the profile API answered 413 with code "payload_too_large"
-    And my last successful avatar is still current
-    When I attempt to upload an unsupported avatar through the profile API
-    Then the profile API answered 422 with code "validation_failed"
-    And my last successful avatar is still current
-
-  Scenario: Avatar quota rejection preserves the last successful photo
-    Given a signed-in user with loyalty numbers, wishlist destinations and companions for the profile API
-    When I fill the avatar upload quota with valid photos
-    And I attempt another valid avatar upload through the profile API
-    Then the profile API answered 429 with code "rate_limited"
-    And the response includes a positive Retry-After
-    And my last successful avatar is still current
-
   Scenario: Profile and companion travel documents round trip through encrypted storage
     Given a signed-in user with loyalty numbers, wishlist destinations and companions for the profile API
     When I save synthetic user and companion travel document numbers through the profile API

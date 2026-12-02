@@ -53,6 +53,8 @@ Use scenario-owned users and synthetic data in the dedicated E2E environment. Ke
 
 ## Plan Change Log
 
+- Follow-up test layering pass. Removed the standalone invalid-avatar and avatar-quota Playwright scenarios. The avatar route tests cover 413, 422, 429 and Retry-After. The avatar service tests exercise actual validation and quota enforcement and assert rejected requests cannot write storage, begin a database transaction, or remove the prior photo. The combined Playwright scenario still verifies real upload and removal. The original scenario and mutation results below document the baseline before this follow-up.
+
 ## Review Triage Log
 
 | Lens and finding | Verdict and disposition | Evidence |
@@ -109,3 +111,5 @@ After review, the expanded feature-map contract passed all 25 tests. The four up
 | Profile and companion travel documents round trip through encrypted storage | The owner receives the original four numbers from `GET /me`. | Pass | — |
 
 **Build-validator result:** PASS for lint, TypeScript, production build, coverage, and affected E2E. Coverage passed 8,957 tests with 98.47% lines, 97.98% functions, and 94.84% branches. Affected Playwright passed all 86 scenarios.
+
+**Test layering follow-up build-validator result:** PASS for lint, TypeScript, production build, coverage, and all 9 affected API profile Playwright tests. The 39 targeted avatar tests passed. Coverage passed all 8,957 tests on retry with 98.47% lines, 97.98% functions, and 94.84% branches. The first coverage run failed an unchanged setup-link dialog assertion.

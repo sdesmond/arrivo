@@ -112,11 +112,13 @@ describe("uploadAvatar", () => {
     );
     expect(mocks.processAvatarImage).not.toHaveBeenCalled();
     expect(mocks.put).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
   it("rejects an oversize file with UploadTooLargeError", async () => {
     await expect(uploadAvatar(actor, {}, pngFile(5 * 1024 * 1024 + 1))).rejects.toBeInstanceOf(UploadTooLargeError);
     expect(mocks.put).not.toHaveBeenCalled();
+    expect(mocks.transaction).not.toHaveBeenCalled();
   });
 
   it("rejects bytes that do not match the declared type", async () => {
@@ -149,6 +151,9 @@ describe("uploadAvatar", () => {
     await expect(uploadAvatar(actor, {}, pngFile())).rejects.toBeInstanceOf(RateLimitError);
     expect(mocks.processAvatarImage).toHaveBeenCalledTimes(max);
     expect(mocks.put).toHaveBeenCalledTimes(max);
+    expect(mocks.transaction).toHaveBeenCalledTimes(max);
+    expect(mocks.queue).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
   });
 
   it("does not spend budget on a file that fails validation", async () => {
