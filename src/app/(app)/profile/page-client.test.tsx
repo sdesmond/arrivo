@@ -5,10 +5,6 @@ import { CollaboratorRole, DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import type { UserProfile } from "@/data/types";
 
 vi.mock("./actions", () => ({
-  addLoyaltyNumber: vi.fn(),
-  deleteLoyaltyNumber: vi.fn(),
-  addWishlistDestination: vi.fn(),
-  deleteWishlistDestination: vi.fn(),
   changePassword: vi.fn().mockResolvedValue({ error: null }),
   deleteAccount: vi.fn(),
 }));

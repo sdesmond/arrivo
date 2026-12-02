@@ -2,14 +2,7 @@
 
 import { requireUser } from "@/lib/auth-helpers";
 import { db } from "@/db";
-import {
-  users,
-  userLoyaltyNumbers,
-  userWishlistDestinations,
-  userCompanions,
-  credentialAuthorizations,
-  trustedDevices,
-} from "@/db/schema";
+import { users, userCompanions, credentialAuthorizations, trustedDevices } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -44,76 +37,9 @@ import {
 import { encryptOptionalField } from "@/lib/field-encryption";
 import { accountTarget, checkThrottle, clearFailures, lockoutMessage, recordFailure } from "@/lib/auth-throttle";
 import { lockCurrentSecurityVersion } from "@/lib/session-version";
-import type {
-  AddLoyaltyNumberInput,
-  AddWishlistDestinationInput,
-  AddCompanionInput,
-  UpdateCompanionPatch,
-  DeleteAccountResult,
-  TripDeletionChoice,
-} from "@/data/types";
+import type { AddCompanionInput, UpdateCompanionPatch, DeleteAccountResult, TripDeletionChoice } from "@/data/types";
 
 const COMPANION_LIMIT_EXCEEDED = "CAP_EXCEEDED";
-
-export async function addLoyaltyNumber(input: AddLoyaltyNumberInput): Promise<void> {
-  const session = await requireUser();
-  if (input.programName.length > FIELD_LIMITS.loyaltyProgram) {
-    throw new Error(overLimitMessage("Program name", FIELD_LIMITS.loyaltyProgram));
-  }
-  if (input.memberNumber.length > FIELD_LIMITS.loyaltyNumber) {
-    throw new Error(overLimitMessage("Member number", FIELD_LIMITS.loyaltyNumber));
-  }
-  const userId = session.id!;
-  await db.transaction(async (transaction) => {
-    await lockUserForUpdate(transaction, userId);
-
-    const [{ nextPos }] = await transaction
-      .select({ nextPos: sql<number>`coalesce(max(${userLoyaltyNumbers.position}), -1) + 1` })
-      .from(userLoyaltyNumbers)
-      .where(eq(userLoyaltyNumbers.userId, userId));
-    await transaction.insert(userLoyaltyNumbers).values({
-      userId,
-      programName: input.programName,
-      memberNumber: input.memberNumber,
-      position: nextPos,
-    });
-  });
-  revalidatePath("/profile");
-}
-
-export async function deleteLoyaltyNumber(id: string): Promise<void> {
-  const session = await requireUser();
-  await db
-    .delete(userLoyaltyNumbers)
-    .where(and(eq(userLoyaltyNumbers.id, id), eq(userLoyaltyNumbers.userId, session.id!)));
-  revalidatePath("/profile");
-}
-
-export async function addWishlistDestination(input: AddWishlistDestinationInput): Promise<void> {
-  const session = await requireUser();
-  if (input.name.length > FIELD_LIMITS.wishlistDestination) {
-    throw new Error(overLimitMessage("Destination name", FIELD_LIMITS.wishlistDestination));
-  }
-  const userId = session.id!;
-  await db.transaction(async (transaction) => {
-    await lockUserForUpdate(transaction, userId);
-
-    const [{ nextPos }] = await transaction
-      .select({ nextPos: sql<number>`coalesce(max(${userWishlistDestinations.position}), -1) + 1` })
-      .from(userWishlistDestinations)
-      .where(eq(userWishlistDestinations.userId, userId));
-    await transaction.insert(userWishlistDestinations).values({ userId, name: input.name, position: nextPos });
-  });
-  revalidatePath("/profile");
-}
-
-export async function deleteWishlistDestination(id: string): Promise<void> {
-  const session = await requireUser();
-  await db
-    .delete(userWishlistDestinations)
-    .where(and(eq(userWishlistDestinations.id, id), eq(userWishlistDestinations.userId, session.id!)));
-  revalidatePath("/profile");
-}
 
 export async function changePassword({
   currentPassword,

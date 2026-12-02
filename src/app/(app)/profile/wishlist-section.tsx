@@ -1,12 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { X, Plus } from "lucide-react";
-import { toast } from "sonner";
 import { Section } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
-import { addWishlistDestination, deleteWishlistDestination } from "./actions";
+import { addWishlistDestination, deleteWishlistDestination } from "@/lib/api/contract/profile";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
 import type { WishlistDestination } from "@/data/types";
+import { createRandomId } from "@/lib/utils";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 interface WishlistSectionProps {
@@ -15,29 +16,29 @@ interface WishlistSectionProps {
 
 export function WishlistSection({ wishlistDestinations }: WishlistSectionProps) {
   const [name, setName] = useState("");
-  const [isAdding, startAdd] = useTransition();
+  const adding = useApiMutation(addWishlistDestination);
+  const removing = useApiMutation(deleteWishlistDestination);
+  const isAdding = adding.isPending || removing.isPending;
+  // A retry of the same draft reuses its id, so the server sees one row however many times it is sent.
+  const draftId = useRef<{ name: string; id: string } | null>(null);
 
   function handleAdd() {
-    if (!name.trim()) return;
-    const dest = name.trim();
-    startAdd(async () => {
-      try {
-        await addWishlistDestination({ name: dest });
-        setName("");
-      } catch {
-        toast.error("Could not add destination.");
+    const destination = name.trim();
+    if (!destination) return;
+    if (draftId.current?.name !== destination) draftId.current = { name: destination, id: createRandomId() };
+    void adding.mutate(
+      { params: {}, body: { id: draftId.current.id, name: destination } },
+      {
+        onSuccess: () => {
+          draftId.current = null;
+          setName("");
+        },
       }
-    });
+    );
   }
 
   function handleDelete(id: string) {
-    startAdd(async () => {
-      try {
-        await deleteWishlistDestination(id);
-      } catch {
-        toast.error("Could not remove destination.");
-      }
-    });
+    void removing.mutate({ params: { id }, body: {} });
   }
 
   return (
@@ -55,6 +56,7 @@ export function WishlistSection({ wishlistDestinations }: WishlistSectionProps) 
                 type="button"
                 onClick={() => handleDelete(dest.id)}
                 title="Remove"
+                aria-label={`Remove ${dest.name}`}
                 style={{ color: "var(--fg-4)" }}
               >
                 <X size={14} strokeWidth={1.5} />

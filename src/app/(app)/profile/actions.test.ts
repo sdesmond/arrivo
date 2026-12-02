@@ -46,8 +46,6 @@ vi.mock("@/db/schema", () => ({
   trips: { tableName: "trips" },
   documents: { tableName: "documents" },
   invitations: { tableName: "invitations" },
-  userLoyaltyNumbers: {},
-  userWishlistDestinations: {},
   userCompanions: {},
 }));
 
@@ -141,7 +139,7 @@ import { changePassword, deleteAccount } from "./actions";
 import { AccountDeletionFailure, DEFAULT_PASSWORD_POLICY, LiveSyncEventType, TripDeletionAction } from "@/data/types";
 import type { DeletedAccountSummary } from "@/data/types";
 import { SIGN_IN_PASSWORD_MAX_LENGTH } from "@/lib/validation-limits";
-import { addCompanion, addLoyaltyNumber, addWishlistDestination, updateCompanion } from "./actions";
+import { addCompanion, updateCompanion } from "./actions";
 
 interface RecordedInsert {
   table: unknown;
@@ -266,42 +264,6 @@ describe("profile action transactions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRequireUser.mockResolvedValue({ id: "user-1" });
-  });
-
-  it("adds loyalty numbers inside a transaction and revalidates the profile route", async () => {
-    const { recordedInserts, transaction } = createTransactionMock([[{ nextPos: 4 }]]);
-    mockTransaction.mockImplementation(async (callback: (tx: typeof transaction) => Promise<void>) =>
-      callback(transaction)
-    );
-
-    await addLoyaltyNumber({ programName: "SkyMiles", memberNumber: "12345" });
-
-    expect(transaction.execute).toHaveBeenCalledOnce();
-    expect(recordedInserts).toEqual([
-      {
-        table: expect.anything(),
-        values: { userId: "user-1", programName: "SkyMiles", memberNumber: "12345", position: 4 },
-      },
-    ]);
-    expect(mockRevalidatePath).toHaveBeenCalledWith("/profile");
-  });
-
-  it("adds wishlist destinations inside a transaction and revalidates the profile route", async () => {
-    const { recordedInserts, transaction } = createTransactionMock([[{ nextPos: 2 }]]);
-    mockTransaction.mockImplementation(async (callback: (tx: typeof transaction) => Promise<void>) =>
-      callback(transaction)
-    );
-
-    await addWishlistDestination({ name: "Kyoto" });
-
-    expect(transaction.execute).toHaveBeenCalledOnce();
-    expect(recordedInserts).toEqual([
-      {
-        table: expect.anything(),
-        values: { userId: "user-1", name: "Kyoto", position: 2 },
-      },
-    ]);
-    expect(mockRevalidatePath).toHaveBeenCalledWith("/profile");
   });
 
   it("adds companions inside a transaction and returns success", async () => {

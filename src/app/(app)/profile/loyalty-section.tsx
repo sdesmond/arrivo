@@ -1,13 +1,14 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { X, Plus, Copy } from "lucide-react";
-import { toast } from "sonner";
 import { Section } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
-import { addLoyaltyNumber, deleteLoyaltyNumber } from "./actions";
+import { addLoyaltyNumber, deleteLoyaltyNumber } from "@/lib/api/contract/profile";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
 import type { LoyaltyNumber } from "@/data/types";
 import { copyToClipboard } from "@/lib/clipboard";
+import { createRandomId } from "@/lib/utils";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 interface LoyaltySectionProps {
@@ -24,31 +25,32 @@ const INPUT_STYLE: React.CSSProperties = {
 export function LoyaltySection({ loyaltyNumbers }: LoyaltySectionProps) {
   const [program, setProgram] = useState("");
   const [memberNum, setMemberNum] = useState("");
-  const [isAdding, startAdd] = useTransition();
+  const adding = useApiMutation(addLoyaltyNumber);
+  const removing = useApiMutation(deleteLoyaltyNumber);
+  const isAdding = adding.isPending || removing.isPending;
+  // A retry of the same draft reuses its id, so the server sees one row however many times it is sent.
+  const draftId = useRef<{ program: string; number: string; id: string } | null>(null);
 
   function handleAdd() {
-    if (!program.trim() || !memberNum.trim()) return;
-    const prog = program.trim();
-    const num = memberNum.trim();
-    startAdd(async () => {
-      try {
-        await addLoyaltyNumber({ programName: prog, memberNumber: num });
-        setProgram("");
-        setMemberNum("");
-      } catch {
-        toast.error("Could not add loyalty number.");
+    const programName = program.trim();
+    const memberNumber = memberNum.trim();
+    if (!programName || !memberNumber) return;
+    if (draftId.current?.program !== programName || draftId.current.number !== memberNumber)
+      draftId.current = { program: programName, number: memberNumber, id: createRandomId() };
+    void adding.mutate(
+      { params: {}, body: { id: draftId.current.id, programName, memberNumber } },
+      {
+        onSuccess: () => {
+          draftId.current = null;
+          setProgram("");
+          setMemberNum("");
+        },
       }
-    });
+    );
   }
 
   function handleDelete(id: string) {
-    startAdd(async () => {
-      try {
-        await deleteLoyaltyNumber(id);
-      } catch {
-        toast.error("Could not remove loyalty number.");
-      }
-    });
+    void removing.mutate({ params: { id }, body: {} });
   }
 
   function handleCopy(ln: LoyaltyNumber) {

@@ -5,13 +5,14 @@ import { toast } from "sonner";
 import { stubPlainHttpClipboard } from "@/test-utils/plain-http-clipboard";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 import { LoyaltySection } from "./loyalty-section";
-import { addLoyaltyNumber, deleteLoyaltyNumber } from "./actions";
+import { api, ApiClientError } from "@/lib/api/client";
+import { addLoyaltyNumber, deleteLoyaltyNumber } from "@/lib/api/contract/profile";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
-vi.mock("./actions", () => ({
-  addLoyaltyNumber: vi.fn(),
-  deleteLoyaltyNumber: vi.fn(),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue(undefined),
 }));
 
 const LOYALTY_NUMBER = { id: "loyalty-1", programName: "Test Airlines", memberNumber: "TA-123456", position: 0 };
@@ -79,9 +80,29 @@ describe("LoyaltySection adding", () => {
     expect(screen.getByPlaceholderText("Member #")).toHaveAttribute("maxLength", String(FIELD_LIMITS.loyaltyNumber));
   });
 
-  it("keeps the typed values and shows a toast when adding fails", async () => {
+  it("sends one add with a client id, then clears the fields", async () => {
     const user = userEvent.setup();
-    vi.mocked(addLoyaltyNumber).mockRejectedValueOnce(new Error("boom"));
+    vi.mocked(api).mockClear();
+    render(<LoyaltySection loyaltyNumbers={[]} />);
+
+    await user.type(screen.getByPlaceholderText("Program name"), "  SkyMiles ");
+    await user.type(screen.getByPlaceholderText("Member #"), "42");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => expect(screen.getByPlaceholderText("Program name")).toHaveValue(""));
+    expect(screen.getByPlaceholderText("Member #")).toHaveValue("");
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledWith(addLoyaltyNumber, {
+      params: {},
+      body: { id: expect.stringMatching(/^[0-9a-f-]{36}$/), programName: "SkyMiles", memberNumber: "42" },
+    });
+  });
+
+  it("keeps the typed values, shows the server message and retries under the same id", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api).mockClear();
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(api).mockRejectedValueOnce(new ApiClientError(500, "internal_error", "Could not add loyalty number."));
     render(<LoyaltySection loyaltyNumbers={[]} />);
 
     await user.type(screen.getByPlaceholderText("Program name"), "SkyMiles");
@@ -91,15 +112,66 @@ describe("LoyaltySection adding", () => {
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not add loyalty number."));
     expect(screen.getByPlaceholderText("Program name")).toHaveValue("SkyMiles");
     expect(screen.getByPlaceholderText("Member #")).toHaveValue("42");
+
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    const ids = vi.mocked(api).mock.calls.map((call) => (call[1] as { body: { id: string } }).body.id);
+    expect(ids[0]).toBe(ids[1]);
   });
 
-  it("shows a toast when removing fails", async () => {
+  it("mints a new id when the draft is edited after a failed add", async () => {
     const user = userEvent.setup();
-    vi.mocked(deleteLoyaltyNumber).mockRejectedValueOnce(new Error("boom"));
+    vi.mocked(api).mockClear();
+    vi.mocked(api).mockRejectedValueOnce(new ApiClientError(500, "internal_error", "Nope."));
+    render(<LoyaltySection loyaltyNumbers={[]} />);
+    await user.type(screen.getByPlaceholderText("Program name"), "SkyMiles");
+    await user.type(screen.getByPlaceholderText("Member #"), "42");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Add" })).toBeEnabled());
+
+    await user.type(screen.getByPlaceholderText("Member #"), "3");
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    await waitFor(() => expect(api).toHaveBeenCalledTimes(2));
+    const ids = vi.mocked(api).mock.calls.map((call) => (call[1] as { body: { id: string } }).body.id);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it("uses a different id for each successful add", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api).mockClear();
+    render(<LoyaltySection loyaltyNumbers={[]} />);
+    for (const number of ["42", "42"]) {
+      await user.type(screen.getByPlaceholderText("Program name"), "SkyMiles");
+      await user.type(screen.getByPlaceholderText("Member #"), number);
+      await user.click(screen.getByRole("button", { name: "Add" }));
+      await waitFor(() => expect(screen.getByPlaceholderText("Program name")).toHaveValue(""));
+    }
+    const ids = vi.mocked(api).mock.calls.map((call) => (call[1] as { body: { id: string } }).body.id);
+    expect(ids).toHaveLength(2);
+    expect(ids[1]).not.toBe(ids[0]);
+  });
+
+  it("removes a number by id", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api).mockClear();
     render(<LoyaltySection loyaltyNumbers={[LOYALTY_NUMBER]} />);
 
     await user.click(screen.getByRole("button", { name: "Remove Test Airlines" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not remove loyalty number."));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(deleteLoyaltyNumber, { params: { id: "loyalty-1" }, body: {} })
+    );
+  });
+
+  it("shows a toast when removing fails", async () => {
+    const user = userEvent.setup();
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(api).mockRejectedValueOnce(new ApiClientError(500, "internal_error", "Could not remove it."));
+    render(<LoyaltySection loyaltyNumbers={[LOYALTY_NUMBER]} />);
+
+    await user.click(screen.getByRole("button", { name: "Remove Test Airlines" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not remove it."));
   });
 });
