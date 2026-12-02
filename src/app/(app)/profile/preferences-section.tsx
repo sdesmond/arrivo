@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CurrencyPicker } from "@/components/arrivo/currency-picker";
 import { Section, Field } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
@@ -12,9 +12,13 @@ import { useApiMutation } from "@/lib/api/use-api-mutation";
 import type { z } from "zod";
 import { Car, Footprints, TrainFront } from "lucide-react";
 import { CoverType, TransitMode } from "@/data/types";
-import type { TransitMode as TransitModeValue, UserProfile } from "@/data/types";
+import type { UserProfile } from "@/data/types";
 
 const THRESHOLD_OPTIONS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+const THRESHOLD_FIELDS = [
+  { key: "warningThreshold", id: "pref-warning", label: "Warning %", options: THRESHOLD_OPTIONS.slice(0, -1) },
+  { key: "dangerThreshold", id: "pref-danger", label: "Danger %", options: THRESHOLD_OPTIONS },
+] as const;
 const METERS_PER_FOOT = 0.3048;
 const IMPERIAL_WALK_THRESHOLDS = [200, 400, 800, 1600].map((feet) => ({
   label: `${feet} ft`,
@@ -30,12 +34,10 @@ const TRANSIT_MODE_OPTIONS = [
   { value: TransitMode.Drive, label: "Drive", Icon: Car },
   { value: TransitMode.Transit, label: "Transit", Icon: TrainFront },
 ] as const;
-
 const DATE_FORMAT_OPTIONS = [
   { value: "MM/DD/YYYY", label: "Month/Day" },
   { value: "DD/MM/YYYY", label: "Day/Month" },
 ] as const;
-
 const COVER_TYPE_OPTIONS = [
   { value: CoverType.Photo, label: "Photo" },
   { value: CoverType.Map, label: "Map" },
@@ -48,217 +50,87 @@ interface ProfilePreferencesSectionProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
+type ProfilePatch = z.input<typeof updateProfile.body>;
+type PreferenceDraft = ReturnType<typeof savedPreferences>;
+
+function savedPreferences(user: UserProfile) {
+  return {
+    dateFormat: user.dateFormat ?? "MM/DD/YYYY",
+    currency: user.currency ?? "USD",
+    distanceUnit: user.distanceUnit ?? "imperial",
+    transitMode: user.transitMode ?? TransitMode.Drive,
+    walkThresholdMeters: user.walkThresholdMeters ?? null,
+    defaultCoverType: user.defaultCoverType ?? CoverType.Photo,
+    warningThreshold: user.warningThreshold ?? 80,
+    dangerThreshold: user.dangerThreshold ?? 90,
+  };
+}
+
+function buildPreferencePatch(saved: PreferenceDraft, draft: PreferenceDraft): ProfilePatch {
+  const patch: ProfilePatch = {};
+  if (draft.dateFormat !== saved.dateFormat) patch.dateFormat = draft.dateFormat as ProfilePatch["dateFormat"];
+  if (draft.currency !== saved.currency) patch.currency = draft.currency;
+  if (draft.distanceUnit !== saved.distanceUnit)
+    patch.distanceUnit = draft.distanceUnit as ProfilePatch["distanceUnit"];
+  if (draft.transitMode !== saved.transitMode) patch.transitMode = draft.transitMode;
+  if (draft.walkThresholdMeters !== saved.walkThresholdMeters) patch.walkThresholdMeters = draft.walkThresholdMeters;
+  if (draft.defaultCoverType !== saved.defaultCoverType) patch.defaultCoverType = draft.defaultCoverType;
+  if (draft.warningThreshold !== saved.warningThreshold || draft.dangerThreshold !== saved.dangerThreshold) {
+    patch.warningThreshold = draft.warningThreshold;
+    patch.dangerThreshold = draft.dangerThreshold;
+  }
+  return patch;
+}
+
 export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePreferencesSectionProps) {
-  const [dateFormat, setDateFormat] = useState(user.dateFormat ?? "MM/DD/YYYY");
-  const [currency, setCurrency] = useState(user.currency ?? "USD");
-  const [distanceUnit, setDistanceUnit] = useState(user.distanceUnit ?? "imperial");
-  const [transitMode, setTransitMode] = useState<TransitModeValue>(user.transitMode ?? TransitMode.Drive);
-  const [walkThresholdMeters, setWalkThresholdMeters] = useState<number | null>(user.walkThresholdMeters ?? null);
-  const [coverType, setCoverType] = useState<string>(user.defaultCoverType ?? CoverType.Photo);
-  const [warningThreshold, setWarningThreshold] = useState(user.warningThreshold ?? 80);
-  const [dangerThreshold, setDangerThreshold] = useState(user.dangerThreshold ?? 90);
+  const [confirmed, setConfirmed] = useState<{ user: UserProfile; draft: PreferenceDraft }>();
+  const saved = confirmed?.user === user ? confirmed.draft : savedPreferences(user);
+  const [draft, setDraft] = useState(saved);
+  const latestDraft = useRef(draft);
   const { mutate: saveProfile, isPending } = useApiMutation(updateProfile);
+  const { distanceUnit, walkThresholdMeters, warningThreshold, dangerThreshold } = draft;
+  const patch = buildPreferencePatch(saved, draft);
 
-  function computeDirty(
-    dateFormat: string,
-    currency: string,
-    distanceUnit: string,
-    transitMode: TransitModeValue,
-    walkThresholdMeters: number | null,
-    coverType: string,
-    warningThreshold: number,
-    dangerThreshold: number
-  ) {
-    return (
-      dateFormat !== (user.dateFormat ?? "MM/DD/YYYY") ||
-      currency !== (user.currency ?? "USD") ||
-      distanceUnit !== (user.distanceUnit ?? "imperial") ||
-      transitMode !== (user.transitMode ?? TransitMode.Drive) ||
-      walkThresholdMeters !== (user.walkThresholdMeters ?? null) ||
-      coverType !== (user.defaultCoverType ?? CoverType.Photo) ||
-      warningThreshold !== (user.warningThreshold ?? 80) ||
-      dangerThreshold !== (user.dangerThreshold ?? 90)
-    );
+  function updateDraft(changes: Partial<PreferenceDraft>) {
+    const next = { ...latestDraft.current, ...changes };
+    if (Object.keys(buildPreferencePatch(latestDraft.current, next)).length === 0) return;
+    latestDraft.current = next;
+    setDraft(next);
+    onDirtyChange?.(Object.keys(buildPreferencePatch(saved, next)).length > 0);
   }
 
-  function handleDateFormatChange(next: string) {
-    if (next === dateFormat) return;
-    setDateFormat(next);
-    onDirtyChange?.(
-      computeDirty(
-        next,
-        currency,
-        distanceUnit,
-        transitMode,
-        walkThresholdMeters,
-        coverType,
-        warningThreshold,
-        dangerThreshold
-      )
-    );
-  }
-
-  function handleCurrencyChange(next: string) {
-    if (next === currency) return;
-    setCurrency(next);
-    onDirtyChange?.(
-      computeDirty(
-        dateFormat,
-        next,
-        distanceUnit,
-        transitMode,
-        walkThresholdMeters,
-        coverType,
-        warningThreshold,
-        dangerThreshold
-      )
-    );
-  }
-
-  function handleDistanceUnitChange(next: string) {
-    if (next === distanceUnit) return;
-    setDistanceUnit(next);
-    onDirtyChange?.(
-      computeDirty(
-        dateFormat,
-        currency,
-        next,
-        transitMode,
-        walkThresholdMeters,
-        coverType,
-        warningThreshold,
-        dangerThreshold
-      )
-    );
-  }
-
-  function handleTransitModeChange(next: string) {
-    if (!Object.values(TransitMode).includes(next as TransitModeValue) || next === transitMode) return;
-    const nextMode = next as TransitModeValue;
-    setTransitMode(nextMode);
-    onDirtyChange?.(
-      computeDirty(
-        dateFormat,
-        currency,
-        distanceUnit,
-        nextMode,
-        walkThresholdMeters,
-        coverType,
-        warningThreshold,
-        dangerThreshold
-      )
-    );
-  }
-
-  function handleWalkThresholdChange(next: string) {
-    const nextThreshold = next === "off" ? null : Number(next);
-    if (nextThreshold === walkThresholdMeters) return;
-    setWalkThresholdMeters(nextThreshold);
-    onDirtyChange?.(
-      computeDirty(
-        dateFormat,
-        currency,
-        distanceUnit,
-        transitMode,
-        nextThreshold,
-        coverType,
-        warningThreshold,
-        dangerThreshold
-      )
-    );
-  }
-
-  function handleCoverTypeChange(next: string) {
-    if (next === coverType) return;
-    setCoverType(next);
-    onDirtyChange?.(
-      computeDirty(
-        dateFormat,
-        currency,
-        distanceUnit,
-        transitMode,
-        walkThresholdMeters,
-        next,
-        warningThreshold,
-        dangerThreshold
-      )
-    );
-  }
-
-  function handleWarningThresholdChange(next: number) {
+  function handleThresholdChange(key: (typeof THRESHOLD_FIELDS)[number]["key"], next: number) {
+    if (key === "dangerThreshold") return updateDraft({ dangerThreshold: next });
     if (next === warningThreshold) return;
-    const nextDanger = dangerThreshold <= next ? Math.min(next + 10, 100) : dangerThreshold;
-    setWarningThreshold(next);
-    setDangerThreshold(nextDanger);
-    onDirtyChange?.(
-      computeDirty(dateFormat, currency, distanceUnit, transitMode, walkThresholdMeters, coverType, next, nextDanger)
-    );
-  }
-
-  function handleDangerThresholdChange(next: number) {
-    if (next === dangerThreshold) return;
-    setDangerThreshold(next);
-    onDirtyChange?.(
-      computeDirty(
-        dateFormat,
-        currency,
-        distanceUnit,
-        transitMode,
-        walkThresholdMeters,
-        coverType,
-        warningThreshold,
-        next
-      )
-    );
+    updateDraft({
+      warningThreshold: next,
+      dangerThreshold: dangerThreshold <= next ? Math.min(next + 10, 100) : dangerThreshold,
+    });
   }
 
   function handleSave() {
-    const patch: z.input<typeof updateProfile.body> = {};
-    if (dateFormat !== (user.dateFormat ?? "MM/DD/YYYY")) patch.dateFormat = dateFormat as typeof patch.dateFormat;
-    if (currency !== (user.currency ?? "USD")) patch.currency = currency;
-    if (distanceUnit !== (user.distanceUnit ?? "imperial"))
-      patch.distanceUnit = distanceUnit as typeof patch.distanceUnit;
-    if (transitMode !== (user.transitMode ?? TransitMode.Drive)) patch.transitMode = transitMode;
-    if (walkThresholdMeters !== (user.walkThresholdMeters ?? null)) patch.walkThresholdMeters = walkThresholdMeters;
-    if (coverType !== (user.defaultCoverType ?? CoverType.Photo)) patch.defaultCoverType = coverType as CoverType;
-    if (warningThreshold !== (user.warningThreshold ?? 80) || dangerThreshold !== (user.dangerThreshold ?? 90)) {
-      patch.warningThreshold = warningThreshold;
-      patch.dangerThreshold = dangerThreshold;
-    }
-    void saveProfile({ params: {}, body: patch }, { onSuccess: () => onDirtyChange?.(false) });
+    void saveProfile({ params: {}, body: patch }, { onSuccess: confirmSave });
+  }
+
+  function confirmSave() {
+    setConfirmed({ user, draft });
+    onDirtyChange?.(Object.keys(buildPreferencePatch(draft, latestDraft.current)).length > 0);
   }
 
   const walkThresholdOptions = distanceUnit === "imperial" ? IMPERIAL_WALK_THRESHOLDS : METRIC_WALK_THRESHOLDS;
   const selectedWalkThreshold = walkThresholdOptions.find((option) => option.meters === walkThresholdMeters);
-  const displayedWalkThreshold =
-    walkThresholdMeters !== null && !selectedWalkThreshold
-      ? {
-          label:
-            distanceUnit === "imperial"
-              ? `${Math.round(walkThresholdMeters / METERS_PER_FOOT)} ft`
-              : `${walkThresholdMeters} m`,
-          meters: walkThresholdMeters,
-        }
-      : null;
-  const walkThresholdLabel = selectedWalkThreshold?.label ?? displayedWalkThreshold?.label;
-  const isDirty = computeDirty(
-    dateFormat,
-    currency,
-    distanceUnit,
-    transitMode,
-    walkThresholdMeters,
-    coverType,
-    warningThreshold,
-    dangerThreshold
-  );
+  const meters = walkThresholdMeters ?? 0;
+  const customWalkThresholdLabel =
+    distanceUnit === "imperial" ? `${Math.round(meters / METERS_PER_FOOT)} ft` : `${meters} m`;
+  const walkThresholdLabel = selectedWalkThreshold?.label ?? customWalkThresholdLabel;
 
   return (
     <Section>
       <Field label="Date format">
         <ToggleGroup
           aria-label="Date format"
-          value={[dateFormat]}
-          onValueChange={(arr) => handleDateFormatChange(arr[0] ?? dateFormat)}
+          value={[draft.dateFormat]}
+          onValueChange={([value]) => value && updateDraft({ dateFormat: value })}
         >
           {DATE_FORMAT_OPTIONS.map((opt) => (
             <ToggleGroupItem key={opt.value} value={opt.value}>
@@ -267,16 +139,18 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           ))}
         </ToggleGroup>
       </Field>
-
       <Field label="Currency">
-        <CurrencyPicker currencyOptions={CURRENCY_OPTIONS} value={currency} onChange={handleCurrencyChange} />
+        <CurrencyPicker
+          currencyOptions={CURRENCY_OPTIONS}
+          value={draft.currency}
+          onChange={(value) => updateDraft({ currency: value })}
+        />
       </Field>
-
       <Field label="Distance units">
         <ToggleGroup
           aria-label="Distance units"
           value={[distanceUnit]}
-          onValueChange={(arr) => handleDistanceUnitChange(arr[0] ?? distanceUnit)}
+          onValueChange={([value]) => value && updateDraft({ distanceUnit: value })}
         >
           {(["imperial", "metric"] as const).map((unit) => (
             <ToggleGroupItem key={unit} value={unit} className="capitalize">
@@ -285,12 +159,11 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           ))}
         </ToggleGroup>
       </Field>
-
       <Field label="Default trip cover type">
         <ToggleGroup
           aria-label="Default trip cover type"
-          value={[coverType]}
-          onValueChange={(arr) => handleCoverTypeChange(arr[0] ?? coverType)}
+          value={[draft.defaultCoverType]}
+          onValueChange={([value]) => value && updateDraft({ defaultCoverType: value as CoverType })}
         >
           {COVER_TYPE_OPTIONS.map((opt) => (
             <ToggleGroupItem key={opt.value} value={opt.value}>
@@ -299,53 +172,39 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           ))}
         </ToggleGroup>
       </Field>
-
       <Section title="Budget">
         <div className="flex gap-3">
-          <Field label="Warning %" htmlFor="pref-warning">
-            <Select
-              value={String(warningThreshold)}
-              onValueChange={(selectedValue) => handleWarningThresholdChange(Number(selectedValue))}
-            >
-              <SelectTrigger id="pref-warning" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {THRESHOLD_OPTIONS.map((value) => (
-                  <SelectItem key={value} value={String(value)}>
-                    {value}%
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-
-          <Field label="Danger %" htmlFor="pref-danger">
-            <Select
-              value={String(dangerThreshold)}
-              onValueChange={(selectedValue) => handleDangerThresholdChange(Number(selectedValue))}
-            >
-              <SelectTrigger id="pref-danger" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {THRESHOLD_OPTIONS.map((value) => (
-                  <SelectItem key={value} value={String(value)} disabled={value <= warningThreshold}>
-                    {value}%
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
+          {THRESHOLD_FIELDS.map(({ key, id, label, options }) => (
+            <Field key={id} label={label} htmlFor={id}>
+              <Select value={String(draft[key])} onValueChange={(value) => handleThresholdChange(key, Number(value))}>
+                <SelectTrigger id={id} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {options.map((value) => (
+                    <SelectItem
+                      key={value}
+                      value={String(value)}
+                      disabled={key === "dangerThreshold" && value <= warningThreshold}
+                    >
+                      {value}%
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          ))}
         </div>
       </Section>
-
       <Section title="Getting Around">
         <Field label="Default transit mode">
           <ToggleGroup
             aria-label="Default transit mode"
-            value={[transitMode]}
-            onValueChange={(values) => handleTransitModeChange(values[0] ?? "")}
+            value={[draft.transitMode]}
+            onValueChange={([value]) => {
+              const mode = TRANSIT_MODE_OPTIONS.find((option) => option.value === value);
+              if (mode) updateDraft({ transitMode: mode.value });
+            }}
           >
             {TRANSIT_MODE_OPTIONS.map(({ value, label, Icon }) => (
               <ToggleGroupItem key={value} value={value} className="h-11 px-3.5">
@@ -355,19 +214,20 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
             ))}
           </ToggleGroup>
         </Field>
-
         <Field label="Walk if closer than" htmlFor="pref-walk-threshold">
           <Select
             value={walkThresholdMeters === null ? "off" : String(walkThresholdMeters)}
-            onValueChange={(value) => handleWalkThresholdChange(value ?? "off")}
+            onValueChange={(value) =>
+              updateDraft({ walkThresholdMeters: !value || value === "off" ? null : Number(value) })
+            }
           >
             <SelectTrigger id="pref-walk-threshold" className="h-11 w-full">
               <SelectValue>{walkThresholdMeters === null ? "Off" : walkThresholdLabel}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="off">Off</SelectItem>
-              {displayedWalkThreshold && (
-                <SelectItem value={String(displayedWalkThreshold.meters)}>{displayedWalkThreshold.label}</SelectItem>
+              {walkThresholdMeters !== null && !selectedWalkThreshold && (
+                <SelectItem value={String(walkThresholdMeters)}>{walkThresholdLabel}</SelectItem>
               )}
               {walkThresholdOptions.map((option) => (
                 <SelectItem key={option.meters} value={String(option.meters)}>
@@ -378,9 +238,8 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           </Select>
         </Field>
       </Section>
-
       <div className="flex items-center justify-end gap-3">
-        <Button size="sm" onClick={handleSave} loading={isPending} disabled={!isDirty}>
+        <Button size="sm" onClick={handleSave} loading={isPending} disabled={Object.keys(patch).length === 0}>
           Save
         </Button>
       </div>

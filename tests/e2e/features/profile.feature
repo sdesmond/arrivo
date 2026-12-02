@@ -73,6 +73,15 @@ Feature: User profile page
     Then the transit mode should show "Walk"
     And the walk threshold should show "200 ft"
 
+  Scenario: The highest warning threshold saves with a higher danger threshold
+    Given I am on the profile page
+    When I navigate to the Preferences section
+    And I choose the highest budget warning threshold
+    And I save the Preferences section
+    And I reload the page
+    And I navigate to the Preferences section
+    Then the budget thresholds should be "90%" warning and "100%" danger
+
   Scenario: Font size preference persists across reload
     Given I am on the profile page
     When I navigate to the Appearance section
