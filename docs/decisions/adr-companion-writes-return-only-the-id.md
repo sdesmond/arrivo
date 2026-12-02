@@ -1,0 +1,5 @@
+# Companion writes return only the id
+
+Date: 2026-12-02. Status: accepted (decided 2026-12-01, story 9.4).
+
+`POST /api/v1/me/companions` and `PATCH /api/v1/me/companions/:id` answer 200 with `{ id }` rather than the companion row. A keyed request's response is stored in `idempotency_keys` for replay, and a companion row carries passport and known traveler numbers, which are encrypted at rest. Returning the row would copy those numbers into the replay store, outside the field encryption. The plan's stated reason is exactly that: "so replay storage contains no travel documents". The other profile list creates (loyalty numbers, wishlist) return their row, because they hold no documents. Accepted consequence: a client that needs the saved companion reads it from `GET /api/v1/me` (the web page refreshes after the write). Any later endpoint whose response would include document fields should follow the same rule. Source: plan `story-companions-through-the-api-plan.md` (Boundaries), commit `50537332`.

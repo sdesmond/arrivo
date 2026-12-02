@@ -3,7 +3,7 @@ title: "Upload and remove the avatar through the API"
 type: "feature"
 ticket: "2"
 created: "2026-12-01"
-status: "built"
+status: done
 baseline_revision: "849352106389fe10e8b996d4baf244a7e8084d9f"
 route: "full"
 route_source: "auto"

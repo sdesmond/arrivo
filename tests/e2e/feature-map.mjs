@@ -917,9 +917,13 @@ export const FEATURE_MAP = [
     "src/lib/services/profile-avatar.ts",
     "src/lib/services/profile-lists.ts",
     "src/lib/services/companions.ts",
+    "src/lib/services/deletion-records.ts",
+    "src/lib/services/client-ids.ts",
     "src/lib/queries.ts",
     "tests/e2e/anonymous-api.ts",
     "tests/e2e/steps/api-profile.steps.ts",
+    // Avatar upload and swap store and queue files.
+    ...STORAGE,
   ]),
   entry("preferences-cover-type", [
     "src/app/(app)/profile/preferences-section.tsx",
@@ -947,6 +951,8 @@ export const FEATURE_MAP = [
     "src/lib/services/companions.ts",
     "src/lib/services/profile-avatar.ts",
     "src/lib/services/profile-lists.ts",
+    "src/lib/services/deletion-records.ts",
+    "src/lib/services/client-ids.ts",
     "src/lib/clipboard.ts",
     "src/components/arrivo/avatar-stack.tsx",
     "src/components/arrivo/profile-avatar.tsx",

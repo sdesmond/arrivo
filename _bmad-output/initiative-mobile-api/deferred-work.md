@@ -543,3 +543,26 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Prevent selecting a warning threshold that leaves no valid danger threshold.
   evidence: A 100% warning clamps danger to 100%, and the service rejects equal thresholds. This option existed before story 9.5.
   completed: Story 9.5 caps Warning at 90%. Danger can still reach 100%.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
+  summary: Profile API guard parity — bring the 9.1/9.3 guards up to the fixes 9.4 made for companions, and fix the whitespace-name crash. Schedule before epic 10 edits the profile files.
+  evidence: |
+    Epic 9 retro L1, L2, L3, L8, L9 (2026-12-02), each confirmed in the tree at `feb412b6`.
+    L1: `hasNoNullCharacter` (`src/lib/api/contract/profile.ts:107-130`) covers companion fields only; profile `name` (:32), `passportNationality` (:64), loyalty `programName`/`memberNumber` (:162-163) and wishlist `name` (:183) let `\0` reach Postgres (22021), answered as 500, against 9.3's "422, never 500". Extend the `it.each` at `contract/profile.test.ts:94`.
+    L2: `src/lib/services/profile.ts:47-50` checks the travel-document key before `withIdempotency` (a keyed retry after the key is removed gets 422, not its stored 200) and names only `passportNumber` when both numbers are sent. Share `checkDocumentKey` (`companions.ts:35-40`) and call it inside `mutate`; replace the `not.toHaveBeenCalled()` pin at `profile.test.ts:105`.
+    L3: `getInitials` (`src/app/(app)/profile/identity-section.tsx:21-27`) throws on a whitespace-only display name (`" ".trim().split(/\s+/)` is `[""]`), crashing Profile. Predates the epic.
+    L8: pin the avatar rate limit after both validators with a mismatched-bytes rate-limit test (`profile-avatar.test.ts:125`), and say in `docs/api-v1.md:275` that a decode-failure 422 spends the budget.
+    L9: companion endpoint headers use `|` not `·` (`docs/api-v1.md:311,319,327`); thresholds are integers (contract `:26`) but documented as "0–100" (`:265`); `UpdateUserProfilePatch` (`src/data/types.ts:536`) is unreferenced.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
+  summary: Profile UI save-race and sparse-patch parity with companions and preferences.
+  evidence: |
+    Epic 9 retro A6, L4 (2026-12-02). `identity-section.tsx:59` and `passport-section.tsx:65` call `onDirtyChange(false)` on success unconditionally, so edits typed during a save read as clean and the page guard (`page-client.tsx:58-67`) lets the user leave; 9.5's confirmed-draft comparison (`preferences-section.tsx`) is the model. Loyalty and wishlist inputs stay editable while adding, `onSuccess` clears text typed since, and Enter (`loyalty-section.tsx:120-122`, `wishlist-section.tsx:27`) sends during an in-flight add; companions use `readOnly` while pending. `passport-section.tsx:55-66` sends all four document fields on every save (needs the key to edit only nationality; overwrites mobile changes). `isNameDirty` (`identity-section.tsx:36`) compares untrimmed input.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
+  summary: Profile API limits — decide before epic 14 (mobile contracts), since each changes the public contract.
+  evidence: Epic 9 retro L5-L7 (2026-12-02). Profile `passportNumber`, `passportNationality`, `knownTravelerNumber` (`contract/profile.ts:58,64-65`) are not trimmed or blank-to-null like companion fields (`nullableCompanionText`, :102-108). Loyalty and wishlist have no per-user cap (`profile-lists.ts:72-85`, `:180-187`) while companions cap at `MAX_COMPANIONS`; `GET /me` returns all rows unpaginated. Companion `username` has no length limit (`contract/profile.ts:130`, `docs/api-v1.md:313`).
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
+  summary: Two unit-test flakes made coverage pass only on retry.
+  evidence: Story 9.5's first coverage run failed an unchanged trip-notes focus assertion; story 9.6's failed an unchanged setup-link dialog assertion (plans, Verification). Both passed on retry; cause not investigated.

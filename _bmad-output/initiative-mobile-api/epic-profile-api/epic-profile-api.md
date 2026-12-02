@@ -6,6 +6,7 @@ covers: [R5, R7]
 after: []
 assignee: ""
 risk: medium
+status: done
 ---
 
 # Profile through the API
@@ -52,3 +53,6 @@ Migrate profile, avatar, loyalty numbers, wishlist, and companion operations. Co
 - Decision: 2026-12-01 — Every JSON write takes Idempotency-Key; the avatar upload is exempt per the multipart convention.
 - Decision: 2026-12-01 — Reorder endpoints (PUT .../order) for the three lists are deferred: no reorder UI or action exists today.
 - Decision: 2026-12-01 — Refactor sweep (9.5) and a closing end-to-end verify story (9.6) included; 9.6 mutation-checks every absence assertion (epic 8 retro P1).
+- Decision (2026-12-02): Epic closed. Closure check: Done when 1 and 2 met; Done when 3 met once `chore/close-epic-9` registered `deletion-records.ts`, `client-ids.ts` (and `STORAGE` for `api-profile`) in the profile feature-map entries. Evidence: retrospective `epic-profile-api-retrospective.md` (accepted-with-open-items) — targeted Vitest 525 passed, profile/api-profile/preferences E2E 47 passed on the production build at `feb412b6`.
+- Decision (2026-12-02): Closed with known defects carried in `deferred-work.md` as "Profile API guard parity" (retro L1-L3, L8, L9; schedule before epic 10), plus UI save-race parity (A6, L4), profile API limits (L5-L7, decide before epic 14) and two unit flakes (P4).
+- Decision (2026-12-02): ADRs recorded: `docs/decisions/adr-profile-list-deletes-answer-204-for-foreign-ids.md`, `docs/decisions/adr-companion-writes-return-only-the-id.md`.

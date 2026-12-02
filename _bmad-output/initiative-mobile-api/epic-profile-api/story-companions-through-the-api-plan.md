@@ -3,7 +3,7 @@ title: "Companions through the API"
 type: "feature"
 ticket: "4"
 created: "2026-12-01"
-status: "built"
+status: done
 baseline_revision: "208fb0088025a406a96a747ed9f6e7256603911c"
 route: "full"
 route_source: "auto"

@@ -3,7 +3,7 @@ title: "Loyalty numbers and wishlist through the API"
 type: "feature"
 ticket: "3"
 created: "2026-12-01"
-status: "built"
+status: done
 baseline_revision: "7a8c447886893f5a16bba56d9120402e15febe3d"
 route: "full"
 route_source: "auto"
