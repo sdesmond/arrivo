@@ -27,6 +27,28 @@ export function travelDocumentsNeedKey(patch: { passportNumber?: string | null; 
   return !!(patch.passportNumber || patch.knownTravelerNumber) && !isFieldEncryptionConfigured();
 }
 
+/** Refuses travel document numbers without a key, naming every sent field. Call it after the replay lookup. */
+export function assertTravelDocumentsKey(patch: {
+  passportNumber?: string | null;
+  knownTravelerNumber?: string | null;
+}) {
+  if (!travelDocumentsNeedKey(patch)) return;
+  throw new ValidationFailedError(TRAVEL_DOCUMENTS_NEED_KEY, {
+    ...(patch.passportNumber && { passportNumber: [TRAVEL_DOCUMENTS_NEED_KEY] }),
+    ...(patch.knownTravelerNumber && { knownTravelerNumber: [TRAVEL_DOCUMENTS_NEED_KEY] }),
+  });
+}
+
+function toDbPatch(body: ReturnType<typeof updateContract.body.parse>): Record<string, unknown> {
+  const { name, username, passportNumber, knownTravelerNumber, ...plain } = body;
+  const dbPatch: Record<string, unknown> = { ...plain };
+  if (name !== undefined) dbPatch.name = name || null;
+  if (username !== undefined) dbPatch.username = normalizeUsername(username);
+  if (passportNumber !== undefined) dbPatch.passportNumber = encryptOptionalField(passportNumber);
+  if (knownTravelerNumber !== undefined) dbPatch.knownTravelerNumber = encryptOptionalField(knownTravelerNumber);
+  return dbPatch;
+}
+
 export async function getProfile(actor: Actor, input: unknown = {}): Promise<UserProfile> {
   getContract.body.parse(input);
   const profile = await getUserById(actor.userId);
@@ -44,17 +66,6 @@ export async function updateProfile(
   replay?: IdempotentRequest
 ): Promise<{ name: string | null; username: string }> {
   const body = updateContract.body.parse(input);
-  if (travelDocumentsNeedKey(body)) {
-    const field = body.passportNumber ? "passportNumber" : "knownTravelerNumber";
-    throw new ValidationFailedError(TRAVEL_DOCUMENTS_NEED_KEY, { [field]: [TRAVEL_DOCUMENTS_NEED_KEY] });
-  }
-
-  const { name, username, passportNumber, knownTravelerNumber, ...plain } = body;
-  const dbPatch: Record<string, unknown> = { ...plain };
-  if (name !== undefined) dbPatch.name = name || null;
-  if (username !== undefined) dbPatch.username = normalizeUsername(username);
-  if (passportNumber !== undefined) dbPatch.passportNumber = encryptOptionalField(passportNumber);
-  if (knownTravelerNumber !== undefined) dbPatch.knownTravelerNumber = encryptOptionalField(knownTravelerNumber);
 
   let renamedFrom: string | undefined;
   let result;
@@ -70,6 +81,9 @@ export async function updateProfile(
             },
             mutate: async () => {
               renamedFrom = undefined;
+              // After the replay lookup, so a stored response is answered even if the key was removed since.
+              assertTravelDocumentsKey(body);
+              const dbPatch = toDbPatch(body);
               const [current] = await transaction
                 .select({
                   name: users.name,

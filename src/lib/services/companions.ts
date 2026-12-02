@@ -19,7 +19,7 @@ import { MAX_COMPANIONS } from "@/lib/validation-limits";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";
 import { recordDeletion, refuseRecentlyDeleted } from "./deletion-records";
-import { TRAVEL_DOCUMENTS_NEED_KEY, travelDocumentsNeedKey } from "./profile";
+import { assertTravelDocumentsKey } from "./profile";
 import { TripNotFoundError } from "./trip-access";
 import { ValidationFailedError } from "./validation-failed-error";
 
@@ -30,15 +30,6 @@ function encryptDocuments(fields: z.output<typeof updateContract.body>) {
     ...(passportNumber === undefined ? {} : { passportNumber: encryptOptionalField(passportNumber) }),
     ...(knownTravelerNumber === undefined ? {} : { knownTravelerNumber: encryptOptionalField(knownTravelerNumber) }),
   };
-}
-
-function checkDocumentKey(fields: z.output<typeof updateContract.body>) {
-  if (travelDocumentsNeedKey(fields)) {
-    throw new ValidationFailedError(TRAVEL_DOCUMENTS_NEED_KEY, {
-      ...(fields.passportNumber && { passportNumber: [TRAVEL_DOCUMENTS_NEED_KEY] }),
-      ...(fields.knownTravelerNumber && { knownTravelerNumber: [TRAVEL_DOCUMENTS_NEED_KEY] }),
-    });
-  }
 }
 
 async function findCompanion(transaction: DbTransaction, id: string) {
@@ -74,7 +65,7 @@ export async function addCompanion(actor: Actor, input: unknown, replay?: Idempo
           (encryptedTravelerNumber && body.knownTravelerNumber === null)
         )
           return false;
-        if (encryptedPassport || encryptedTravelerNumber) checkDocumentKey(body);
+        if (encryptedPassport || encryptedTravelerNumber) assertTravelDocumentsKey(body);
         const companion = dbCompanionToType(existing);
         return (
           companion.name.trim() === body.name &&
@@ -118,7 +109,7 @@ export async function addCompanion(actor: Actor, input: unknown, replay?: Idempo
             if (count >= MAX_COMPANIONS) {
               throw new ValidationFailedError(`Companion limit reached (${MAX_COMPANIONS} maximum).`);
             }
-            checkDocumentKey(body);
+            assertTravelDocumentsKey(body);
             await transaction.insert(userCompanions).values({
               ...encryptDocuments(body),
               name: body.name,
@@ -158,7 +149,7 @@ export async function updateCompanion(
             if (existing?.userId !== actor.userId) throw new TripNotFoundError();
           },
           mutate: async () => {
-            checkDocumentKey(body);
+            assertTravelDocumentsKey(body);
             const patch = encryptDocuments(body);
             if (Object.keys(patch).length > 0) {
               await transaction.update(userCompanions).set(patch).where(ownedCompanion(actor, id));

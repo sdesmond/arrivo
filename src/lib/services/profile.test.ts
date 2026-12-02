@@ -102,8 +102,32 @@ it("refuses travel documents when no encryption key is set, but allows clearing"
   await expect(updateProfile(actor, { knownTravelerNumber: "K1" })).rejects.toMatchObject({
     fields: { knownTravelerNumber: [expect.any(String)] },
   });
-  expect(mocks.transaction).not.toHaveBeenCalled();
+  expect(mocks.set).not.toHaveBeenCalled();
   await expect(updateProfile(actor, { passportNumber: null })).resolves.toBeDefined();
+});
+
+it("names both travel document fields when both are refused", async () => {
+  mocks.encryptConfigured.mockReturnValue(false);
+  const refusal = updateProfile(actor, { passportNumber: "P", knownTravelerNumber: "K" });
+  await expect(refusal).rejects.toBeInstanceOf(ValidationFailedError);
+  await expect(refusal).rejects.toMatchObject({
+    fields: { passportNumber: [expect.any(String)], knownTravelerNumber: [expect.any(String)] },
+  });
+});
+
+it("answers a keyed replay with its stored result even after the encryption key is removed", async () => {
+  mocks.encryptConfigured.mockReturnValue(false);
+  // Like withIdempotency: authorize runs, then a stored response is returned without mutate.
+  mocks.idempotent.mockImplementationOnce(
+    async (_tx: unknown, _input: unknown, steps: { authorize: () => Promise<void> }) => {
+      await steps.authorize();
+      return { value: { name: "Ada", username: "ada" }, replayed: true };
+    }
+  );
+  await expect(
+    updateProfile(actor, { passportNumber: "P123" }, { key: "k1", method: "PATCH", path: "/api/v1/me" })
+  ).resolves.toEqual({ name: "Ada", username: "ada" });
+  expect(mocks.set).not.toHaveBeenCalled();
 });
 
 it("records the old username once after a real rename", async () => {
