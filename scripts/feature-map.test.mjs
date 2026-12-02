@@ -247,6 +247,7 @@ describe("feature-map consistency", async () => {
       "@feat:admin-account-deletion",
       "@feat:admin-overview",
       "@feat:api",
+      "@feat:api-profile",
       "@feat:documents",
       "@feat:event-docs",
       "@feat:integrated-recovery-and-deletion",
