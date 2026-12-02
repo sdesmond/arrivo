@@ -553,6 +553,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
     L3: `getInitials` (`src/app/(app)/profile/identity-section.tsx:21-27`) throws on a whitespace-only display name (`" ".trim().split(/\s+/)` is `[""]`), crashing Profile. Predates the epic.
     L8: pin the avatar rate limit after both validators with a mismatched-bytes rate-limit test (`profile-avatar.test.ts:125`), and say in `docs/api-v1.md:275` that a decode-failure 422 spends the budget.
     L9: companion endpoint headers use `|` not `·` (`docs/api-v1.md:311,319,327`); thresholds are integers (contract `:26`) but documented as "0–100" (`:265`); `UpdateUserProfilePatch` (`src/data/types.ts:536`) is unreferenced.
+  completed: 2026-12-02 on `fix/profile-api-guard-parity`, for L1-L3 only. Every free-text profile, loyalty, wishlist and companion field refuses NUL with 422 (`contract/profile.test.ts`); `assertTravelDocumentsKey` is shared by both services, runs inside `mutate` after the replay lookup and names every sent number (`profile.test.ts`, `companions.test.ts`); `getInitials` falls back to the username initial (`identity-section.test.tsx`). Plan: `_bmad-output/initiative-mobile-api/plan-profile-api-guard-parity.md`. Not done: L8 and L9 stay open.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
   summary: Profile UI save-race and sparse-patch parity with companions and preferences.
