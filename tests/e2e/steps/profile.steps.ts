@@ -1,4 +1,4 @@
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type BrowserContext, type Page, type Request } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { collaborators, invitations, trips } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
@@ -7,6 +7,62 @@ import type { ScenarioUserRecord } from "../scenario-fixture";
 import { waitForApiResponse } from "../api-response";
 import { waitForServerActionResponse } from "../server-action";
 import { reloadPage } from "../page-reload";
+
+interface ProfileMutationTraffic {
+  observed: string[];
+  legacy: string[];
+  createdIds: Map<string, string>;
+  capture: (request: Request) => void;
+}
+
+const profileMutationTraffic = new WeakMap<Page, ProfileMutationTraffic>();
+const profileCollections = ["/api/v1/me/loyalty-numbers", "/api/v1/me/wishlist", "/api/v1/me/companions"];
+
+Given("I track profile mutation requests", async ({ page }) => {
+  const observed: string[] = [];
+  const legacy: string[] = [];
+  const createdIds = new Map<string, string>();
+  const origin = new URL(page.url()).origin;
+  const capture = (request: Request) => {
+    const url = new URL(request.url());
+    if (url.origin !== origin) return;
+    const method = request.method();
+    const path = url.pathname;
+    if (method === "POST" && path === "/profile" && request.headers()["next-action"]) {
+      legacy.push(`${method} ${path}`);
+    }
+    if (!["PATCH", "POST", "PUT", "DELETE"].includes(method) || !/^\/api\/v1\/me(?:\/|$)/.test(path)) return;
+    if (method === "POST" && profileCollections.includes(path)) {
+      createdIds.set(path, request.postDataJSON().id);
+    }
+    observed.push(`${method} ${path}`);
+  };
+  profileMutationTraffic.set(page, { observed, legacy, createdIds, capture });
+  page.on("request", capture);
+});
+
+Then("the migrated profile requests should use only their expected v1 mutations", async ({ page }) => {
+  const { observed, legacy, createdIds, capture } = profileMutationTraffic.get(page)!;
+  page.off("request", capture);
+  expect(legacy, "Legacy profile server-action requests").toEqual([]);
+  const [loyalty, wishlist, companions] = profileCollections;
+  for (const path of profileCollections) {
+    expect(createdIds.get(path), `Client ID created at ${path}`).toMatch(/^[\da-f-]{36}$/i);
+  }
+  expect(observed).toEqual([
+    "PATCH /api/v1/me",
+    "PUT /api/v1/me/avatar",
+    "PATCH /api/v1/me",
+    `POST ${loyalty}`,
+    `POST ${wishlist}`,
+    `POST ${companions}`,
+    `PATCH ${companions}/${createdIds.get(companions)}`,
+    `DELETE ${companions}/${createdIds.get(companions)}`,
+    `DELETE ${loyalty}/${createdIds.get(loyalty)}`,
+    `DELETE ${wishlist}/${createdIds.get(wishlist)}`,
+    "DELETE /api/v1/me/avatar",
+  ]);
+});
 
 Given("I am on the profile page", async ({ page, scenario }) => {
   await scenario.signIn(page);
@@ -265,6 +321,16 @@ When("I save my travel documents", async ({ page }) => {
   await saved;
 });
 
+Then(
+  "my travel document fields should show {string} and {string}",
+  async ({ page }, passportNumber: string, knownTravelerNumber: string) => {
+    await expect(page.getByLabel("Passport number", { exact: true })).toHaveValue(passportNumber);
+    await expect(page.getByLabel("Known traveler number (TSA PreCheck / Global Entry)", { exact: true })).toHaveValue(
+      knownTravelerNumber
+    );
+  }
+);
+
 Then("no inline save success message should appear", async ({ page }) => {
   await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
 });
@@ -340,6 +406,14 @@ async function waitForCompanionResponse(page: Page, method: "PATCH" | "DELETE") 
 When("I clear the companion age and save", async ({ page }) => {
   const panel = page.getByRole("tabpanel", { name: "Companions" });
   await panel.getByRole("spinbutton", { name: "Age" }).clear();
+  const saved = waitForCompanionResponse(page, "PATCH");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await saved;
+});
+
+When("I set the companion age to {int} and save", async ({ page }, age: number) => {
+  const panel = page.getByRole("tabpanel", { name: "Companions" });
+  await panel.getByRole("spinbutton", { name: "Age" }).fill(String(age));
   const saved = waitForCompanionResponse(page, "PATCH");
   await panel.getByRole("button", { name: "Save", exact: true }).click();
   await saved;

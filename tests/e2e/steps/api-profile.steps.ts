@@ -1,7 +1,8 @@
 import { expect, type APIResponse, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
-import { userWishlistDestinations, users } from "../../../src/db/schema";
+import { userCompanions, userLoyaltyNumbers, userWishlistDestinations, users } from "../../../src/db/schema";
+import { decryptField, isEncryptedField } from "../../../src/lib/field-encryption";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Given, Then, When } from "../fixtures";
@@ -12,6 +13,8 @@ interface ProfileApiState {
   name: string;
   otherUsername?: string;
   responses: APIResponse[];
+  foreignRows?: Awaited<ReturnType<typeof readForeignRows>>;
+  documentCompanionId?: string;
 }
 const states = new WeakMap<Page, ProfileApiState>();
 function state(page: Page): ProfileApiState {
@@ -146,4 +149,139 @@ Then("both profile API answers are the same 200 response", async ({ page }) => {
 
 Then("my stored name is the change made between the two requests", async ({ page }) => {
   expect((await storedUser(state(page).userId)).name).toBe("Changed Between");
+});
+
+Then(
+  "the {string} browser's profile API answers {int} with code {string}",
+  async ({ policyApp }, label: string, status: number, code: string) => {
+    const page = policyApp.browser(label);
+    const response = await page.request.get("/api/v1/me", {
+      headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+      maxRedirects: 0,
+    });
+    expect(response.status()).toBe(status);
+    expect((await response.json()).error.code).toBe(code);
+  }
+);
+
+async function readForeignRows(ids: { loyalty: string; wishlist: string; companion: string }) {
+  return withE2EDb(async (database) => {
+    const [loyalty] = await database.select().from(userLoyaltyNumbers).where(eq(userLoyaltyNumbers.id, ids.loyalty));
+    const [wishlist] = await database
+      .select()
+      .from(userWishlistDestinations)
+      .where(eq(userWishlistDestinations.id, ids.wishlist));
+    const [companion] = await database.select().from(userCompanions).where(eq(userCompanions.id, ids.companion));
+    return { loyalty, wishlist, companion };
+  });
+}
+
+Given("another user owns a loyalty number, wishlist destination and companion", async ({ page, scenario }) => {
+  const { user } = await scenario.materialize({
+    user: {
+      setCurrent: false,
+      overrides: {
+        loyaltyNumbers: [{ programName: "Foreign Air", memberNumber: "F-123", position: 0 }],
+        companions: [{ name: "Foreign Companion", age: 37, position: 0 }],
+      },
+    },
+  });
+  const userId = user!.id;
+  state(page).foreignRows = await withE2EDb(async (database) => {
+    const [loyalty] = await database.select().from(userLoyaltyNumbers).where(eq(userLoyaltyNumbers.userId, userId));
+    const [wishlist] = await database
+      .insert(userWishlistDestinations)
+      .values({ userId, name: "Foreign Destination", position: 0 })
+      .returning();
+    const [companion] = await database.select().from(userCompanions).where(eq(userCompanions.userId, userId));
+    return { loyalty, wishlist, companion };
+  });
+});
+
+When("I attempt to edit the foreign companion and delete the foreign collection entries", async ({ page }) => {
+  const current = state(page);
+  const { loyalty, wishlist, companion } = current.foreignRows!;
+  const client = await apiClient(page);
+  current.responses.push(
+    await client.patch(`/api/v1/me/companions/${companion.id}`, {
+      headers: writeHeaders(page),
+      data: { name: "Changed by stranger", age: 38 },
+    })
+  );
+  const [afterPatch] = await withE2EDb((database) =>
+    database.select().from(userCompanions).where(eq(userCompanions.id, companion.id))
+  );
+  expect(afterPatch, "Foreign companion row immediately after PATCH").toEqual(companion);
+  for (const path of [
+    `/api/v1/me/loyalty-numbers/${loyalty.id}`,
+    `/api/v1/me/wishlist/${wishlist.id}`,
+    `/api/v1/me/companions/${companion.id}`,
+  ]) {
+    current.responses.push(await client.delete(path, { headers: writeHeaders(page), data: {} }));
+  }
+});
+
+Then("the foreign companion edit answers 404 and the deletions answer 204", async ({ page }) => {
+  expect(state(page).responses.map((response) => response.status())).toEqual([404, 204, 204, 204]);
+});
+
+Then("the foreign collection rows retain their values and owners", async ({ page }) => {
+  const before = state(page).foreignRows!;
+  const after = await readForeignRows({
+    loyalty: before.loyalty.id,
+    wishlist: before.wishlist.id,
+    companion: before.companion.id,
+  });
+  expect(after.loyalty, "Foreign loyalty row after deletion").toEqual(before.loyalty);
+  expect(after.wishlist, "Foreign wishlist row after deletion").toEqual(before.wishlist);
+  expect(after.companion, "Foreign companion row after edit and deletion").toEqual(before.companion);
+});
+
+const userDocuments = { passportNumber: "SYNTH-OWNER", knownTravelerNumber: "900000011" };
+const companionDocuments = { passportNumber: "SYNTH-COMPANION", knownTravelerNumber: "900000022" };
+
+When("I save synthetic user and companion travel document numbers through the profile API", async ({ page }) => {
+  await patchProfile(page, userDocuments);
+  expect(state(page).responses.at(-1)!.status()).toBe(200);
+  const id = randomUUID();
+  const response = await (
+    await apiClient(page)
+  ).post("/api/v1/me/companions", {
+    headers: writeHeaders(page),
+    data: { id, name: "Document Companion", ...companionDocuments },
+  });
+  expect(response.status()).toBe(200);
+  state(page).documentCompanionId = id;
+});
+
+Then(
+  "the stored user and companion document numbers are ciphertext that decrypts to the original values",
+  async ({ page }) => {
+    const current = state(page);
+    const [user] = await withE2EDb((database) => database.select().from(users).where(eq(users.id, current.userId)));
+    const [companion] = await withE2EDb((database) =>
+      database.select().from(userCompanions).where(eq(userCompanions.id, current.documentCompanionId!))
+    );
+    expect(companion.userId).toBe(current.userId);
+    for (const [entity, row, originals] of [
+      ["User", user, userDocuments],
+      ["Companion", companion, companionDocuments],
+    ] as const) {
+      for (const field of ["passportNumber", "knownTravelerNumber"] as const) {
+        expect(isEncryptedField(row[field] ?? ""), `${entity} ${field} must be encrypted`).toBe(true);
+        expect(decryptField(row[field]!)).toBe(originals[field]);
+      }
+    }
+  }
+);
+
+Then("my profile and companion include the original document numbers", async ({ page }) => {
+  const current = state(page);
+  const response = current.responses.at(-1)!;
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject(userDocuments);
+  expect(body.companions).toEqual(
+    expect.arrayContaining([expect.objectContaining({ id: current.documentCompanionId, ...companionDocuments })])
+  );
 });
