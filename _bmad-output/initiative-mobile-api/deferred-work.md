@@ -537,11 +537,9 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/story-refactor-sweep-plan.md`
   summary: Preserve dirty tracking for preference edits made while a save is pending.
   evidence: Save success clears the section's dirty flag while other controls remain editable. The same callback existed before story 9.5.
+  completed: Story 9.5 now compares edits made in flight with the submitted draft and saves any remaining changes separately.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/story-refactor-sweep-plan.md`
   summary: Prevent selecting a warning threshold that leaves no valid danger threshold.
   evidence: A 100% warning clamps danger to 100%, and the service rejects equal thresholds. This option existed before story 9.5.
-
-- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/story-refactor-sweep-plan.md`
-  summary: Refresh the photo editor when a later server prop carries a different avatar.
-  evidence: The previous identity component also initialized photo state once, so an external avatar update can leave the editor preview stale.
+  completed: Story 9.5 caps Warning at 90%. Danger can still reach 100%.

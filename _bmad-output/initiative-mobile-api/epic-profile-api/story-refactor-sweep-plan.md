@@ -57,19 +57,21 @@ Stories 9.2–9.4 recorded dispositions in their existing triage logs. See [9.2 
 
 ## Plan Change Log
 
+- Follow-up on the existing story branch. Compare the latest edit with the confirmed draft after Save and cap the warning menu at 90%. The avatar refresh finding was dropped at the owner's direction.
+
 ## Review Triage Log
 
 | Lens and finding | Verdict and disposition | Evidence |
 | --- | --- | --- |
-| Blind Hunter, pending save clears dirty state | Medium, deferred | The baseline calls `onDirtyChange(false)` on success while controls remain editable. |
-| Blind Hunter, 100% warning threshold | Medium, deferred | The baseline exposes 100% and clamps danger to 100%. The service rejects warning greater than or equal to danger. |
+| Blind Hunter, pending save clears dirty state | Medium, resolved | Save now compares the confirmed draft with the latest draft and keeps newer edits dirty. |
+| Blind Hunter, 100% warning threshold | Medium, resolved | The largest Warning option is 90%, and Danger can reach 100%. |
 | Blind Hunter, date and distance assertions | Low, rejected | The baseline uses these same assertions. Controlled toggle options emit supported values, and unmatched persisted values are omitted from a sparse PATCH. |
 | Blind Hunter, clearing a walk threshold | Medium, patched | Added a component assertion for the explicit null payload. |
 | Blind Hunter, saving after partial reversion | Low, patched | Added an assertion that the restored field is omitted. |
-| Blind Hunter, avatar state on prop refresh | Low, deferred | The identity component already initialized local photo state once. A later prop change does not reset that state. |
+| Blind Hunter, avatar state on prop refresh | Low, dropped | The owner declined this change. |
 | Blind Hunter, passport test boundary | Low, rejected | The supplied picker and service tests verify the two boundaries and PassportSection's clear-to-null implementation is directly traceable. This finding asks to change the recorded plan evidence. |
-| Edge Case Hunter, 100% warning threshold | Medium, deferred | Existing control, clamp and validation behavior match the baseline. |
-| Edge Case Hunter, pending save clears dirty state | Medium, deferred | Existing success callback clears the dirty flag regardless of later edits. |
+| Edge Case Hunter, 100% warning threshold | Medium, resolved | The warning menu excludes 100%, and the adjusted danger threshold persists. |
+| Edge Case Hunter, pending save clears dirty state | Medium, resolved | A component test verifies edits made while saving remain dirty until the next successful save. |
 | Verification Gap, clearing a walk threshold | Medium, patched | Selecting Off now has a test asserting `walkThresholdMeters: null`. |
 | Verification Gap, danger-only save | Medium, patched | The danger-only case now asserts both values in the PATCH. |
 
@@ -82,3 +84,5 @@ The independent intent-audit launch hit the agent limit. The lead checked alignm
 - Run build-validator after targeted checks. Record lint, TypeScript, production build, coverage, and affected E2E outcomes.
 
 **Build-validator result:** PASS for lint, TypeScript, production build, coverage, and affected Playwright. Coverage passed 8,953 tests with 98.47% lines, 97.92% functions, and 94.83% branches. Affected Playwright passed all 37 scenarios. Targeted Vitest passed all 367 tests.
+
+**Follow-up build-validator result:** PASS for lint, TypeScript, production build, coverage, and affected Playwright. All 32 targeted component tests and all 79 affected scenarios passed. Coverage passed on retry with 8,954 tests, 98.47% lines, 97.92% functions, and 94.83% branches. The first coverage run failed an unchanged trip-notes focus assertion.

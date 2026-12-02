@@ -161,6 +161,28 @@ describe("ProfilePreferencesSection", () => {
     );
   });
 
+  it("keeps edits made during a save dirty and submits only the remaining change", async () => {
+    const response = Promise.withResolvers<Awaited<ReturnType<typeof api>>>();
+    vi.mocked(api).mockReturnValueOnce(response.promise);
+    const onDirtyChange = vi.fn();
+    render(<ProfilePreferencesSection user={mockUser} onDirtyChange={onDirtyChange} />);
+    const user = userEvent.setup();
+    const save = screen.getByRole("button", { name: "Save" });
+
+    await user.click(screen.getByRole("button", { name: "Day/Month" }));
+    await user.click(save);
+    await user.click(screen.getByRole("button", { name: "metric" }));
+    response.resolve({ name: null, username: "test" });
+
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    await user.click(save);
+    await waitFor(() =>
+      expect(api).toHaveBeenLastCalledWith(updateProfile, { params: {}, body: { distanceUnit: "metric" } })
+    );
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+  });
+
   it("saves graphic cover type patch", async () => {
     render(<ProfilePreferencesSection user={mockUser} />);
     await userEvent.click(screen.getByRole("button", { name: "Graphic" }));
@@ -267,12 +289,21 @@ describe("ProfilePreferencesSection", () => {
     expect(disabledOption).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("changing warning threshold auto-adjusts danger when invalid", async () => {
+  it("caps warning at 90% and saves the adjusted danger at 100%", async () => {
     render(<ProfilePreferencesSection user={mockUser} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("combobox", { name: "Warning %" }));
-    await user.click(await screen.findByRole("option", { name: "90%" }));
+    const maxWarning = await screen.findByRole("option", { name: "90%" });
+    expect(screen.queryByRole("option", { name: "100%" })).not.toBeInTheDocument();
+    await user.click(maxWarning);
     expect(screen.getByRole("combobox", { name: "Danger %" })).toHaveTextContent(/^100/);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, {
+        params: {},
+        body: { warningThreshold: 90, dangerThreshold: 100 },
+      })
+    );
   });
 
   it("Save enabled after changing warning threshold", async () => {

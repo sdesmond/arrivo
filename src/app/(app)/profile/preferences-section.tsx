@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { CurrencyPicker } from "@/components/arrivo/currency-picker";
 import { Section, Field } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
@@ -16,8 +16,8 @@ import type { UserProfile } from "@/data/types";
 
 const THRESHOLD_OPTIONS = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 const THRESHOLD_FIELDS = [
-  { key: "warningThreshold", id: "pref-warning", label: "Warning %" },
-  { key: "dangerThreshold", id: "pref-danger", label: "Danger %" },
+  { key: "warningThreshold", id: "pref-warning", label: "Warning %", options: THRESHOLD_OPTIONS.slice(0, -1) },
+  { key: "dangerThreshold", id: "pref-danger", label: "Danger %", options: THRESHOLD_OPTIONS },
 ] as const;
 const METERS_PER_FOOT = 0.3048;
 const IMPERIAL_WALK_THRESHOLDS = [200, 400, 800, 1600].map((feet) => ({
@@ -83,23 +83,24 @@ function buildPreferencePatch(saved: PreferenceDraft, draft: PreferenceDraft): P
 }
 
 export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePreferencesSectionProps) {
-  const saved = savedPreferences(user);
+  const [confirmed, setConfirmed] = useState<{ user: UserProfile; draft: PreferenceDraft }>();
+  const saved = confirmed?.user === user ? confirmed.draft : savedPreferences(user);
   const [draft, setDraft] = useState(saved);
+  const latestDraft = useRef(draft);
   const { mutate: saveProfile, isPending } = useApiMutation(updateProfile);
   const { distanceUnit, walkThresholdMeters, warningThreshold, dangerThreshold } = draft;
   const patch = buildPreferencePatch(saved, draft);
+
   function updateDraft(changes: Partial<PreferenceDraft>) {
-    const next = { ...draft, ...changes };
-    if (Object.keys(buildPreferencePatch(draft, next)).length === 0) return;
+    const next = { ...latestDraft.current, ...changes };
+    if (Object.keys(buildPreferencePatch(latestDraft.current, next)).length === 0) return;
+    latestDraft.current = next;
     setDraft(next);
     onDirtyChange?.(Object.keys(buildPreferencePatch(saved, next)).length > 0);
   }
 
   function handleThresholdChange(key: (typeof THRESHOLD_FIELDS)[number]["key"], next: number) {
-    if (key === "dangerThreshold") {
-      updateDraft({ dangerThreshold: next });
-      return;
-    }
+    if (key === "dangerThreshold") return updateDraft({ dangerThreshold: next });
     if (next === warningThreshold) return;
     updateDraft({
       warningThreshold: next,
@@ -108,7 +109,12 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
   }
 
   function handleSave() {
-    void saveProfile({ params: {}, body: patch }, { onSuccess: () => onDirtyChange?.(false) });
+    void saveProfile({ params: {}, body: patch }, { onSuccess: confirmSave });
+  }
+
+  function confirmSave() {
+    setConfirmed({ user, draft });
+    onDirtyChange?.(Object.keys(buildPreferencePatch(draft, latestDraft.current)).length > 0);
   }
 
   const walkThresholdOptions = distanceUnit === "imperial" ? IMPERIAL_WALK_THRESHOLDS : METRIC_WALK_THRESHOLDS;
@@ -133,7 +139,6 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           ))}
         </ToggleGroup>
       </Field>
-
       <Field label="Currency">
         <CurrencyPicker
           currencyOptions={CURRENCY_OPTIONS}
@@ -141,7 +146,6 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           onChange={(value) => updateDraft({ currency: value })}
         />
       </Field>
-
       <Field label="Distance units">
         <ToggleGroup
           aria-label="Distance units"
@@ -155,7 +159,6 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           ))}
         </ToggleGroup>
       </Field>
-
       <Field label="Default trip cover type">
         <ToggleGroup
           aria-label="Default trip cover type"
@@ -169,17 +172,16 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           ))}
         </ToggleGroup>
       </Field>
-
       <Section title="Budget">
         <div className="flex gap-3">
-          {THRESHOLD_FIELDS.map(({ key, id, label }) => (
+          {THRESHOLD_FIELDS.map(({ key, id, label, options }) => (
             <Field key={id} label={label} htmlFor={id}>
               <Select value={String(draft[key])} onValueChange={(value) => handleThresholdChange(key, Number(value))}>
                 <SelectTrigger id={id} className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {THRESHOLD_OPTIONS.map((value) => (
+                  {options.map((value) => (
                     <SelectItem
                       key={value}
                       value={String(value)}
@@ -194,7 +196,6 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           ))}
         </div>
       </Section>
-
       <Section title="Getting Around">
         <Field label="Default transit mode">
           <ToggleGroup
@@ -213,7 +214,6 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
             ))}
           </ToggleGroup>
         </Field>
-
         <Field label="Walk if closer than" htmlFor="pref-walk-threshold">
           <Select
             value={walkThresholdMeters === null ? "off" : String(walkThresholdMeters)}
@@ -238,7 +238,6 @@ export function ProfilePreferencesSection({ user, onDirtyChange }: ProfilePrefer
           </Select>
         </Field>
       </Section>
-
       <div className="flex items-center justify-end gap-3">
         <Button size="sm" onClick={handleSave} loading={isPending} disabled={Object.keys(patch).length === 0}>
           Save

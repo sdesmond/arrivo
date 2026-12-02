@@ -108,6 +108,28 @@ When("I set the walk threshold to {string}", async ({ page }, threshold: string)
   await page.getByRole("option", { name: threshold }).click();
 });
 
+When("I choose the highest budget warning threshold", async ({ page }) => {
+  await page.getByRole("combobox", { name: "Warning %" }).click();
+  const maxWarning = page.getByRole("option", { name: "90%", exact: true });
+  await expect(maxWarning).toBeVisible();
+  await expect(page.getByRole("option", { name: "100%", exact: true })).toHaveCount(0);
+  await maxWarning.click();
+});
+
+Then(
+  "the budget thresholds should be {string} warning and {string} danger",
+  async ({ page }, warning: string, danger: string) => {
+    for (const [label, value] of [
+      ["Warning %", warning],
+      ["Danger %", danger],
+    ]) {
+      await page.getByRole("combobox", { name: label }).click();
+      await expect(page.getByRole("option", { name: value, exact: true })).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("Escape");
+    }
+  }
+);
+
 Then("the transit mode should show {string}", async ({ page }, mode: string) => {
   await expect(page.getByRole("button", { name: mode, exact: true })).toHaveAttribute("aria-pressed", "true");
 });
