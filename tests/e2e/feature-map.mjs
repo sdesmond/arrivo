@@ -909,11 +909,17 @@ export const FEATURE_MAP = [
   entry("api-profile", [
     "src/app/api/v1/me/route.ts",
     "src/app/api/v1/me/avatar/route.ts",
+    "src/app/api/v1/me/loyalty-numbers/**",
+    "src/app/api/v1/me/wishlist/**",
+    "src/app/api/v1/me/companions/**",
     "src/lib/api/contract/profile.ts",
     "src/lib/services/profile.ts",
     "src/lib/services/profile-avatar.ts",
+    "src/lib/services/profile-lists.ts",
+    "src/lib/services/companions.ts",
     "src/lib/queries.ts",
     "tests/e2e/anonymous-api.ts",
+    "tests/e2e/steps/api-profile.steps.ts",
   ]),
   entry("preferences-cover-type", [
     "src/app/(app)/profile/preferences-section.tsx",
@@ -929,6 +935,7 @@ export const FEATURE_MAP = [
   ]),
   entry("profile", [
     ...PASSWORD_RULES,
+    "tests/e2e/steps/profile.steps.ts",
     "src/app/(app)/profile/**",
     "src/app/api/v1/me/route.ts",
     "src/app/api/v1/me/avatar/route.ts",

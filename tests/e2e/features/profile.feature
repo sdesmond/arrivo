@@ -1,6 +1,48 @@
 @feat:profile
 Feature: User profile page
 
+  Scenario: Migrated profile changes persist exclusively through v1
+    Given I am on the profile page
+    And I track profile mutation requests
+    When I update my name to "Migration Profile"
+    And I save my Account details
+    And I upload a profile photo
+    And I navigate to the Traveler section
+    And I enter passport number "MIGRATION-01" and known traveler number "900001234"
+    And I save my travel documents
+    And I add the loyalty number "MIG-1234" for "Migration Air"
+    And I add a wishlist destination named "Oslo"
+    And I navigate to the Companions section
+    And I add a companion named "Migration Companion"
+    And I expand the companion "Migration Companion"
+    And I set the companion age to 41 and save
+    And I reload the page
+    Then my name "Migration Profile" should appear in the sidebar
+    And my profile photo should be shown on the profile page
+    When I navigate to the Traveler section
+    Then my travel document fields should show "MIGRATION-01" and "900001234"
+    And the Traveler section should show "MIG-1234"
+    And the Traveler section should show "Oslo"
+    When I navigate to the Companions section
+    And I expand the companion "Migration Companion"
+    Then the companion age should be "41"
+    When I remove the companion "Migration Companion"
+    And I navigate to the Traveler section
+    And I remove the loyalty number for "Migration Air"
+    And I remove the wishlist destination "Oslo"
+    And I navigate to the Account section
+    And I remove my profile photo
+    And I reload the page
+    Then my initials should be shown instead of a profile photo
+    When I navigate to the Traveler section
+    Then the Traveler section should show "TA-123456"
+    And the Traveler section should not show "MIG-1234"
+    And the Traveler section should not show "Oslo"
+    When I navigate to the Companions section
+    Then I should see the companion "Alex Companion"
+    And the companion "Migration Companion" should not be visible
+    And the migrated profile requests should use only their expected v1 mutations
+
   Scenario: Navigate to profile from sidebar
     Given I am signed in
     When I click the user area in the sidebar

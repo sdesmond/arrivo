@@ -22,6 +22,32 @@ describe("feature-map consistency", async () => {
     .map((name) => name.replace(/\.feature$/, ""));
   const mappedTags = new Set(FEATURE_MAP.map((feature) => feature.tag));
 
+  it.each([
+    [
+      "src/app/api/v1/me",
+      [
+        "/route.ts",
+        "/avatar/route.ts",
+        "/loyalty-numbers/route.ts",
+        "/loyalty-numbers/[id]/route.ts",
+        "/wishlist/route.ts",
+        "/wishlist/[id]/route.ts",
+        "/companions/route.ts",
+        "/companions/[id]/route.ts",
+      ],
+      ["@feat:api-profile", "@feat:profile"],
+    ],
+    ["tests/e2e/steps", ["/api-profile.steps.ts"], ["@feat:api-profile"]],
+    ["tests/e2e/steps", ["/profile.steps.ts"], ["@feat:profile"]],
+  ])("selects profile tags for %s %j", (prefix, paths, requiredTags) => {
+    for (const path of paths) {
+      expect(
+        mapChangedFilesToTags([prefix + path], { FEATURE_MAP, SHARED_GLOBS, IGNORE_GLOBS }),
+        prefix + path
+      ).toEqual({ mode: "tags", tags: expect.arrayContaining(requiredTags) });
+    }
+  });
+
   it("maps template lifecycle runtime to API scenarios", () => {
     const feature = FEATURE_MAP.find((candidate) => candidate.tag === "@feat:api");
     for (const path of [
