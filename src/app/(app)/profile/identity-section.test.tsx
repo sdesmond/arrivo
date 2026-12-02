@@ -224,6 +224,17 @@ describe("ProfileIdentitySection — profile photo", () => {
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
   });
 
+  it("updates fallback initials as the display name changes without mutating the photo", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ProfileIdentitySection user={baseUser} />);
+
+    expect(screen.getByText("A")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Name"), " Smith");
+
+    expect(screen.getByText("AS")).toBeInTheDocument();
+    expect(vi.mocked(api)).not.toHaveBeenCalled();
+  });
+
   it("shows the photo with Replace and Remove buttons when one is set", () => {
     const { container } = render(<ProfileIdentitySection user={photoUser} />);
 

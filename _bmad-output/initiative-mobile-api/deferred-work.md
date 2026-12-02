@@ -532,3 +532,16 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/story-edit-profile-fields-through-the-api-plan.md`
   summary: Split `preferences-section.tsx` (~394 lines) and `identity-section.tsx` (~269 lines) below the ~250-line component guideline.
   evidence: plan-reviewer flagged both as oversized; story 9.1 only swapped the save call, so splitting was out of scope.
+  completed: 2026-12-02 in story 9.5. Preferences use a typed draft and sparse PATCH builder. Identity delegates photo preview, mutations, and focus restoration to the route-local photo editor. Both original components are below 250 lines.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/story-refactor-sweep-plan.md`
+  summary: Preserve dirty tracking for preference edits made while a save is pending.
+  evidence: Save success clears the section's dirty flag while other controls remain editable. The same callback existed before story 9.5.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/story-refactor-sweep-plan.md`
+  summary: Prevent selecting a warning threshold that leaves no valid danger threshold.
+  evidence: A 100% warning clamps danger to 100%, and the service rejects equal thresholds. This option existed before story 9.5.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/story-refactor-sweep-plan.md`
+  summary: Refresh the photo editor when a later server prop carries a different avatar.
+  evidence: The previous identity component also initialized photo state once, so an external avatar update can leave the editor preview stale.
