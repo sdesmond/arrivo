@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CoverType, TransitMode, type UserProfile } from "@/data/types";
+import { CoverType, TransitMode, type LoyaltyNumber, type UserProfile, type WishlistDestination } from "@/data/types";
 import { validateUsername } from "@/lib/username";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/utils";
 import { FIELD_LIMITS, isValidIsoDate, MAX_WALK_THRESHOLD_METERS, overLimitMessage } from "@/lib/validation-limits";
@@ -87,4 +87,49 @@ export const removeAvatar = defineEndpoint<{ image: null }>()({
   path: "/api/v1/me/avatar",
   params: z.object({}),
   body: z.strictObject({}),
+});
+
+const required = (message: string, label: string, max: number) =>
+  z.string().trim().min(1, message).max(max, overLimitMessage(label, max));
+const listItemParams = z.object({ id: z.uuid().toLowerCase() });
+
+/** Adds a loyalty number under the client id, last in the list. A retry of the same id and content returns the row. */
+export const addLoyaltyNumber = defineEndpoint<LoyaltyNumber>()({
+  method: "POST",
+  path: "/api/v1/me/loyalty-numbers",
+  params: z.object({}),
+  body: z.strictObject({
+    id: z.uuid().toLowerCase(),
+    programName: required("Program name is required.", "Program name", FIELD_LIMITS.loyaltyProgram),
+    memberNumber: required("Member number is required.", "Member number", FIELD_LIMITS.loyaltyNumber),
+  }),
+});
+
+/** An already-absent or foreign id is a quiet 204, so the answer never shows who owns an id. */
+export const deleteLoyaltyNumber = defineEndpoint<void>()({
+  method: "DELETE",
+  path: "/api/v1/me/loyalty-numbers/:id",
+  params: listItemParams,
+  body: z.strictObject({}),
+  status: 204,
+});
+
+/** Adds a wishlist destination under the client id, last in the list. A retry of the same id and content returns the row. */
+export const addWishlistDestination = defineEndpoint<WishlistDestination>()({
+  method: "POST",
+  path: "/api/v1/me/wishlist",
+  params: z.object({}),
+  body: z.strictObject({
+    id: z.uuid().toLowerCase(),
+    name: required("Destination name is required.", "Destination name", FIELD_LIMITS.wishlistDestination),
+  }),
+});
+
+/** An already-absent or foreign id is a quiet 204, so the answer never shows who owns an id. */
+export const deleteWishlistDestination = defineEndpoint<void>()({
+  method: "DELETE",
+  path: "/api/v1/me/wishlist/:id",
+  params: listItemParams,
+  body: z.strictObject({}),
+  status: 204,
 });

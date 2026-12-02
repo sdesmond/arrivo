@@ -550,15 +550,6 @@ export interface UpdateUserProfilePatch {
   dangerThreshold?: number;
 }
 
-export interface AddLoyaltyNumberInput {
-  programName: string;
-  memberNumber: string;
-}
-
-export interface AddWishlistDestinationInput {
-  name: string;
-}
-
 export interface Companion {
   id: string;
   name: string;
