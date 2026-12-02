@@ -91,15 +91,33 @@ it("declares a multipart PUT and a plain DELETE on /api/v1/me/avatar, both with 
 
 const id = "123E4567-E89B-12D3-A456-426614174000";
 
-it.each(["name", "passportNationality", "username"])("rejects embedded NUL in companion %s", (field) => {
-  const invalid = { [field]: "Ab\u0000cd" };
-  for (const result of [
-    addCompanion.body.safeParse({ id, name: "Alex", ...invalid }),
-    updateCompanion.body.safeParse(invalid),
-  ]) {
-    expect(result.success).toBe(false);
-    expect(result.error?.issues[0].path).toEqual([field]);
+it.each(["name", "passportNumber", "passportNationality", "knownTravelerNumber", "username"])(
+  "rejects embedded NUL in companion %s",
+  (field) => {
+    const invalid = { [field]: "Ab\u0000cd" };
+    for (const result of [
+      addCompanion.body.safeParse({ id, name: "Alex", ...invalid }),
+      updateCompanion.body.safeParse(invalid),
+    ]) {
+      expect(result.success).toBe(false);
+      expect(result.error?.issues[0].path).toEqual([field]);
+    }
   }
+);
+
+it.each([
+  ["name", (value: string) => updateProfile.body.safeParse({ name: value })],
+  ["passportNationality", (value: string) => updateProfile.body.safeParse({ passportNationality: value })],
+  ["passportNumber", (value: string) => updateProfile.body.safeParse({ passportNumber: value })],
+  ["knownTravelerNumber", (value: string) => updateProfile.body.safeParse({ knownTravelerNumber: value })],
+  ["programName", (value: string) => addLoyaltyNumber.body.safeParse({ id, programName: value, memberNumber: "1" })],
+  ["memberNumber", (value: string) => addLoyaltyNumber.body.safeParse({ id, programName: "Sky", memberNumber: value })],
+  ["name", (value: string) => addWishlistDestination.body.safeParse({ id, name: value })],
+])("rejects embedded NUL in profile, loyalty and wishlist %s", (field, parse) => {
+  const result = parse("Ab\u0000cd");
+  expect(result.success).toBe(false);
+  expect(result.error?.issues[0].path).toEqual([field]);
+  expect(result.error?.issues[0].message).toBe("Text must not contain a null character.");
 });
 
 it.each([
