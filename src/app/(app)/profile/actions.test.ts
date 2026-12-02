@@ -1,15 +1,10 @@
 // @vitest-environment node
-import { randomBytes } from "node:crypto";
 import { redirect } from "next/navigation";
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { decryptField, isEncryptedField } from "@/lib/field-encryption";
-
-const TEST_KEY = randomBytes(32).toString("base64");
-vi.stubEnv("DATA_ENCRYPTION_KEY", TEST_KEY);
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { mockReturning, mockWhere, mockSet, mockUpdate, mockRequireUser, mockTransaction, mockRevalidatePath } =
   vi.hoisted(() => {
-    const mockReturning = vi.fn().mockResolvedValue([{ id: "companion-1" }]);
+    const mockReturning = vi.fn().mockResolvedValue([{ username: "alice" }]);
     const mockWhere = vi.fn().mockResolvedValue(undefined);
     const mockSet = vi.fn().mockReturnValue({ where: mockWhere });
     const mockUpdate = vi.fn().mockReturnValue({ set: mockSet });
@@ -46,7 +41,6 @@ vi.mock("@/db/schema", () => ({
   trips: { tableName: "trips" },
   documents: { tableName: "documents" },
   invitations: { tableName: "invitations" },
-  userCompanions: {},
 }));
 
 // Conditions come back as plain tuples so tests can assert which rows a statement targeted.
@@ -139,165 +133,6 @@ import { changePassword, deleteAccount } from "./actions";
 import { AccountDeletionFailure, DEFAULT_PASSWORD_POLICY, LiveSyncEventType, TripDeletionAction } from "@/data/types";
 import type { DeletedAccountSummary } from "@/data/types";
 import { SIGN_IN_PASSWORD_MAX_LENGTH } from "@/lib/validation-limits";
-import { addCompanion, updateCompanion } from "./actions";
-
-interface RecordedInsert {
-  table: unknown;
-  values: unknown;
-}
-
-function createTransactionMock(selectResults: unknown[][]) {
-  const recordedInserts: RecordedInsert[] = [];
-  let selectIndex = 0;
-
-  const transaction = {
-    execute: vi.fn().mockResolvedValue([{ id: "user-1" }]),
-    insert: vi.fn((table: unknown) => ({
-      values: vi.fn(async (values: unknown) => {
-        recordedInserts.push({ table, values });
-      }),
-    })),
-    select: vi.fn(() => ({
-      from: vi.fn(() => ({
-        where: vi.fn(async () => selectResults[selectIndex++] ?? []),
-      })),
-    })),
-  };
-
-  return { recordedInserts, transaction };
-}
-
-describe("travel documents without DATA_ENCRYPTION_KEY", () => {
-  const NEEDS_KEY = "Saving travel documents needs DATA_ENCRYPTION_KEY set on the server.";
-
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.stubEnv("DATA_ENCRYPTION_KEY", "");
-    mockUpdate.mockReturnValue({ set: mockSet });
-    mockSet.mockReturnValue({ where: mockWhere });
-    mockWhere.mockReturnValue({ returning: mockReturning });
-    mockReturning.mockResolvedValue([{ id: "companion-1" }]);
-    mockRequireUser.mockResolvedValue({ id: "user-1" });
-  });
-
-  afterEach(() => vi.stubEnv("DATA_ENCRYPTION_KEY", TEST_KEY));
-
-  it("refuses to save a companion's known traveler number instead of failing", async () => {
-    await expect(updateCompanion("companion-1", { name: "Al", knownTravelerNumber: "K1" })).resolves.toEqual({
-      error: NEEDS_KEY,
-    });
-  });
-
-  it("still saves a companion when the travel documents are cleared", async () => {
-    await expect(updateCompanion("companion-1", { name: "Al" })).resolves.toEqual({});
-  });
-});
-
-describe("updateCompanion — passportExpiry validation, zero-row detection, exception safety", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockUpdate.mockReturnValue({ set: mockSet });
-    mockSet.mockReturnValue({ where: mockWhere });
-    mockWhere.mockReturnValue({ returning: mockReturning });
-    mockReturning.mockResolvedValue([{ id: "companion-1" }]);
-    mockRequireUser.mockResolvedValue({ id: "user-1" });
-  });
-
-  it("returns {} on successful update", async () => {
-    const result = await updateCompanion("companion-1", { name: "Alice" });
-    expect(result).toEqual({});
-  });
-
-  it("returns {} when passportExpiry is a valid YYYY-MM-DD date", async () => {
-    const result = await updateCompanion("companion-1", { passportExpiry: "2030-01-01" });
-    expect(result).toEqual({});
-  });
-
-  it("returns error when passportExpiry is not in YYYY-MM-DD format", async () => {
-    const result = await updateCompanion("companion-1", { passportExpiry: "01/01/2030" });
-    expect(result).toEqual({ error: "Passport expiry must be a valid date (YYYY-MM-DD)." });
-  });
-
-  it("returns error when passportExpiry is an impossible calendar date", async () => {
-    const result = await updateCompanion("companion-1", { passportExpiry: "2027-02-30" });
-    expect(result).toEqual({ error: "Passport expiry must be a valid date (YYYY-MM-DD)." });
-  });
-
-  it("returns error when passportExpiry is a free-form string", async () => {
-    const result = await updateCompanion("companion-1", { passportExpiry: "next year" });
-    expect(result).toEqual({ error: "Passport expiry must be a valid date (YYYY-MM-DD)." });
-  });
-
-  it("encrypts companion passport and known traveler numbers before writing", async () => {
-    await updateCompanion("companion-1", { name: "Alice", passportNumber: "P1", knownTravelerNumber: "K1" });
-    const written = mockSet.mock.calls[0][0];
-    expect(decryptField(written.passportNumber)).toBe("P1");
-    expect(isEncryptedField(written.passportNumber)).toBe(true);
-    expect(decryptField(written.knownTravelerNumber)).toBe("K1");
-    expect(isEncryptedField(written.knownTravelerNumber)).toBe(true);
-  });
-
-  it("returns not-found error when update affects zero rows", async () => {
-    mockReturning.mockResolvedValue([]);
-    const result = await updateCompanion("unknown-id", { name: "Alice" });
-    expect(result).toEqual({ error: "Companion not found." });
-  });
-
-  it("returns error when db.update throws", async () => {
-    mockReturning.mockRejectedValue(new Error("constraint violation"));
-    const result = await updateCompanion("companion-1", { name: "Alice" });
-    expect(result).toEqual({ error: "Something went wrong." });
-  });
-
-  it("returns error when companion name is empty", async () => {
-    const result = await updateCompanion("companion-1", { name: "" });
-    expect(result).toEqual({ error: "Companion name is required." });
-  });
-
-  it("returns error when companion name exceeds 50 chars", async () => {
-    const result = await updateCompanion("companion-1", { name: "x".repeat(51) });
-    expect(result).toEqual({ error: "Companion name must be 50 characters or fewer." });
-  });
-});
-
-describe("profile action transactions", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockRequireUser.mockResolvedValue({ id: "user-1" });
-  });
-
-  it("adds companions inside a transaction and returns success", async () => {
-    const { recordedInserts, transaction } = createTransactionMock([[{ count: 3 }], [{ nextPos: 7 }]]);
-    mockTransaction.mockImplementation(async (callback: (tx: typeof transaction) => Promise<void>) =>
-      callback(transaction)
-    );
-
-    const result = await addCompanion({ name: "Alice", age: 29 });
-
-    expect(result).toEqual({});
-    expect(transaction.execute).toHaveBeenCalledOnce();
-    expect(recordedInserts).toEqual([
-      {
-        table: expect.anything(),
-        values: { userId: "user-1", name: "Alice", age: 29, position: 7 },
-      },
-    ]);
-    expect(mockRevalidatePath).toHaveBeenCalledWith("/profile");
-  });
-
-  it("returns the companion cap error when the transaction detects 20 existing rows", async () => {
-    const { transaction } = createTransactionMock([[{ count: 20 }]]);
-    mockTransaction.mockImplementation(async (callback: (tx: typeof transaction) => Promise<void>) =>
-      callback(transaction)
-    );
-
-    const result = await addCompanion({ name: "Alice" });
-
-    expect(result).toEqual({ error: "Companion limit reached (20 maximum)." });
-    expect(mockRevalidatePath).not.toHaveBeenCalled();
-  });
-});
-
 describe("changePassword — throttling and session revocation", () => {
   beforeEach(() => {
     vi.clearAllMocks();

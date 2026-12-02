@@ -562,21 +562,6 @@ export interface Companion {
   position: number;
 }
 
-export interface AddCompanionInput {
-  name: string;
-  age?: number;
-}
-
-export interface UpdateCompanionPatch {
-  name?: string;
-  age?: number;
-  passportNumber?: string;
-  passportExpiry?: string;
-  passportNationality?: string;
-  knownTravelerNumber?: string;
-  username?: string;
-}
-
 export const ProfileSection = {
   traveler: "traveler",
   companions: "companions",

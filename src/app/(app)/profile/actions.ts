@@ -2,7 +2,7 @@
 
 import { requireUser } from "@/lib/auth-helpers";
 import { db } from "@/db";
-import { users, userCompanions, credentialAuthorizations, trustedDevices } from "@/db/schema";
+import { users, credentialAuthorizations, trustedDevices } from "@/db/schema";
 import { eq, and, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -16,30 +16,18 @@ import {
   type PasswordPolicy,
 } from "@/data/types";
 import { recordActivity } from "@/lib/activity";
-import { lockUserForUpdate } from "@/lib/server-action-locks";
 import { deleteOwnAccount } from "@/lib/account-deletion";
 import { runAccountDeletionEffects } from "@/lib/account-deletion-effects";
-import { TRAVEL_DOCUMENTS_NEED_KEY, travelDocumentsNeedKey } from "@/lib/services/profile";
 import {
   PASSWORD_BCRYPT_COST,
   PASSWORD_POLICY_UNAVAILABLE_ERROR,
   validatePasswordAgainstPolicy,
 } from "@/lib/password-policy";
 import { readPasswordPolicy } from "@/lib/password-policy-store";
-import {
-  FIELD_LIMITS,
-  isValidIsoDate,
-  isWithinSignInPasswordLimit,
-  MAX_COMPANION_AGE,
-  MAX_COMPANIONS,
-  overLimitMessage,
-} from "@/lib/validation-limits";
-import { encryptOptionalField } from "@/lib/field-encryption";
+import { isWithinSignInPasswordLimit } from "@/lib/validation-limits";
 import { accountTarget, checkThrottle, clearFailures, lockoutMessage, recordFailure } from "@/lib/auth-throttle";
 import { lockCurrentSecurityVersion } from "@/lib/session-version";
-import type { AddCompanionInput, UpdateCompanionPatch, DeleteAccountResult, TripDeletionChoice } from "@/data/types";
-
-const COMPANION_LIMIT_EXCEEDED = "CAP_EXCEEDED";
+import type { DeleteAccountResult, TripDeletionChoice } from "@/data/types";
 
 export async function changePassword({
   currentPassword,
@@ -107,100 +95,6 @@ export async function changePassword({
   }
   await signOut({ redirectTo: `/sign-in?notice=${SignInNotice.PasswordChanged}` });
   return {};
-}
-
-export async function addCompanion(input: AddCompanionInput): Promise<{ error?: string }> {
-  const session = await requireUser();
-  const userId = session.id!;
-
-  const trimmedName = input.name?.trim() ?? "";
-  if (!trimmedName) return { error: "Companion name is required." };
-  if (trimmedName.length > FIELD_LIMITS.companionName) {
-    return { error: overLimitMessage("Companion name", FIELD_LIMITS.companionName) };
-  }
-
-  try {
-    await db.transaction(async (transaction) => {
-      await lockUserForUpdate(transaction, userId);
-
-      const [{ count }] = await transaction
-        .select({ count: sql<number>`count(*)::int` })
-        .from(userCompanions)
-        .where(eq(userCompanions.userId, userId));
-      if (count >= MAX_COMPANIONS) {
-        throw new Error(COMPANION_LIMIT_EXCEEDED);
-      }
-
-      const [{ nextPos }] = await transaction
-        .select({ nextPos: sql<number>`coalesce(max(${userCompanions.position}), -1) + 1` })
-        .from(userCompanions)
-        .where(eq(userCompanions.userId, userId));
-
-      await transaction.insert(userCompanions).values({
-        userId,
-        name: trimmedName,
-        age: input.age ?? null,
-        position: nextPos,
-      });
-    });
-  } catch (error) {
-    if (error instanceof Error && error.message === COMPANION_LIMIT_EXCEEDED) {
-      return { error: `Companion limit reached (${MAX_COMPANIONS} maximum).` };
-    }
-    return { error: "Something went wrong." };
-  }
-  revalidatePath("/profile");
-  return {};
-}
-
-export async function updateCompanion(id: string, patch: UpdateCompanionPatch): Promise<{ error?: string }> {
-  const session = await requireUser();
-
-  const trimmedName = patch.name !== undefined ? patch.name.trim() : undefined;
-  if (trimmedName !== undefined) {
-    if (!trimmedName) return { error: "Companion name is required." };
-    if (trimmedName.length > FIELD_LIMITS.companionName) {
-      return { error: overLimitMessage("Companion name", FIELD_LIMITS.companionName) };
-    }
-  }
-  if (patch.age !== undefined && patch.age !== null) {
-    if (!Number.isInteger(patch.age) || patch.age < 0 || patch.age > MAX_COMPANION_AGE) {
-      return { error: `Age must be between 0 and ${MAX_COMPANION_AGE}.` };
-    }
-  }
-  if (patch.passportExpiry !== undefined && !isValidIsoDate(patch.passportExpiry)) {
-    return { error: "Passport expiry must be a valid date (YYYY-MM-DD)." };
-  }
-
-  if (travelDocumentsNeedKey(patch)) return { error: TRAVEL_DOCUMENTS_NEED_KEY };
-
-  let updated: { id: string }[];
-  try {
-    updated = await db
-      .update(userCompanions)
-      .set({
-        name: trimmedName,
-        age: patch.age ?? null,
-        passportNumber: encryptOptionalField(patch.passportNumber) ?? null,
-        passportExpiry: patch.passportExpiry ?? null,
-        passportNationality: patch.passportNationality ?? null,
-        knownTravelerNumber: encryptOptionalField(patch.knownTravelerNumber) ?? null,
-        username: patch.username ?? null,
-      })
-      .where(and(eq(userCompanions.id, id), eq(userCompanions.userId, session.id!)))
-      .returning({ id: userCompanions.id });
-  } catch {
-    return { error: "Something went wrong." };
-  }
-  if (updated.length === 0) return { error: "Companion not found." };
-  revalidatePath("/profile");
-  return {};
-}
-
-export async function deleteCompanion(id: string): Promise<void> {
-  const session = await requireUser();
-  await db.delete(userCompanions).where(and(eq(userCompanions.id, id), eq(userCompanions.userId, session.id!)));
-  revalidatePath("/profile");
 }
 
 const ACCOUNT_DELETION_STALE_MESSAGE = "Your shared trips changed. Review them and try again.";

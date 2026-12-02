@@ -20,6 +20,7 @@ export interface LoyaltyNumberSeed {
 export interface CompanionSeed {
   name: string;
   age: number;
+  passportNationality?: string;
   position: number;
 }
 
@@ -240,6 +241,7 @@ export const DEFAULT_USER_MOTHER: UserMother = {
     {
       name: "Alex Companion",
       age: 30,
+      passportNationality: "Canadian",
       position: 0,
     },
   ],

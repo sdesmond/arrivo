@@ -294,14 +294,50 @@ Then("I should see the companion {string}", async ({ page }, name: string) => {
 });
 
 When("I add a companion named {string}", async ({ page }, name: string) => {
-  await page.locator("#companion-name").fill(name);
-  await page.getByRole("button", { name: "Add" }).click();
-  await page.waitForTimeout(500);
+  const panel = page.getByRole("tabpanel", { name: "Companions" });
+  await panel.getByRole("textbox", { name: "Companion name" }).fill(name);
+  const added = waitForApiResponse(page, { method: "POST", path: "/api/v1/me/companions" });
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
+  await added;
 });
 
 When("I remove the companion {string}", async ({ page }, name: string) => {
+  const removed = waitForCompanionResponse(page, "DELETE");
   await page.getByRole("button", { name: `Remove ${name}` }).click();
-  await page.waitForTimeout(500);
+  await removed;
+});
+
+async function waitForCompanionResponse(page: Page, method: "PATCH" | "DELETE") {
+  const response = await page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === method && new URL(candidate.url()).pathname.startsWith("/api/v1/me/companions/")
+  );
+  expect(response.status()).toBe(method === "PATCH" ? 200 : 204);
+}
+
+When("I clear the companion age and save", async ({ page }) => {
+  const panel = page.getByRole("tabpanel", { name: "Companions" });
+  await panel.getByRole("spinbutton", { name: "Age" }).clear();
+  const saved = waitForCompanionResponse(page, "PATCH");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await saved;
+});
+
+Then("the companion age should be {string}", async ({ page }, age: string) => {
+  await expect(page.getByRole("tabpanel", { name: "Companions" }).getByRole("spinbutton", { name: "Age" })).toHaveValue(
+    age
+  );
+});
+
+When("I reload the profile page on the Companions section", async ({ page }) => {
+  await reloadPage(page);
+  await page.getByRole("tab", { name: "Companions" }).click();
+});
+
+Then("the companion age should be empty and nationality should be {string}", async ({ page }, nationality: string) => {
+  const panel = page.getByRole("tabpanel", { name: "Companions" });
+  await expect(panel.getByRole("spinbutton", { name: "Age" })).toHaveValue("");
+  await expect(panel.getByRole("textbox", { name: "Nationality" })).toHaveValue(nationality);
 });
 
 Then("the companion {string} should not be visible", async ({ page }, name: string) => {

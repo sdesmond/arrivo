@@ -282,7 +282,7 @@ Removes the profile photo and, after the change commits, its file. Body: `{}`. R
 
 ### POST /api/v1/me/loyalty-numbers
 
-**Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `LoyaltyNumber`
+**Auth** signed in Â· **`Idempotency-Key`** yes Â· **Success** `200` `LoyaltyNumber`
 
 Adds a loyalty number to the end of the caller's list. Body (strict): `id` (a client-chosen UUID, stored lowercased), `programName` (trimmed, required, at most 100 characters) and `memberNumber` (trimmed, required, at most 50). Answers with the row: `id`, `programName`, `memberNumber` and `position`. A blank or over-limit value returns 422 `validation_failed` with the message under `fields.programName` or `fields.memberNumber`, and writes nothing.
 
@@ -290,21 +290,43 @@ Follows the client id rules below: repeating the same `id` with the same content
 
 ### DELETE /api/v1/me/loyalty-numbers/:id
 
-**Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
+**Auth** signed in Â· **`Idempotency-Key`** yes Â· **Success** `204`
 
 Removes one of the caller's own loyalty numbers and remembers its `id` for 24 hours, so a late retry of the add cannot bring it back. Body: `{}`. An `id` that is absent, already deleted or owned by another user also returns 204 and changes nothing.
 
 ### POST /api/v1/me/wishlist
 
-**Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `WishlistDestination`
+**Auth** signed in Â· **`Idempotency-Key`** yes Â· **Success** `200` `WishlistDestination`
 
 Adds a destination to the end of the caller's wishlist. Body (strict): `id` (a client-chosen UUID, stored lowercased) and `name` (trimmed, required, at most 100 characters). Answers with the row: `id`, `name` and `position`. A blank or over-limit `name` returns 422 `validation_failed` with the message under `fields.name`, and writes nothing. The client id, retry and replay rules are the same as for `POST /api/v1/me/loyalty-numbers`.
 
 ### DELETE /api/v1/me/wishlist/:id
 
-**Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
+**Auth** signed in Â· **`Idempotency-Key`** yes Â· **Success** `204`
 
 Removes one of the caller's own wishlist destinations and remembers its `id` for 24 hours. Body: `{}`. An `id` that is absent, already deleted or owned by another user also returns 204 and changes nothing.
+
+### POST /api/v1/me/companions
+
+**Auth** signed in | **`Idempotency-Key`** yes | **Success** `200` `{ id }`
+
+Appends a companion at the next position. The strict JSON body requires a client-chosen UUID `id` (stored lowercased) and a trimmed `name` of 1â€“50 characters. Optional nullable fields are `age` (integer from 0 to 120), `passportNumber` (up to 20 characters), `passportExpiry` (valid date in `YYYY-MM-DD` format), `passportNationality` (up to 50 characters), `knownTravelerNumber` (up to 20 characters), and `username`. Blank optional text is treated as null. Invalid fields return 422 `validation_failed` with field details. A new companion beyond the limit of 20 returns 422.
+
+An existing ID with the same normalized content returns its ID even at the limit. An ID with different content or a deletion in the last 24 hours returns 409 `conflict`. A foreign ID returns 404 `not_found`. Keyed replay checks the current owner and returns 409 if the companion was removed or its content changed. Replay stores only the ID as the response.
+
+### PATCH /api/v1/me/companions/:id
+
+**Auth** signed in | **`Idempotency-Key`** yes | **Success** `200` `{ id }`
+
+Accepts the same fields and validation as POST, with every field optional and the ID supplied in the path. Omitted fields keep their values, explicit null clears a nullable field, and an empty JSON object checks ownership. Missing and foreign IDs return 404, including on keyed replay. The replay response contains only the ID.
+
+Both POST and PATCH encrypt passport and known traveler numbers on write. Saving a nonempty number without server-side field encryption configured returns 422 with a field error. Clearing either number requires no encryption key.
+
+### DELETE /api/v1/me/companions/:id
+
+**Auth** signed in | **`Idempotency-Key`** yes | **Success** `204`
+
+Accepts an empty JSON object. An owned companion is removed and its ID is recorded for 24 hours in the same transaction. Missing, previously deleted, and foreign IDs also return 204. Only an actual removal records a deletion.
 
 ## Trips
 
@@ -634,7 +656,7 @@ Body: `{ "tripId": "<uuid>" }`. Deletes the list and every item and section in i
 
 ### POST /api/v1/packing-templates
 
-**Auth** signed in ï¿½ **`Idempotency-Key`** yes ï¿½ **Success** `200` `PackingTemplate`
+**Auth** signed in Â· **`Idempotency-Key`** yes Â· **Success** `200` `PackingTemplate`
 
 Creates a packing template owned by the caller. Body (strict): `id` (a client-chosen UUID, required) and `name` (required, trimmed, at most 30 characters). A blank or over-limit name returns 422 `validation_failed` and writes nothing.
 
@@ -642,7 +664,7 @@ Repeating the same `id` with the same name returns the current template without 
 
 ### GET /api/v1/packing-templates
 
-**Auth** signed in ï¿½ **`Idempotency-Key`** no ï¿½ **Success** `200` `{ templates: PackingTemplate[] }`
+**Auth** signed in Â· **`Idempotency-Key`** no Â· **Success** `200` `{ templates: PackingTemplate[] }`
 
 No query fields. Returns only the caller's templates, ordered by name (case-insensitive), then creation time.
 

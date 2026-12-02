@@ -936,6 +936,8 @@ export const FEATURE_MAP = [
     "src/lib/services/profile.ts",
     "src/app/api/v1/me/loyalty-numbers/**",
     "src/app/api/v1/me/wishlist/**",
+    "src/app/api/v1/me/companions/**",
+    "src/lib/services/companions.ts",
     "src/lib/services/profile-avatar.ts",
     "src/lib/services/profile-lists.ts",
     "src/lib/clipboard.ts",

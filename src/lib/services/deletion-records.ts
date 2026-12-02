@@ -30,7 +30,8 @@ export type DeletionRecordResource =
   | "packing-template"
   | "packing-template-item"
   | "loyalty-number"
-  | "wishlist-destination";
+  | "wishlist-destination"
+  | "companion";
 
 /** Shown when a create reuses a deleted id. The client mints a new id on the 409, so doing it again creates. */
 const DELETED_MESSAGES: Record<DeletionRecordResource, string> = {
@@ -52,6 +53,7 @@ const DELETED_MESSAGES: Record<DeletionRecordResource, string> = {
   "packing-template-item": "This template item was deleted. Add it again to create a new one.",
   "loyalty-number": "This loyalty number was deleted. Add it again to create a new one.",
   "wishlist-destination": "This destination was deleted. Add it again to create a new one.",
+  companion: "This companion was deleted. Add it again to create a new one.",
 };
 
 function recordKey(resource: DeletionRecordResource, id: string): string {

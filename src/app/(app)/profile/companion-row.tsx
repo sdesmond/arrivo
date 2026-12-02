@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useTransition, useRef, useEffect } from "react";
+import { useState, useRef, useEffect } from "react";
 import { ChevronDown, ChevronUp, X, Copy } from "lucide-react";
 import { Field } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DatePicker } from "@/components/ui/date-picker";
-import { toast } from "sonner";
-import { updateCompanion, deleteCompanion } from "./actions";
-import type { Companion, UpdateCompanionPatch } from "@/data/types";
+import { updateCompanion, deleteCompanion } from "@/lib/api/contract/profile";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
+import type { Companion } from "@/data/types";
 import { copyToClipboard } from "@/lib/clipboard";
 import { FIELD_LIMITS, MAX_COMPANION_AGE, overLimitMessage } from "@/lib/validation-limits";
 
@@ -18,7 +18,10 @@ export interface CompanionRowProps {
 
 export function CompanionRow({ companion }: CompanionRowProps) {
   const [isExpanded, setIsExpanded] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const updating = useApiMutation(updateCompanion);
+  const removing = useApiMutation(deleteCompanion);
+  const isPending = updating.isPending || removing.isPending;
+  const [startingValues, setStartingValues] = useState(companion);
 
   const [name, setName] = useState(companion.name);
   const [age, setAge] = useState(companion.age?.toString() ?? "");
@@ -38,6 +41,15 @@ export function CompanionRow({ companion }: CompanionRowProps) {
   }, [isExpanded]);
 
   function handleExpand() {
+    if (isPending) return;
+    setStartingValues(companion);
+    setName(companion.name);
+    setAge(companion.age?.toString() ?? "");
+    setPassportNumber(companion.passportNumber ?? "");
+    setPassportExpiry(companion.passportExpiry);
+    setPassportNationality(companion.passportNationality ?? "");
+    setKnownTravelerNumber(companion.knownTravelerNumber ?? "");
+    setUsername(companion.username ?? "");
     setIsExpanded(true);
   }
 
@@ -52,66 +64,53 @@ export function CompanionRow({ companion }: CompanionRowProps) {
     }
   }
 
+  const parsedAge = age === "" ? null : Number(age);
+  const patch = {
+    ...(name.trim() !== startingValues.name.trim() && { name: name.trim() }),
+    ...(parsedAge !== (startingValues.age ?? null) && { age: parsedAge }),
+    ...(passportNumber.trim() !== (startingValues.passportNumber?.trim() ?? "") && {
+      passportNumber: passportNumber.trim() || null,
+    }),
+    ...(passportExpiry !== startingValues.passportExpiry && { passportExpiry: passportExpiry ?? null }),
+    ...(passportNationality.trim() !== (startingValues.passportNationality?.trim() ?? "") && {
+      passportNationality: passportNationality.trim() || null,
+    }),
+    ...(knownTravelerNumber.trim() !== (startingValues.knownTravelerNumber?.trim() ?? "") && {
+      knownTravelerNumber: knownTravelerNumber.trim() || null,
+    }),
+    ...(username.trim() !== (startingValues.username?.trim() ?? "") && { username: username.trim() || null }),
+  };
   const nameError =
-    name.trim().length > FIELD_LIMITS.companionName
-      ? overLimitMessage("Companion name", FIELD_LIMITS.companionName)
-      : null;
-
-  const parsedAge = age ? parseInt(age, 10) : null;
+    patch.name === ""
+      ? "Companion name is required."
+      : patch.name !== undefined && patch.name.length > FIELD_LIMITS.companionName
+        ? overLimitMessage("Companion name", FIELD_LIMITS.companionName)
+        : null;
   const ageError =
-    age !== "" && (parsedAge === null || isNaN(parsedAge) || parsedAge < 0 || parsedAge > 120)
-      ? "Age must be between 0 and 120."
+    patch.age != null && (!Number.isInteger(patch.age) || patch.age < 0 || patch.age > MAX_COMPANION_AGE)
+      ? `Age must be between 0 and ${MAX_COMPANION_AGE}.`
       : null;
-
   const passportNumberError =
-    passportNumber.length > FIELD_LIMITS.passportNumber
+    patch.passportNumber && patch.passportNumber.length > FIELD_LIMITS.passportNumber
       ? overLimitMessage("Passport number", FIELD_LIMITS.passportNumber)
       : null;
   const passportNationalityError =
-    passportNationality.length > FIELD_LIMITS.passportNationality
+    patch.passportNationality && patch.passportNationality.length > FIELD_LIMITS.passportNationality
       ? overLimitMessage("Nationality", FIELD_LIMITS.passportNationality)
       : null;
   const ktnError =
-    knownTravelerNumber.length > FIELD_LIMITS.knownTravelerNumber
+    patch.knownTravelerNumber && patch.knownTravelerNumber.length > FIELD_LIMITS.knownTravelerNumber
       ? overLimitMessage("Known traveler number", FIELD_LIMITS.knownTravelerNumber)
       : null;
-
   const hasError = !!(nameError || ageError || passportNumberError || passportNationalityError || ktnError);
-
-  const isDirty =
-    name.trim() !== companion.name ||
-    age !== (companion.age?.toString() ?? "") ||
-    passportNumber !== (companion.passportNumber ?? "") ||
-    passportExpiry !== (companion.passportExpiry ?? undefined) ||
-    passportNationality !== (companion.passportNationality ?? "") ||
-    knownTravelerNumber !== (companion.knownTravelerNumber ?? "") ||
-    username !== (companion.username ?? "");
+  const isDirty = Object.keys(patch).length > 0;
 
   function handleSave() {
-    startTransition(async () => {
-      const patch: UpdateCompanionPatch = {
-        name: name.trim() || companion.name,
-        age: age ? parseInt(age, 10) : undefined,
-        passportNumber: passportNumber || undefined,
-        passportExpiry: passportExpiry,
-        passportNationality: passportNationality || undefined,
-        knownTravelerNumber: knownTravelerNumber || undefined,
-        username: username || undefined,
-      };
-      const result = await updateCompanion(companion.id, patch);
-      if (result?.error) {
-        toast.error(result.error);
-        return;
-      }
-      setIsExpanded(false);
-      editButtonRef.current?.focus();
-    });
+    void updating.mutate({ params: { id: companion.id }, body: patch }, { onSuccess: handleCollapse });
   }
 
   function handleDelete() {
-    startTransition(async () => {
-      await deleteCompanion(companion.id);
-    });
+    void removing.mutate({ params: { id: companion.id }, body: {} });
   }
 
   return (
@@ -156,7 +155,7 @@ export function CompanionRow({ companion }: CompanionRowProps) {
       </div>
 
       {isExpanded && (
-        <div className="pb-3 flex flex-col gap-3">
+        <fieldset disabled={isPending} className="min-w-0 pb-3 flex flex-col gap-3">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Name" htmlFor={`companion-name-${companion.id}`} error={nameError ?? undefined}>
               <Input
@@ -223,6 +222,7 @@ export function CompanionRow({ companion }: CompanionRowProps) {
                 value={passportExpiry}
                 onChange={(value) => setPassportExpiry(value)}
                 placeholder="Passport expiry"
+                disabled={isPending}
               />
             </Field>
 
@@ -302,11 +302,16 @@ export function CompanionRow({ companion }: CompanionRowProps) {
             <Button size="sm" variant="ghost" onClick={handleCollapse} disabled={isPending}>
               Cancel
             </Button>
-            <Button size="sm" onClick={handleSave} loading={isPending} disabled={!isDirty || !name.trim() || hasError}>
+            <Button
+              size="sm"
+              onClick={handleSave}
+              loading={updating.isPending}
+              disabled={isPending || !isDirty || hasError}
+            >
               Save
             </Button>
           </div>
-        </div>
+        </fieldset>
       )}
     </div>
   );
