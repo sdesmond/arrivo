@@ -1,13 +1,16 @@
 import * as React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act } from "react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("./actions", () => ({
-  updateCompanion: vi.fn().mockResolvedValue(undefined),
-  deleteCompanion: vi.fn().mockResolvedValue(undefined),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { api, ApiClientError } from "@/lib/api/client";
+import { deleteCompanion, updateCompanion } from "@/lib/api/contract/profile";
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
 }));
@@ -64,6 +67,47 @@ const baseCompanion: Companion = {
   username: undefined,
   position: 0,
 };
+
+it("can save an unrelated change when legacy values would fail current validation", async () => {
+  const user = userEvent.setup();
+  render(
+    <CompanionRow
+      companion={{
+        ...baseCompanion,
+        name: " ",
+        age: 999,
+        passportNumber: "x".repeat(21),
+        knownTravelerNumber: "x".repeat(21),
+      }}
+    />
+  );
+  await user.click(screen.getByRole("button", { name: /^Edit/ }));
+  await user.type(screen.getByPlaceholderText("@username"), "alice");
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(api).toHaveBeenCalledWith(updateCompanion, { params: { id: "c1" }, body: { username: "alice" } });
+});
+
+it("disables every draft input during a pending edit and restores them after failure", async () => {
+  const user = userEvent.setup();
+  let rejectWrite: (error: Error) => void = () => undefined;
+  vi.mocked(api).mockImplementationOnce(
+    () =>
+      new Promise((_resolve, reject) => {
+        rejectWrite = reject;
+      })
+  );
+  const { container } = render(<CompanionRow companion={baseCompanion} />);
+  await user.click(screen.getByRole("button", { name: "Edit Alice Travel" }));
+  await user.type(screen.getByDisplayValue("Alice Travel"), "!");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  const inputs = container.querySelectorAll("input");
+  expect(inputs).toHaveLength(7);
+  for (const input of inputs) expect(input).toBeDisabled();
+  await act(async () => rejectWrite(new ApiClientError(500, "server_error", "Could not save.")));
+  for (const input of inputs) expect(input).toBeEnabled();
+  expect(screen.getByDisplayValue("Alice Travel!")).toBeInTheDocument();
+});
 
 describe("CompanionRow", () => {
   it("copies populated companion passport and known traveler numbers", async () => {
@@ -161,13 +205,12 @@ describe("CompanionRow", () => {
   });
 
   it("calls updateCompanion with patch on Save", async () => {
-    const { updateCompanion } = await import("./actions");
     const user = userEvent.setup();
     render(<CompanionRow companion={baseCompanion} />);
     await user.click(screen.getByRole("button", { name: /edit alice travel/i }));
     await user.type(screen.getByDisplayValue("Alice Travel"), "!");
     await user.click(screen.getByRole("button", { name: /^save$/i }));
-    expect(updateCompanion).toHaveBeenCalledWith("c1", expect.objectContaining({ name: "Alice Travel!" }));
+    expect(api).toHaveBeenCalledWith(updateCompanion, { params: { id: "c1" }, body: { name: "Alice Travel!" } });
   });
 
   it("keeps Save disabled until a field changes and disables it again when the change is reverted", async () => {
@@ -186,7 +229,6 @@ describe("CompanionRow", () => {
   });
 
   it("calls updateCompanion with updated expiry from DatePicker", async () => {
-    const { updateCompanion } = await import("./actions");
     const user = userEvent.setup();
     render(<CompanionRow companion={baseCompanion} />);
     await user.click(screen.getByRole("button", { name: /edit alice travel/i }));
@@ -194,15 +236,14 @@ describe("CompanionRow", () => {
     await user.clear(datePicker);
     await user.type(datePicker, "2031-12-31");
     await user.click(screen.getByRole("button", { name: /^save$/i }));
-    expect(updateCompanion).toHaveBeenCalledWith("c1", expect.objectContaining({ passportExpiry: "2031-12-31" }));
+    expect(api).toHaveBeenCalledWith(updateCompanion, { params: { id: "c1" }, body: { passportExpiry: "2031-12-31" } });
   });
 
   it("calls deleteCompanion when Remove button is clicked", async () => {
-    const { deleteCompanion } = await import("./actions");
     const user = userEvent.setup();
     render(<CompanionRow companion={baseCompanion} />);
     await user.click(screen.getByRole("button", { name: /remove alice travel/i }));
-    expect(deleteCompanion).toHaveBeenCalledWith("c1");
+    expect(api).toHaveBeenCalledWith(deleteCompanion, { params: { id: "c1" }, body: {} });
   });
 
   it("Save button is disabled when name is cleared", async () => {
@@ -215,15 +256,17 @@ describe("CompanionRow", () => {
   });
 
   it("shows toast error when updateCompanion returns an error", async () => {
-    const { updateCompanion } = await import("./actions");
     const { toast } = await import("sonner");
-    vi.mocked(updateCompanion).mockResolvedValueOnce({ error: "Companion name must be 50 characters or fewer." });
+    vi.mocked(api).mockRejectedValueOnce(new ApiClientError(422, "validation_failed", "Could not save companion."));
     const user = userEvent.setup();
     render(<CompanionRow companion={baseCompanion} />);
     await user.click(screen.getByRole("button", { name: /edit alice travel/i }));
     await user.type(screen.getByDisplayValue("Alice Travel"), "!");
     await user.click(screen.getByRole("button", { name: /^save$/i }));
-    expect(toast.error).toHaveBeenCalledWith("Companion name must be 50 characters or fewer.");
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not save companion."));
+    expect(screen.getByDisplayValue("Alice Travel!")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: "Edit Alice Travel" })).toHaveFocus();
   });
 
   it("shows name error and disables Save when name exceeds 50 chars (AC2)", async () => {
@@ -289,4 +332,17 @@ describe("CompanionRow", () => {
     fireEvent.change(passportInput, { target: { value: "A12345678" } });
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
+});
+
+it("sends zero and compares edits to the values when the form opened", async () => {
+  const user = userEvent.setup();
+  const { rerender } = render(<CompanionRow companion={baseCompanion} />);
+  await user.click(screen.getByRole("button", { name: "Edit Alice Travel" }));
+  expect(screen.getByDisplayValue("Alice Travel")).toHaveFocus();
+  rerender(<CompanionRow companion={{ ...baseCompanion, passportNationality: "Canadian" }} />);
+  const age = screen.getByDisplayValue("30");
+  await user.clear(age);
+  await user.type(age, "0");
+  await user.click(screen.getByRole("button", { name: "Save" }));
+  expect(api).toHaveBeenCalledWith(updateCompanion, { params: { id: "c1" }, body: { age: 0 } });
 });

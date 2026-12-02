@@ -89,5 +89,7 @@ describe("recordTripCascade", () => {
       expect(mocks.recordDeletions).toHaveBeenCalledWith(transaction, resource, [resource], "user-9");
     }
     expect(mocks.recordDeletions).toHaveBeenCalledWith(transaction, "document", ["document", "no-file"], "user-9");
+    expect(cascade.removed).not.toHaveProperty("companion");
+    expect(mocks.recordDeletions).not.toHaveBeenCalledWith(transaction, "companion", expect.anything(), "user-9");
   });
 });

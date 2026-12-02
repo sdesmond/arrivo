@@ -190,12 +190,26 @@ Feature: User profile page
     When I navigate to the Companions section
     And I add a companion named "Jordan Travel"
     Then I should see the companion "Jordan Travel"
+    When I reload the profile page on the Companions section
+    Then I should see the companion "Jordan Travel"
 
   Scenario: Delete a companion
     Given I am on the profile page
     When I navigate to the Companions section
     And I remove the companion "Alex Companion"
     Then the companion "Alex Companion" should not be visible
+    When I reload the profile page on the Companions section
+    Then the companion "Alex Companion" should not be visible
+
+  Scenario: Clear one companion field and preserve the others
+    Given I am on the profile page
+    When I navigate to the Companions section
+    And I expand the companion "Alex Companion"
+    Then the companion age should be "30"
+    When I clear the companion age and save
+    And I reload the profile page on the Companions section
+    And I expand the companion "Alex Companion"
+    Then the companion age should be empty and nationality should be "Canadian"
 
   Scenario: Changing my password signs out my other sessions
     Given I am on the profile page

@@ -18,7 +18,7 @@ import { recordDeletions, type DeletionRecordResource } from "./deletion-records
 // No `server-only` marker: account-deletion.ts reaches this module and the E2E steps load that file in plain Node.
 type TripCascadeResource = Exclude<
   DeletionRecordResource,
-  "trip" | "packing-template" | "packing-template-item" | "loyalty-number" | "wishlist-destination"
+  "trip" | "packing-template" | "packing-template-item" | "loyalty-number" | "wishlist-destination" | "companion"
 >;
 
 /** What deleting a trip removes besides the trip row: the rows' ids per resource, and the documents' files. */

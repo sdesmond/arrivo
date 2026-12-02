@@ -1,13 +1,16 @@
 import { expect, it } from "vitest";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/utils";
 import {
+  addCompanion,
   addLoyaltyNumber,
   addWishlistDestination,
   deleteLoyaltyNumber,
+  deleteCompanion,
   deleteWishlistDestination,
   getProfile,
   removeAvatar,
   updateProfile,
+  updateCompanion,
   uploadAvatar,
 } from "./profile";
 
@@ -87,6 +90,43 @@ it("declares a multipart PUT and a plain DELETE on /api/v1/me/avatar, both with 
 });
 
 const id = "123E4567-E89B-12D3-A456-426614174000";
+
+it.each(["name", "passportNationality", "username"])("rejects embedded NUL in companion %s", (field) => {
+  const invalid = { [field]: "Ab\u0000cd" };
+  for (const result of [
+    addCompanion.body.safeParse({ id, name: "Alex", ...invalid }),
+    updateCompanion.body.safeParse(invalid),
+  ]) {
+    expect(result.success).toBe(false);
+    expect(result.error?.issues[0].path).toEqual([field]);
+  }
+});
+
+it.each([
+  { name: " " },
+  { name: "x".repeat(51) },
+  { age: -1 },
+  { age: 121 },
+  { age: 1.5 },
+  { passportExpiry: "2026-02-30" },
+  { extra: true },
+])("rejects invalid companion fields %o", (fields) => {
+  expect(addCompanion.body.safeParse({ id, name: "Alex", ...fields }).success).toBe(false);
+  expect(updateCompanion.body.safeParse(fields).success).toBe(false);
+});
+
+it("normalizes create and preserves the distinction between omitted and cleared PATCH fields", () => {
+  expect(addCompanion.body.parse({ id, name: " Alex ", age: 0, passportNumber: " P1 " })).toEqual({
+    id: id.toLowerCase(),
+    name: "Alex",
+    age: 0,
+    passportNumber: "P1",
+  });
+  expect(updateCompanion.body.parse({ age: null, passportExpiry: null })).toEqual({ age: null, passportExpiry: null });
+  expect(updateCompanion.body.parse({})).toEqual({});
+  expect(updateCompanion.params.parse({ id }).id).toBe(id.toLowerCase());
+  expect(deleteCompanion.status).toBe(204);
+});
 
 it("declares the four list endpoints", () => {
   expect([addLoyaltyNumber.method, addLoyaltyNumber.path]).toEqual(["POST", "/api/v1/me/loyalty-numbers"]);

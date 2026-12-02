@@ -2,7 +2,13 @@ import { z } from "zod";
 import { CoverType, TransitMode, type LoyaltyNumber, type UserProfile, type WishlistDestination } from "@/data/types";
 import { validateUsername } from "@/lib/username";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/utils";
-import { FIELD_LIMITS, isValidIsoDate, MAX_WALK_THRESHOLD_METERS, overLimitMessage } from "@/lib/validation-limits";
+import {
+  FIELD_LIMITS,
+  isValidIsoDate,
+  MAX_COMPANION_AGE,
+  MAX_WALK_THRESHOLD_METERS,
+  overLimitMessage,
+} from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 
 /** The signed-in user's profile with loyalty numbers, wishlist and companions in position order. No credentials. */
@@ -92,6 +98,59 @@ export const removeAvatar = defineEndpoint<{ image: null }>()({
 const required = (message: string, label: string, max: number) =>
   z.string().trim().min(1, message).max(max, overLimitMessage(label, max));
 const listItemParams = z.object({ id: z.uuid().toLowerCase() });
+
+const nullableCompanionText = (schema: z.ZodString) =>
+  schema
+    .nullable()
+    .transform((value) => value || null)
+    .optional();
+const limitedCompanionText = (label: string, max: number) =>
+  nullableCompanionText(z.string().trim().max(max, overLimitMessage(label, max)));
+const hasNoNullCharacter = (value: string | null | undefined) => !value?.includes("\0");
+const NULL_CHARACTER_ERROR = "Text must not contain a null character.";
+const companionFields = z.strictObject({
+  name: required("Companion name is required.", "Companion name", FIELD_LIMITS.companionName).refine(
+    hasNoNullCharacter,
+    NULL_CHARACTER_ERROR
+  ),
+  age: z
+    .number()
+    .int("Age must be a whole number.")
+    .min(0, `Age must be between 0 and ${MAX_COMPANION_AGE}.`)
+    .max(MAX_COMPANION_AGE, `Age must be between 0 and ${MAX_COMPANION_AGE}.`)
+    .nullable()
+    .optional(),
+  passportNumber: limitedCompanionText("Passport number", FIELD_LIMITS.passportNumber),
+  passportExpiry: updateProfileBody.shape.passportExpiry,
+  passportNationality: limitedCompanionText("Nationality", FIELD_LIMITS.passportNationality).refine(
+    hasNoNullCharacter,
+    NULL_CHARACTER_ERROR
+  ),
+  knownTravelerNumber: limitedCompanionText("Known traveler number", FIELD_LIMITS.knownTravelerNumber),
+  username: nullableCompanionText(z.string().trim()).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR),
+});
+
+export const addCompanion = defineEndpoint<{ id: string }>()({
+  method: "POST",
+  path: "/api/v1/me/companions",
+  params: z.object({}),
+  body: companionFields.extend({ id: listItemParams.shape.id }),
+});
+
+export const updateCompanion = defineEndpoint<{ id: string }>()({
+  method: "PATCH",
+  path: "/api/v1/me/companions/:id",
+  params: listItemParams,
+  body: companionFields.partial(),
+});
+
+export const deleteCompanion = defineEndpoint<void>()({
+  method: "DELETE",
+  path: "/api/v1/me/companions/:id",
+  params: listItemParams,
+  body: z.strictObject({}),
+  status: 204,
+});
 
 /** Adds a loyalty number under the client id, last in the list. A retry of the same id and content returns the row. */
 export const addLoyaltyNumber = defineEndpoint<LoyaltyNumber>()({
