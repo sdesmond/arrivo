@@ -250,7 +250,9 @@ The one public endpoint, so a client can discover the API before signing in. It 
 
 ## Profile
 
-The signed-in user's own account fields. There is no id in the path: the session names the user.
+The signed-in user's own account fields. There is no id in the path: the session names the user. Free-text fields on these endpoints (names, travel document fields, loyalty and wishlist text, companion username) refuse a null character (`\u0000`) with 422 `validation_failed` under that field.
+
+Saving a passport or known traveler number needs `DATA_ENCRYPTION_KEY` on the server; without it the write returns 422 `validation_failed` with the message under each number field sent. A keyed replay of `PATCH /api/v1/me` or `PATCH /api/v1/me/companions/:id` still returns its stored response; a keyed replay of `POST /api/v1/me/companions` compares the stored numbers, so it needs the key too.
 
 ### GET /api/v1/me
 

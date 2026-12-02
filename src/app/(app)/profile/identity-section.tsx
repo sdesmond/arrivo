@@ -19,8 +19,9 @@ interface ProfileIdentitySectionProps {
 }
 
 function getInitials(user: UserProfile): string {
-  if (user.name) {
-    const parts = user.name.trim().split(/\s+/);
+  const trimmedName = user.name?.trim();
+  if (trimmedName) {
+    const parts = trimmedName.split(/\s+/);
     if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     return parts[0][0].toUpperCase();
   }

@@ -235,6 +235,16 @@ describe("ProfileIdentitySection — profile photo", () => {
     expect(vi.mocked(api)).not.toHaveBeenCalled();
   });
 
+  it("falls back to the username initial when the display name is only spaces", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ProfileIdentitySection user={baseUser} />);
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "   ");
+
+    expect(screen.getByText(baseUser.username[0].toUpperCase())).toBeInTheDocument();
+  });
+
   it("shows the photo with Replace and Remove buttons when one is set", () => {
     const { container } = render(<ProfileIdentitySection user={photoUser} />);
 

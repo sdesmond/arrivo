@@ -19,7 +19,11 @@ export const getProfile = defineEndpoint<UserProfile>()({
   body: z.strictObject({}),
 });
 
-const limited = (label: string, max: number) => z.string().max(max, overLimitMessage(label, max));
+// PostgreSQL text cannot store NUL, so free text bound for a text column refuses it with a field error.
+const hasNoNullCharacter = (value: string | null | undefined) => !value?.includes("\0");
+const NULL_CHARACTER_ERROR = "Text must not contain a null character.";
+const limited = (label: string, max: number) =>
+  z.string().max(max, overLimitMessage(label, max)).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR);
 const percentage = (label: string) =>
   z
     .number()
@@ -29,7 +33,12 @@ const percentage = (label: string) =>
 
 /** Fields that stay as they were when omitted; `null` clears the nullable ones. */
 export const updateProfileBody = z.strictObject({
-  name: z.string().trim().max(FIELD_LIMITS.profileName, overLimitMessage("Name", FIELD_LIMITS.profileName)).optional(),
+  name: z
+    .string()
+    .trim()
+    .max(FIELD_LIMITS.profileName, overLimitMessage("Name", FIELD_LIMITS.profileName))
+    .refine(hasNoNullCharacter, NULL_CHARACTER_ERROR)
+    .optional(),
   username: z
     .string()
     .superRefine((value, context) => {
@@ -96,7 +105,12 @@ export const removeAvatar = defineEndpoint<{ image: null }>()({
 });
 
 const required = (message: string, label: string, max: number) =>
-  z.string().trim().min(1, message).max(max, overLimitMessage(label, max));
+  z
+    .string()
+    .trim()
+    .min(1, message)
+    .max(max, overLimitMessage(label, max))
+    .refine(hasNoNullCharacter, NULL_CHARACTER_ERROR);
 const listItemParams = z.object({ id: z.uuid().toLowerCase() });
 
 const nullableCompanionText = (schema: z.ZodString) =>
@@ -105,14 +119,11 @@ const nullableCompanionText = (schema: z.ZodString) =>
     .transform((value) => value || null)
     .optional();
 const limitedCompanionText = (label: string, max: number) =>
-  nullableCompanionText(z.string().trim().max(max, overLimitMessage(label, max)));
-const hasNoNullCharacter = (value: string | null | undefined) => !value?.includes("\0");
-const NULL_CHARACTER_ERROR = "Text must not contain a null character.";
+  nullableCompanionText(
+    z.string().trim().max(max, overLimitMessage(label, max)).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR)
+  );
 const companionFields = z.strictObject({
-  name: required("Companion name is required.", "Companion name", FIELD_LIMITS.companionName).refine(
-    hasNoNullCharacter,
-    NULL_CHARACTER_ERROR
-  ),
+  name: required("Companion name is required.", "Companion name", FIELD_LIMITS.companionName),
   age: z
     .number()
     .int("Age must be a whole number.")
@@ -122,10 +133,7 @@ const companionFields = z.strictObject({
     .optional(),
   passportNumber: limitedCompanionText("Passport number", FIELD_LIMITS.passportNumber),
   passportExpiry: updateProfileBody.shape.passportExpiry,
-  passportNationality: limitedCompanionText("Nationality", FIELD_LIMITS.passportNationality).refine(
-    hasNoNullCharacter,
-    NULL_CHARACTER_ERROR
-  ),
+  passportNationality: limitedCompanionText("Nationality", FIELD_LIMITS.passportNationality),
   knownTravelerNumber: limitedCompanionText("Known traveler number", FIELD_LIMITS.knownTravelerNumber),
   username: nullableCompanionText(z.string().trim()).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR),
 });
