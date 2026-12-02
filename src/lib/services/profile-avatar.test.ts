@@ -164,6 +164,24 @@ describe("uploadAvatar", () => {
     await expect(uploadAvatar(actor, {}, pngFile())).resolves.toEqual({ image: NEW_URL });
   });
 
+  it("does not spend budget on bytes that do not match the declared type", async () => {
+    const mismatched = () => new File(["not a png at all"], "me.png", { type: "image/png" });
+    for (let call = 0; call < RATE_LIMITS.avatarUpload.max + 5; call += 1)
+      await uploadAvatar(actor, {}, mismatched()).catch(() => undefined);
+
+    await expect(uploadAvatar(actor, {}, pngFile())).resolves.toEqual({ image: NEW_URL });
+  });
+
+  it("spends budget on an image that fails to decode", async () => {
+    const { max } = RATE_LIMITS.avatarUpload;
+    mocks.processAvatarImage.mockRejectedValue(new AvatarImageError());
+    for (let call = 0; call < max; call += 1)
+      await expect(uploadAvatar(actor, {}, pngFile())).rejects.toBeInstanceOf(UploadInvalidError);
+
+    await expect(uploadAvatar(actor, {}, pngFile())).rejects.toBeInstanceOf(RateLimitError);
+    expect(mocks.processAvatarImage).toHaveBeenCalledTimes(max);
+  });
+
   it("discards the new file and rethrows when the DB write fails, removing no old file", async () => {
     mocks.selectForUpdate.mockResolvedValue([{ image: OLD_URL }]);
     mocks.updateWhere.mockRejectedValue(new Error("db down"));

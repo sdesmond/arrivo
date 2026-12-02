@@ -274,7 +274,7 @@ The warning threshold must stay below the danger threshold; a sent value is chec
 
 Replaces the profile photo. Multipart with one part named `file` and no other fields; up to 5 MB of JPEG, PNG or WebP. The server checks that the bytes match the declared type, then decodes the image, applies its EXIF orientation, center-crops it to a square and stores a 256x256 WebP with all metadata dropped. Answers with the URL of the stored image, also returned as `image` by `GET /api/v1/me`. The previous photo's file is removed after the change commits. A retry stores a fresh file and replaces the photo again.
 
-A type other than JPEG, PNG or WebP, bytes that do not match the declared type, or an image that cannot be decoded returns 422 `validation_failed` with the reason under `fields.file`; a missing `file` part or any other field is 422 too. A file over 5 MB returns 413 `payload_too_large`. More than 10 uploads in a minute returns 429 `rate_limited` with `Retry-After`. Nothing is stored or changed on any of these.
+A type other than JPEG, PNG or WebP, bytes that do not match the declared type, or an image that cannot be decoded returns 422 `validation_failed` with the reason under `fields.file`; a missing `file` part or any other field is 422 too. A file over 5 MB returns 413 `payload_too_large`. More than 10 uploads in a minute returns 429 `rate_limited` with `Retry-After`. Nothing is stored or changed on any of these. A file refused for its type, size or mismatched bytes does not count toward that limit; an image that passes those checks but cannot be decoded does.
 
 ### DELETE /api/v1/me/avatar
 
