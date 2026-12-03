@@ -330,6 +330,16 @@ Both POST and PATCH encrypt passport and known traveler numbers on write. Saving
 
 Accepts an empty JSON object. An owned companion is removed and its ID is recorded for 24 hours in the same transaction. Missing, previously deleted, and foreign IDs also return 204. Only an actual removal records a deletion.
 
+## Account security
+
+Sign-in and session controls for the signed-in user's own account.
+
+### DELETE /api/v1/me/sessions
+
+**Auth** signed in � **`Idempotency-Key`** no � **Success** `200` `{ signedOut: true, redirectTo: string }`
+
+Signs the user out on every device, this one included: it invalidates every session issued before the call, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=signed-out-everywhere`; a client navigates there. Body: `{}`. A session that was already revoked, or is revoked while the request runs, returns 401 `unauthenticated` and changes nothing, as does a request with no session. After a success every call with an earlier session, from any device, returns 401 `unauthenticated`, so there is nothing to repeat.
+
 ## Trips
 
 ### POST /api/v1/trips

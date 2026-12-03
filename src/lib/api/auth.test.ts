@@ -12,5 +12,9 @@ it("rejects absent, revoked, and enrollment-only sessions", async () => {
 });
 it("returns an explicit actor", async () => {
   auth.mockResolvedValue({ user: { id: "user" } });
-  await expect(requireApiUser()).resolves.toEqual({ userId: "user" });
+  await expect(requireApiUser()).resolves.toStrictEqual({ userId: "user" });
+});
+it("carries the session version when the session has one", async () => {
+  auth.mockResolvedValue({ user: { id: "user", sessionVersion: 4 } });
+  await expect(requireApiUser()).resolves.toStrictEqual({ userId: "user", sessionVersion: 4 });
 });

@@ -1479,6 +1479,14 @@ export type MfaPolicySaveResult =
 
 export interface Actor {
   userId: string;
+  /** The session's security version, when the session carries one; account-security writes lock against it. */
+  sessionVersion?: number;
+}
+
+/** What an API call answers once it has ended the caller's session; the client navigates to `redirectTo`. */
+export interface SessionEnded {
+  signedOut: true;
+  redirectTo: string;
 }
 
 /** Validated `Idempotency-Key` replay metadata; `path` is the concrete request path. */

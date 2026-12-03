@@ -29,6 +29,8 @@ vi.mock("@/lib/api/route", () => ({
 vi.mock("@/db", () => ({ db: {} }));
 // Routes exempt from apiRoute import the session check directly; the real one builds the Drizzle adapter on `db`.
 vi.mock("@/lib/api/auth", () => ({ requireApiUser: vi.fn() }));
+// The session-ending helper imports Auth.js, which builds the same adapter on `db`.
+vi.mock("@/auth", () => ({ auth: vi.fn(), signOut: vi.fn() }));
 // Route registration imports services but never invokes their authenticated operations.
 vi.mock("@/lib/auth-helpers", () => ({ assertTripAccess: vi.fn() }));
 
