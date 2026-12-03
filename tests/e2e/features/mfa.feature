@@ -37,6 +37,23 @@ Feature: Two-factor authentication
     When I sign in with my password
     Then I should be redirected to the trips page
 
+  Scenario: Regenerating recovery codes retires the old ones
+    Given my account has two-factor authentication on
+    And I am on the sign-in page
+    When I sign in with my password
+    And I enter the next code from my authenticator app
+    Then I should be redirected to the trips page
+    When I open my profile's Security section
+    And I regenerate my recovery codes with my password and a recovery code
+    Then I should see 10 recovery codes
+    When I save the new recovery codes
+    And I sign out
+    And I sign in with my password
+    And I enter my old recovery code
+    Then I should see the two-factor error "That code didn't work. Try again."
+    When I enter a new recovery code
+    Then I should be redirected to the trips page
+
   Scenario: Don't ask for a code on this browser skips it next time
     Given my account has two-factor authentication on
     And I am on the sign-in page

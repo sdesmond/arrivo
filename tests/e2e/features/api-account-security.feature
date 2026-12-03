@@ -121,3 +121,10 @@ Feature: Account security API
     And I am signed out for the account security API
     When I start MFA setup through the API
     Then the account security API answered 401 with code "unauthenticated"
+
+  Scenario: A cross-site request to turn MFA off is refused and MFA stays on
+    Given a signed-in user for the account security API
+    And my account has two-factor authentication on
+    When a cross-site page asks the API to turn MFA off with my password and a recovery code
+    Then the account security API answered 403 with code "forbidden"
+    And two-factor authentication is still on for my account

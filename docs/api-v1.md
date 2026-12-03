@@ -382,6 +382,32 @@ Turns two-factor on. Body (strict): `code`, the current code for the pending sec
 
 On success the pending secret becomes the account's secret, every session that never passed a second factor is invalidated (this one included), trusted browsers are removed, unused password-reset and recovery links are voided, and ten one-time recovery codes are issued. The session ends in the same request, so the codes are returned only here, together with `redirectTo` (`/sign-in?notice=mfa-enabled`); the response expires the session cookie (`Set-Cookie`). Show the codes before navigating, and do not refresh: the next call with this session is 401 `unauthenticated`. Neither the code nor the recovery codes are logged.
 
+### POST /api/v1/me/mfa/recovery-codes
+
+**Auth** signed in (not a session limited to MFA enrollment) · **`Idempotency-Key`** no · **Success** `200` `{ recoveryCodes: string[] }`
+
+Replaces the recovery codes. Body (strict): `password` (non-empty, within the sign-in length cap) and `code` (non-empty, at most 32 characters), either a current authenticator code or an unused recovery code. Not idempotent: a replay would store the plaintext codes, so the header is ignored. The checks run in order, and a refusal writes nothing:
+
+1. Too many failed attempts returns 429 `locked_out` with `Retry-After` seconds; nothing is read or checked.
+2. A revoked session returns 401 `unauthenticated` and records no failure.
+3. Two-factor off returns 409 `conflict` and records no failure.
+4. A wrong password or code returns 422 `validation_failed` with `fields.code`, the same message either way, and counts against the attempt budget. A recovery code used as the factor is consumed only when both checks pass.
+
+On success ten new one-time codes are returned and every earlier code stops working; unused password-reset and recovery links are voided. The session stays signed in and the session version does not change. The codes are returned only here and are not logged.
+
+### POST /api/v1/me/mfa/disable
+
+**Auth** signed in (not a session limited to MFA enrollment) · **`Idempotency-Key`** no · **Success** `200` `{ signedOut: true, redirectTo: string }`
+
+Turns two-factor off and signs the caller out everywhere. Body (strict): `password` and `code`, as for [recovery codes](#post-apiv1memfarecovery-codes). The checks run in order, and a refusal writes nothing:
+
+1. Too many failed attempts returns 429 `locked_out` with `Retry-After` seconds.
+2. The request queues behind any change to the instance or account policy. A missing account returns 401 `unauthenticated`; an unreadable policy returns 503 `mfa_policy_unavailable`; a policy that requires two-factor (instance-wide or for this account) returns 409 `conflict` and records no failure.
+3. A revoked session returns 401 `unauthenticated`; two-factor already off returns 409 `conflict`. Neither records a failure.
+4. A wrong password or code returns 422 `validation_failed` with `fields.code` and counts against the attempt budget.
+
+On success the authenticator secret, recovery codes and trusted browsers are removed, unused password-reset and recovery links are voided, every session issued before is invalidated, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=mfa-disabled`; a client navigates there. The next call with this session is 401 `unauthenticated`.
+
 ## Trips
 
 ### POST /api/v1/trips

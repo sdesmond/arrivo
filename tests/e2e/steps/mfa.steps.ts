@@ -9,6 +9,7 @@ import { Given, When, Then } from "../fixtures";
 
 const TOTP_SECRET_KEY = "mfa:totp-secret";
 const RECOVERY_CODE_KEY = "mfa:recovery-code";
+const NEW_RECOVERY_CODE_KEY = "mfa:new-recovery-code";
 const STEP_MS = 30_000;
 
 // Also uses "I open the Security section" and "I should see the sign-in notice" from profile.steps.ts.
@@ -141,6 +142,37 @@ When("I turn off two-factor authentication with my password and a code", async (
   await dialog.getByRole("button", { name: "Turn off" }).click();
   await page.waitForURL("**/sign-in?notice=*");
   scenario.signOut();
+});
+
+When("I regenerate my recovery codes with my password and a recovery code", async ({ page, scenario }) => {
+  await page.getByRole("button", { name: "Regenerate recovery codes" }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Current password").fill(process.env.E2E_PASSWORD!);
+  // The sign-in above already spent the newest authenticator step, so confirm with the unused recovery code.
+  await dialog.getByLabel("Code from your app or a recovery code").fill(scenario.getValue<string>(RECOVERY_CODE_KEY)!);
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "POST" && candidate.url().endsWith("/api/v1/me/mfa/recovery-codes")
+  );
+  await dialog.getByRole("button", { name: "Regenerate codes" }).click();
+  expect((await response).status()).toBe(200);
+});
+
+When("I save the new recovery codes", async ({ page, scenario }) => {
+  const codes = await page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem").allTextContents();
+  scenario.setValue(NEW_RECOVERY_CODE_KEY, codes[0].trim());
+  await page.getByRole("button", { name: "I saved these" }).click();
+  await expect(page.getByRole("list", { name: "Recovery codes" })).toHaveCount(0);
+});
+
+When("I enter my old recovery code", async ({ page, scenario }) => {
+  await page.getByRole("button", { name: "Use a recovery code" }).click();
+  await submitCode(page, scenario.getValue<string>(RECOVERY_CODE_KEY)!);
+});
+
+When("I enter a new recovery code", async ({ page, scenario }) => {
+  const toggle = page.getByRole("button", { name: "Use a recovery code" });
+  if (await toggle.isVisible()) await toggle.click();
+  await submitCode(page, scenario.getValue<string>(NEW_RECOVERY_CODE_KEY)!);
 });
 
 Then("optional two-factor enrollment is available", async ({ page }) => {

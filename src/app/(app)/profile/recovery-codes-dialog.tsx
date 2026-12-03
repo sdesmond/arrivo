@@ -54,13 +54,13 @@ export function RecoveryCodesDialog({ codes, onDone }: RecoveryCodesDialogProps)
           ))}
         </ul>
         <DialogFooter>
-          <Button variant="outline" className="h-11" onClick={handleCopy} autoFocus>
+          <Button variant="outline" className="h-11 px-2 sm:flex-1" onClick={handleCopy} autoFocus>
             Copy codes
           </Button>
-          <Button variant="outline" className="h-11" onClick={handleDownload}>
+          <Button variant="outline" className="h-11 px-2 sm:flex-1" onClick={handleDownload}>
             Download .txt
           </Button>
-          <Button className="h-11" onClick={onDone}>
+          <Button className="h-11 px-2 sm:flex-1" onClick={onDone}>
             I saved these
           </Button>
         </DialogFooter>

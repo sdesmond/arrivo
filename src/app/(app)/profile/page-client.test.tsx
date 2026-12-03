@@ -8,9 +8,9 @@ vi.mock("./actions", () => ({
   deleteAccount: vi.fn(),
 }));
 
-vi.mock("./security-actions", () => ({
-  regenerateRecoveryCodes: vi.fn(),
-  disableMfa: vi.fn(),
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: vi.fn(),
 }));
 
 vi.mock("next-themes", () => ({
