@@ -212,7 +212,7 @@ describe("ReservationTypeSection", () => {
     const icons = header.querySelectorAll("svg");
     const chevron = icons[icons.length - 1];
     expect(chevron).not.toHaveStyle({ transform: "rotate(180deg)" });
-    expect(header).toHaveStyle({ borderBottom: "none" });
+    expect(header.style.borderBottomStyle).toBe("none");
 
     rerender(
       <ReservationTypeSection
@@ -228,7 +228,7 @@ describe("ReservationTypeSection", () => {
     const expandedIcons = expandedHeader.querySelectorAll("svg");
     const expandedChevron = expandedIcons[expandedIcons.length - 1];
     expect(expandedChevron).toHaveStyle({ transform: "rotate(180deg)" });
-    expect(expandedHeader).toHaveStyle({ borderBottom: "1px solid var(--line)" });
+    expect(expandedHeader.style).toMatchObject({ borderBottom: "1px solid var(--line)" });
   });
 
   it("calls onToggle when the header is clicked", async () => {

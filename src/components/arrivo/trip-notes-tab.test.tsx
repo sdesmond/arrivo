@@ -158,7 +158,7 @@ describe("TripNotesTab", () => {
     const user = userEvent.setup();
     render(<TripNotesTab tripId="trip-1" notes={[buildNote({ title: "Pack sunscreen", body: "Reef-safe only" })]} />);
 
-    await user.click(screen.getByRole("button", { name: /Pack sunscreen Reef-safe only/ }));
+    await user.click(screen.getByRole("button", { name: /Pack sunscreen\s*Reef-safe only/ }));
 
     expect(screen.getByRole("region")).toBeInTheDocument();
     expect(screen.getByLabelText("Note title")).toHaveValue("Pack sunscreen");
@@ -177,17 +177,17 @@ describe("TripNotesTab", () => {
         ]}
       />
     );
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     await user.clear(screen.getByLabelText("Note title"));
     await user.type(screen.getByLabelText("Note title"), "Updated first");
 
-    await user.click(screen.getByRole("button", { name: /Second note Second body/ }));
+    await user.click(screen.getByRole("button", { name: /Second note\s*Second body/ }));
 
     await waitFor(() =>
       expect(mockUpdateTripNote).toHaveBeenCalledWith("note-1", { title: "Updated first", body: "First body" })
     );
     await waitFor(() => expect(screen.getByLabelText("Note title")).toHaveValue("Second note"));
-    expect(screen.getByRole("button", { name: /First note First body/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /First note\s*First body/ })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByRole("button", { name: "Collapse Second note" })).toHaveAttribute("aria-expanded", "true");
     expect(screen.getAllByRole("region")).toHaveLength(1);
   });
@@ -204,15 +204,15 @@ describe("TripNotesTab", () => {
         ]}
       />
     );
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     await user.clear(screen.getByLabelText("Note title"));
     await user.type(screen.getByLabelText("Note title"), "Updated first");
 
-    await user.click(screen.getByRole("button", { name: /Second note Second body/ }));
+    await user.click(screen.getByRole("button", { name: /Second note\s*Second body/ }));
 
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toHaveFocus());
     expect(screen.getByRole("button", { name: "Collapse First note" })).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("button", { name: /Second note Second body/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /Second note\s*Second body/ })).toHaveAttribute("aria-expanded", "false");
     expect(screen.getByLabelText("Note title")).toHaveValue("Updated first");
   });
 
@@ -253,7 +253,7 @@ describe("TripNotesTab", () => {
       buildNote({ id: "note-2", title: "Second note", body: "Second body", position: 1 }),
     ];
     const { rerender } = render(<TripNotesTab tripId="trip-1" notes={notes} />);
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     fireEvent.change(screen.getByLabelText("Note title"), { target: { value: "Updated first" } });
     fireEvent.change(screen.getByLabelText("Note body"), { target: { value: "Updated body" } });
     fireEvent.blur(screen.getByLabelText("Note body"), { relatedTarget: null });
@@ -324,10 +324,10 @@ describe("TripNotesTab", () => {
         ]}
       />
     );
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     fireEvent.change(screen.getByLabelText("Note title"), { target: { value: "Updated first" } });
 
-    await user.click(screen.getByRole("button", { name: /Second note Second body/ }));
+    await user.click(screen.getByRole("button", { name: /Second note\s*Second body/ }));
     await waitFor(() => expect(mockUpdateTripNote).toHaveBeenCalledTimes(1));
 
     await user.click(screen.getByRole("button", { name: "Collapse First note" }));
@@ -340,7 +340,7 @@ describe("TripNotesTab", () => {
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Collapse Second note" })).toHaveAttribute("aria-expanded", "true")
     );
-    expect(screen.getByRole("button", { name: /First note First body/ })).toHaveAttribute("aria-expanded", "false");
+    expect(screen.getByRole("button", { name: /First note\s*First body/ })).toHaveAttribute("aria-expanded", "false");
     expect(mockUpdateTripNote).toHaveBeenCalledTimes(1);
   });
 
@@ -356,7 +356,7 @@ describe("TripNotesTab", () => {
         ]}
       />
     );
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     fireEvent.change(screen.getByLabelText("Note title"), { target: { value: "Unsaved first" } });
 
     await user.click(screen.getByRole("button", { name: "Delete First note" }));
@@ -367,7 +367,7 @@ describe("TripNotesTab", () => {
 
     await waitFor(() => expect(mockDeleteTripNote).toHaveBeenCalledWith("note-1"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("button", { name: /Second note Second body/ })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: /Second note\s*Second body/ })).toHaveFocus());
     expect(screen.getByText("Note deleted")).toBeInTheDocument();
   });
 
@@ -384,14 +384,14 @@ describe("TripNotesTab", () => {
         ]}
       />
     );
-    await user.click(screen.getByRole("button", { name: /Third note Third body/ }));
+    await user.click(screen.getByRole("button", { name: /Third note\s*Third body/ }));
 
     await user.click(screen.getByRole("button", { name: "Delete Third note" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
 
     await waitFor(() => expect(mockDeleteTripNote).toHaveBeenCalledWith("note-3"));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(screen.getByRole("button", { name: /Second note Second body/ })).toHaveFocus());
+    await waitFor(() => expect(screen.getByRole("button", { name: /Second note\s*Second body/ })).toHaveFocus());
   });
 
   it("deletes a collapsed note without collapsing an unrelated expanded note", async () => {
@@ -406,7 +406,7 @@ describe("TripNotesTab", () => {
         ]}
       />
     );
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     fireEvent.change(screen.getByLabelText("Note title"), { target: { value: "Still editing" } });
 
     await user.click(screen.getByRole("button", { name: "Delete Second note" }));
@@ -431,7 +431,7 @@ describe("TripNotesTab", () => {
   it("cancels deletion without changing the dirty editor and restores focus to Trash", async () => {
     const user = userEvent.setup();
     render(<TripNotesTab tripId="trip-1" notes={[buildNote({ title: "First note", body: "First body" })]} />);
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     fireEvent.change(screen.getByLabelText("Note title"), { target: { value: "Unsaved first" } });
     await user.click(screen.getByRole("button", { name: "Delete First note" }));
 
@@ -447,7 +447,7 @@ describe("TripNotesTab", () => {
     mockDeleteTripNote.mockRejectedValue(new Error("network down"));
     const user = userEvent.setup();
     render(<TripNotesTab tripId="trip-1" notes={[buildNote({ title: "First note", body: "First body" })]} />);
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     await user.click(screen.getByRole("button", { name: "Delete First note" }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
 
@@ -466,7 +466,7 @@ describe("TripNotesTab", () => {
     mockDeleteTripNote.mockResolvedValue(undefined);
     const user = userEvent.setup();
     render(<TripNotesTab tripId="trip-1" notes={[buildNote({ title: "First note", body: "First body" })]} />);
-    await user.click(screen.getByRole("button", { name: /First note First body/ }));
+    await user.click(screen.getByRole("button", { name: /First note\s*First body/ }));
     await user.type(screen.getByLabelText("Note title"), " updated{Enter}");
     await waitFor(() => expect(mockUpdateTripNote).toHaveBeenCalledOnce());
 

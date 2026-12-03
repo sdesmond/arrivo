@@ -164,7 +164,7 @@ describe("ReservationInlineTextField", () => {
 
     const button = screen.getByRole("button", { name: "JFK Airport" });
     expect(button).toBeInTheDocument();
-    expect(button).toHaveStyle({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
+    expect(button.style).toMatchObject({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
   });
 
   it("chip mode: renders placeholder with fg-4 color and no background when empty", () => {
@@ -174,7 +174,7 @@ describe("ReservationInlineTextField", () => {
 
     const button = screen.getByRole("button", { name: "Add location" });
     expect(button).toBeInTheDocument();
-    expect(button).toHaveStyle({ color: "var(--fg-4)", background: "none" });
+    expect(button.style).toMatchObject({ color: "var(--fg-4)", background: "none" });
   });
 
   it("chip mode: enters edit mode on click", async () => {

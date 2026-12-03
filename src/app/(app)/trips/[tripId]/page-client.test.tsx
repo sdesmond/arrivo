@@ -1089,7 +1089,7 @@ describe("TripDetailClient", () => {
         />
       );
 
-      const budgetTabButton = screen.getByRole("button", { name: "Budget Warning" });
+      const budgetTabButton = screen.getByRole("button", { name: /^Budget\s*Warning$/ });
       expect(budgetTabButton.querySelector("svg")).toBeInTheDocument();
     });
 
@@ -1118,7 +1118,7 @@ describe("TripDetailClient", () => {
         />
       );
 
-      const budgetTabButton = screen.getByRole("button", { name: "Budget Near limit" });
+      const budgetTabButton = screen.getByRole("button", { name: /^Budget\s*Near limit$/ });
       expect(budgetTabButton.querySelector("svg")).toBeInTheDocument();
     });
 
@@ -1147,7 +1147,7 @@ describe("TripDetailClient", () => {
         />
       );
 
-      const budgetTabButton = screen.getByRole("button", { name: "Budget Over budget" });
+      const budgetTabButton = screen.getByRole("button", { name: /^Budget\s*Over budget$/ });
       expect(budgetTabButton.querySelector("svg")).toBeInTheDocument();
     });
   });

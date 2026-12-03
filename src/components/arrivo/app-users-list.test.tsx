@@ -125,7 +125,7 @@ describe("AppUsersList", () => {
     expect(username.nextElementSibling).toHaveTextContent("Bob B");
     expect(within(plain).getAllByText(/./, { selector: "p" })).toHaveLength(1);
     expect(screen.queryByText(/Setup complete/)).not.toBeInTheDocument();
-    expect(named).toHaveStyle({ background: "var(--bg)" });
+    expect(named.style).toMatchObject({ background: "var(--bg)" });
   });
   it("puts the delete icon in the card's upper right at 44px", () => {
     show([member]);

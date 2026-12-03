@@ -1,5 +1,5 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 
@@ -94,7 +94,7 @@ vi.mock("@/components/ui/dialog", () => ({
 
 vi.mock("@/components/ui/alert-dialog", () => ({
   AlertDialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <>{children}</> : null),
-  AlertDialogContent: (props: { children: React.ReactNode }) => <>{props.children}</>,
+  AlertDialogContent: (props: { children: React.ReactNode }) => <div role="alertdialog">{props.children}</div>,
   AlertDialogHeader: (props: { children: React.ReactNode }) => <>{props.children}</>,
   AlertDialogTitle: (props: { children: React.ReactNode }) => <>{props.children}</>,
   AlertDialogDescription: (props: { children: React.ReactNode }) => <>{props.children}</>,
@@ -616,20 +616,17 @@ describe("TripEditSheet", () => {
     expect(onResolveDateChange).toHaveBeenCalledWith(TripDateConflictResolution.KeepAsUnscheduled);
   });
 
-  it("calls onCancelDateChange when the confirmation dialog is canceled", async () => {
+  it("calls onCancelDateChange and restores Save focus when the confirmation dialog is canceled", async () => {
     const user = userEvent.setup();
-    const onCancelDateChange = vi.fn();
-    globalThis.requestAnimationFrame = (callback: FrameRequestCallback) => {
-      callback(0);
-      return 0;
-    };
-    render(
+    const props = { currencyOptions, trip: baseTrip, open: true, onClose: vi.fn(), onSave: vi.fn() };
+    const { rerender } = render(<TripEditSheet {...props} />);
+    const onCancelDateChange = vi.fn(() => rerender(<TripEditSheet {...props} />));
+
+    await user.type(screen.getByLabelText("Trip name"), " updated");
+    expect(screen.getByRole("button", { name: "Save changes" })).toBeEnabled();
+    rerender(
       <TripEditSheet
-        currencyOptions={currencyOptions}
-        trip={baseTrip}
-        open
-        onClose={vi.fn()}
-        onSave={vi.fn()}
+        {...props}
         onCancelDateChange={onCancelDateChange}
         dateChangeConfirmation={{
           removedDates: ["2026-06-09"],
@@ -641,8 +638,8 @@ describe("TripEditSheet", () => {
       />
     );
 
-    const cancelButtons = screen.getAllByRole("button", { name: "Cancel" });
-    await user.click(cancelButtons[cancelButtons.length - 1]);
+    const dialog = screen.getByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Cancel" }));
     expect(onCancelDateChange).toHaveBeenCalledOnce();
     await waitFor(() => expect(screen.getByRole("button", { name: "Save changes" })).toHaveFocus());
   });
