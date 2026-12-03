@@ -1,0 +1,103 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Sign out everywhere through the API"
+description = "Tracer: carry sessionVersion on the API Actor, add src/lib/services/account-security.ts with signOutEverywhere (lockCurrentSecurityVersion + bumpSessionVersion), add the endApiSession helper in src/lib/api/session.ts (signOut({ redirect: false }) returning { signedOut: true, redirectTo }; the one swap point epic 13 replaces and epic 11 reuses), teach the api client/useApiMutation to navigate on signedOut, add contract/account-security.ts with DELETE /api/v1/me/sessions, document an Account security section in docs/api-v1.md, create tests/e2e/features/api-account-security.feature (@feat:api-account-security) with its api-account-security.steps.ts, register service, contract, helper and route in feature-map.mjs (mfa-policy, password-reset, profile, api-account-security; sessionVersion on Actor touches src/data/types.ts, a SHARED_GLOBS file, so affected E2E runs the full suite), switch security-section's sign-out-all button to api(), switch the profile and password-reset global-sign-out waits to API waits, and delete signOutEverywhere and its tests."
+verify = "A new api-account-security.feature scenario on the production build proves DELETE /api/v1/me/sessions returns Set-Cookie expiring the Auth.js session cookie and that a follow-up apiClient() call is 401; profile.feature 'sign out all devices' and the password-reset global-sign-out race pass on the production build."
+covers = ["R5", "R7"]
+after = ["1.10", "9.4"]
+hitl = false
+risk = "high"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Remove a trusted device through the API"
+description = "Move removeTrustedDevice into account-security.ts behind DELETE /api/v1/me/devices/:id (owner-scoped forgetTrustedDevice under the version lock; when the id is the current arrivo_device the handler deletes DEVICE_COOKIE and ends the session via endApiSession, otherwise 204), switch trusted-devices-list to api() with router.refresh, switch the profile 'remove other browser' and password-reset device-removal waits to API waits, document and register it, and delete the action and tests."
+verify = "mfa.feature 'remove this browser' and profile.feature remove-other-browser scenarios plus the password-reset device-removal race pass; route tests cover another user's device id (204, untouched), current-device sign-out with both cookies cleared, and unauthenticated."
+covers = ["R5", "R7"]
+after = [1]
+hitl = false
+risk = "medium"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Change password through the API"
+description = "Add the locked_out error code (429 with Retry-After) to src/lib/api/errors.ts and the docs/api-v1.md error table for stories 4-6 to reuse, then move changePassword into account-security.ts behind PUT /api/v1/me/password (pwchange throttle as 429 locked_out with Retry-After, per-request readPasswordPolicy with PASSWORD_POLICY_UNAVAILABLE as 503, policy refusal as 422 carrying the policy, wrong current password as 422 with recordFailure, bcrypt hash outside the transaction, version lock, reset-link invalidation, trusted-device purge, PasswordChanged activity, then endApiSession), switch change-password-dialog to api(), update the password-policy profile driver (postPath and 422/2xx expectations), the app-activity and password-reset waits, document and register it, and delete changePassword and tests."
+verify = "profile.feature change-password, password-policy.feature profile flow across policyApp slots, app-activity.feature PasswordChanged and the password-reset 'password change waiting for the account lock' race pass; route tests cover lockout 429 + Retry-After, policy 422 body, wrong current password, unavailable policy, and cookie cleared on success."
+covers = ["R5", "R7"]
+after = [2]
+hitl = false
+risk = "high"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 4
+type = "story"
+title = "Enroll in MFA through the API"
+description = "Add apiRoute({ allowEnrollment: true }) and requireApiUser({ allowEnrollment }) mirroring requireEnrollmentUser, move startMfaEnrollment and confirmMfaEnrollment into account-security.ts behind POST /api/v1/me/mfa (NEEDS_KEY as 409, returns secret and QR) and POST /api/v1/me/mfa/confirm (mfa throttle as 429, wrong code 422, promotes secret, bumps version, purges devices and reset links, then endApiSession, returning { recoveryCodes, signedOut, redirectTo } so the client shows the codes before navigating, with no router refresh on success), switch mfa-enrollment.tsx (and so src/app/mfa-enrollment/form.tsx) to api(), switch the forced-enrollment confirm wait in mfa-policy.steps.ts, document the enrollment allowlist, register it, and delete both actions and tests."
+verify = "mfa.feature turn-on and optional-enrollment and mfa-policy.feature forced-enrollment scenarios pass; route/auth tests prove an mfaEnrollmentRequired session reaches only these two endpoints and still gets 403 mfa_enrollment_required on every other /api/v1 route (api-profile.feature 403 unchanged)."
+covers = ["R5", "R7"]
+after = [3]
+hitl = false
+risk = "high"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 5
+type = "story"
+title = "Regenerate recovery codes and turn off MFA through the API"
+description = "Move regenerateRecoveryCodes and disableMfa into account-security.ts behind POST /api/v1/me/mfa/recovery-codes (password plus second factor, returns new codes, no version bump) and POST /api/v1/me/mfa/disable (lockAppAndUsersForUpdate, required policy refusal as 409, password plus code, clears TOTP and codes and devices, bumps version, endApiSession to /sign-in?notice=MfaDisabled), both on the mfa throttle, switch security-section's SecondFactorDialog to api(), switch the mfa-policy disable-race wait, document and register them, add a cross-site POST /me/mfa/disable 403 scenario to api-account-security.feature, add a regenerate scenario to mfa.feature, and delete the actions, security-actions.ts and its tests, removing their paths from feature-map.mjs."
+verify = "The new mfa.feature regenerate scenario (old codes refused, new code signs in), mfa.feature turn-off and the api-account-security cross-site 403 and the mfa-policy disable race pass; route tests cover required-policy 409, wrong password or code 422, lockout 429, a used recovery code accepted once, and cookie cleared on disable."
+covers = ["R5", "R7"]
+after = [4]
+hitl = false
+risk = "high"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 6
+type = "story"
+title = "Delete the account through the API"
+description = "Move deleteAccount into account-security.ts behind POST /api/v1/me/delete (delete throttle 429, sign-in password limit, bcrypt compare outside the transaction, deleteOwnAccount keeping lockAppAndUsersForUpdate and the arrivo-account-lock marker, trip-handoff choices, last-admin refusal 409, Unauthorized as 401, Stale (shared trips changed) as 409 with stale: true so the dialog refreshes instead of signing out, runAccountDeletionEffects, endApiSession to /sign-in), switch delete-account-dialog to api(), switch the profile delete, app-activity and password-reset self-deletion waits, add a cross-site POST /me/delete 403 scenario to api-account-security.feature, document and register it, and delete deleteAccount and profile/actions.ts with its tests, removing its paths from feature-map.mjs."
+verify = "profile.feature wrong-password and shared-trip deletion, app-activity.feature AccountDeleted, the api-account-security cross-site 403 and the password-reset self-deletion race pass; route tests cover last admin 409, stale 409, wrong password 422, lockout 429, trip handoff choices, and cookie cleared."
+covers = ["R5", "R7"]
+after = [5]
+hitl = false
+risk = "high"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Resolve cleanup identified in stories 1-6 and their deferred review findings with public contracts unchanged; for each finding patched during the epic, grep the epic's earlier services and components for the same pattern and fix or log each sibling (epic 9 retro P2)."
+verify = "Rerun the targeted checks the cleanup diff names and verify each deferred finding has a recorded disposition."
+covers = ["R7"]
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 8
+type = "story"
+title = "Verify account security end to end"
+description = "Exercise sign out everywhere, device removal, password change, MFA enrol/regenerate/disable and account deletion together on the production build with scenario-owned users, plus an invariant pass: enrollment allowlist, cookie cleared on every session-ending call, 401 after sign-out via apiClient(), lockout 429, cross-user device ids, and no Next-Action POST to /profile or /mfa-enrollment for group C; every absence assertion is mutation-checked once."
+verify = "Run the combined scenario and reload, and record in the plan a table of each invariant with the test that proves it."
+covers = ["R5", "R7"]
+after = [7]
+hitl = false
+risk = "medium"
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
