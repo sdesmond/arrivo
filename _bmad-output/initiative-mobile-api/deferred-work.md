@@ -571,7 +571,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
   summary: MFA code throttle is checked before the transaction and failures recorded after it, so parallel guesses can exceed the attempt budget.
   evidence: Same shape in the removed confirmMfaEnrollment and in changeMfa; fix belongs in auth-throttle design, not this story (unverified severity: medium).
-  disposition: 2026-12-03 — deferred by decision to epic 13 (unified sessions) or a throttle follow-up: the check-then-record gap is shared by `confirmMfaEnrollment`, `changePassword`, `withSecondFactor` and sign-in, so one atomic reserve-then-settle change in `src/lib/auth-throttle.ts` fixes all; story 10.7 changes no throttle policy.
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; `reserveAttempt` (`auth-throttle.ts`) counts each credential attempt under the key's row lock before it is verified, in `confirmMfaEnrollment`, `changePassword`, `withSecondFactor` and `deleteAccount`; a correct attempt clears the count. Tests: `auth-throttle.test.ts`, `account-security.test.ts` ("reserve-then-settle throttling"), `api-account-security.feature` ("Parallel wrong current passwords", mutation-checked: 10 checked without the reservation, at most 5 with it).
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
   summary: A lost confirm response leaves MFA on with recovery codes unrecoverable and no documented recovery path.
   evidence: Confirm ends the session in the same request, so a retry is 401; needs a product decision (regenerate codes after sign-in vs. re-deliverable codes).
@@ -588,7 +588,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: The `mfa` failure budget checks the throttle before the transaction and records the failure after it, so parallel wrong guesses can pass the check together.
   evidence: Same pattern as `changeMfa`, `confirmMfaEnrollment` and `changePassword`; unverified how many guesses a burst gets (disable serialises on the app lock, regenerate on the version lock). Fix would be a shared change to the throttle helpers.
-  disposition: 2026-12-03 — deferred with the entry above: same shared throttle change.
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; same `reserveAttempt` change; see the entry above.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: The mfa.feature regenerate scenario spends its only seeded recovery code as the factor, so it never tries a second unused old code.
   evidence: `replaceRecoveryCodes` deletes every code for the user and is unchanged here; a seed with two old codes would prove replacement end to end.
@@ -597,7 +597,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: epic-account-security-api/story-delete-the-account-through-the-api-plan.md
   summary: Bound account deletion's post-commit storage cleanup so it cannot delay the success response and session cookie expiry indefinitely.
   evidence: The shared cleanup helper awaits storage deletes after the account transaction commits. Both the old profile action and the API wait for that helper before signing out.
-  disposition: 2026-12-03 — deferred by decision: `runAccountDeletionEffects` ordering is shared with other deletion paths; bounding it needs its own design (timeout versus fire-and-forget).
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; `runAccountDeletionEffects` stops waiting for stored-file deletes after `STORAGE_CLEANUP_TIMEOUT_MS` (5 s) and logs a warning; the deletes keep running. Shared with admin deletion. Test: `account-deletion-effects.test.ts`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-refactor-sweep-plan.md`
   summary: Sibling of 10.6's JSON-only guard: `/me/password`, `/me/mfa/confirm`, `/me/mfa/recovery-codes` and `/me/mfa/disable` do not set `requireJsonBody`.
@@ -615,3 +615,8 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Fixed siblings: account-security transactions now use `guarded` (`guardTransactionDeadline`), and `mfa-enrollment.tsx` uses `authRedirectPath`.
   evidence: Siblings of 10.6's deadline guard and 10.4's lost-session handling.
   disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`. Tests: `account-security.test.ts` ("request deadline"), `mfa-enrollment.test.tsx`.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-refactor-sweep-plan.md`
+  summary: Post-commit throttle clearing that throws returned a 500 for a change that had committed (story 10.3 deferred it, 10.5 rejected it).
+  evidence: `clearFailures` ran after the transaction in `changePassword`, `confirmMfaEnrollment`, `withSecondFactor` and `deleteAccount`.
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; `clearAttempts` logs and continues, and `recordFailure` is no longer called after commit. `endApiSession` failing after commit is left throwing: the version bump already revokes the session and swallowing it would leave the cookie set. Tests: `account-security.test.ts` ("still succeeds when clearing the budget fails").
