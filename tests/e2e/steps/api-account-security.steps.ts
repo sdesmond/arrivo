@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { expect, request, type APIResponse, type Cookie, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
-import { authThrottle, trustedDevices } from "../../../src/db/schema";
+import { authThrottle, trustedDevices, users } from "../../../src/db/schema";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Given, Then, When } from "../fixtures";
@@ -301,4 +301,23 @@ Then("the account security API answered 200 with ten recovery codes and the mfa-
     recoveryCodes: expect.any(Array),
   });
   expect(body.recoveryCodes).toHaveLength(10);
+});
+
+When(
+  "a cross-site page asks the API to turn MFA off with my password and a recovery code",
+  async ({ page, scenario }) => {
+    const client = await apiClient(page);
+    state(page).response = await client.post("/api/v1/me/mfa/disable", {
+      headers: { ...headers(page), origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+      data: { password: process.env.E2E_PASSWORD!, code: scenario.getValue<string>("mfa:recovery-code")! },
+    });
+  }
+);
+
+Then("two-factor authentication is still on for my account", async ({ scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  const [row] = await withE2EDb((database) =>
+    database.select({ mfaEnabledAt: users.mfaEnabledAt }).from(users).where(eq(users.id, user.id))
+  );
+  expect(row.mfaEnabledAt).not.toBeNull();
 });

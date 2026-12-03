@@ -53,9 +53,15 @@ Then("overlapping instance enable and member disable preserve enrolled MFA", asy
   let disabling: Promise<unknown> | undefined;
   try {
     await expect.poll(waiting, { timeout: 30_000 }).toBe(1);
-    disabling = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 120_000 }).then(() => {
-      disableFinished = true;
-    });
+    disabling = page
+      .waitForResponse(
+        (candidate) => candidate.request().method() === "POST" && candidate.url().endsWith("/api/v1/me/mfa/disable"),
+        { timeout: 120_000 }
+      )
+      .then((response) => {
+        expect(response.status()).toBe(409);
+        disableFinished = true;
+      });
     await dialog.getByRole("button", { name: "Turn off", exact: true }).click();
     await expect.poll(waiting, { timeout: 30_000 }).toBe(2);
     expect(enableFinished).toBe(false);
