@@ -81,9 +81,9 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^4.7.0",
-    "@vitest/coverage-istanbul": "5.1.0",
-    "@vitest/coverage-v8": "5.1.0",
-    "@vitest/ui": "5.1.0",
+    "@vitest/coverage-istanbul": "5.1.2",
+    "@vitest/coverage-v8": "5.1.2",
+    "@vitest/ui": "5.1.2",
     "dotenv": "^17.4.2",
     "drizzle-kit": "^0.31.11",
     "esbuild": "^0.28.2",
@@ -99,7 +99,7 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "overrides": {
     "@auth/core": "0.41.3",
