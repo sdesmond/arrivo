@@ -9,9 +9,12 @@ const mocks = vi.hoisted(() => ({
   toast: { success: vi.fn(), error: vi.fn() },
 }));
 
-vi.mock("./security-actions", () => ({
-  startMfaEnrollment: mocks.startMfaEnrollment,
-  confirmMfaEnrollment: mocks.confirmMfaEnrollment,
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: (endpoint: { path: string }, input: { body: unknown }) =>
+    endpoint.path === "/api/v1/me/mfa" ? mocks.startMfaEnrollment(input) : mocks.confirmMfaEnrollment(input.body),
 }));
 vi.mock("sonner", () => ({ toast: mocks.toast }));
 
@@ -48,8 +51,12 @@ vi.mock("@/components/ui/dialog", () => ({
 }));
 
 import { MfaEnrollment } from "./mfa-enrollment";
+import { ApiClientError } from "@/lib/api/client";
 import { stubPlainHttpClipboard } from "@/test-utils/plain-http-clipboard";
 
+const ENDED = { signedOut: true, redirectTo: "/sign-in?notice=mfa-enabled" };
+const refusal = (status: number, code: string, message: string, fields?: Record<string, string[]>) =>
+  new ApiClientError(status, code, message, fields);
 const SETUP = { secret: "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP", qrDataUrl: "data:image/png;base64,QR" };
 
 async function openSetup() {
@@ -89,7 +96,7 @@ describe("MfaEnrollment", () => {
   it("shows a failed restart's error inline after a cancelled setup", async () => {
     const { user } = await openSetup();
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    mocks.startMfaEnrollment.mockResolvedValue({ error: "Two-factor authentication is already on." });
+    mocks.startMfaEnrollment.mockRejectedValue(refusal(409, "conflict", "Two-factor authentication is already on."));
     await user.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("already on");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -97,19 +104,19 @@ describe("MfaEnrollment", () => {
 
   it("stays open if dismissed while the code is being checked", async () => {
     const { user, onEnrolled } = await openSetup();
-    let resolveConfirm: (value: { recoveryCodes: string[] }) => void = () => {};
+    let resolveConfirm: (value: typeof ENDED & { recoveryCodes: string[] }) => void = () => {};
     mocks.confirmMfaEnrollment.mockReturnValue(new Promise((resolve) => (resolveConfirm = resolve)));
     await user.type(screen.getByLabelText("Code from your app"), "123456");
     await user.click(screen.getByRole("button", { name: "Turn on" }));
     await user.click(screen.getByRole("button", { name: "Escape" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
-    await act(async () => resolveConfirm({ recoveryCodes: ["aaaaa-bbbbb"] }));
+    await act(async () => resolveConfirm({ ...ENDED, recoveryCodes: ["aaaaa-bbbbb"] }));
     expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"]);
   });
 
   it("shows an error when setup can't start", async () => {
     const user = userEvent.setup();
-    mocks.startMfaEnrollment.mockResolvedValue({ error: "Two-factor authentication is already on." });
+    mocks.startMfaEnrollment.mockRejectedValue(refusal(409, "conflict", "Two-factor authentication is already on."));
     render(<MfaEnrollment onEnrolled={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
     expect(screen.getByRole("alert")).toHaveTextContent("already on");
@@ -125,12 +132,12 @@ describe("MfaEnrollment", () => {
 
   it("accepts a pasted code with a space", async () => {
     const { user } = await openSetup();
-    mocks.confirmMfaEnrollment.mockResolvedValue({ recoveryCodes: ["aaaaa-bbbbb"] });
+    mocks.confirmMfaEnrollment.mockResolvedValue({ ...ENDED, recoveryCodes: ["aaaaa-bbbbb"] });
     await user.type(screen.getByLabelText("Code from your app"), "123 456");
     const turnOn = screen.getByRole("button", { name: "Turn on" });
     expect(turnOn).toBeEnabled();
     await user.click(turnOn);
-    expect(mocks.confirmMfaEnrollment).toHaveBeenCalledWith("123 456");
+    expect(mocks.confirmMfaEnrollment).toHaveBeenCalledWith({ code: "123 456" });
   });
 
   it("keeps Turn on disabled for anything but six digits", async () => {
@@ -141,7 +148,9 @@ describe("MfaEnrollment", () => {
 
   it("reports a wrong code inline", async () => {
     const { user, onEnrolled } = await openSetup();
-    mocks.confirmMfaEnrollment.mockResolvedValue({ error: "That code didn't work." });
+    mocks.confirmMfaEnrollment.mockRejectedValue(
+      refusal(422, "validation_failed", "Check the submitted fields.", { code: ["That code didn't work."] })
+    );
     await user.type(screen.getByLabelText("Code from your app"), "000000");
     await user.click(screen.getByRole("button", { name: "Turn on" }));
     expect(screen.getByRole("alert")).toHaveTextContent("That code didn't work.");
@@ -151,20 +160,52 @@ describe("MfaEnrollment", () => {
 
   it("hands the recovery codes up once the code is accepted", async () => {
     const { user, onEnrolled } = await openSetup();
-    mocks.confirmMfaEnrollment.mockResolvedValue({ recoveryCodes: ["aaaaa-bbbbb"] });
+    mocks.confirmMfaEnrollment.mockResolvedValue({ ...ENDED, recoveryCodes: ["aaaaa-bbbbb"] });
     await user.type(screen.getByLabelText("Code from your app"), "123456");
     await user.click(screen.getByRole("button", { name: "Turn on" }));
-    expect(mocks.confirmMfaEnrollment).toHaveBeenCalledWith("123456");
+    expect(mocks.confirmMfaEnrollment).toHaveBeenCalledWith({ code: "123456" });
     expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"]);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("falls back to a generic error when confirm returns nothing useful", async () => {
+  it("falls back to a generic error when confirm fails without an API error", async () => {
     const { user } = await openSetup();
-    mocks.confirmMfaEnrollment.mockResolvedValue({});
+    mocks.confirmMfaEnrollment.mockRejectedValue(new Error("boom"));
     await user.type(screen.getByLabelText("Code from your app"), "123456");
     await user.click(screen.getByRole("button", { name: "Turn on" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong.");
+  });
+
+  it("shows a non-field error's message and does not navigate on success", async () => {
+    const { user, onEnrolled } = await openSetup();
+    mocks.confirmMfaEnrollment.mockRejectedValueOnce(
+      refusal(429, "locked_out", "Too many attempts. Try again in 2 minutes.")
+    );
+    await user.type(screen.getByLabelText("Code from your app"), "123456");
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Too many attempts");
+    mocks.confirmMfaEnrollment.mockResolvedValueOnce({ ...ENDED, recoveryCodes: ["aaaaa-bbbbb"] });
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"]);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("closes and sends a signed-out confirm to sign-in", async () => {
+    const { user, onEnrolled } = await openSetup();
+    mocks.confirmMfaEnrollment.mockRejectedValue(refusal(401, "unauthenticated", "Sign in to continue."));
+    await user.type(screen.getByLabelText("Code from your app"), "123456");
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(push).toHaveBeenCalledWith("/sign-in");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onEnrolled).not.toHaveBeenCalled();
+  });
+
+  it("sends a signed-out start to sign-in", async () => {
+    const user = userEvent.setup();
+    mocks.startMfaEnrollment.mockRejectedValue(refusal(401, "unauthenticated", "Sign in to continue."));
+    render(<MfaEnrollment onEnrolled={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
+    expect(push).toHaveBeenCalledWith("/sign-in");
   });
 
   it("copies the setup key", async () => {
@@ -209,7 +250,9 @@ describe("MfaEnrollment", () => {
 });
 
 it("shows enrollment refusal without invoking the callback", async () => {
-  mocks.startMfaEnrollment.mockResolvedValue({ error: "Two-factor policy is unavailable." });
+  mocks.startMfaEnrollment.mockRejectedValue(
+    refusal(503, "mfa_policy_unavailable", "Two-factor policy is unavailable.")
+  );
   const onEnrolled = vi.fn();
   render(<MfaEnrollment onEnrolled={onEnrolled} />);
   await userEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
