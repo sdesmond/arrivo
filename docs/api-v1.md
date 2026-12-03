@@ -40,23 +40,25 @@ A failure is always this envelope:
 }
 ```
 
-`fields` appears only for 422 and maps a field path (nested paths joined with `.`, the whole body as `body`) to its messages. `requiredRole` appears only on a 403 for a trip role, naming the role that was needed.
+`fields` appears only for 422 and maps a field path (nested paths joined with `.`, the whole body as `body`) to its messages. `requiredRole` appears only on a 403 for a trip role, naming the role that was needed. `policy` appears only on the 422 for a refused new password and carries the password rules the server applied.
 
-| Status | `code`                    | Meaning                                                                                                                                                   |
-| ------ | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `bad_request`             | Malformed JSON or multipart, a non-object body, a repeated query field, or an `Idempotency-Key` the endpoint does not accept.                             |
-| 401    | `unauthenticated`         | No signed-in session.                                                                                                                                     |
-| 403    | `forbidden`               | Failed the origin or content-type check, or the caller is a trip member without the needed role (`requiredRole` says which).                              |
-| 403    | `mfa_enrollment_required` | The session is limited to MFA enrollment.                                                                                                                 |
-| 404    | `not_found`               | The resource does not exist, or belongs to a trip the caller is not a member of. The two are deliberately indistinguishable.                              |
-| 409    | `conflict`                | The write lost a race or would overwrite newer state: a stale order list, a reused client id with different content, a recently deleted id, a busy retry. |
-| 409    | `confirmation_required`   | The write would destroy content; resend with the confirmation flag the endpoint names.                                                                    |
-| 413    | `payload_too_large`       | The upload is over the endpoint's file limit.                                                                                                             |
-| 422    | `validation_failed`       | A field failed validation; see `fields`.                                                                                                                  |
-| 429    | `rate_limited`            | Too many requests; wait the `Retry-After` seconds.                                                                                                        |
-| 500    | `server_error`            | Unexpected failure. The message is always generic.                                                                                                        |
-| 502    | `upstream_error`          | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                               |
-| 503    | `deadline_exceeded`       | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                             |
+| Status | `code`                        | Meaning                                                                                                                                                   |
+| ------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `bad_request`                 | Malformed JSON or multipart, a non-object body, a repeated query field, or an `Idempotency-Key` the endpoint does not accept.                             |
+| 401    | `unauthenticated`             | No signed-in session.                                                                                                                                     |
+| 403    | `forbidden`                   | Failed the origin or content-type check, or the caller is a trip member without the needed role (`requiredRole` says which).                              |
+| 403    | `mfa_enrollment_required`     | The session is limited to MFA enrollment.                                                                                                                 |
+| 404    | `not_found`                   | The resource does not exist, or belongs to a trip the caller is not a member of. The two are deliberately indistinguishable.                              |
+| 409    | `conflict`                    | The write lost a race or would overwrite newer state: a stale order list, a reused client id with different content, a recently deleted id, a busy retry. |
+| 409    | `confirmation_required`       | The write would destroy content; resend with the confirmation flag the endpoint names.                                                                    |
+| 413    | `payload_too_large`           | The upload is over the endpoint's file limit.                                                                                                             |
+| 422    | `validation_failed`           | A field failed validation; see `fields`.                                                                                                                  |
+| 429    | `rate_limited`                | Too many requests; wait the `Retry-After` seconds.                                                                                                        |
+| 429    | `locked_out`                  | Too many failed attempts on an account credential; wait the `Retry-After` seconds. Unlike `rate_limited` it is not a request budget.                      |
+| 500    | `server_error`                | Unexpected failure. The message is always generic.                                                                                                        |
+| 502    | `upstream_error`              | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                               |
+| 503    | `deadline_exceeded`           | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                             |
+| 503    | `password_policy_unavailable` | The password rules could not be read, so the new password was not judged; nothing was changed. Retry shortly.                                             |
 
 ### Roles
 
@@ -345,6 +347,19 @@ Signs the user out on every device, this one included: it invalidates every sess
 **Auth** signed in · **`Idempotency-Key`** no · **Success** `204` no body, or `200` `{ signedOut: true, redirectTo: string }`
 
 Removes one of the caller's own trusted browsers. `:id` is the device UUID from the browser list. Removing the browser making the request also ends this session: the response is `200`, expires the `arrivo_device` and session cookies (`Set-Cookie`), and `redirectTo` is `/sign-in`; a client navigates there. Any other id answers `204` and leaves this session signed in. A missing, already-removed or another user's id is also `204` and deletes nothing, so the answer never shows who owns an id. Body: `{}`. An `:id` that is not a UUID returns 422 `validation_failed`. A session that was revoked, or is revoked while the request runs, returns 401 `unauthenticated` and removes nothing, as does a request with no session.
+
+### PUT /api/v1/me/password
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ signedOut: true, redirectTo: string }`
+
+Changes the caller's password and signs them out everywhere. Body (strict): `currentPassword` and `newPassword`, both non-empty strings within the sign-in length cap. The checks run in order, and a refusal at any step writes nothing:
+
+1. Too many failed attempts returns 429 `locked_out` with `Retry-After` seconds and the lockout message; nothing is read or checked.
+2. The password rules are read for this request. If they cannot be, 503 `password_policy_unavailable`.
+3. A `newPassword` that breaks the rules returns 422 `validation_failed` with `fields.newPassword` and the rules in `policy`, and does not count against the attempt budget.
+4. A wrong `currentPassword`, or an account with no password, returns 422 `validation_failed` with `fields.currentPassword`. A wrong password counts against the attempt budget; an account with no password does not.
+
+On success the password hash is replaced, every session issued before is invalidated, every trusted browser is removed, unused password-reset and recovery links are voided, a `password_changed` activity event is recorded, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=password-changed`; a client navigates there. A session that was already revoked, or is revoked while the request runs, returns 401 `unauthenticated` and changes nothing, as does a request with no session. A body that is missing a field or has an empty or oversized one returns 422 `validation_failed`. Neither password is logged or returned.
 
 ## Trips
 

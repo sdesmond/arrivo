@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { CollaboratorRole } from "@/data/types";
+import type { CollaboratorRole, PasswordPolicy } from "@/data/types";
 import type { Endpoint } from "./endpoint";
 export class ApiClientError extends Error {
   constructor(
@@ -8,7 +8,8 @@ export class ApiClientError extends Error {
     message: string,
     readonly fields?: Record<string, string[]>,
     readonly requiredRole?: CollaboratorRole,
-    readonly confirmation?: unknown
+    readonly confirmation?: unknown,
+    readonly policy?: PasswordPolicy
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -81,6 +82,7 @@ export async function api<Result, Params extends z.ZodType, Body extends z.ZodTy
           fields?: Record<string, string[]>;
           requiredRole?: CollaboratorRole;
           confirmation?: unknown;
+          policy?: PasswordPolicy;
         };
       } = {};
       try {
@@ -101,7 +103,8 @@ export async function api<Result, Params extends z.ZodType, Body extends z.ZodTy
         failure.error?.message ?? "Could not save changes. Try again.",
         failure.error?.fields,
         failure.error?.requiredRole,
-        failure.error?.confirmation
+        failure.error?.confirmation,
+        failure.error?.policy
       );
     }
     if (endpoint.status === 204) return null as Result;

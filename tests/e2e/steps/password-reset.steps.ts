@@ -342,7 +342,11 @@ When("the member's password change races a reset", async ({ page, scenario }) =>
       const [connection] = (await transaction.execute(sql`select pg_backend_pid() as pid`)) as unknown as {
         pid: number;
       }[];
-      actionResponse = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 20_000 });
+      // The change is an API call that loses the race with a 401.
+      actionResponse = page.waitForResponse(
+        (response) => response.request().method() === "PUT" && response.url().endsWith("/api/v1/me/password"),
+        { timeout: 20_000 }
+      );
       await page.getByRole("button", { name: "Update password" }).click();
       // The password change locks only the member's row (`lockCurrentSecurityVersion`), not app_state.
       await waitForQueuedUserRow(connection.pid);
@@ -359,7 +363,9 @@ When("the member's password change races a reset", async ({ page, scenario }) =>
 });
 
 Then("the reset password wins and the old session cannot change it", async ({ page, scenario }) => {
-  await expect(page.getByText("Session expired. Sign in again.")).toBeVisible();
+  // The lost session is refused with a 401, which sends the browser to sign in without a success notice.
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole("status")).not.toBeVisible();
   const [row] = await withE2EDb((database) =>
     database
       .select({ passwordHash: users.passwordHash })

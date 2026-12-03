@@ -317,8 +317,12 @@ When("I change my password", async ({ page, scenario }) => {
   await page.locator("#pw-current").fill(process.env.E2E_PASSWORD!);
   await page.locator("#pw-new").fill(NEW_PASSWORD);
   await page.locator("#pw-confirm").fill(NEW_PASSWORD);
-  // The action ends in a sign-out redirect, so only the POST itself is awaited here.
-  const response = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 15_000, required: false });
+  // The change ends the session and the page navigates to sign-in; the activity event is written before the response.
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "PUT" && new URL(candidate.url()).pathname === "/api/v1/me/password",
+    { timeout: 15_000 }
+  );
   await page.getByRole("button", { name: "Update password" }).click();
   await response;
   scenario.signOut();

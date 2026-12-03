@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, request, type APIResponse, type Cookie, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
-import { trustedDevices } from "../../../src/db/schema";
+import { authThrottle, trustedDevices } from "../../../src/db/schema";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Given, Then, When } from "../fixtures";
@@ -187,4 +187,61 @@ Then("my session still works", async ({ page }) => {
     await apiClient(page)
   ).get("/api/v1/me", { headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin } });
   expect(response.status()).toBe(200);
+});
+
+function putPassword(page: Page, currentPassword: string, newPassword: string) {
+  return apiClient(page).then((client) =>
+    client.put("/api/v1/me/password", { headers: headers(page), data: { currentPassword, newPassword } })
+  );
+}
+
+Given("the password change is locked for my account", async ({ scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  const now = new Date();
+  await withE2EDb((database) =>
+    database.insert(authThrottle).values({
+      key: `pwchange:${user.id}`,
+      failures: 5,
+      windowStart: now,
+      lockedUntil: new Date(now.getTime() + 15 * 60_000),
+      lockCount: 1,
+      updatedAt: now,
+    })
+  );
+});
+
+When("I change my password through the API to {string}", async ({ page }, newPassword: string) => {
+  state(page).response = await putPassword(page, process.env.E2E_PASSWORD!, newPassword);
+});
+
+When("I change my password through the API giving the wrong current password", async ({ page }) => {
+  state(page).response = await putPassword(page, `${process.env.E2E_PASSWORD!}-wrong`, "changed-pass-1");
+});
+
+Then(
+  "the account security API answered 200 with a sign-in redirect and the password-changed notice",
+  async ({ page }) => {
+    const response = state(page).response!;
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toEqual({ signedOut: true, redirectTo: "/sign-in?notice=password-changed" });
+  }
+);
+
+Then("the response says when to retry", async ({ page }) => {
+  const retryAfter = Number(state(page).response!.headers()["retry-after"]);
+  expect(retryAfter).toBeGreaterThan(0);
+  expect(retryAfter).toBeLessThanOrEqual(15 * 60);
+});
+
+Then("the error names the {string} field", async ({ page }, field: string) => {
+  const { error } = await state(page).response!.json();
+  expect(Object.keys(error.fields)).toEqual([field]);
+});
+
+Then("the error names the {string} field and carries the password rules", async ({ page }, field: string) => {
+  const { error } = await state(page).response!.json();
+  expect(Object.keys(error.fields)).toEqual([field]);
+  expect(error.policy).toEqual(
+    expect.objectContaining({ minLength: expect.any(Number), maxLength: expect.any(Number) })
+  );
 });

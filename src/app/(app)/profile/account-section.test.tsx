@@ -4,10 +4,9 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 vi.mock("./actions", () => ({
-  changePassword: vi.fn().mockResolvedValue({}),
   deleteAccount: vi.fn().mockResolvedValue(undefined),
 }));
-import { changePassword } from "./actions";
+import { changePassword } from "@/lib/api/contract/account-security";
 import { api } from "@/lib/api/client";
 import { updateProfile } from "@/lib/api/contract/profile";
 
@@ -102,7 +101,7 @@ describe("ProfileAccountSection — one Account section", () => {
 describe("ProfileAccountSection — change password dialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(changePassword).mockResolvedValue({});
+    vi.mocked(api).mockResolvedValue({ signedOut: true, redirectTo: "/sign-in?notice=password-changed" });
   });
 
   it("shows no password fields inline, only a 44px Change password button", () => {
@@ -133,7 +132,10 @@ describe("ProfileAccountSection — change password dialog", () => {
     await user.type(screen.getByLabelText("New password"), "abcdefgh");
     await user.type(screen.getByLabelText("Confirm new password"), "abcdefgh");
     await user.click(screen.getByRole("button", { name: "Update password" }));
-    expect(changePassword).toHaveBeenCalledWith({ currentPassword: "currentpw", newPassword: "abcdefgh" });
+    expect(api).toHaveBeenCalledWith(changePassword, {
+      params: {},
+      body: { currentPassword: "currentpw", newPassword: "abcdefgh" },
+    });
     await waitFor(() => {
       for (const label of ["Current password", "New password", "Confirm new password"]) {
         expect(screen.getByLabelText(label)).toHaveValue("");

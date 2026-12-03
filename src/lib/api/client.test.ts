@@ -80,6 +80,20 @@ it("preserves the confirmation payload of a confirmation_required failure", asyn
     api(updateChecklistItem, { params: { itemId: "item" }, body: { isChecked: true } })
   ).rejects.toMatchObject({ status: 409, code: "confirmation_required", confirmation });
 });
+it("preserves the password policy of a refused password", async () => {
+  const policy = { minLength: 12, maxLength: 20 };
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ error: { code: "validation_failed", message: "Too short.", policy } }, { status: 422 })
+      )
+  );
+  await expect(
+    api(updateChecklistItem, { params: { itemId: "item" }, body: { isChecked: true } })
+  ).rejects.toMatchObject({ status: 422, code: "validation_failed", policy });
+});
 it("normalizes network and non-JSON failures", async () => {
   const fetch = vi
     .fn()

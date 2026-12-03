@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
-import { removeTrustedDevice, signOutEverywhere } from "./account-security";
+import { SIGN_IN_PASSWORD_MAX_LENGTH } from "@/lib/validation-limits";
+import { changePassword, removeTrustedDevice, signOutEverywhere } from "./account-security";
 
 it("declares DELETE /api/v1/me/sessions with an empty strict body", () => {
   expect(signOutEverywhere.method).toBe("DELETE");
@@ -21,4 +22,32 @@ it("declares DELETE /api/v1/me/devices/:id, answering 200 or 204", () => {
   expect(removeTrustedDevice.params.safeParse({}).success).toBe(false);
   expect(removeTrustedDevice.body.safeParse({}).success).toBe(true);
   expect(removeTrustedDevice.body.safeParse({ force: true }).success).toBe(false);
+});
+
+it("declares PUT /api/v1/me/password with a strict two-password body", () => {
+  expect(changePassword.method).toBe("PUT");
+  expect(changePassword.path).toBe("/api/v1/me/password");
+  expect(changePassword.params.safeParse({}).success).toBe(true);
+  const valid = { currentPassword: "old-password", newPassword: "new-password" };
+  expect(changePassword.body.safeParse(valid).success).toBe(true);
+  expect(changePassword.body.safeParse({ ...valid, extra: true }).success).toBe(false);
+  expect(changePassword.body.safeParse({ currentPassword: "old-password" }).success).toBe(false);
+  expect(changePassword.body.safeParse({ ...valid, newPassword: 12345678 }).success).toBe(false);
+});
+
+it("refuses an empty password naming its field, and one past the sign-in cap", () => {
+  const empty = changePassword.body.safeParse({ currentPassword: "", newPassword: "" });
+  expect(empty.success).toBe(false);
+  expect(empty.error?.issues.map((issue) => [issue.path[0], issue.message])).toEqual([
+    ["currentPassword", "Enter your current password."],
+    ["newPassword", "Enter a new password."],
+  ]);
+  const atCap = "x".repeat(SIGN_IN_PASSWORD_MAX_LENGTH);
+  expect(changePassword.body.safeParse({ currentPassword: atCap, newPassword: atCap }).success).toBe(true);
+  expect(changePassword.body.safeParse({ currentPassword: atCap + "x", newPassword: "new-password" }).success).toBe(
+    false
+  );
+  expect(changePassword.body.safeParse({ currentPassword: "old-password", newPassword: atCap + "x" }).success).toBe(
+    false
+  );
 });

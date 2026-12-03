@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { SessionEnded } from "@/data/types";
+import { isWithinSignInPasswordLimit } from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 
 /** Signs the user out on every device, this one included. The response clears the session cookie. */
@@ -22,4 +23,19 @@ export const removeTrustedDevice = defineEndpoint<SessionEnded | null>()({
   params: deviceParams,
   body: z.strictObject({}),
   noContentWhenNull: true,
+});
+
+/** Bounded so bcrypt never sees junk; the password rules themselves are judged by the service. */
+const passwordInput = (emptyMessage: string) =>
+  z.string().min(1, emptyMessage).refine(isWithinSignInPasswordLimit, "Password is too long.");
+
+/** Replaces the caller's password and ends this session, which clears the session cookie. */
+export const changePassword = defineEndpoint<SessionEnded>()({
+  method: "PUT",
+  path: "/api/v1/me/password",
+  params: z.object({}),
+  body: z.strictObject({
+    currentPassword: passwordInput("Enter your current password."),
+    newPassword: passwordInput("Enter a new password."),
+  }),
 });

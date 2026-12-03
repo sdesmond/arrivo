@@ -280,12 +280,6 @@ export const DEFAULT_PASSWORD_POLICY: PasswordPolicy = {
 
 export type PasswordPolicyField = keyof PasswordPolicy;
 
-export interface ChangePasswordResult {
-  error?: string;
-  /** Current rules, returned when the new password broke them so the form can refresh its checklist. */
-  policy?: PasswordPolicy;
-}
-
 export type PasswordPolicyReadResult =
   { status: "ok"; policy: PasswordPolicy } | { status: "forbidden" | "unavailable" };
 export type PasswordPolicySaveResult =
