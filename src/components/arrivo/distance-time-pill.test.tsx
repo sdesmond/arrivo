@@ -9,7 +9,7 @@ describe("DistanceTimePill", () => {
     render(<DistanceTimePill eventName="Louvre Museum" routeResult={{ status: "loading" }} transitMode="walk" />);
     const pill = screen.getByRole("status", { name: "Getting directions to Louvre Museum" });
     expect(pill).not.toHaveAttribute("tabindex");
-    expect(pill).toHaveStyle({ background: "var(--surface-2)", color: "var(--fg-3)" });
+    expect(pill.style).toMatchObject({ background: "var(--surface-2)", color: "var(--fg-3)" });
     expect(pill.textContent?.trim()).toBe("");
   });
 
@@ -101,7 +101,7 @@ describe("DistanceTimePill", () => {
         <DistanceTimePill eventName="Louvre Museum" routeResult={readyRoute} transitMode="walk" onOpenMaps={vi.fn()} />
       );
       const pill = screen.getByRole("button");
-      expect(pill).toHaveStyle({
+      expect(pill.style).toMatchObject({
         background: "var(--bg)",
         color: "var(--accent-ink)",
         border: "1px solid var(--accent-brand)",
@@ -118,7 +118,7 @@ describe("DistanceTimePill", () => {
         />
       );
       const pill = screen.getByRole("button");
-      expect(pill).toHaveStyle({
+      expect(pill.style).toMatchObject({
         background: "var(--bg)",
         color: "var(--accent-ink)",
         border: "1px solid var(--accent-brand)",
@@ -229,7 +229,7 @@ describe("DistanceTimePill", () => {
         />
       );
       const pill = screen.getByRole("button");
-      expect(pill).toHaveStyle({ background: "var(--surface-2)", color: "var(--fg-3)" });
+      expect(pill.style).toMatchObject({ background: "var(--surface-2)", color: "var(--fg-3)" });
     });
 
     it("shows the 'Enable location for directions' label in prompt state", () => {
@@ -268,7 +268,7 @@ describe("DistanceTimePill", () => {
         />
       );
       const pill = screen.getByRole("button");
-      expect(pill).toHaveStyle({ background: "var(--surface-2)", color: "var(--fg-3)" });
+      expect(pill.style).toMatchObject({ background: "var(--surface-2)", color: "var(--fg-3)" });
     });
 
     it("shows the 'Location blocked' label in denied state", () => {

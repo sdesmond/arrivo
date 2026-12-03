@@ -1,5 +1,10 @@
-import "@testing-library/jest-dom";
+import "@testing-library/jest-dom/vitest";
 import { vi } from "vitest";
+
+// Next serves these SVG imports as asset URLs. Use short URLs in jsdom so React's
+// preload lookup does not construct selectors from Vite's inlined SVG contents.
+vi.mock("@/assets/arrivo-logo.svg", () => ({ default: "/arrivo-logo.svg" }));
+vi.mock("@/assets/arrivo-text.svg", () => ({ default: "/arrivo-text.svg" }));
 
 if (typeof window !== "undefined") {
   // Node 22+ defines a global `localStorage`/`sessionStorage` accessor (Web Storage API gated behind

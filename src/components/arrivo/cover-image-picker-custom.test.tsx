@@ -66,11 +66,11 @@ describe("CoverImagePickerCustom", () => {
     render(<CoverImagePickerCustom onImageSelected={vi.fn()} onClose={vi.fn()} />);
 
     const preview = screen.getByTestId("cover-preview");
-    expect(preview).toHaveStyle({ background: GRAPHIC_COVER_COLORS[0] });
+    expect(preview.style).toMatchObject({ background: GRAPHIC_COVER_COLORS[0] });
 
     await user.selectOptions(screen.getByLabelText(/background color/i), GRAPHIC_COVER_COLORS[2]);
 
-    expect(preview).toHaveStyle({ background: GRAPHIC_COVER_COLORS[2] });
+    expect(preview.style).toMatchObject({ background: GRAPHIC_COVER_COLORS[2] });
   });
 
   it("updates the preview icon when the icon changes", async () => {
