@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import type { z } from "zod";
 import type { Endpoint } from "./endpoint";
-import { authRedirectPath } from "./auth-redirect";
+import { authRedirectPath, sessionEndedPath } from "./auth-redirect";
 import { api, ApiClientError } from "./client";
 import { coordinateRefresh } from "@/lib/refresh-coordinator";
 
@@ -99,6 +99,15 @@ export function useApiMutation<Result, Params extends z.ZodType, Body extends z.
         const result = await api(endpoint, input);
         reportResult({ ok: true });
         if (!mounted.current || authLost.current) return;
+        // The server ended this session (sign out everywhere): nothing signed in is left to refresh.
+        const endedPath = sessionEndedPath(result);
+        if (endedPath) {
+          authLost.current = true;
+          for (const resolve of refreshWaiters.current) resolve();
+          refreshWaiters.current.clear();
+          router.push(endedPath);
+          return;
+        }
         // The write has committed, so nothing below may surface as a failed save.
         try {
           options.onSuccess?.(result);

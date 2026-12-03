@@ -17,7 +17,7 @@ import { accountTarget, checkThrottle, clearFailures, lockoutMessage, recordFail
 import { decryptField, encryptField, isFieldEncryptionConfigured } from "@/lib/field-encryption";
 import { generateTotpSecret, totpUri, verifyTotp } from "@/lib/mfa";
 import { replaceRecoveryCodes, verifySecondFactor } from "@/lib/mfa-store";
-import { bumpSessionVersion, lockCurrentSecurityVersion } from "@/lib/session-version";
+import { lockCurrentSecurityVersion } from "@/lib/session-version";
 import type { DbTransaction } from "@/lib/server-action-locks";
 import { DEVICE_COOKIE, forgetTrustedDevice } from "@/lib/trusted-devices";
 
@@ -199,17 +199,6 @@ export async function regenerateRecoveryCodes(input: SecondFactorInput): Promise
 
 export async function disableMfa(input: SecondFactorInput): Promise<{ error?: string }> {
   return changeMfa(input, true);
-}
-
-export async function signOutEverywhere(): Promise<void> {
-  const session = await requireUser();
-  const current = await db.transaction(async (transaction) => {
-    if (!(await lockCurrentSecurityVersion(transaction, session.id!, session.sessionVersion))) return false;
-    await bumpSessionVersion(session.id!, transaction);
-    return true;
-  });
-  if (!current) redirect("/sign-in");
-  await signOut({ redirectTo: `/sign-in?notice=${SignInNotice.SignedOutEverywhere}` });
 }
 
 // Removing a browser signs it out too (its session token names the device). Removing the one making this request

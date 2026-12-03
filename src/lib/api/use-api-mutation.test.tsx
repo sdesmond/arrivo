@@ -31,6 +31,25 @@ it("refreshes after success", async () => {
   expect(router.refresh).toHaveBeenCalledOnce();
   expect(error).not.toHaveBeenCalled();
 });
+it("navigates to the sign-in page once the server ended the session, without refreshing", async () => {
+  api.mockResolvedValue({ signedOut: true, redirectTo: "/sign-in?notice=signed-out-everywhere" });
+  const onSuccess = vi.fn();
+  const onResult = vi.fn();
+  const { result } = renderHook(() => useApiMutation(updateChecklistItem));
+  await act(async () => {
+    await result.current.mutate(input, { onSuccess, onResult });
+  });
+  expect(router.push).toHaveBeenCalledExactlyOnceWith("/sign-in?notice=signed-out-everywhere");
+  expect(router.refresh).not.toHaveBeenCalled();
+  expect(onSuccess).not.toHaveBeenCalled();
+  expect(onResult).toHaveBeenCalledWith({ ok: true });
+  expect(error).not.toHaveBeenCalled();
+  api.mockClear();
+  await act(async () => {
+    await result.current.mutate(input);
+  });
+  expect(api).not.toHaveBeenCalled();
+});
 it("passes a file and a per-request timeout through to the api call", async () => {
   api.mockResolvedValue({ id: "doc" });
   const { result } = renderHook(() => useApiMutation(updateChecklistItem));

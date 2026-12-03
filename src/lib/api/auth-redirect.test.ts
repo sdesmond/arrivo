@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { authRedirectPath } from "./auth-redirect";
+import { authRedirectPath, sessionEndedPath } from "./auth-redirect";
 import { ApiClientError } from "./client";
 
 describe("authRedirectPath", () => {
@@ -16,5 +16,23 @@ describe("authRedirectPath", () => {
     ["nothing", undefined],
   ])("has no destination for %s", (_name, error) => {
     expect(authRedirectPath(error)).toBeUndefined();
+  });
+});
+
+describe("sessionEndedPath", () => {
+  it("returns where an ended session sends the user", () => {
+    expect(sessionEndedPath({ signedOut: true, redirectTo: "/sign-in?notice=x" })).toBe("/sign-in?notice=x");
+  });
+
+  it.each([
+    ["an ordinary result", { id: "item" }],
+    ["signedOut false", { signedOut: false, redirectTo: "/sign-in" }],
+    ["no destination", { signedOut: true }],
+    ["an external destination", { signedOut: true, redirectTo: "https://example.com" }],
+    ["a protocol-relative destination", { signedOut: true, redirectTo: "//example.com" }],
+    ["null", null],
+    ["a string", "signedOut"],
+  ])("has no destination for %s", (_name, result) => {
+    expect(sessionEndedPath(result)).toBeUndefined();
   });
 });
