@@ -336,9 +336,15 @@ Sign-in and session controls for the signed-in user's own account.
 
 ### DELETE /api/v1/me/sessions
 
-**Auth** signed in � **`Idempotency-Key`** no � **Success** `200` `{ signedOut: true, redirectTo: string }`
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ signedOut: true, redirectTo: string }`
 
 Signs the user out on every device, this one included: it invalidates every session issued before the call, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=signed-out-everywhere`; a client navigates there. Body: `{}`. A session that was already revoked, or is revoked while the request runs, returns 401 `unauthenticated` and changes nothing, as does a request with no session. After a success every call with an earlier session, from any device, returns 401 `unauthenticated`, so there is nothing to repeat.
+
+### DELETE /api/v1/me/devices/:id
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `204` no body, or `200` `{ signedOut: true, redirectTo: string }`
+
+Removes one of the caller's own trusted browsers. `:id` is the device UUID from the browser list. Removing the browser making the request also ends this session: the response is `200`, expires the `arrivo_device` and session cookies (`Set-Cookie`), and `redirectTo` is `/sign-in`; a client navigates there. Any other id answers `204` and leaves this session signed in. A missing, already-removed or another user's id is also `204` and deletes nothing, so the answer never shows who owns an id. Body: `{}`. An `:id` that is not a UUID returns 422 `validation_failed`. A session that was revoked, or is revoked while the request runs, returns 401 `unauthenticated` and removes nothing, as does a request with no session.
 
 ## Trips
 

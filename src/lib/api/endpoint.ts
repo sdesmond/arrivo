@@ -9,6 +9,8 @@ export interface Endpoint<Result, Params extends z.ZodType, Body extends z.ZodTy
   body: Body;
   /** Explicit wire status; 204 omits the serializable service result from the response. */
   status?: 200 | 204;
+  /** Answers 204 with no body when the handler returns `null`, and 200 JSON otherwise. Not for a fixed `status`. */
+  noContentWhenNull?: true;
   /** Sends `multipart/form-data`: one `file` part plus the named fields of `body`. */
   multipart?: { maxFileBytes: number };
   /** Type-only result marker; never sent on the wire. */

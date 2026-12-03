@@ -116,7 +116,8 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
         ...(file ? { file } : {}),
         ...(replay ? { replay } : {}),
       });
-      if (endpoint.status === 204) return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+      if (endpoint.status === 204 || (endpoint.noContentWhenNull && result === null))
+        return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
       if (options.etag && endpoint.method === "GET") {
         const serialized = JSON.stringify(result);
         const etag = `"${createHash("sha256").update(serialized).digest("hex")}"`;
