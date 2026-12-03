@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { CollaboratorRole } from "@/data/types";
+import type { CollaboratorRole, PasswordPolicy } from "@/data/types";
 import { TripForbiddenError, TripNotFoundError } from "@/lib/services/trip-access";
 import { ConflictError } from "@/lib/services/conflict-error";
 import { ConfirmationRequiredError } from "@/lib/services/confirmation-required-error";
@@ -14,10 +14,22 @@ export class ApiError extends Error {
     message: string,
     readonly fields?: Record<string, string[]>,
     readonly requiredRole?: CollaboratorRole,
-    readonly confirmation?: unknown
+    readonly confirmation?: unknown,
+    /** The rules a refused password broke, so a client can redraw its checklist. */
+    readonly policy?: PasswordPolicy
   ) {
     super(message);
     this.name = "ApiError";
+  }
+}
+/** An account lockout (too many failed attempts): 429 `locked_out`, unlike `rate_limited`, which is a request budget. */
+export class LockedOutError extends Error {
+  constructor(
+    message: string,
+    readonly retryAfterSeconds: number
+  ) {
+    super(message);
+    this.name = "LockedOutError";
   }
 }
 export function errorResponse(error: unknown): Response {
@@ -38,6 +50,9 @@ export function errorResponse(error: unknown): Response {
   else if (error instanceof RequestDeadlineError) failure = new ApiError(503, "deadline_exceeded", error.message);
   else if (error instanceof RateLimitError) {
     failure = new ApiError(429, "rate_limited", error.message);
+    retryAfter = error.retryAfterSeconds;
+  } else if (error instanceof LockedOutError) {
+    failure = new ApiError(429, "locked_out", error.message);
     retryAfter = error.retryAfterSeconds;
   } else if (error instanceof z.ZodError) {
     const fields: Record<string, string[]> = {};
@@ -70,6 +85,7 @@ export function errorResponse(error: unknown): Response {
         ...(failure.fields ? { fields: failure.fields } : {}),
         ...(failure.requiredRole ? { requiredRole: failure.requiredRole } : {}),
         ...(failure.confirmation === undefined ? {} : { confirmation: failure.confirmation }),
+        ...(failure.policy ? { policy: failure.policy } : {}),
       },
     },
     {

@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { ApiError, errorResponse } from "./errors";
+import { ApiError, errorResponse, LockedOutError } from "./errors";
+import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import { TripForbiddenError, TripNotFoundError } from "@/lib/services/trip-access";
 import { ConflictError } from "@/lib/services/conflict-error";
 import { ConfirmationRequiredError } from "@/lib/services/confirmation-required-error";
@@ -22,6 +23,7 @@ it.each([
   [new UploadTooLargeError("File is too large. Max 25.0 MB."), 413, "payload_too_large"],
   [new UploadInvalidError("Unsupported file type."), 422, "validation_failed"],
   [new RateLimitError(12), 429, "rate_limited"],
+  [new LockedOutError("Too many attempts. Try again in 1 minute.", 12), 429, "locked_out"],
   [new RequestDeadlineError(), 503, "deadline_exceeded"],
   [new ApiError(401, "unauthenticated", "Sign in."), 401, "unauthenticated"],
   [new ApiError(403, "mfa_enrollment_required", "Enroll MFA."), 403, "mfa_enrollment_required"],
@@ -61,6 +63,32 @@ it("keeps the message of the transport-neutral errors and the optional fields", 
   expect(plain.error).toEqual({ code: "validation_failed", message: "Max trip length is 45 days." });
   const withFields = await errorResponse(new ValidationFailedError("Bad.", { days: ["Too many."] })).json();
   expect(withFields.error.fields).toEqual({ days: ["Too many."] });
+});
+
+it("sends the retry delay of a lockout and its message", async () => {
+  const response = errorResponse(new LockedOutError("Too many attempts. Try again in 15 minutes.", 900));
+  expect(response.headers.get("retry-after")).toBe("900");
+  expect((await response.json()).error).toEqual({
+    code: "locked_out",
+    message: "Too many attempts. Try again in 15 minutes.",
+  });
+});
+
+it("carries the password policy a refused password broke, and omits it otherwise", async () => {
+  const refused = await errorResponse(
+    new ApiError(
+      422,
+      "validation_failed",
+      "Too short.",
+      { newPassword: ["Too short."] },
+      undefined,
+      undefined,
+      DEFAULT_PASSWORD_POLICY
+    )
+  ).json();
+  expect(refused.error.policy).toEqual(DEFAULT_PASSWORD_POLICY);
+  const plain = await errorResponse(new ApiError(422, "validation_failed", "Bad.")).json();
+  expect(plain.error).not.toHaveProperty("policy");
 });
 
 afterEach(() => vi.restoreAllMocks());
