@@ -2,16 +2,12 @@ import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { signOutEverywhere } from "@/lib/api/contract/account-security";
+import { ApiClientError } from "@/lib/api/client";
+import { disableMfa, regenerateRecoveryCodes, signOutEverywhere } from "@/lib/api/contract/account-security";
 
-const mocks = vi.hoisted(() => ({
-  disableMfa: vi.fn(),
-  regenerateRecoveryCodes: vi.fn(),
-}));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 const api = vi.hoisted(() => vi.fn());
 
-vi.mock("./security-actions", () => mocks);
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/api/client", async (original) => ({ ...(await original<typeof import("@/lib/api/client")>()), api }));
 
@@ -103,12 +99,15 @@ describe("ProfileSecuritySection", () => {
   });
 
   it("regenerates recovery codes after password and code", async () => {
-    mocks.regenerateRecoveryCodes.mockResolvedValue({ recoveryCodes: ["ccccc-ddddd"] });
+    api.mockResolvedValue({ recoveryCodes: ["ccccc-ddddd"] });
     const user = await openDialog("Regenerate recovery codes");
     expect(screen.getByLabelText("Current password")).toHaveFocus();
     await fillAndSubmit(user, "Regenerate codes");
 
-    expect(mocks.regenerateRecoveryCodes).toHaveBeenCalledWith({ password: "pw", code: "123456" });
+    expect(api).toHaveBeenCalledExactlyOnceWith(regenerateRecoveryCodes, {
+      params: {},
+      body: { password: "pw", code: "123456" },
+    });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByText("Codes: ccccc-ddddd")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "I saved these" }));
@@ -117,7 +116,11 @@ describe("ProfileSecuritySection", () => {
   });
 
   it("shows a regenerate error inside the dialog", async () => {
-    mocks.regenerateRecoveryCodes.mockResolvedValue({ error: "Password or code is incorrect." });
+    api.mockRejectedValue(
+      new ApiClientError(422, "validation_failed", "Password or code is incorrect.", {
+        code: ["Password or code is incorrect."],
+      })
+    );
     const user = await openDialog("Regenerate recovery codes");
     await fillAndSubmit(user, "Regenerate codes");
     expect(screen.getByRole("alert")).toHaveTextContent("Password or code is incorrect.");
@@ -125,15 +128,50 @@ describe("ProfileSecuritySection", () => {
   });
 
   it("turns two-factor off after password and code", async () => {
-    mocks.disableMfa.mockResolvedValue({});
+    api.mockResolvedValue({ signedOut: true, redirectTo: "/sign-in?notice=mfa-disabled" });
     const user = await openDialog("Turn off two-factor authentication");
     expect(screen.getByRole("heading", { name: "Turn off two-factor authentication?" })).toBeInTheDocument();
     await fillAndSubmit(user, "Turn off");
-    expect(mocks.disableMfa).toHaveBeenCalledWith({ password: "pw", code: "123456" });
+    expect(api).toHaveBeenCalledExactlyOnceWith(disableMfa, {
+      params: {},
+      body: { password: "pw", code: "123456" },
+    });
+    expect(router.push).toHaveBeenCalledWith("/sign-in?notice=mfa-disabled");
+  });
+
+  it("shows the refusal message when disabling is refused for the policy", async () => {
+    api.mockRejectedValue(
+      new ApiClientError(409, "conflict", "Two-factor authentication is required for your account.")
+    );
+    const user = await openDialog("Turn off two-factor authentication");
+    await fillAndSubmit(user, "Turn off");
+    expect(screen.getByRole("alert")).toHaveTextContent("required for your account");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("sends the user to sign in when the session is gone", async () => {
+    api.mockRejectedValue(new ApiClientError(401, "unauthenticated", "Sign in to continue."));
+    const user = await openDialog("Regenerate recovery codes");
+    await fillAndSubmit(user, "Regenerate codes");
+    expect(router.push).toHaveBeenCalledWith("/sign-in");
+  });
+
+  it("shows a generic message for an unexpected failure", async () => {
+    api.mockRejectedValue(new Error("network down"));
+    const user = await openDialog("Turn off two-factor authentication");
+    await fillAndSubmit(user, "Turn off");
+    expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong.");
+  });
+
+  it("stays put when a disable succeeds without ending the session", async () => {
+    api.mockResolvedValue({});
+    const user = await openDialog("Turn off two-factor authentication");
+    await fillAndSubmit(user, "Turn off");
+    expect(router.push).not.toHaveBeenCalled();
   });
 
   it("shows a disable error inside the dialog", async () => {
-    mocks.disableMfa.mockResolvedValue({ error: "Too many attempts. Try again later." });
+    api.mockRejectedValue(new ApiClientError(429, "locked_out", "Too many attempts. Try again later."));
     const user = await openDialog("Turn off two-factor authentication");
     await fillAndSubmit(user, "Turn off");
     expect(screen.getByRole("alert")).toHaveTextContent("Too many attempts");

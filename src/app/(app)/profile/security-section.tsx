@@ -10,9 +10,10 @@ import { SignInNotice, type MfaStatus, type SecondFactorInput, type TrustedDevic
 import { MfaEnrollment } from "./mfa-enrollment";
 import { RecoveryCodesDialog } from "./recovery-codes-dialog";
 import { TrustedDevicesList } from "./trusted-devices-list";
-import { signOutEverywhere } from "@/lib/api/contract/account-security";
+import { api, ApiClientError } from "@/lib/api/client";
+import { authRedirectPath, sessionEndedPath } from "@/lib/api/auth-redirect";
+import { disableMfa, regenerateRecoveryCodes, signOutEverywhere } from "@/lib/api/contract/account-security";
 import { useApiMutation } from "@/lib/api/use-api-mutation";
-import { disableMfa, regenerateRecoveryCodes } from "./security-actions";
 
 interface ProfileSecuritySectionProps {
   status: MfaStatus;
@@ -57,14 +58,28 @@ export function ProfileSecuritySection({
     requestAnimationFrame(() => trigger.current?.focus());
   }
 
+  // Not `useApiMutation`: the dialog shows the failure text, and disable navigates itself once the session has ended.
   async function handleConfirm(input: SecondFactorInput): Promise<string | undefined> {
-    if (confirmKind === "disable") return (await disableMfa(input)).error;
-
-    const result = await regenerateRecoveryCodes(input);
-    if (result.error) return result.error;
-    setConfirmKind(null);
-    setCodesFromEnrollment(false);
-    setRecoveryCodes(result.recoveryCodes ?? null);
+    try {
+      if (confirmKind === "disable") {
+        const ended = sessionEndedPath(await api(disableMfa, { params: {}, body: input }));
+        if (ended) router.push(ended);
+        return undefined;
+      }
+      const result = await api(regenerateRecoveryCodes, { params: {}, body: input });
+      setConfirmKind(null);
+      setCodesFromEnrollment(false);
+      setRecoveryCodes(result.recoveryCodes);
+      return undefined;
+    } catch (failure) {
+      const signInPath = authRedirectPath(failure);
+      if (signInPath) {
+        router.push(signInPath);
+        return undefined;
+      }
+      if (!(failure instanceof ApiClientError)) return "Something went wrong.";
+      return failure.fields?.code?.[0] ?? failure.message;
+    }
   }
 
   return (
