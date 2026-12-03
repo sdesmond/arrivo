@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { randomBytes } from "node:crypto";
+import { Secret, TOTP } from "otpauth";
 import { ActivityEventType, DEFAULT_PASSWORD_POLICY, SignInNotice } from "@/data/types";
 
 const mocks = vi.hoisted(() => {
@@ -28,6 +30,9 @@ const mocks = vi.hoisted(() => {
     recordActivity: vi.fn(),
     hash: vi.fn(),
     compare: vi.fn(),
+    readMfaPolicy: vi.fn(),
+    replaceRecoveryCodes: vi.fn(),
+    toDataURL: vi.fn(),
   };
 });
 vi.mock("bcryptjs", () => ({ default: { hash: mocks.hash, compare: mocks.compare } }));
@@ -37,6 +42,9 @@ vi.mock("@/lib/auth-throttle", async (importOriginal) => ({
   recordFailure: mocks.recordFailure,
   clearFailures: mocks.clearFailures,
 }));
+vi.mock("@/lib/mfa-policy", () => ({ readMfaPolicy: mocks.readMfaPolicy }));
+vi.mock("@/lib/mfa-store", () => ({ replaceRecoveryCodes: mocks.replaceRecoveryCodes }));
+vi.mock("qrcode", () => ({ default: { toDataURL: mocks.toDataURL } }));
 vi.mock("@/lib/password-policy-store", () => ({ readPasswordPolicy: mocks.readPasswordPolicy }));
 vi.mock("@/lib/activity", () => ({ recordActivity: mocks.recordActivity }));
 vi.mock("@/db", () => ({
@@ -53,7 +61,14 @@ vi.mock("@/lib/trusted-devices", () => ({
 }));
 import { cookies } from "next/headers";
 import { db } from "@/db";
-import { changePassword, removeTrustedDevice, signOutEverywhere } from "./account-security";
+import { decryptField, encryptField, isEncryptedField } from "@/lib/field-encryption";
+import {
+  changePassword,
+  confirmMfaEnrollment,
+  removeTrustedDevice,
+  signOutEverywhere,
+  startMfaEnrollment,
+} from "./account-security";
 
 const ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.SignedOutEverywhere}` };
 
@@ -61,6 +76,11 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.lockCurrentSecurityVersion.mockResolvedValue(true);
   mocks.endApiSession.mockResolvedValue(ENDED);
+  vi.stubEnv("DATA_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
+  mocks.readMfaPolicy.mockResolvedValue({ required: false });
+  mocks.checkThrottle.mockResolvedValue({ locked: false });
+  mocks.replaceRecoveryCodes.mockResolvedValue(["aaaaa-bbbbb"]);
+  mocks.toDataURL.mockResolvedValue("data:image/png;base64,QR");
 });
 
 it("bumps the session version under the lock, then ends this session", async () => {
@@ -309,5 +329,156 @@ describe("changePassword", () => {
     await expect(changePassword(actor, input)).rejects.toThrow(/disappeared/);
     expect(mocks.recordActivity).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
+});
+
+const MFA_NEEDS_KEY =
+  "Two-factor authentication needs DATA_ENCRYPTION_KEY set on the server. Ask whoever runs this Arrivo install.";
+const MFA_ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.MfaEnabled}` };
+
+describe("startMfaEnrollment", () => {
+  const actor = { userId: "user-1", sessionVersion: 2 };
+
+  it("stores an encrypted pending secret under the version lock and returns it with a QR code", async () => {
+    mocks.selectWhere.mockResolvedValue([{ mfaEnabledAt: null, username: "alice" }]);
+    const result = await startMfaEnrollment(actor);
+    expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
+    expect(result.qrDataUrl).toBe("data:image/png;base64,QR");
+    expect(result.secret).toMatch(/^[A-Z2-7]{32}$/);
+    const stored = mocks.set.mock.calls[0][0].totpPendingSecret;
+    expect(isEncryptedField(stored)).toBe(true);
+    expect(decryptField(stored)).toBe(result.secret);
+    expect(mocks.toDataURL.mock.calls[0][0]).toContain("otpauth://totp/Arrivo:alice");
+  });
+
+  it("answers 409 and reads nothing without an encryption key", async () => {
+    vi.stubEnv("DATA_ENCRYPTION_KEY", "");
+    await expect(startMfaEnrollment(actor)).rejects.toMatchObject({ message: MFA_NEEDS_KEY });
+    expect(mocks.selectWhere).not.toHaveBeenCalled();
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 when two-factor is already on", async () => {
+    mocks.selectWhere.mockResolvedValue([{ mfaEnabledAt: new Date(), username: "alice" }]);
+    await expect(startMfaEnrollment(actor)).rejects.toMatchObject({
+      message: "Two-factor authentication is already on.",
+    });
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it("answers 503 when the policy cannot be read", async () => {
+    mocks.readMfaPolicy.mockRejectedValue(new Error("missing state"));
+    await expect(startMfaEnrollment(actor)).rejects.toMatchObject({ status: 503, code: "mfa_policy_unavailable" });
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 when the version lock fails", async () => {
+    mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+    await expect(startMfaEnrollment(actor)).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 when the user row is gone", async () => {
+    mocks.selectWhere.mockResolvedValue([]);
+    await expect(startMfaEnrollment(actor)).rejects.toMatchObject({ status: 401 });
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+});
+
+describe("confirmMfaEnrollment", () => {
+  const actor = { userId: "user-1", sessionVersion: 2 };
+  const secret = new Secret({ size: 20 }).base32;
+  const codeFor = () => new TOTP({ secret: Secret.fromBase32(secret), digits: 6, period: 30 }).generate();
+
+  beforeEach(() => {
+    mocks.selectWhere.mockResolvedValue([{ mfaEnabledAt: null, totpPendingSecret: encryptField(secret) }]);
+  });
+
+  it("promotes the secret, voids links and devices, issues codes, then ends the session with them", async () => {
+    mocks.endApiSession.mockImplementation(async (redirectTo: string) => ({ signedOut: true, redirectTo }));
+    await expect(confirmMfaEnrollment(actor, codeFor())).resolves.toEqual({
+      ...MFA_ENDED,
+      recoveryCodes: ["aaaaa-bbbbb"],
+    });
+    const written = mocks.set.mock.calls[0][0];
+    expect(decryptField(written.totpSecret)).toBe(secret);
+    expect(written.totpPendingSecret).toBeNull();
+    expect(written.mfaEnabledAt).toBeInstanceOf(Date);
+    expect(written.totpLastStep).toEqual(expect.any(Number));
+    expect(written.sessionVersion).toBeDefined();
+    expect(mocks.execute).toHaveBeenCalledTimes(2);
+    const statements = mocks.execute.mock.calls.map(([statement]) =>
+      (statement.queryChunks as unknown[])
+        .filter(
+          (chunk): chunk is { value: string[] } => typeof chunk === "object" && chunk !== null && "value" in chunk
+        )
+        .map((chunk) => chunk.value.join(""))
+        .join(" ")
+    );
+    expect(statements[0]).toMatch(/update[\s\S]*invalidated_at[\s\S]*in \('reset', 'recovery'\)/);
+    expect(statements[1]).toMatch(/delete from/);
+    expect(mocks.replaceRecoveryCodes).toHaveBeenCalledWith(mocks.transaction, "user-1");
+    expect(mocks.clearFailures).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ key: "mfa:user-1" })]);
+    expect(mocks.endApiSession).toHaveBeenCalledExactlyOnceWith(MFA_ENDED.redirectTo);
+  });
+
+  it("answers 422 on `code` and counts the failure for a wrong code", async () => {
+    await expect(confirmMfaEnrollment(actor, "000000")).rejects.toMatchObject({
+      status: 422,
+      code: "validation_failed",
+      fields: { code: [expect.stringContaining("didn't work")] },
+    });
+    expect(mocks.recordFailure).toHaveBeenCalledWith([expect.objectContaining({ key: "mfa:user-1" })]);
+    expect(mocks.set).not.toHaveBeenCalled();
+    expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
+
+  it("answers 429 and reads nothing while locked", async () => {
+    mocks.checkThrottle.mockResolvedValue({ locked: true, retryAfterSeconds: 120 });
+    await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({
+      name: "LockedOutError",
+      retryAfterSeconds: 120,
+    });
+    expect(mocks.selectWhere).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 without a pending secret and records no failure", async () => {
+    mocks.selectWhere.mockResolvedValue([{ mfaEnabledAt: null, totpPendingSecret: null }]);
+    await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({
+      message: "Start two-factor setup again.",
+    });
+    expect(mocks.recordFailure).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 when the user row is gone", async () => {
+    mocks.selectWhere.mockResolvedValue([]);
+    await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({ status: 401 });
+    expect(mocks.recordFailure).not.toHaveBeenCalled();
+  });
+
+  it("answers 409 when two-factor is already on", async () => {
+    mocks.selectWhere.mockResolvedValue([{ mfaEnabledAt: new Date(), totpPendingSecret: null }]);
+    await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({
+      message: "Two-factor authentication is already on.",
+    });
+  });
+
+  it("answers 409 without an encryption key and touches no throttle", async () => {
+    vi.stubEnv("DATA_ENCRYPTION_KEY", "");
+    await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({ message: MFA_NEEDS_KEY });
+    expect(mocks.checkThrottle).not.toHaveBeenCalled();
+  });
+
+  it("answers 503 when the policy cannot be read", async () => {
+    mocks.readMfaPolicy.mockRejectedValue(new Error("missing state"));
+    await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({ code: "mfa_policy_unavailable" });
+    expect(mocks.set).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 for a revoked session without recording a failure", async () => {
+    mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+    await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({ status: 401 });
+    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.selectWhere).not.toHaveBeenCalled();
   });
 });
