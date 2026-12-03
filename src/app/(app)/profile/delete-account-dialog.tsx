@@ -18,7 +18,9 @@ import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, Sele
 import { TripDeletionAction } from "@/data/types";
 import type { AccountDeletionTrip, TripDeletionChoice } from "@/data/types";
 import { clampSignInPassword } from "@/lib/validation-limits";
-import { deleteAccount } from "./actions";
+import { api, ApiClientError } from "@/lib/api/client";
+import { authRedirectPath, sessionEndedPath } from "@/lib/api/auth-redirect";
+import { deleteAccount } from "@/lib/api/contract/account-security";
 
 // User ids are UUIDs, so this can never collide with a collaborator option.
 const DELETE_TRIP_VALUE = "delete-trip";
@@ -72,18 +74,28 @@ export function DeleteAccountDialog({ open, onOpenChange, sharedTrips }: DeleteA
     if (!currentPassword) return;
     setErrorMessage(null);
     setPasswordInvalid(false);
-    // No try/catch: on success the action's redirect rejects this promise with a Next redirect error
-    // that the router must see, and anything else belongs to the error boundary.
     startTransition(async () => {
-      const result = await deleteAccount(buildChoices(), currentPassword);
-      if (result.status === "error") {
-        setErrorMessage(result.message);
-        setPasswordInvalid(result.field === "password");
-        if (result.field === "password") setCurrentPassword("");
-        if (result.stale) router.refresh();
-        return;
+      try {
+        const result = await api(deleteAccount, {
+          params: {},
+          body: { choices: buildChoices(), password: currentPassword },
+        });
+        const signInPath = sessionEndedPath(result);
+        if (signInPath) router.push(signInPath);
+      } catch (error) {
+        const authPath = authRedirectPath(error);
+        if (authPath) {
+          router.push(authPath);
+          return;
+        }
+        if (!(error instanceof ApiClientError)) throw error;
+        const passwordError = error.fields?.password?.[0];
+        const invalidPassword = !!passwordError || error.code === "locked_out";
+        setErrorMessage(passwordError ?? error.message);
+        setPasswordInvalid(invalidPassword);
+        if (invalidPassword) setCurrentPassword("");
+        if (error.stale) router.refresh();
       }
-      router.push("/sign-in");
     });
   }
 

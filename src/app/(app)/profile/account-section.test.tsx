@@ -3,9 +3,6 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("./actions", () => ({
-  deleteAccount: vi.fn().mockResolvedValue(undefined),
-}));
 import { changePassword } from "@/lib/api/contract/account-security";
 import { api } from "@/lib/api/client";
 import { updateProfile } from "@/lib/api/contract/profile";

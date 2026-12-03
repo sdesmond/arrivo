@@ -1,5 +1,11 @@
 import { z } from "zod";
-import type { MfaEnrollmentConfirmed, MfaEnrollmentStart, RecoveryCodesIssued, SessionEnded } from "@/data/types";
+import {
+  TripDeletionAction,
+  type MfaEnrollmentConfirmed,
+  type MfaEnrollmentStart,
+  type RecoveryCodesIssued,
+  type SessionEnded,
+} from "@/data/types";
 import { isWithinSignInPasswordLimit } from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 
@@ -37,6 +43,30 @@ export const changePassword = defineEndpoint<SessionEnded>()({
   body: z.strictObject({
     currentPassword: passwordInput("Enter your current password."),
     newPassword: passwordInput("Enter a new password."),
+  }),
+});
+
+const deletionTripId = z.uuid().toLowerCase();
+const deletionChoice = z.discriminatedUnion("action", [
+  z.strictObject({
+    tripId: deletionTripId,
+    action: z.literal(TripDeletionAction.Delete),
+  }),
+  z.strictObject({
+    tripId: deletionTripId,
+    action: z.literal(TripDeletionAction.Transfer),
+    newOwnerUserId: z.uuid().toLowerCase(),
+  }),
+]);
+
+/** Deletes the caller's account after re-authentication and ends the session. */
+export const deleteAccount = defineEndpoint<SessionEnded>()({
+  method: "POST",
+  path: "/api/v1/me/delete",
+  params: z.object({}),
+  body: z.strictObject({
+    password: passwordInput("Enter your current password."),
+    choices: z.array(deletionChoice),
   }),
 });
 

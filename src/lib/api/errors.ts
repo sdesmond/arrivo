@@ -16,7 +16,8 @@ export class ApiError extends Error {
     readonly requiredRole?: CollaboratorRole,
     readonly confirmation?: unknown,
     /** The rules a refused password broke, so a client can redraw its checklist. */
-    readonly policy?: PasswordPolicy
+    readonly policy?: PasswordPolicy,
+    readonly stale?: true
   ) {
     super(message);
     this.name = "ApiError";
@@ -86,6 +87,7 @@ export function errorResponse(error: unknown): Response {
         ...(failure.requiredRole ? { requiredRole: failure.requiredRole } : {}),
         ...(failure.confirmation === undefined ? {} : { confirmation: failure.confirmation }),
         ...(failure.policy ? { policy: failure.policy } : {}),
+        ...(failure.stale ? { stale: true } : {}),
       },
     },
     {

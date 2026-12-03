@@ -351,9 +351,13 @@ When("I delete my account", async ({ page, scenario }) => {
   await page.getByRole("tab", { name: "Account" }).click();
   await page.getByRole("button", { name: "Delete account", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Current password").fill(process.env.E2E_PASSWORD!);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 15_000, required: false });
+  const response = page.waitForResponse(
+    (reply) => new URL(reply.url()).pathname === "/api/v1/me/delete" && reply.request().method() === "POST",
+    { timeout: 20_000 }
+  );
   await page.getByRole("dialog").getByRole("button", { name: "Delete account", exact: true }).click();
-  await response;
+  expect((await response).status()).toBe(200);
+  await expect(page).toHaveURL(/\/sign-in$/);
   scenario.signOut();
 });
 

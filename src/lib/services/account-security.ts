@@ -1,4 +1,5 @@
 import "server-only";
+import { revalidatePath } from "next/cache";
 import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
@@ -6,6 +7,7 @@ import { db } from "@/db";
 import { credentialAuthorizations, mfaRecoveryCodes, trustedDevices, users } from "@/db/schema";
 import QRCode from "qrcode";
 import {
+  AccountDeletionFailure,
   ActivityEventType,
   SignInNotice,
   type Actor,
@@ -15,7 +17,10 @@ import {
   type RecoveryCodesIssued,
   type SecondFactorInput,
   type SessionEnded,
+  type TripDeletionChoice,
 } from "@/data/types";
+import { deleteOwnAccount } from "@/lib/account-deletion";
+import { runAccountDeletionEffects } from "@/lib/account-deletion-effects";
 import { recordActivity } from "@/lib/activity";
 import { ApiError, LockedOutError } from "@/lib/api/errors";
 import { endApiSession } from "@/lib/api/session";
@@ -71,6 +76,57 @@ const NO_PASSWORD_SET = "No password set on this account.";
 
 function fieldRefusal(field: string, message: string, policy?: PasswordPolicy): ApiError {
   return new ApiError(422, "validation_failed", message, { [field]: [message] }, undefined, undefined, policy);
+}
+
+/**
+ * Re-authenticates the caller outside the transaction. Deletion rechecks the session version and trip choices under
+ * the account and trip locks. Effects and session clearing follow a successful commit.
+ */
+export async function deleteAccount(
+  actor: Actor,
+  { password, choices }: { password: string; choices: TripDeletionChoice[] }
+): Promise<SessionEnded> {
+  const throttleTargets = [accountTarget("delete", actor.userId)];
+  const throttle = await checkThrottle(throttleTargets);
+  if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
+
+  const [user] = await db
+    .select({ passwordHash: users.passwordHash, sessionVersion: users.sessionVersion })
+    .from(users)
+    .where(eq(users.id, actor.userId));
+  if (!user || user.sessionVersion !== actor.sessionVersion) throw revokedSession();
+  if (!user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
+    await recordFailure(throttleTargets);
+    throw fieldRefusal("password", WRONG_CURRENT_PASSWORD);
+  }
+  await clearFailures(throttleTargets);
+
+  const result = await deleteOwnAccount(db, actor.userId, choices, actor.sessionVersion);
+  if (!result.ok) {
+    if (result.reason === AccountDeletionFailure.Unauthorized) throw revokedSession();
+    if (result.reason === AccountDeletionFailure.LastAdmin) {
+      throw new ConflictError(
+        "You're the only admin with a finished account. Make another account an admin before deleting yours."
+      );
+    }
+    throw new ApiError(
+      409,
+      "conflict",
+      "Your shared trips changed. Review them and try again.",
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      true
+    );
+  }
+
+  await runAccountDeletionEffects(result.summary, {
+    type: ActivityEventType.AccountDeleted,
+    actor: result.summary.account,
+  });
+  revalidatePath("/trips");
+  return endApiSession("/sign-in");
 }
 
 /**

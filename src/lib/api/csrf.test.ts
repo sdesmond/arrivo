@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { assertWebMutation, assertWebRead } from "./csrf";
+
+it("refuses multipart on JSON-only mutations", () => {
+  const multipart = request({ "content-type": "multipart/form-data; boundary=example" });
+  expect(() => assertWebMutation(multipart)).not.toThrow();
+  expect(() => assertWebMutation(multipart, false)).toThrow();
+  expect(() => assertWebMutation(request(), false)).not.toThrow();
+});
 function request(headers: Record<string, string> = {}) {
   return new Request("http://arrivo.test:3000/api/v1/items", {
     method: "PATCH",

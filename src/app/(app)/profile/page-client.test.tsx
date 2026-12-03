@@ -4,10 +4,6 @@ import userEvent from "@testing-library/user-event";
 import { CollaboratorRole, DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import type { UserProfile } from "@/data/types";
 
-vi.mock("./actions", () => ({
-  deleteAccount: vi.fn(),
-}));
-
 vi.mock("@/lib/api/client", async (original) => ({
   ...(await original<typeof import("@/lib/api/client")>()),
   api: vi.fn(),

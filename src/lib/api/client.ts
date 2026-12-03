@@ -9,7 +9,8 @@ export class ApiClientError extends Error {
     readonly fields?: Record<string, string[]>,
     readonly requiredRole?: CollaboratorRole,
     readonly confirmation?: unknown,
-    readonly policy?: PasswordPolicy
+    readonly policy?: PasswordPolicy,
+    readonly stale?: true
   ) {
     super(message);
     this.name = "ApiClientError";
@@ -83,6 +84,7 @@ export async function api<Result, Params extends z.ZodType, Body extends z.ZodTy
           requiredRole?: CollaboratorRole;
           confirmation?: unknown;
           policy?: PasswordPolicy;
+          stale?: true;
         };
       } = {};
       try {
@@ -104,7 +106,8 @@ export async function api<Result, Params extends z.ZodType, Body extends z.ZodTy
         failure.error?.fields,
         failure.error?.requiredRole,
         failure.error?.confirmation,
-        failure.error?.policy
+        failure.error?.policy,
+        failure.error?.stale === true ? true : undefined
       );
     }
     if (endpoint.status === 204) return null as Result;

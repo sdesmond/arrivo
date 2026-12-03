@@ -11,6 +11,8 @@ import {
   UserRole,
 } from "@/data/types";
 import type { AdminDeletionPreview, TripDeletionChoice } from "@/data/types";
+import { runWithRequestDeadline } from "@/lib/request-deadline";
+import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
 import {
   deleteAccountAsAdmin,
   deleteOwnAccount,
@@ -211,6 +213,19 @@ const SHARED_TRIP_MEMBERS = [
 const adminDeleter = { role: UserRole.Admin, passwordHash: "hash" };
 
 describe("deleteOwnAccount — lock order and last-admin guard", () => {
+  it("aborts deletion when a trip lock wait reaches the request deadline", async () => {
+    const { database, events, writes } = createDatabase({
+      ownedTrips: [{ id: "trip-1", name: "Trip", coverImageUrl: null }],
+      tripLockError: new Error("Statement canceled.", { cause: { code: "57014" } }),
+    });
+
+    await expect(runWithRequestDeadline(1_000, () => deleteOwnAccount(database, ME, [], 0))).rejects.toBeInstanceOf(
+      RequestDeadlineError
+    );
+    expect(events).toEqual(["guard", "lock:app", "lock:user", "lock:trip"]);
+    expect(writes).toEqual([]);
+  });
+
   it("locks the singleton, then the user, then owned trips, before any write", async () => {
     const { database, events } = createDatabase({ ownedTrips: [SOLO_TRIP, SHARED_TRIP] });
 

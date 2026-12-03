@@ -502,10 +502,13 @@ When("the member's self-deletion queues behind {string}", async ({ page, scenari
     await dialog.getByLabel("Current password").fill(process.env.E2E_PASSWORD!);
     const replacementPassword = "race-lifecycle-pass";
     const passwordHash = await bcrypt.hash(replacementPassword, 10);
-    let response: Promise<unknown> | undefined;
+    let response: ReturnType<typeof page.waitForResponse> | undefined;
     await database.transaction(async (transaction) => {
       await lockAppAndUsersForUpdate(transaction as unknown as DbTransaction, [target.id]);
-      response = waitForServerActionResponse(page, { pathIncludes: "/profile", expectedStatus: 303, timeoutMs: 20000 });
+      response = page.waitForResponse(
+        (reply) => new URL(reply.url()).pathname === "/api/v1/me/delete" && reply.request().method() === "POST",
+        { timeout: 20_000 }
+      );
       await dialog.getByRole("button", { name: "Delete account", exact: true }).click();
       await waitForQueuedAccountLock(target.id);
       const scoped = {
@@ -531,7 +534,7 @@ When("the member's self-deletion queues behind {string}", async ({ page, scenari
         sessionVersion: 1,
       });
     });
-    await response;
+    expect((await response)?.status()).toBe(401);
     scenario.setValue("deletionRacePassword", replacementPassword);
   });
 });

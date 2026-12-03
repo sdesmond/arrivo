@@ -104,3 +104,13 @@ it("logs only a sanitized unexpected error name", () => {
   expect(log).toHaveBeenLastCalledWith("[api] Unexpected error:", "UnknownError");
   expect(JSON.stringify(log.mock.calls)).not.toMatch(/SELECT|identifiers|private|SQL|secret/);
 });
+
+it("serializes the stale deletion flag only when set", async () => {
+  const stale = new ApiError(409, "conflict", "Trips changed.", undefined, undefined, undefined, undefined, true);
+  expect(await errorResponse(stale).json()).toEqual({
+    error: { code: "conflict", message: "Trips changed.", stale: true },
+  });
+  expect(await errorResponse(new ConflictError("Other conflict.")).json()).toEqual({
+    error: { code: "conflict", message: "Other conflict." },
+  });
+});
