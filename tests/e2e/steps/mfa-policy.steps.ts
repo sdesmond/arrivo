@@ -189,6 +189,30 @@ Then(
   }
 );
 
+Then(
+  "the {string} browser's enrollment session reaches only the enrollment endpoints of the API",
+  async ({ policyApp }, label: string) => {
+    const page = policyApp.browser(label);
+    const headers = {
+      "x-arrivo-client": "web",
+      "content-type": "application/json",
+      origin: new URL(page.url()).origin,
+    };
+    const refused = await page.request.get("/api/v1/me", { headers });
+    expect(refused.status()).toBe(403);
+    expect((await refused.json()).error.code).toBe("mfa_enrollment_required");
+    const started = await page.request.post("/api/v1/me/mfa", { headers, data: {} });
+    expect(started.status()).toBe(200);
+    expect(await started.json()).toEqual({
+      secret: expect.stringMatching(/^[A-Z2-7]+$/),
+      qrDataUrl: expect.any(String),
+    });
+    const wrong = await page.request.post("/api/v1/me/mfa/confirm", { headers, data: { code: "000000" } });
+    expect(wrong.status()).toBe(422);
+    expect((await wrong.json()).error.fields).toHaveProperty("code");
+  }
+);
+
 Then("the {string} browser cannot replay a private policy action", async ({ policyApp }, label: string) => {
   const captured = privateRequests.get(policyApp);
   if (!captured) throw new Error("Missing action request.");
@@ -215,9 +239,11 @@ When("the {string} browser completes required enrollment", async ({ policyApp },
   secrets.set(policyApp, secret);
   const code = new TOTP({ secret: Secret.fromBase32(secret), digits: 6, period: 30 }).generate();
   await dialog.getByLabel("Code from your app").fill(code);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/mfa-enrollment" });
+  const response = page.waitForResponse(
+    (candidate) => candidate.url().endsWith("/api/v1/me/mfa/confirm") && candidate.request().method() === "POST"
+  );
   await dialog.getByRole("button", { name: "Turn on", exact: true }).click();
-  await response;
+  expect((await response).status()).toBe(200);
 });
 
 Then(

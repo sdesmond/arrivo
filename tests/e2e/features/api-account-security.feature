@@ -81,3 +81,43 @@ Feature: Account security API
     And I am signed out for the account security API
     When I change my password through the API to "changed-pass-1"
     Then the account security API answered 401 with code "unauthenticated"
+
+  Scenario: Starting MFA setup answers the secret and a QR code
+    Given a signed-in user for the account security API
+    When I start MFA setup through the API
+    Then the account security API answered 200 with a setup secret and QR code
+
+  Scenario: Confirming MFA setup ends the session and returns the recovery codes
+    Given a signed-in user for the account security API
+    When I start MFA setup through the API
+    And I confirm MFA setup through the API with the current code
+    Then the account security API answered 200 with ten recovery codes and the mfa-enabled notice
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+
+  Scenario: A wrong confirmation code answers 422 and keeps the session
+    Given a signed-in user for the account security API
+    When I start MFA setup through the API
+    And I confirm MFA setup through the API with the code "000000"
+    Then the account security API answered 422 with code "validation_failed"
+    And the error names the "code" field
+    And my session still works
+
+  Scenario: Confirming MFA setup while locked out answers 429 with a retry delay
+    Given a signed-in user for the account security API
+    And the MFA code check is locked for my account
+    When I confirm MFA setup through the API with the code "123456"
+    Then the account security API answered 429 with code "locked_out"
+    And the response says when to retry
+
+  Scenario: Confirming MFA setup without starting it answers 409
+    Given a signed-in user for the account security API
+    When I confirm MFA setup through the API with the code "123456"
+    Then the account security API answered 409 with code "conflict"
+
+  Scenario: MFA setup without a session is unauthenticated
+    Given a signed-in user for the account security API
+    And I am signed out for the account security API
+    When I start MFA setup through the API
+    Then the account security API answered 401 with code "unauthenticated"

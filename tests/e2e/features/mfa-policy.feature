@@ -10,6 +10,7 @@ Feature: Mandatory two-factor enrollment
     Then the "active" browser still has private app access
     When the "new" browser signs in as the unenrolled policy member
     Then the "new" browser must enroll before accessing private pages or endpoints
+    And the "new" browser's enrollment session reaches only the enrollment endpoints of the API
     And the "new" browser cannot replay a private policy action
 
   Scenario: Individual requirement can be removed without changing instance precedence
