@@ -47,6 +47,7 @@ const mocks = vi.hoisted(() => {
     readMfaPolicy: vi.fn(),
     replaceRecoveryCodes: vi.fn(),
     toDataURL: vi.fn(),
+    guardTransactionDeadline: vi.fn(),
   };
 });
 vi.mock("bcryptjs", () => ({ default: { hash: mocks.hash, compare: mocks.compare } }));
@@ -78,6 +79,7 @@ vi.mock("@/lib/session-version", () => ({
   lockCurrentSecurityVersion: mocks.lockCurrentSecurityVersion,
   bumpSessionVersion: mocks.bumpSessionVersion,
 }));
+vi.mock("@/lib/request-deadline", () => ({ guardTransactionDeadline: mocks.guardTransactionDeadline }));
 vi.mock("@/lib/api/session", () => ({ endApiSession: mocks.endApiSession }));
 vi.mock("@/lib/trusted-devices", () => ({
   DEVICE_COOKIE: "arrivo_device",
@@ -86,6 +88,7 @@ vi.mock("@/lib/trusted-devices", () => ({
 import { cookies } from "next/headers";
 import { db } from "@/db";
 import { errorResponse } from "@/lib/api/errors";
+import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
 import { decryptField, encryptField, isEncryptedField } from "@/lib/field-encryption";
 import {
   changePassword,
@@ -102,6 +105,7 @@ const ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.Sig
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.guardTransactionDeadline.mockImplementation((_transaction, work) => work());
   mocks.lockCurrentSecurityVersion.mockResolvedValue(true);
   mocks.endApiSession.mockResolvedValue(ENDED);
   vi.stubEnv("DATA_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
@@ -789,6 +793,36 @@ describe("deleteAccount", () => {
     expect((await failure.json()).error).toMatchObject(expectedError);
     expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("request deadline", () => {
+  const actor = { userId: "user-1", sessionVersion: 2 };
+  const secondFactor = { password: "pw", code: "123456" };
+
+  beforeEach(() => {
+    mocks.readPasswordPolicy.mockResolvedValue(DEFAULT_PASSWORD_POLICY);
+    mocks.hash.mockResolvedValue("hashed");
+    vi.mocked(cookies).mockResolvedValue({ get: vi.fn(), delete: vi.fn(), set: vi.fn() } as never);
+  });
+
+  it.each([
+    ["signOutEverywhere", () => signOutEverywhere(actor)],
+    ["removeTrustedDevice", () => removeTrustedDevice(actor, "device-1")],
+    [
+      "changePassword",
+      () => changePassword(actor, { currentPassword: "old-password", newPassword: "N3w-passw0rd-long" }),
+    ],
+    ["startMfaEnrollment", () => startMfaEnrollment(actor)],
+    ["confirmMfaEnrollment", () => confirmMfaEnrollment(actor, "123456")],
+    ["regenerateRecoveryCodes", () => regenerateRecoveryCodes(actor, secondFactor)],
+    ["disableMfa", () => disableMfa(actor, secondFactor)],
+  ])("%s commits only inside the deadline guard", async (_name, run) => {
+    mocks.guardTransactionDeadline.mockRejectedValue(new RequestDeadlineError());
+    await expect(run()).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(mocks.guardTransactionDeadline).toHaveBeenCalledExactlyOnceWith(mocks.transaction, expect.any(Function));
+    expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
 });

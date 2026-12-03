@@ -39,14 +39,20 @@ import type { DbTransaction } from "@/lib/server-action-locks";
 import { ConflictError } from "@/lib/services/conflict-error";
 import { readPasswordPolicy } from "@/lib/password-policy-store";
 import { bumpSessionVersion, lockCurrentSecurityVersion } from "@/lib/session-version";
+import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { DEVICE_COOKIE, forgetTrustedDevice } from "@/lib/trusted-devices";
+
+/** One transaction that commits only before the request deadline, so a late commit can't outrun the client's timeout. */
+function guarded<Result>(work: (transaction: DbTransaction) => Promise<Result>): Promise<Result> {
+  return db.transaction((transaction) => guardTransactionDeadline(transaction, () => work(transaction)));
+}
 
 /**
  * Bumps the account's session version, which invalidates every token issued before, then ends this session. A
  * session revoked after authentication fails the lock and is refused without a second bump.
  */
 export async function signOutEverywhere(actor: Actor): Promise<SessionEnded> {
-  const current = await db.transaction(async (transaction) => {
+  const current = await guarded(async (transaction) => {
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) return false;
     await bumpSessionVersion(actor.userId, transaction);
     return true;
@@ -61,7 +67,7 @@ export async function signOutEverywhere(actor: Actor): Promise<SessionEnded> {
  */
 export async function removeTrustedDevice(actor: Actor, deviceId: string): Promise<SessionEnded | null> {
   const cookieJar = await cookies();
-  const outcome = await db.transaction(async (transaction) => {
+  const outcome = await guarded(async (transaction) => {
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) return null;
     return forgetTrustedDevice(actor.userId, deviceId, cookieJar.get(DEVICE_COOKIE)?.value, transaction);
   });
@@ -154,7 +160,7 @@ export async function changePassword(
   if (policyError) throw fieldRefusal("newPassword", policyError, policy);
 
   const hash = await bcrypt.hash(newPassword, PASSWORD_BCRYPT_COST);
-  const outcome = await db.transaction(async (transaction) => {
+  const outcome = await guarded(async (transaction) => {
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) {
       return { status: "revoked" as const };
     }
@@ -225,7 +231,7 @@ async function invalidateResetLinks(transaction: DbTransaction, userId: string):
 export async function startMfaEnrollment(actor: Actor): Promise<MfaEnrollmentStart> {
   if (!isFieldEncryptionConfigured()) throw new ConflictError(NEEDS_KEY);
   const secret = generateTotpSecret();
-  const username = await db.transaction(async (transaction) => {
+  const username = await guarded(async (transaction) => {
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
     await assertMfaPolicyReadable(transaction, actor.userId);
     const [user] = await transaction
@@ -256,7 +262,7 @@ export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<
   const throttle = await checkThrottle(throttleTargets);
   if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
 
-  const outcome = await db.transaction(async (transaction) => {
+  const outcome = await guarded(async (transaction) => {
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
     await assertMfaPolicyReadable(transaction, actor.userId);
     const [user] = await transaction
@@ -345,7 +351,7 @@ async function withSecondFactor<Result>(
   const throttle = await checkThrottle(throttleTargets);
   if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
 
-  const outcome = await db.transaction(async (transaction) => {
+  const outcome = await guarded(async (transaction) => {
     if (disabling) {
       const scope = await lockAppAndUsersForUpdate(transaction, [actor.userId]);
       if (!scope.appLocked || !scope.lockedUserIds.has(actor.userId.toLowerCase())) throw revokedSession();

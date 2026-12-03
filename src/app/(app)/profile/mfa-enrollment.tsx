@@ -15,6 +15,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { MfaEnrollmentStart } from "@/data/types";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
 import { api, ApiClientError } from "@/lib/api/client";
 import { confirmMfaEnrollment, startMfaEnrollment } from "@/lib/api/contract/account-security";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -48,8 +49,9 @@ export function MfaEnrollment({ onEnrolled }: MfaEnrollmentProps) {
         setSetup(await api(startMfaEnrollment, { params: {}, body: {} }));
         setOpen(true);
       } catch (failure) {
-        if (failure instanceof ApiClientError && failure.code === "unauthenticated") {
-          router.push("/sign-in");
+        const authPath = authRedirectPath(failure);
+        if (authPath) {
+          router.push(authPath);
           return;
         }
         setError(failureMessage(failure));
@@ -68,9 +70,10 @@ export function MfaEnrollment({ onEnrolled }: MfaEnrollmentProps) {
         setOpen(false);
         onEnrolled(result.recoveryCodes);
       } catch (failure) {
-        if (failure instanceof ApiClientError && failure.code === "unauthenticated") {
+        const authPath = authRedirectPath(failure);
+        if (authPath) {
           setOpen(false);
-          router.push("/sign-in");
+          router.push(authPath);
           return;
         }
         setError(failureMessage(failure));

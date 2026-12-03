@@ -208,6 +208,24 @@ describe("MfaEnrollment", () => {
     expect(push).toHaveBeenCalledWith("/sign-in");
   });
 
+  it("sends a start that still owes enrollment to the enrollment page", async () => {
+    const user = userEvent.setup();
+    mocks.startMfaEnrollment.mockRejectedValue(refusal(403, "mfa_enrollment_required", "Set up two-factor first."));
+    render(<MfaEnrollment onEnrolled={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
+    expect(push).toHaveBeenCalledWith("/mfa-enrollment");
+  });
+
+  it("closes and sends a confirm that still owes enrollment to the enrollment page", async () => {
+    const { user, onEnrolled } = await openSetup();
+    mocks.confirmMfaEnrollment.mockRejectedValue(refusal(403, "mfa_enrollment_required", "Set up two-factor first."));
+    await user.type(screen.getByLabelText("Code from your app"), "123456");
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(push).toHaveBeenCalledWith("/mfa-enrollment");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(onEnrolled).not.toHaveBeenCalled();
+  });
+
   it("copies the setup key", async () => {
     const { user } = await openSetup();
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue();
