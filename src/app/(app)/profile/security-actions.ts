@@ -5,9 +5,6 @@ import { lockAppAndUsersForUpdate } from "@/lib/account-lifecycle-locks";
 import bcrypt from "bcryptjs";
 import QRCode from "qrcode";
 import { eq, sql } from "drizzle-orm";
-import { cookies } from "next/headers";
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { signOut } from "@/auth";
 import { db } from "@/db";
 import { credentialAuthorizations, mfaRecoveryCodes, trustedDevices, users } from "@/db/schema";
@@ -19,7 +16,6 @@ import { generateTotpSecret, totpUri, verifyTotp } from "@/lib/mfa";
 import { replaceRecoveryCodes, verifySecondFactor } from "@/lib/mfa-store";
 import { lockCurrentSecurityVersion } from "@/lib/session-version";
 import type { DbTransaction } from "@/lib/server-action-locks";
-import { DEVICE_COOKIE, forgetTrustedDevice } from "@/lib/trusted-devices";
 
 type RecoveryCodesResult = { recoveryCodes?: string[]; error?: string };
 
@@ -199,22 +195,4 @@ export async function regenerateRecoveryCodes(input: SecondFactorInput): Promise
 
 export async function disableMfa(input: SecondFactorInput): Promise<{ error?: string }> {
   return changeMfa(input, true);
-}
-
-// Removing a browser signs it out too (its session token names the device). Removing the one making this request
-// signs this session out right away instead of leaving it to fail on the next page.
-export async function removeTrustedDevice(deviceId: string): Promise<void> {
-  const session = await requireUser();
-  const cookieJar = await cookies();
-  const outcome = await db.transaction(async (transaction) => {
-    if (!(await lockCurrentSecurityVersion(transaction, session.id!, session.sessionVersion))) return null;
-    return forgetTrustedDevice(session.id!, deviceId, cookieJar.get(DEVICE_COOKIE)?.value, transaction);
-  });
-  if (!outcome) redirect("/sign-in");
-  if (outcome.wasCurrent) {
-    cookieJar.delete(DEVICE_COOKIE);
-    await signOut({ redirectTo: "/sign-in" });
-    return;
-  }
-  revalidatePath("/profile");
 }

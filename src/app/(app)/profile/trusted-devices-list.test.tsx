@@ -1,9 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { removeTrustedDevice } from "@/lib/api/contract/account-security";
 
-const { removeTrustedDevice } = vi.hoisted(() => ({ removeTrustedDevice: vi.fn() }));
-vi.mock("./security-actions", () => ({ removeTrustedDevice }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const api = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/api/client", async (original) => ({ ...(await original<typeof import("@/lib/api/client")>()), api }));
 
 import { TrustedDevicesList } from "./trusted-devices-list";
 
@@ -37,10 +40,22 @@ describe("TrustedDevicesList", () => {
     expect(other).not.toHaveTextContent("Skips two-factor");
   });
 
-  it("removes a browser from its labeled button", async () => {
+  it("removes another browser through the API and refreshes the list", async () => {
+    api.mockResolvedValue(null);
     render(<TrustedDevicesList devices={DEVICES} />);
     await userEvent.setup().click(screen.getByRole("button", { name: "Remove Safari on iPhone" }));
-    expect(removeTrustedDevice).toHaveBeenCalledWith("device-2");
+    expect(api).toHaveBeenCalledExactlyOnceWith(removeTrustedDevice, { params: { id: "device-2" }, body: {} });
+    await waitFor(() => expect(router.refresh).toHaveBeenCalled());
+    expect(router.push).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Remove Chrome on macOS (this browser)" })).toBeInTheDocument();
+  });
+
+  it("goes to sign-in when removing this browser ends the session", async () => {
+    api.mockResolvedValue({ signedOut: true, redirectTo: "/sign-in" });
+    render(<TrustedDevicesList devices={DEVICES} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Remove Chrome on macOS (this browser)" }));
+    expect(api).toHaveBeenCalledExactlyOnceWith(removeTrustedDevice, { params: { id: "device-1" }, body: {} });
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/sign-in"));
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 });

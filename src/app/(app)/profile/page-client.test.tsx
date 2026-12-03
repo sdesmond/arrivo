@@ -14,7 +14,6 @@ vi.mock("./security-actions", () => ({
   confirmMfaEnrollment: vi.fn(),
   regenerateRecoveryCodes: vi.fn(),
   disableMfa: vi.fn(),
-  removeTrustedDevice: vi.fn(),
 }));
 
 vi.mock("next-themes", () => ({

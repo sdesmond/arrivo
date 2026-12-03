@@ -1,10 +1,10 @@
 "use client";
 
-import { useTransition } from "react";
 import { format, parseISO } from "date-fns";
 import { Button } from "@/components/ui/button";
 import type { TrustedDeviceSummary } from "@/data/types";
-import { removeTrustedDevice } from "./security-actions";
+import { removeTrustedDevice } from "@/lib/api/contract/account-security";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
 
 interface TrustedDevicesListProps {
   devices: TrustedDeviceSummary[];
@@ -15,7 +15,7 @@ const DETAIL_STYLE: React.CSSProperties = { fontSize: "calc(12px * var(--font-sc
 const formatDate = (iso: string) => format(parseISO(iso), "MMM d, yyyy");
 
 export function TrustedDevicesList({ devices }: TrustedDevicesListProps) {
-  const [isPending, startTransition] = useTransition();
+  const { mutate, isPending } = useApiMutation(removeTrustedDevice);
 
   if (devices.length === 0) {
     return <p style={DETAIL_STYLE}>No browsers yet.</p>;
@@ -44,7 +44,7 @@ export function TrustedDevicesList({ devices }: TrustedDevicesListProps) {
             className="h-11 shrink-0"
             aria-label={`Remove ${device.label}${device.isCurrent ? " (this browser)" : ""}`}
             disabled={isPending}
-            onClick={() => startTransition(() => removeTrustedDevice(device.id))}
+            onClick={() => void mutate({ params: { id: device.id }, body: {} })}
           >
             Remove
           </Button>
