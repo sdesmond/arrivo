@@ -113,7 +113,11 @@ When(
 
 When("I remove this browser", async ({ page, scenario }) => {
   // Removing the browser you're on signs it out straight away.
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/devices/")
+  );
   await page.getByRole("button", { name: /^Remove .* \(this browser\)$/ }).click();
+  expect((await response).status()).toBe(200);
   await page.waitForURL("**/sign-in");
   scenario.signOut();
 });

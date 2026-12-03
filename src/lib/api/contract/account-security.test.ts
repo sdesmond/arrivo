@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { signOutEverywhere } from "./account-security";
+import { removeTrustedDevice, signOutEverywhere } from "./account-security";
 
 it("declares DELETE /api/v1/me/sessions with an empty strict body", () => {
   expect(signOutEverywhere.method).toBe("DELETE");
@@ -7,4 +7,18 @@ it("declares DELETE /api/v1/me/sessions with an empty strict body", () => {
   expect(signOutEverywhere.body.safeParse({}).success).toBe(true);
   expect(signOutEverywhere.body.safeParse({ everything: true }).success).toBe(false);
   expect(signOutEverywhere.params.safeParse({}).success).toBe(true);
+});
+
+it("declares DELETE /api/v1/me/devices/:id, answering 200 or 204", () => {
+  expect(removeTrustedDevice.method).toBe("DELETE");
+  expect(removeTrustedDevice.path).toBe("/api/v1/me/devices/:id");
+  expect(removeTrustedDevice.noContentWhenNull).toBe(true);
+  expect(removeTrustedDevice.status).toBeUndefined();
+  expect(removeTrustedDevice.params.parse({ id: "11111111-1111-4111-8111-11111111111A" })).toEqual({
+    id: "11111111-1111-4111-8111-11111111111a",
+  });
+  expect(removeTrustedDevice.params.safeParse({ id: "device-1" }).success).toBe(false);
+  expect(removeTrustedDevice.params.safeParse({}).success).toBe(false);
+  expect(removeTrustedDevice.body.safeParse({}).success).toBe(true);
+  expect(removeTrustedDevice.body.safeParse({ force: true }).success).toBe(false);
 });

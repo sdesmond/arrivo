@@ -198,6 +198,7 @@ export const FEATURE_MAP = [
   entry("mfa-policy", [
     ...CREDENTIALS,
     "src/app/api/v1/me/sessions/route.ts",
+    "src/app/api/v1/me/devices/[id]/route.ts",
     "src/lib/services/account-security.ts",
     "src/lib/api/contract/account-security.ts",
     "src/lib/api/session.ts",
@@ -340,6 +341,7 @@ export const FEATURE_MAP = [
   entry("password-reset", [
     ...PASSWORD_RULES,
     "src/app/api/v1/me/sessions/route.ts",
+    "src/app/api/v1/me/devices/[id]/route.ts",
     "src/lib/services/account-security.ts",
     "src/lib/api/contract/account-security.ts",
     "src/lib/api/session.ts",
@@ -604,6 +606,9 @@ export const FEATURE_MAP = [
     "src/lib/clipboard.ts",
     "src/app/(app)/profile/recovery-codes-dialog.tsx",
     "src/app/(app)/profile/trusted-devices-list.tsx",
+    "src/app/api/v1/me/devices/[id]/route.ts",
+    "src/lib/services/account-security.ts",
+    "src/lib/api/contract/account-security.ts",
     ...CREDENTIALS,
     "src/lib/session-version.ts",
     "src/lib/error-utils.ts",
@@ -935,6 +940,7 @@ export const FEATURE_MAP = [
   ]),
   entry("api-account-security", [
     "src/app/api/v1/me/sessions/route.ts",
+    "src/app/api/v1/me/devices/[id]/route.ts",
     "src/lib/services/account-security.ts",
     "src/lib/api/contract/account-security.ts",
     "src/lib/api/session.ts",
@@ -955,6 +961,7 @@ export const FEATURE_MAP = [
   entry("profile", [
     ...PASSWORD_RULES,
     "src/app/api/v1/me/sessions/route.ts",
+    "src/app/api/v1/me/devices/[id]/route.ts",
     "src/lib/services/account-security.ts",
     "src/lib/api/contract/account-security.ts",
     "src/lib/api/session.ts",

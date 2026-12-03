@@ -39,6 +39,29 @@ it("returns declared 204 without content and forwards keyed replay context", asy
     expect.objectContaining({ replay: expect.objectContaining({ key: "delete-retry" }) })
   );
 });
+it("answers 204 for a null result only when the endpoint opts in, and 200 JSON otherwise", async () => {
+  const optIn = defineEndpoint<{ done: boolean } | null>()({ ...endpoint, noContentWhenNull: true });
+  const ended = { done: true };
+  const empty = await apiRoute(
+    optIn,
+    vi.fn(async () => null)
+  )(request(), context);
+  expect(empty.status).toBe(204);
+  expect(await empty.text()).toBe("");
+  expect(empty.headers.get("cache-control")).toBe("no-store");
+  const full = await apiRoute(
+    optIn,
+    vi.fn(async () => ended)
+  )(request(), context);
+  expect(full.status).toBe(200);
+  expect(await full.json()).toEqual(ended);
+  const plain = await apiRoute(
+    defineEndpoint<{ done: boolean } | null>()({ ...endpoint }),
+    vi.fn(async () => null)
+  )(request(), context);
+  expect(plain.status).toBe(200);
+  expect(await plain.json()).toBeNull();
+});
 function request(body = '{"isChecked":true}', headers: Record<string, string> = {}) {
   return new Request("http://arrivo.test/api/v1/items/item", {
     method: "PATCH",

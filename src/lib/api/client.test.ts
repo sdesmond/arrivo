@@ -323,3 +323,12 @@ it("keeps timeout and error mapping on GET", async () => {
   await vi.advanceTimersByTimeAsync(10);
   await pending;
 });
+
+it("resolves null on 204 and the JSON body otherwise for a null-when-empty endpoint", async () => {
+  const optIn = { ...updateChecklistItem, noContentWhenNull: true as const };
+  const input = { params: { itemId: "item" }, body: { isChecked: true } };
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 204 })));
+  await expect(api(optIn, input)).resolves.toBeNull();
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ signedOut: true })));
+  await expect(api(optIn, input)).resolves.toEqual({ signedOut: true });
+});

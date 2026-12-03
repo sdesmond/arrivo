@@ -7,7 +7,6 @@ import { signOutEverywhere } from "@/lib/api/contract/account-security";
 const mocks = vi.hoisted(() => ({
   disableMfa: vi.fn(),
   regenerateRecoveryCodes: vi.fn(),
-  removeTrustedDevice: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
 const api = vi.hoisted(() => vi.fn());

@@ -501,9 +501,11 @@ When("I remove my other browser", async ({ page }) => {
     .getByRole("listitem")
     .filter({ hasNotText: "This browser" });
   await expect(otherBrowser).toHaveCount(1);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/devices/")
+  );
   await otherBrowser.getByRole("button", { name: /^Remove / }).click();
-  await response;
+  expect((await response).status()).toBe(204);
   await expect(otherBrowser).toHaveCount(0);
 });
 

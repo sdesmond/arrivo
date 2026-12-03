@@ -34,8 +34,6 @@ const mocks = vi.hoisted(() => {
     replaceRecoveryCodes: vi.fn(),
     lockCurrentSecurityVersion: vi.fn(),
     toDataURL: vi.fn(),
-    deleteTrustedDevice: vi.fn(),
-    revalidatePath: vi.fn(),
   };
 });
 
@@ -73,26 +71,12 @@ vi.mock("@/lib/mfa-store", () => ({
 vi.mock("@/lib/session-version", () => ({
   lockCurrentSecurityVersion: mocks.lockCurrentSecurityVersion,
 }));
-vi.mock("@/lib/trusted-devices", () => ({
-  DEVICE_COOKIE: "arrivo_device",
-  forgetTrustedDevice: mocks.deleteTrustedDevice,
-}));
-vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 
 import { decryptField, encryptField, isEncryptedField } from "@/lib/field-encryption";
-import { cookies } from "next/headers";
-import { redirect } from "next/navigation";
-import { db } from "@/db";
 import { SignInNotice } from "@/data/types";
 const MFA_NEEDS_KEY =
   "Two-factor authentication needs DATA_ENCRYPTION_KEY set on the server. Ask whoever runs this Arrivo install.";
-import {
-  confirmMfaEnrollment,
-  disableMfa,
-  removeTrustedDevice,
-  regenerateRecoveryCodes,
-  startMfaEnrollment,
-} from "./security-actions";
+import { confirmMfaEnrollment, disableMfa, regenerateRecoveryCodes, startMfaEnrollment } from "./security-actions";
 
 const CODES = Array.from({ length: 10 }, (_value, index) => `aaaaa-bbbb${index}`);
 
@@ -263,82 +247,6 @@ describe("password + code checks", () => {
     );
     expect(mocks.transaction.delete).toHaveBeenCalled();
     expect(mocks.signOut).toHaveBeenCalledWith({ redirectTo: `/sign-in?notice=${SignInNotice.MfaDisabled}` });
-  });
-});
-
-describe("removeTrustedDevice", () => {
-  function mockCookieJar(token?: string) {
-    const jar = { get: vi.fn(() => (token ? { value: token } : undefined)), delete: vi.fn(), set: vi.fn() };
-    vi.mocked(cookies).mockResolvedValue(jar as never);
-    return jar;
-  }
-
-  it("removes another browser for the signed-in user only and refreshes the list", async () => {
-    mockCookieJar("this-token");
-    mocks.deleteTrustedDevice.mockResolvedValue({ wasCurrent: false });
-    await removeTrustedDevice("device-1");
-    expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
-    expect(mocks.deleteTrustedDevice).toHaveBeenCalledWith("user-1", "device-1", "this-token", mocks.transaction);
-    expect(mocks.revalidatePath).toHaveBeenCalledWith("/profile");
-    expect(mocks.signOut).not.toHaveBeenCalled();
-  });
-
-  it("signs this browser out when it removes itself", async () => {
-    const jar = mockCookieJar("this-token");
-    mocks.deleteTrustedDevice.mockResolvedValue({ wasCurrent: true });
-    await removeTrustedDevice("device-1");
-    expect(jar.delete).toHaveBeenCalledWith("arrivo_device");
-    expect(mocks.signOut).toHaveBeenCalledWith({ redirectTo: "/sign-in" });
-  });
-});
-
-describe("guarded session exits", () => {
-  const actions = [() => removeTrustedDevice("device-1")];
-
-  it.each(actions)(
-    "rejects stale, missing-version and deleted-account requests without success effects",
-    async (action) => {
-      for (const session of [
-        { id: "user-1", sessionVersion: 1 },
-        { id: "user-1" },
-        { id: "deleted", sessionVersion: 2 },
-      ]) {
-        vi.clearAllMocks();
-        const jar = { get: vi.fn(), delete: vi.fn() };
-        vi.mocked(cookies).mockResolvedValue(jar as never);
-        mocks.requireUser.mockResolvedValue(session);
-        mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
-        vi.mocked(redirect).mockImplementationOnce(() => {
-          throw new Error("redirect");
-        });
-        await expect(action()).rejects.toThrow("redirect");
-        expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(
-          mocks.transaction,
-          session.id,
-          "sessionVersion" in session ? session.sessionVersion : undefined
-        );
-        expect(redirect).toHaveBeenCalledWith("/sign-in");
-        expect(mocks.deleteTrustedDevice).not.toHaveBeenCalled();
-        expect(jar.delete).not.toHaveBeenCalled();
-        expect(mocks.signOut).not.toHaveBeenCalled();
-        expect(mocks.revalidatePath).not.toHaveBeenCalled();
-      }
-    }
-  );
-
-  it.each(actions)("does not run browser effects if commit fails", async (action) => {
-    const jar = { get: vi.fn(), delete: vi.fn() };
-    vi.mocked(cookies).mockResolvedValue(jar as never);
-    mocks.deleteTrustedDevice.mockResolvedValue({ wasCurrent: true });
-    vi.mocked(db.transaction).mockImplementationOnce(async (callback) => {
-      await callback(mocks.transaction as never);
-      throw new Error("commit failed");
-    });
-    await expect(action()).rejects.toThrow("commit failed");
-    expect(jar.delete).not.toHaveBeenCalled();
-    expect(mocks.signOut).not.toHaveBeenCalled();
-    expect(redirect).not.toHaveBeenCalled();
-    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });
 

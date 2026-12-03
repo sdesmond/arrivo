@@ -22,6 +22,17 @@ it("declares an empty success response independently of its serializable result"
   });
   expect(endpoint.status).toBe(204);
 });
+it("declares an opt-in empty response for a null result", () => {
+  const endpoint = defineEndpoint<{ done: boolean } | null>()({
+    method: "DELETE",
+    path: "/items/:id",
+    params: z.object({ id: z.string() }),
+    body: z.object({}),
+    noContentWhenNull: true,
+  });
+  expect(endpoint.noContentWhenNull).toBe(true);
+  expect(endpoint.status).toBeUndefined();
+});
 it("preserves typed contract metadata", () => {
   const endpoint = defineEndpoint<string>()({
     method: "PATCH",
