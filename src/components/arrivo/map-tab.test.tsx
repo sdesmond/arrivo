@@ -496,7 +496,7 @@ describe("MapTab", () => {
 
     const marker = markerInstances[0].element;
     expect(marker).toHaveAttribute("aria-label", "Flight · Charles de Gaulle Airport");
-    expect(marker.querySelector("span")).toHaveStyle({ background: "var(--surface-2)" });
+    expect(marker.querySelector("span")?.style).toMatchObject({ background: "var(--surface-2)" });
     // The marker's `element` is a detached DOM node (MapLibre's mocked `addTo` never appends it
     // to `document`), so `toBeInTheDocument()` can't be used here — check presence directly.
     expect(marker.querySelector(".lucide-plane")).not.toBeNull();

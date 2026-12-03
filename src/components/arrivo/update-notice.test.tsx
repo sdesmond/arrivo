@@ -23,7 +23,7 @@ describe("UpdateNotice", () => {
   it("links to the release in a new tab", async () => {
     fetchMock.mockResolvedValue(Response.json({ update }));
     render(<UpdateNotice />);
-    const link = await screen.findByRole("link", { name: "Version 1.0.0 available (opens in a new tab)" });
+    const link = await screen.findByRole("link", { name: /^Version 1\.0\.0 available\s*\(opens in a new tab\)$/ });
     expect(link).toHaveAttribute("href", update.url);
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");

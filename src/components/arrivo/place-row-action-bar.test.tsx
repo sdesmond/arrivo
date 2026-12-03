@@ -100,9 +100,9 @@ describe("PlaceRowActionBar", () => {
     for (const chip of [timeChip, costChip, docsChip]) {
       expect(chip.className).toMatch(/\brounded-full\b/);
     }
-    expect(timeChip).toHaveStyle({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
-    expect(costChip).toHaveStyle({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
-    expect(docsChip).toHaveStyle({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
+    expect(timeChip.style).toMatchObject({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
+    expect(costChip.style).toMatchObject({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
+    expect(docsChip.style).toMatchObject({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
     expect(timeChip.querySelector("svg")).toHaveAttribute("width", "12");
     expect(docsChip.querySelector("svg")).toHaveAttribute("width", "12");
 
@@ -110,7 +110,7 @@ describe("PlaceRowActionBar", () => {
     render(<PlaceRowActionBar {...defaultProps} />);
     const attachChip = screen.getByTitle("Attach document");
     expect(attachChip.className).toMatch(/\brounded-full\b/);
-    expect(attachChip).toHaveStyle({ color: "var(--fg-4)" });
+    expect(attachChip.style).toMatchObject({ color: "var(--fg-4)" });
     expect(attachChip.querySelector("svg")).toHaveAttribute("width", "12");
   });
 
@@ -358,7 +358,7 @@ describe("PlaceRowActionBar", () => {
     const locationGroup = screen.getByRole("group");
     const locationSegment = screen.getByRole("button", { name: /open directions to senso-ji temple/i });
     const editSegment = screen.getByRole("button", { name: "Edit location" });
-    expect(locationGroup).toHaveStyle({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
+    expect(locationGroup.style).toMatchObject({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
     expect(locationSegment.className).toMatch(/hover:bg-surface-2/);
     expect(editSegment.className).toMatch(/hover:bg-surface-2/);
   });
@@ -369,7 +369,7 @@ describe("PlaceRowActionBar", () => {
     const locationSegment = screen.getByRole("button", { name: /open directions to senso-ji temple/i });
     const editSegment = screen.getByRole("button", { name: "Edit location" });
     expect(locationGroup.className).toMatch(/\brounded-full\b/);
-    expect(locationGroup).toHaveStyle({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
+    expect(locationGroup.style).toMatchObject({ background: "var(--accent-soft)", color: "var(--accent-ink)" });
     expect(locationSegment.className).not.toMatch(/border-border/);
     expect(editSegment.className).not.toMatch(/border-border/);
   });
@@ -408,7 +408,7 @@ describe("PlaceRowActionBar", () => {
     render(<PlaceRowActionBar {...defaultProps} hasScheduleConflict={true} />);
     const group = screen.getByRole("group");
     expect(group.className).toMatch(/\brounded-full\b/);
-    expect(group).toHaveStyle({ background: "var(--warning-soft)", color: "var(--warning-ink)" });
+    expect(group.style).toMatchObject({ background: "var(--warning-soft)", color: "var(--warning-ink)" });
   });
 
   it("clicking the Time segment calls onOpenTime", async () => {

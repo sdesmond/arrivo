@@ -243,7 +243,7 @@ describe("TripItineraryView", () => {
     const props = buildProps([datelessDay], { isDateless: true, onOpenEditDates });
     render(<TripItineraryView {...props} />);
 
-    expect(screen.getByRole("button", { name: /set trip dates/i })).toHaveStyle({
+    expect(screen.getByRole("button", { name: /set trip dates/i }).style).toMatchObject({
       background: "var(--accent-soft)",
       borderColor: "var(--accent-brand)",
       color: "var(--accent-ink)",

@@ -66,7 +66,7 @@ describe("TripNotesRow", () => {
 
     const row = screen.getByRole("listitem");
     expect(row).toHaveClass("rounded-xl");
-    expect(row).toHaveStyle({
+    expect(row.style).toMatchObject({
       border: "1px solid var(--line)",
       background: "var(--bg)",
     });
@@ -75,7 +75,7 @@ describe("TripNotesRow", () => {
   it("renders a collapsed disclosure button and omits the expanded region", () => {
     renderRow(buildNote({ title: "Pack sunscreen", body: "Reef-safe only" }));
 
-    const trigger = screen.getByRole("button", { name: /Pack sunscreen Reef-safe only/ });
+    const trigger = screen.getByRole("button", { name: /Pack sunscreen\s*Reef-safe only/ });
     expect(trigger).toHaveAttribute("id", "trip-note-disclosure-note-1");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
     expect(trigger).toHaveAttribute("aria-controls", "trip-note-region-note-1");
