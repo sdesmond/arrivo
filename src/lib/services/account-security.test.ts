@@ -35,7 +35,7 @@ const mocks = vi.hoisted(() => {
     endApiSession: vi.fn(),
     forgetTrustedDevice: vi.fn(),
     checkThrottle: vi.fn(),
-    recordFailure: vi.fn(),
+    reserveAttempt: vi.fn(),
     clearFailures: vi.fn(),
     readPasswordPolicy: vi.fn(),
     recordActivity: vi.fn(),
@@ -54,7 +54,7 @@ vi.mock("bcryptjs", () => ({ default: { hash: mocks.hash, compare: mocks.compare
 vi.mock("@/lib/auth-throttle", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth-throttle")>()),
   checkThrottle: mocks.checkThrottle,
-  recordFailure: mocks.recordFailure,
+  reserveAttempt: mocks.reserveAttempt,
   clearFailures: mocks.clearFailures,
 }));
 vi.mock("@/lib/mfa-policy", () => ({ readMfaPolicy: mocks.readMfaPolicy }));
@@ -111,6 +111,7 @@ beforeEach(() => {
   vi.stubEnv("DATA_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
   mocks.readMfaPolicy.mockResolvedValue({ required: false });
   mocks.checkThrottle.mockResolvedValue({ locked: false });
+  mocks.reserveAttempt.mockResolvedValue({ locked: false });
   mocks.replaceRecoveryCodes.mockResolvedValue(["aaaaa-bbbbb"]);
   mocks.toDataURL.mockResolvedValue("data:image/png;base64,QR");
   mocks.compare.mockResolvedValue(true);
@@ -250,7 +251,7 @@ describe("changePassword", () => {
     });
     expect(mocks.hash).not.toHaveBeenCalled();
     expect(mocks.set).not.toHaveBeenCalled();
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
   });
 
   it("answers 422 on newPassword with the current rules, without hashing or recording a failure", async () => {
@@ -262,7 +263,7 @@ describe("changePassword", () => {
       policy: DEFAULT_PASSWORD_POLICY,
     });
     expect(mocks.hash).not.toHaveBeenCalled();
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
   });
 
   it("refuses a password past bcrypt's byte capacity and never hashes it", async () => {
@@ -292,7 +293,11 @@ describe("changePassword", () => {
       message: "Current password is incorrect.",
       fields: { currentPassword: ["Current password is incorrect."] },
     });
-    expect(mocks.recordFailure).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ key: "pwchange:user-1" })]);
+    expect(mocks.reserveAttempt).toHaveBeenCalledExactlyOnceWith(
+      [expect.objectContaining({ key: "pwchange:user-1" })],
+      undefined,
+      mocks.transaction
+    );
     expect(mocks.set).not.toHaveBeenCalled();
     expect(mocks.recordActivity).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
@@ -305,7 +310,7 @@ describe("changePassword", () => {
       fields: { currentPassword: ["No password set on this account."] },
     });
     expect(mocks.compare).not.toHaveBeenCalled();
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.set).not.toHaveBeenCalled();
   });
 
@@ -313,7 +318,7 @@ describe("changePassword", () => {
     mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
     await expect(changePassword(actor, input)).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
     expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.set).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
@@ -463,7 +468,11 @@ describe("confirmMfaEnrollment", () => {
       code: "validation_failed",
       fields: { code: [expect.stringContaining("didn't work")] },
     });
-    expect(mocks.recordFailure).toHaveBeenCalledWith([expect.objectContaining({ key: "mfa:user-1" })]);
+    expect(mocks.reserveAttempt).toHaveBeenCalledWith(
+      [expect.objectContaining({ key: "mfa:user-1" })],
+      undefined,
+      mocks.transaction
+    );
     expect(mocks.set).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
@@ -482,13 +491,13 @@ describe("confirmMfaEnrollment", () => {
     await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({
       message: "Start two-factor setup again.",
     });
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
   });
 
   it("answers 401 when the user row is gone", async () => {
     mocks.selectWhere.mockResolvedValue([]);
     await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({ status: 401 });
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
   });
 
   it("answers 409 when two-factor is already on", async () => {
@@ -513,7 +522,7 @@ describe("confirmMfaEnrollment", () => {
   it("answers 401 for a revoked session without recording a failure", async () => {
     mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
     await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({ status: 401 });
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.selectWhere).not.toHaveBeenCalled();
   });
 });
@@ -547,7 +556,7 @@ describe.each([
   it("answers 401 without a failure when the version lock fails", async () => {
     mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
     await expect(call(actor, input)).rejects.toMatchObject({ status: 401 });
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.selectWhere).not.toHaveBeenCalled();
   });
 
@@ -557,7 +566,7 @@ describe.each([
       name: "ConflictError",
       message: "Two-factor authentication is not on.",
     });
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.compare).not.toHaveBeenCalled();
   });
 
@@ -574,7 +583,11 @@ describe.each([
       fields: { code: ["Password or code is incorrect."] },
     });
     expect(mocks.verifySecondFactor).not.toHaveBeenCalled();
-    expect(mocks.recordFailure).toHaveBeenCalledWith([expect.objectContaining({ key: "mfa:user-1" })]);
+    expect(mocks.reserveAttempt).toHaveBeenCalledWith(
+      [expect.objectContaining({ key: "mfa:user-1" })],
+      undefined,
+      mocks.transaction
+    );
     expect(mocks.set).not.toHaveBeenCalled();
     expect(mocks.replaceRecoveryCodes).not.toHaveBeenCalled();
   });
@@ -585,7 +598,7 @@ describe.each([
       status: 422,
       fields: { code: ["Password or code is incorrect."] },
     });
-    expect(mocks.recordFailure).toHaveBeenCalledTimes(1);
+    expect(mocks.reserveAttempt).toHaveBeenCalledTimes(1);
     expect(mocks.set).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
@@ -623,7 +636,7 @@ describe.each([
       .find((text) => /invalidated_at/.test(text));
     expect(statement).toMatch(/in \('reset', 'recovery'\)/);
     expect(mocks.clearFailures).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ key: "mfa:user-1" })]);
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).toHaveBeenCalledTimes(1);
   });
 
   if (!disables) {
@@ -672,7 +685,7 @@ describe.each([
       mocks.lockAppAndUsersForUpdate.mockResolvedValue({ appLocked: true, lockedUserIds: new Set() });
       await expect(call(actor, input)).rejects.toMatchObject({ status: 401 });
       expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
-      expect(mocks.recordFailure).not.toHaveBeenCalled();
+      expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     });
 
     it("answers 409 and changes nothing when the policy requires two-factor", async () => {
@@ -681,7 +694,7 @@ describe.each([
         name: "ConflictError",
         message: "Two-factor authentication is required for your account.",
       });
-      expect(mocks.recordFailure).not.toHaveBeenCalled();
+      expect(mocks.reserveAttempt).not.toHaveBeenCalled();
       expect(mocks.set).not.toHaveBeenCalled();
       expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
     });
@@ -752,7 +765,11 @@ describe("deleteAccount", () => {
       status: 422,
       fields: { password: ["Current password is incorrect."] },
     });
-    expect(mocks.recordFailure).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ key: "delete:user-1" })]);
+    expect(mocks.reserveAttempt).toHaveBeenCalledExactlyOnceWith(
+      [expect.objectContaining({ key: "delete:user-1" })],
+      undefined,
+      undefined
+    );
     expect(mocks.deleteOwnAccount).not.toHaveBeenCalled();
     expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
@@ -765,7 +782,7 @@ describe("deleteAccount", () => {
     mocks.selectWhere.mockResolvedValue(rows);
     await expect(deleteAccount(actor, body)).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
     expect(mocks.compare).not.toHaveBeenCalled();
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.clearFailures).not.toHaveBeenCalled();
     expect(mocks.deleteOwnAccount).not.toHaveBeenCalled();
     expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
@@ -824,5 +841,78 @@ describe("request deadline", () => {
     expect(mocks.guardTransactionDeadline).toHaveBeenCalledExactlyOnceWith(mocks.transaction, expect.any(Function));
     expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
+});
+
+describe("reserve-then-settle throttling", () => {
+  const actor = { userId: "user-1", sessionVersion: 2 };
+  const secondFactor = { password: "pw", code: "123456" };
+  const LOCKED = { locked: true, retryAfterSeconds: 600 };
+
+  beforeEach(() => {
+    mocks.readPasswordPolicy.mockResolvedValue(DEFAULT_PASSWORD_POLICY);
+    mocks.hash.mockResolvedValue("hashed");
+    mocks.selectWhere.mockResolvedValue([
+      { passwordHash: "stored", mfaEnabledAt: new Date(), totpPendingSecret: null, sessionVersion: 2 },
+    ]);
+  });
+
+  it.each([
+    [
+      "changePassword",
+      "pwchange",
+      () => changePassword(actor, { currentPassword: "old-password", newPassword: "N3w-passw0rd-long" }),
+    ],
+    ["regenerateRecoveryCodes", "mfa", () => regenerateRecoveryCodes(actor, secondFactor)],
+    ["disableMfa", "mfa", () => disableMfa(actor, secondFactor)],
+    ["deleteAccount", "delete", () => deleteAccount(actor, { password: "pw", choices: [] })],
+  ])(
+    "%s refuses with locked_out and verifies nothing when the reservation finds the budget spent",
+    async (_name, kind, run) => {
+      mocks.reserveAttempt.mockResolvedValue(LOCKED);
+      await expect(run()).rejects.toMatchObject({
+        retryAfterSeconds: 600,
+        message: "Too many attempts. Try again in 10 minutes.",
+      });
+      expect(mocks.reserveAttempt).toHaveBeenCalledExactlyOnceWith(
+        [expect.objectContaining({ key: `${kind}:user-1` })],
+        undefined,
+        kind === "delete" ? undefined : mocks.transaction
+      );
+      expect(mocks.verifySecondFactor).not.toHaveBeenCalled();
+      expect(mocks.compare).not.toHaveBeenCalled();
+      expect(mocks.endApiSession).not.toHaveBeenCalled();
+    }
+  );
+
+  it("confirmMfaEnrollment reserves before checking the code and refuses once the budget is spent", async () => {
+    mocks.selectWhere.mockResolvedValue([{ mfaEnabledAt: null, totpPendingSecret: encryptField("JBSWY3DPEHPK3PXP") }]);
+    mocks.reserveAttempt.mockResolvedValue(LOCKED);
+    await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({ retryAfterSeconds: 600 });
+    expect(mocks.reserveAttempt).toHaveBeenCalledExactlyOnceWith(
+      [expect.objectContaining({ key: "mfa:user-1" })],
+      undefined,
+      mocks.transaction
+    );
+    expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "changePassword",
+      () => changePassword(actor, { currentPassword: "old-password", newPassword: "N3w-passw0rd-long" }),
+    ],
+    ["deleteAccount", () => deleteAccount(actor, { password: "pw", choices: [] })],
+    ["disableMfa", () => disableMfa(actor, secondFactor)],
+  ])("%s still succeeds when clearing the budget fails after the commit", async (_name, run) => {
+    mocks.clearFailures.mockRejectedValue(new Error("db down"));
+    mocks.returning.mockResolvedValue([{ username: "alice" }]);
+    mocks.execute.mockResolvedValue([]);
+    mocks.deleteOwnAccount.mockResolvedValue({ ok: true, summary: { account: { id: "user-1", username: "alice" } } });
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await expect(run()).resolves.toEqual(ENDED);
+    expect(mocks.clearFailures).toHaveBeenCalledOnce();
+    expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("failure budget"), expect.any(Error));
+    expect(mocks.endApiSession).toHaveBeenCalledOnce();
   });
 });

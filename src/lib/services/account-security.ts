@@ -24,7 +24,14 @@ import { runAccountDeletionEffects } from "@/lib/account-deletion-effects";
 import { recordActivity } from "@/lib/activity";
 import { ApiError, LockedOutError } from "@/lib/api/errors";
 import { endApiSession } from "@/lib/api/session";
-import { accountTarget, checkThrottle, clearFailures, lockoutMessage, recordFailure } from "@/lib/auth-throttle";
+import {
+  accountTarget,
+  checkThrottle,
+  clearFailures,
+  lockoutMessage,
+  reserveAttempt,
+  type ThrottleTarget,
+} from "@/lib/auth-throttle";
 import {
   PASSWORD_BCRYPT_COST,
   PASSWORD_POLICY_UNAVAILABLE_ERROR,
@@ -80,6 +87,26 @@ export async function removeTrustedDevice(actor: Actor, deviceId: string): Promi
 const WRONG_CURRENT_PASSWORD = "Current password is incorrect.";
 const NO_PASSWORD_SET = "No password set on this account.";
 
+/**
+ * Counts one attempt against the failure budget before its credential is checked, so parallel guesses are counted
+ * before any of them verifies. A refusal means the budget is spent. A correct attempt clears the count afterwards.
+ */
+async function reserveCredentialAttempt(targets: ThrottleTarget[], transaction?: DbTransaction): Promise<void> {
+  const reservation = await reserveAttempt(targets, undefined, transaction);
+  if (reservation.locked) {
+    throw new LockedOutError(lockoutMessage(reservation.retryAfterSeconds), reservation.retryAfterSeconds);
+  }
+}
+
+/** Clears the budget after the change committed; a failure here leaves a stale count, which only fails safe. */
+async function clearAttempts(targets: ThrottleTarget[]): Promise<void> {
+  try {
+    await clearFailures(targets);
+  } catch (error) {
+    console.warn("Could not clear the failure budget after a committed change", error);
+  }
+}
+
 function fieldRefusal(field: string, message: string, policy?: PasswordPolicy): ApiError {
   return new ApiError(422, "validation_failed", message, { [field]: [message] }, undefined, undefined, policy);
 }
@@ -101,11 +128,11 @@ export async function deleteAccount(
     .from(users)
     .where(eq(users.id, actor.userId));
   if (!user || user.sessionVersion !== actor.sessionVersion) throw revokedSession();
+  await reserveCredentialAttempt(throttleTargets);
   if (!user.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) {
-    await recordFailure(throttleTargets);
     throw fieldRefusal("password", WRONG_CURRENT_PASSWORD);
   }
-  await clearFailures(throttleTargets);
+  await clearAttempts(throttleTargets);
 
   const result = await deleteOwnAccount(db, actor.userId, choices, actor.sessionVersion);
   if (!result.ok) {
@@ -169,6 +196,7 @@ export async function changePassword(
       .from(users)
       .where(eq(users.id, actor.userId));
     if (!user?.passwordHash) return { status: "no-password" as const };
+    await reserveCredentialAttempt(throttleTargets, transaction);
     if (!(await bcrypt.compare(currentPassword, user.passwordHash))) return { status: "wrong-password" as const };
     const [updated] = await transaction
       .update(users)
@@ -184,11 +212,8 @@ export async function changePassword(
   });
   if (outcome.status === "revoked") throw new ApiError(401, "unauthenticated", "Sign in to continue.");
   if (outcome.status === "no-password") throw fieldRefusal("currentPassword", NO_PASSWORD_SET);
-  if (outcome.status === "wrong-password") {
-    await recordFailure(throttleTargets);
-    throw fieldRefusal("currentPassword", WRONG_CURRENT_PASSWORD);
-  }
-  await clearFailures(throttleTargets);
+  if (outcome.status === "wrong-password") throw fieldRefusal("currentPassword", WRONG_CURRENT_PASSWORD);
+  await clearAttempts(throttleTargets);
   recordActivity({
     type: ActivityEventType.PasswordChanged,
     actor: { id: actor.userId, username: outcome.username },
@@ -273,6 +298,7 @@ export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<
     if (user.mfaEnabledAt) throw new ConflictError(ALREADY_ON);
     if (!user.totpPendingSecret) throw new ConflictError(RESTART_SETUP);
 
+    await reserveCredentialAttempt(throttleTargets, transaction);
     const result = verifyTotp(decryptField(user.totpPendingSecret), code, null);
     if (!result.ok) return { status: "wrong-code" as const };
 
@@ -290,11 +316,8 @@ export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<
     await transaction.execute(sql`delete from ${trustedDevices} where ${trustedDevices.userId} = ${actor.userId}`);
     return { status: "enabled" as const, recoveryCodes: await replaceRecoveryCodes(transaction, actor.userId) };
   });
-  if (outcome.status === "wrong-code") {
-    await recordFailure(throttleTargets);
-    throw fieldRefusal("code", WRONG_CODE);
-  }
-  await clearFailures(throttleTargets);
+  if (outcome.status === "wrong-code") throw fieldRefusal("code", WRONG_CODE);
+  await clearAttempts(throttleTargets);
   const ended = await endApiSession(`/sign-in?notice=${SignInNotice.MfaEnabled}`);
   return { ...ended, recoveryCodes: outcome.recoveryCodes };
 }
@@ -306,12 +329,13 @@ const WRONG_PASSWORD_OR_CODE = "Password or code is incorrect.";
 /**
  * Changes to an enrolled account need both factors, so a borrowed unlocked session alone can't remove them. A used
  * recovery code is consumed in this transaction, and only when the password matched. Runs after the version lock; a
- * wrong factor is reported to the caller, which records the failure once the transaction is over.
+ * the attempt is reserved against the failure budget just before the factors are checked, and a wrong factor is reported to the caller.
  */
 async function checkPasswordAndCode(
   transaction: DbTransaction,
   userId: string,
-  { password, code }: SecondFactorInput
+  { password, code }: SecondFactorInput,
+  beforeVerify: () => Promise<void>
 ): Promise<"ok" | "wrong"> {
   const [user] = await transaction
     .select({
@@ -323,6 +347,7 @@ async function checkPasswordAndCode(
     .from(users)
     .where(eq(users.id, userId));
   if (!user?.mfaEnabledAt) throw new ConflictError(NOT_ON);
+  await beforeVerify();
   const passwordOk = !!user.passwordHash && (await bcrypt.compare(password, user.passwordHash));
   const codeOk =
     passwordOk &&
@@ -364,15 +389,17 @@ async function withSecondFactor<Result>(
       if (required) throw new ConflictError(MFA_REQUIRED);
     }
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
-    if ((await checkPasswordAndCode(transaction, actor.userId, input)) === "wrong") return { status: "wrong" as const };
+    if (
+      (await checkPasswordAndCode(transaction, actor.userId, input, () =>
+        reserveCredentialAttempt(throttleTargets, transaction)
+      )) === "wrong"
+    )
+      return { status: "wrong" as const };
     await invalidateResetLinks(transaction, actor.userId);
     return { status: "ok" as const, result: await change(transaction) };
   });
-  if (outcome.status === "wrong") {
-    await recordFailure(throttleTargets);
-    throw fieldRefusal("code", WRONG_PASSWORD_OR_CODE);
-  }
-  await clearFailures(throttleTargets);
+  if (outcome.status === "wrong") throw fieldRefusal("code", WRONG_PASSWORD_OR_CODE);
+  await clearAttempts(throttleTargets);
   return outcome.result;
 }
 
