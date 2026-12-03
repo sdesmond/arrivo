@@ -264,7 +264,7 @@ Returns the profile: `id`, `name`, `username`, `image`, `dateFormat`, `currency`
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `{ name: string | null, username: string }`
 
-Partial edit. Body (strict, every key optional): `name` (trimmed, at most 100 characters; empty clears it), `username` (3–30 characters, letters, numbers, dots, dashes, underscores; stored lowercased), `dateFormat` (`MM/DD/YYYY` or `DD/MM/YYYY`), `currency` (3-letter ISO code), `distanceUnit` (`imperial` or `metric`), `transitMode` (`walk`, `drive`, `transit` or `null`), `walkThresholdMeters` (positive integer up to 5000, or `null`), `defaultCoverType` (`photo`, `map`, `graphic`), `passportNumber` (at most 20), `passportExpiry` (`YYYY-MM-DD` or `null`), `passportNationality` (at most 50), `knownTravelerNumber` (at most 20), `warningThreshold` and `dangerThreshold` (0–100). An omitted key is unchanged; an explicit `null` clears `passportNumber`, `passportExpiry`, `passportNationality`, `knownTravelerNumber`, `transitMode` and `walkThresholdMeters`. Any other key, such as `role`, returns 422 `validation_failed` and writes nothing. A failed `username` rule is reported under `fields.username` with a message naming the rule (length, or allowed characters). An empty body returns 200 with the current `name` and `username` and writes nothing.
+Partial edit. Body (strict, every key optional): `name` (trimmed, at most 100 characters; empty clears it), `username` (3–30 characters, letters, numbers, dots, dashes, underscores; stored lowercased), `dateFormat` (`MM/DD/YYYY` or `DD/MM/YYYY`), `currency` (3-letter ISO code), `distanceUnit` (`imperial` or `metric`), `transitMode` (`walk`, `drive`, `transit` or `null`), `walkThresholdMeters` (positive integer up to 5000, or `null`), `defaultCoverType` (`photo`, `map`, `graphic`), `passportNumber` (at most 20), `passportExpiry` (`YYYY-MM-DD` or `null`), `passportNationality` (at most 50), `knownTravelerNumber` (at most 20), `warningThreshold` and `dangerThreshold` (whole numbers from 0 to 100). An omitted key is unchanged; an explicit `null` clears `passportNumber`, `passportExpiry`, `passportNationality`, `knownTravelerNumber`, `transitMode` and `walkThresholdMeters`. Any other key, such as `role`, returns 422 `validation_failed` and writes nothing. A failed `username` rule is reported under `fields.username` with a message naming the rule (length, or allowed characters). An empty body returns 200 with the current `name` and `username` and writes nothing.
 
 The warning threshold must stay below the danger threshold; a sent value is checked against the stored value of the other. A passport or known traveler number is stored encrypted, and setting one on a server without `DATA_ENCRYPTION_KEY` returns 422 `validation_failed`; clearing needs no key. A username already taken returns 409 `conflict` ("That username is taken."). A real username change records one `username_changed` activity event with the previous username. Repeating a request with the same `Idempotency-Key` and body returns the original response without writing or recording activity again.
 
@@ -274,7 +274,7 @@ The warning threshold must stay below the danger threshold; a sent value is chec
 
 Replaces the profile photo. Multipart with one part named `file` and no other fields; up to 5 MB of JPEG, PNG or WebP. The server checks that the bytes match the declared type, then decodes the image, applies its EXIF orientation, center-crops it to a square and stores a 256x256 WebP with all metadata dropped. Answers with the URL of the stored image, also returned as `image` by `GET /api/v1/me`. The previous photo's file is removed after the change commits. A retry stores a fresh file and replaces the photo again.
 
-A type other than JPEG, PNG or WebP, bytes that do not match the declared type, or an image that cannot be decoded returns 422 `validation_failed` with the reason under `fields.file`; a missing `file` part or any other field is 422 too. A file over 5 MB returns 413 `payload_too_large`. More than 10 uploads in a minute returns 429 `rate_limited` with `Retry-After`. Nothing is stored or changed on any of these.
+A type other than JPEG, PNG or WebP, bytes that do not match the declared type, or an image that cannot be decoded returns 422 `validation_failed` with the reason under `fields.file`; a missing `file` part or any other field is 422 too. A file over 5 MB returns 413 `payload_too_large`. More than 10 uploads in a minute returns 429 `rate_limited` with `Retry-After`. Nothing is stored or changed on any of these. A file refused for its type, size or mismatched bytes does not count toward that limit; an image that passes those checks but cannot be decoded does.
 
 ### DELETE /api/v1/me/avatar
 
@@ -310,7 +310,7 @@ Removes one of the caller's own wishlist destinations and remembers its `id` for
 
 ### POST /api/v1/me/companions
 
-**Auth** signed in | **`Idempotency-Key`** yes | **Success** `200` `{ id }`
+**Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `{ id }`
 
 Appends a companion at the next position. The strict JSON body requires a client-chosen UUID `id` (stored lowercased) and a trimmed `name` of 1–50 characters. Optional nullable fields are `age` (integer from 0 to 120), `passportNumber` (up to 20 characters), `passportExpiry` (valid date in `YYYY-MM-DD` format), `passportNationality` (up to 50 characters), `knownTravelerNumber` (up to 20 characters), and `username`. Blank optional text is treated as null. Invalid fields return 422 `validation_failed` with field details. A new companion beyond the limit of 20 returns 422.
 
@@ -318,7 +318,7 @@ An existing ID with the same normalized content returns its ID even at the limit
 
 ### PATCH /api/v1/me/companions/:id
 
-**Auth** signed in | **`Idempotency-Key`** yes | **Success** `200` `{ id }`
+**Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `{ id }`
 
 Accepts the same fields and validation as POST, with every field optional and the ID supplied in the path. Omitted fields keep their values, explicit null clears a nullable field, and an empty JSON object checks ownership. Missing and foreign IDs return 404, including on keyed replay. The replay response contains only the ID.
 
@@ -326,7 +326,7 @@ Both POST and PATCH encrypt passport and known traveler numbers on write. Saving
 
 ### DELETE /api/v1/me/companions/:id
 
-**Auth** signed in | **`Idempotency-Key`** yes | **Success** `204`
+**Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
 
 Accepts an empty JSON object. An owned companion is removed and its ID is recorded for 24 hours in the same transaction. Missing, previously deleted, and foreign IDs also return 204. Only an actual removal records a deletion.
 

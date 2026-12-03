@@ -533,23 +533,6 @@ export interface UserProfile {
   companions: Companion[];
 }
 
-export interface UpdateUserProfilePatch {
-  name?: string;
-  username?: string;
-  dateFormat?: string;
-  currency?: string;
-  distanceUnit?: string;
-  transitMode?: TransitMode | null;
-  walkThresholdMeters?: number | null;
-  defaultCoverType?: CoverType;
-  passportNumber?: string | null;
-  passportExpiry?: string;
-  passportNationality?: string | null;
-  knownTravelerNumber?: string | null;
-  warningThreshold?: number;
-  dangerThreshold?: number;
-}
-
 export interface Companion {
   id: string;
   name: string;
