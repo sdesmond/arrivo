@@ -45,3 +45,39 @@ Feature: Account security API
     And I am signed out for the account security API
     When I remove an unknown device through the API
     Then the account security API answered 401 with code "unauthenticated"
+
+  Scenario: Changing the password ends the session and revokes every earlier one
+    Given a signed-in user for the account security API
+    When I change my password through the API to "changed-pass-1"
+    Then the account security API answered 200 with a sign-in redirect and the password-changed notice
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+
+  Scenario: Changing the password while locked out answers 429 with a retry delay
+    Given a signed-in user for the account security API
+    And the password change is locked for my account
+    When I change my password through the API to "changed-pass-1"
+    Then the account security API answered 429 with code "locked_out"
+    And the response says when to retry
+    And my session still works
+
+  Scenario: A new password that breaks the rules answers 422 with the rules
+    Given a signed-in user for the account security API
+    When I change my password through the API to "short"
+    Then the account security API answered 422 with code "validation_failed"
+    And the error names the "newPassword" field and carries the password rules
+    And my session still works
+
+  Scenario: A wrong current password answers 422 and keeps the session
+    Given a signed-in user for the account security API
+    When I change my password through the API giving the wrong current password
+    Then the account security API answered 422 with code "validation_failed"
+    And the error names the "currentPassword" field
+    And my session still works
+
+  Scenario: Changing the password without a session is unauthenticated
+    Given a signed-in user for the account security API
+    And I am signed out for the account security API
+    When I change my password through the API to "changed-pass-1"
+    Then the account security API answered 401 with code "unauthenticated"

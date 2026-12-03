@@ -242,6 +242,10 @@ Then("the policy member's stored password and sessions are untouched", async ({ 
 
 interface FlowDriver {
   postPath: string;
+  /** The submitting request's method; the form actions post, the profile dialog PUTs to the API. Default POST. */
+  method?: string;
+  /** Status of a refused submit: a form action re-renders with 200, the API answers 422. Default 200. */
+  refusedStatus?: number;
   open(policyApp: PolicyAppRegistry, page: Page): Promise<void>;
   newPassword(page: Page): Locator;
   confirmation(page: Page): Locator;
@@ -317,7 +321,9 @@ const FLOWS: Record<string, FlowDriver> = {
     submit: (page) => page.getByRole("button", { name: "Recover account" }),
   },
   profile: {
-    postPath: "/profile",
+    postPath: "/api/v1/me/password",
+    method: "PUT",
+    refusedStatus: 422,
     async open(policyApp, page) {
       await signIn(page, user(policyApp, "member"));
       await page.goto("/profile");
@@ -428,7 +434,7 @@ When("the {string} browser starts watching for requests", async ({ policyApp }, 
   const posts: string[] = [];
   watchedPosts.set(page, posts);
   page.on("request", (request) => {
-    if (request.method() === "POST") posts.push(request.url());
+    if (request.method() !== "GET") posts.push(request.url());
   });
 });
 
@@ -445,7 +451,8 @@ async function submitForm(policyApp: PolicyAppRegistry, label: string, name: str
   await driver.confirmation(page).fill(password);
   const response = page.waitForResponse(
     (candidate) =>
-      candidate.request().method() === "POST" && new URL(candidate.url()).pathname.startsWith(driver.postPath),
+      candidate.request().method() === (driver.method ?? "POST") &&
+      new URL(candidate.url()).pathname.startsWith(driver.postPath),
     { timeout: ACTION_TIMEOUT_MS }
   );
   await driver.submit(page).click();
@@ -455,8 +462,8 @@ async function submitForm(policyApp: PolicyAppRegistry, label: string, name: str
 When(
   "the {string} browser submits the {string} form with the password {string} and it is refused",
   async ({ policyApp }, label: string, name: string, password: string) => {
-    // A refusal re-renders the same page with an alert; nothing is saved.
-    expect((await submitForm(policyApp, label, name, password)).status()).toBe(200);
+    // A refusal shows an alert on the same page; nothing is saved.
+    expect((await submitForm(policyApp, label, name, password)).status()).toBe(flow(name).refusedStatus ?? 200);
   }
 );
 
