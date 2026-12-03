@@ -1486,6 +1486,11 @@ export interface SessionEnded {
 /** What confirming MFA enrollment answers: the one-time recovery codes, and the session ends in the same request. */
 export type MfaEnrollmentConfirmed = SessionEnded & { recoveryCodes: string[] };
 
+/** What regenerating recovery codes answers: the new one-time codes; the session stays. */
+export interface RecoveryCodesIssued {
+  recoveryCodes: string[];
+}
+
 /** Validated `Idempotency-Key` replay metadata; `path` is the concrete request path. */
 export interface IdempotentRequest {
   key: string;

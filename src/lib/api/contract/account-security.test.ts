@@ -3,6 +3,8 @@ import { SIGN_IN_PASSWORD_MAX_LENGTH } from "@/lib/validation-limits";
 import {
   changePassword,
   confirmMfaEnrollment,
+  disableMfa,
+  regenerateRecoveryCodes,
   removeTrustedDevice,
   signOutEverywhere,
   startMfaEnrollment,
@@ -75,4 +77,31 @@ it("declares POST /api/v1/me/mfa/confirm with a bounded strict code", () => {
   expect(confirmMfaEnrollment.body.safeParse({ code: "123456", extra: true }).success).toBe(false);
   expect(confirmMfaEnrollment.body.safeParse({}).success).toBe(false);
   expect(confirmMfaEnrollment.body.safeParse({ code: 123456 }).success).toBe(false);
+});
+
+it.each([
+  [regenerateRecoveryCodes, "/api/v1/me/mfa/recovery-codes"],
+  [disableMfa, "/api/v1/me/mfa/disable"],
+])("declares POST %# with a strict password and code body", (contract, path) => {
+  expect(contract.method).toBe("POST");
+  expect(contract.path).toBe(path);
+  expect(contract.params.safeParse({}).success).toBe(true);
+  const valid = { password: "pw", code: "123456" };
+  expect(contract.body.safeParse(valid).success).toBe(true);
+  expect(contract.body.safeParse({ ...valid, extra: true }).success).toBe(false);
+  expect(contract.body.safeParse({ password: "pw" }).success).toBe(false);
+  expect(contract.body.safeParse({ code: "123456" }).success).toBe(false);
+  expect(contract.body.safeParse({ ...valid, code: 123456 }).success).toBe(false);
+});
+
+it.each([regenerateRecoveryCodes, disableMfa])("bounds the password and code of %# and names the field", (contract) => {
+  const empty = contract.body.safeParse({ password: "", code: "" });
+  expect(empty.error?.issues.map((issue) => [issue.path[0], issue.message])).toEqual([
+    ["password", "Enter your password."],
+    ["code", "Enter the code from your app."],
+  ]);
+  const atCap = "x".repeat(SIGN_IN_PASSWORD_MAX_LENGTH);
+  expect(contract.body.safeParse({ password: atCap, code: "x".repeat(32) }).success).toBe(true);
+  expect(contract.body.safeParse({ password: atCap + "x", code: "1" }).success).toBe(false);
+  expect(contract.body.safeParse({ password: "pw", code: "x".repeat(33) }).success).toBe(false);
 });

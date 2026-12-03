@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import bcrypt from "bcryptjs";
 import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { credentialAuthorizations, trustedDevices, users } from "@/db/schema";
+import { credentialAuthorizations, mfaRecoveryCodes, trustedDevices, users } from "@/db/schema";
 import QRCode from "qrcode";
 import {
   ActivityEventType,
@@ -12,6 +12,8 @@ import {
   type MfaEnrollmentConfirmed,
   type MfaEnrollmentStart,
   type PasswordPolicy,
+  type RecoveryCodesIssued,
+  type SecondFactorInput,
   type SessionEnded,
 } from "@/data/types";
 import { recordActivity } from "@/lib/activity";
@@ -25,8 +27,10 @@ import {
 } from "@/lib/password-policy";
 import { decryptField, encryptField, isFieldEncryptionConfigured } from "@/lib/field-encryption";
 import { generateTotpSecret, totpUri, verifyTotp } from "@/lib/mfa";
+import { lockAppAndUsersForUpdate } from "@/lib/account-lifecycle-locks";
 import { readMfaPolicy } from "@/lib/mfa-policy";
-import { replaceRecoveryCodes } from "@/lib/mfa-store";
+import { replaceRecoveryCodes, verifySecondFactor } from "@/lib/mfa-store";
+import type { DbTransaction } from "@/lib/server-action-locks";
 import { ConflictError } from "@/lib/services/conflict-error";
 import { readPasswordPolicy } from "@/lib/password-policy-store";
 import { bumpSessionVersion, lockCurrentSecurityVersion } from "@/lib/session-version";
@@ -152,6 +156,12 @@ async function assertMfaPolicyReadable(
   }
 }
 
+async function invalidateResetLinks(transaction: DbTransaction, userId: string): Promise<void> {
+  await transaction.execute(sql`update ${credentialAuthorizations} set invalidated_at = now()
+    where ${credentialAuthorizations.userId} = ${userId} and ${credentialAuthorizations.purpose} in ('reset', 'recovery')
+    and ${credentialAuthorizations.consumedAt} is null and ${credentialAuthorizations.invalidatedAt} is null`);
+}
+
 /**
  * Stores a fresh pending TOTP secret for the caller and answers it with a QR code. Runs for a session that still owes
  * enrollment too. The secret is saved under the version lock, and the QR code is drawn after the commit.
@@ -214,9 +224,7 @@ export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<
         sessionVersion: sql`${users.sessionVersion} + 1`,
       })
       .where(eq(users.id, actor.userId));
-    await transaction.execute(sql`update ${credentialAuthorizations} set invalidated_at = now()
-      where ${credentialAuthorizations.userId} = ${actor.userId} and ${credentialAuthorizations.purpose} in ('reset', 'recovery')
-      and ${credentialAuthorizations.consumedAt} is null and ${credentialAuthorizations.invalidatedAt} is null`);
+    await invalidateResetLinks(transaction, actor.userId);
     await transaction.execute(sql`delete from ${trustedDevices} where ${trustedDevices.userId} = ${actor.userId}`);
     return { status: "enabled" as const, recoveryCodes: await replaceRecoveryCodes(transaction, actor.userId) };
   });
@@ -227,4 +235,111 @@ export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<
   await clearFailures(throttleTargets);
   const ended = await endApiSession(`/sign-in?notice=${SignInNotice.MfaEnabled}`);
   return { ...ended, recoveryCodes: outcome.recoveryCodes };
+}
+
+const NOT_ON = "Two-factor authentication is not on.";
+const MFA_REQUIRED = "Two-factor authentication is required for your account.";
+const WRONG_PASSWORD_OR_CODE = "Password or code is incorrect.";
+
+/**
+ * Changes to an enrolled account need both factors, so a borrowed unlocked session alone can't remove them. A used
+ * recovery code is consumed in this transaction, and only when the password matched. Runs after the version lock; a
+ * wrong factor is reported to the caller, which records the failure once the transaction is over.
+ */
+async function checkPasswordAndCode(
+  transaction: DbTransaction,
+  userId: string,
+  { password, code }: SecondFactorInput
+): Promise<"ok" | "wrong"> {
+  const [user] = await transaction
+    .select({
+      passwordHash: users.passwordHash,
+      totpSecret: users.totpSecret,
+      totpLastStep: users.totpLastStep,
+      mfaEnabledAt: users.mfaEnabledAt,
+    })
+    .from(users)
+    .where(eq(users.id, userId));
+  if (!user?.mfaEnabledAt) throw new ConflictError(NOT_ON);
+  const passwordOk = !!user.passwordHash && (await bcrypt.compare(password, user.passwordHash));
+  const codeOk =
+    passwordOk &&
+    (await verifySecondFactor(
+      { id: userId, totpSecret: user.totpSecret, totpLastStep: user.totpLastStep },
+      code,
+      Date.now(),
+      transaction
+    ));
+  return codeOk ? "ok" : "wrong";
+}
+
+/**
+ * Runs `change` once password and second factor check out, under the `mfa` failure budget. Disabling first takes the
+ * app-then-user lock (AD-2) so it queues behind an instance policy change, and refuses while the policy requires MFA.
+ * Both then take the version lock. A wrong factor commits nothing, records a failure and answers one message that does
+ * not say which half was wrong.
+ */
+async function withSecondFactor<Result>(
+  actor: Actor,
+  input: SecondFactorInput,
+  disabling: boolean,
+  change: (transaction: DbTransaction) => Promise<Result>
+): Promise<Result> {
+  const throttleTargets = [accountTarget("mfa", actor.userId)];
+  const throttle = await checkThrottle(throttleTargets);
+  if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
+
+  const outcome = await db.transaction(async (transaction) => {
+    if (disabling) {
+      const scope = await lockAppAndUsersForUpdate(transaction, [actor.userId]);
+      if (!scope.appLocked || !scope.lockedUserIds.has(actor.userId.toLowerCase())) throw revokedSession();
+      let required: boolean;
+      try {
+        required = (await readMfaPolicy(transaction, actor.userId)).required;
+      } catch {
+        throw new ApiError(503, "mfa_policy_unavailable", "Two-factor policy is unavailable.");
+      }
+      if (required) throw new ConflictError(MFA_REQUIRED);
+    }
+    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
+    if ((await checkPasswordAndCode(transaction, actor.userId, input)) === "wrong") return { status: "wrong" as const };
+    await invalidateResetLinks(transaction, actor.userId);
+    return { status: "ok" as const, result: await change(transaction) };
+  });
+  if (outcome.status === "wrong") {
+    await recordFailure(throttleTargets);
+    throw fieldRefusal("code", WRONG_PASSWORD_OR_CODE);
+  }
+  await clearFailures(throttleTargets);
+  return outcome.result;
+}
+
+/** Replaces the caller's recovery codes after both factors. The old codes die, the session stays, no version bump. */
+export async function regenerateRecoveryCodes(actor: Actor, input: SecondFactorInput): Promise<RecoveryCodesIssued> {
+  const recoveryCodes = await withSecondFactor(actor, input, false, (transaction) =>
+    replaceRecoveryCodes(transaction, actor.userId)
+  );
+  return { recoveryCodes };
+}
+
+/**
+ * Turns MFA off after both factors, unless the policy requires it. Clears the secrets, recovery codes and trusted
+ * browsers and bumps the session version, which signs out every session; this one ends with the redirect.
+ */
+export async function disableMfa(actor: Actor, input: SecondFactorInput): Promise<SessionEnded> {
+  await withSecondFactor(actor, input, true, async (transaction) => {
+    await transaction
+      .update(users)
+      .set({
+        totpSecret: null,
+        totpPendingSecret: null,
+        totpLastStep: null,
+        mfaEnabledAt: null,
+        sessionVersion: sql`${users.sessionVersion} + 1`,
+      })
+      .where(eq(users.id, actor.userId));
+    await transaction.delete(mfaRecoveryCodes).where(eq(mfaRecoveryCodes.userId, actor.userId));
+    await transaction.execute(sql`delete from ${trustedDevices} where ${trustedDevices.userId} = ${actor.userId}`);
+  });
+  return endApiSession(`/sign-in?notice=${SignInNotice.MfaDisabled}`);
 }
