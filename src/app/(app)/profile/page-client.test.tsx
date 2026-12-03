@@ -5,7 +5,6 @@ import { CollaboratorRole, DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import type { UserProfile } from "@/data/types";
 
 vi.mock("./actions", () => ({
-  changePassword: vi.fn().mockResolvedValue({ error: null }),
   deleteAccount: vi.fn(),
 }));
 

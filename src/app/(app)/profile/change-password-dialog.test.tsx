@@ -4,7 +4,11 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { DEFAULT_PASSWORD_POLICY, type PasswordPolicy } from "@/data/types";
 
-vi.mock("./actions", () => ({ changePassword: vi.fn().mockResolvedValue({}) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const api = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/api/client", async (original) => ({ ...(await original<typeof import("@/lib/api/client")>()), api }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({
@@ -31,8 +35,18 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
-import { changePassword } from "./actions";
+import { toast } from "sonner";
+import { ApiClientError } from "@/lib/api/client";
+import { changePassword } from "@/lib/api/contract/account-security";
 import { ChangePasswordDialog } from "./change-password-dialog";
+
+const ENDED = { signedOut: true, redirectTo: "/sign-in?notice=password-changed" };
+const wrongCurrent = () =>
+  new ApiClientError(422, "validation_failed", "Current password is incorrect.", {
+    currentPassword: ["Current password is incorrect."],
+  });
+const tooShort = (message: string, policy: PasswordPolicy) =>
+  new ApiClientError(422, "validation_failed", message, { newPassword: [message] }, undefined, undefined, policy);
 
 const STRICT: PasswordPolicy = { ...DEFAULT_PASSWORD_POLICY, minUppercase: 1, minNumbers: 1 };
 
@@ -61,7 +75,7 @@ async function fill(user: ReturnType<typeof userEvent.setup>, current: string, n
 describe("ChangePasswordDialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(changePassword).mockResolvedValue({});
+    api.mockResolvedValue(ENDED);
   });
 
   it("renders nothing while closed", () => {
@@ -101,7 +115,7 @@ describe("ChangePasswordDialog", () => {
     await user.type(screen.getByLabelText("New password"), "{Backspace}");
     expect(list.querySelectorAll("svg")).toHaveLength(1);
     expect(container.querySelector(".lucide-x, .lucide-circle-x")).toBeNull();
-    expect(changePassword).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
 
   it("announces a mismatch on the confirmation field and clears it when corrected", async () => {
@@ -117,12 +131,12 @@ describe("ChangePasswordDialog", () => {
     expect(screen.queryByText("Passwords do not match.")).not.toBeInTheDocument();
   });
 
-  it("does not call the action on a mismatch and focuses the confirmation field", async () => {
+  it("does not call the API on a mismatch and focuses the confirmation field", async () => {
     const user = userEvent.setup();
     render(<Host />);
     await fill(user, "currentpw", "abcdefgh", "different");
     await user.click(screen.getByRole("button", { name: "Update password" }));
-    expect(changePassword).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
     await waitFor(() => expect(screen.getByLabelText("Confirm new password")).toHaveFocus());
   });
 
@@ -131,18 +145,21 @@ describe("ChangePasswordDialog", () => {
     render(<Host policy={STRICT} />);
     await fill(user, "currentpw", "short");
     await user.click(screen.getByRole("button", { name: "Update password" }));
-    expect(changePassword).toHaveBeenCalledWith({ currentPassword: "currentpw", newPassword: "short" });
+    expect(api).toHaveBeenCalledWith(changePassword, {
+      params: {},
+      body: { currentPassword: "currentpw", newPassword: "short" },
+    });
   });
 
   it("shows a pending state and disables the submit while saving", async () => {
     const user = userEvent.setup();
-    let release: (value: { error?: string }) => void = () => {};
-    vi.mocked(changePassword).mockReturnValue(new Promise((resolve) => (release = resolve)));
+    let release: (value: unknown) => void = () => {};
+    api.mockReturnValue(new Promise((resolve) => (release = resolve)));
     render(<Host />);
     await fill(user, "currentpw", "abcdefgh");
     await user.click(screen.getByRole("button", { name: "Update password" }));
     expect(await screen.findByRole("button", { name: "Update password" })).toBeDisabled();
-    release({});
+    release(ENDED);
     expect(screen.queryByText("Password updated.")).not.toBeInTheDocument();
   });
 
@@ -151,18 +168,18 @@ describe("ChangePasswordDialog", () => {
     render(<Host />);
     await fill(user, "currentpw", "abcdefgh");
     await user.click(screen.getByRole("button", { name: "Update password" }));
-    // The action settles asynchronously; wait for the cleared state rather than asserting mid-flight.
+    // The request settles asynchronously; wait for the cleared state rather than asserting mid-flight.
     await waitFor(() => expect(screen.getByLabelText("New password")).toHaveValue(""));
+    expect(router.push).toHaveBeenCalledWith("/sign-in?notice=password-changed");
     expect(screen.queryByText("Password updated.")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Update password" })).toBeDisabled();
   });
 
   it("shows a policy failure, focuses New password and refreshes the checklist from the returned rules", async () => {
     const user = userEvent.setup();
-    vi.mocked(changePassword).mockResolvedValueOnce({
-      error: "Password must be 12 to 20 characters.",
-      policy: { ...DEFAULT_PASSWORD_POLICY, minLength: 12 },
-    });
+    api.mockRejectedValueOnce(
+      tooShort("Password must be 12 to 20 characters.", { ...DEFAULT_PASSWORD_POLICY, minLength: 12 })
+    );
     render(<Host />);
     await fill(user, "currentpw", "abcdefgh");
     await user.click(screen.getByRole("button", { name: "Update password" }));
@@ -179,7 +196,7 @@ describe("ChangePasswordDialog", () => {
 
   it("focuses Current password when that is what was wrong, keeping the checklist", async () => {
     const user = userEvent.setup();
-    vi.mocked(changePassword).mockResolvedValueOnce({ error: "Current password is incorrect." });
+    api.mockRejectedValueOnce(wrongCurrent());
     render(<Host policy={STRICT} />);
     await fill(user, "wrong", "Abcdefg1");
     await user.click(screen.getByRole("button", { name: "Update password" }));
@@ -191,6 +208,55 @@ describe("ChangePasswordDialog", () => {
     );
   });
 
+  it("shows the lockout message and keeps the typed values, without a toast", async () => {
+    const user = userEvent.setup();
+    api.mockRejectedValueOnce(new ApiClientError(429, "locked_out", "Too many attempts. Try again in 15 minutes."));
+    render(<Host />);
+    await fill(user, "currentpw", "abcdefgh");
+    await user.click(screen.getByRole("button", { name: "Update password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Too many attempts. Try again in 15 minutes.");
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("New password")).toHaveValue("abcdefgh");
+    expect(screen.getByRole("button", { name: "Update password" })).toBeEnabled();
+  });
+
+  it("shows the unavailable-rules message from the server inline", async () => {
+    const user = userEvent.setup();
+    api.mockRejectedValueOnce(
+      new ApiClientError(503, "password_policy_unavailable", "Password rules are unavailable right now. Try again.")
+    );
+    render(<Host />);
+    await fill(user, "currentpw", "abcdefgh");
+    await user.click(screen.getByRole("button", { name: "Update password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Password rules are unavailable right now");
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("names the first refused field when the request body itself was rejected", async () => {
+    const user = userEvent.setup();
+    api.mockRejectedValueOnce(
+      new ApiClientError(422, "validation_failed", "Check the submitted fields.", {
+        currentPassword: ["Enter your current password."],
+      })
+    );
+    render(<Host />);
+    await fill(user, "x", "abcdefgh");
+    await user.click(screen.getByRole("button", { name: "Update password" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Enter your current password.");
+    await waitFor(() => expect(screen.getByLabelText("Current password")).toHaveFocus());
+  });
+
+  it("toasts an unexpected failure instead of showing it inline", async () => {
+    const user = userEvent.setup();
+    api.mockRejectedValueOnce(new ApiClientError(500, "server_error", "Something went wrong. Try again."));
+    render(<Host />);
+    await fill(user, "currentpw", "abcdefgh");
+    await user.click(screen.getByRole("button", { name: "Update password" }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Something went wrong. Try again."));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update password" })).toBeEnabled();
+  });
+
   it("says the rules are unavailable, hides New password and disables submit when they could not be read", () => {
     render(<ChangePasswordDialog open onOpenChange={vi.fn()} />);
     expect(screen.getByRole("alert")).toHaveTextContent("Password rules are unavailable");
@@ -200,7 +266,7 @@ describe("ChangePasswordDialog", () => {
 
   it.each(["Cancel", "Escape"])("resets every field and error when closed with %s", async (closer) => {
     const user = userEvent.setup();
-    vi.mocked(changePassword).mockResolvedValueOnce({ error: "Current password is incorrect." });
+    api.mockRejectedValueOnce(wrongCurrent());
     render(<Host />);
     await fill(user, "wrong", "abcdefgh", "different");
     await user.click(screen.getByRole("button", { name: "Update password" }));
@@ -221,10 +287,9 @@ describe("ChangePasswordDialog", () => {
 
   it("keeps the refreshed rules across a close, since they describe the server, not the form", async () => {
     const user = userEvent.setup();
-    vi.mocked(changePassword).mockResolvedValueOnce({
-      error: "Password must be 12 to 20 characters.",
-      policy: { ...DEFAULT_PASSWORD_POLICY, minLength: 12 },
-    });
+    api.mockRejectedValueOnce(
+      tooShort("Password must be 12 to 20 characters.", { ...DEFAULT_PASSWORD_POLICY, minLength: 12 })
+    );
     render(<Host />);
     await fill(user, "currentpw", "abcdefgh");
     await user.click(screen.getByRole("button", { name: "Update password" }));

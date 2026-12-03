@@ -2,17 +2,12 @@
 import { redirect } from "next/navigation";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { mockReturning, mockWhere, mockSet, mockUpdate, mockRequireUser, mockTransaction, mockRevalidatePath } =
-  vi.hoisted(() => {
-    const mockReturning = vi.fn().mockResolvedValue([{ username: "alice" }]);
-    const mockWhere = vi.fn().mockResolvedValue(undefined);
-    const mockSet = vi.fn().mockReturnValue({ where: mockWhere });
-    const mockUpdate = vi.fn().mockReturnValue({ set: mockSet });
-    const mockRequireUser = vi.fn().mockResolvedValue({ id: "user-1" });
-    const mockTransaction = vi.fn();
-    const mockRevalidatePath = vi.fn();
-    return { mockReturning, mockWhere, mockSet, mockUpdate, mockRequireUser, mockTransaction, mockRevalidatePath };
-  });
+const { mockUpdate, mockRequireUser, mockTransaction, mockRevalidatePath } = vi.hoisted(() => ({
+  mockUpdate: vi.fn(),
+  mockRequireUser: vi.fn().mockResolvedValue({ id: "user-1" }),
+  mockTransaction: vi.fn(),
+  mockRevalidatePath: vi.fn(),
+}));
 
 vi.mock("@/lib/auth-helpers", () => ({
   requireUser: mockRequireUser,
@@ -29,9 +24,6 @@ vi.mock("@/db", () => ({
 vi.mock("next/cache", () => ({
   revalidatePath: mockRevalidatePath,
 }));
-
-const { mockReadPolicy } = vi.hoisted(() => ({ mockReadPolicy: vi.fn() }));
-vi.mock("@/lib/password-policy-store", () => ({ readPasswordPolicy: mockReadPolicy }));
 
 vi.mock("@/db/schema", () => ({
   users: { tableName: "users" },
@@ -82,7 +74,6 @@ const {
   mockClearFailures,
   mockBump,
   mockLockVersion,
-  mockSecurityExecute,
 } = vi.hoisted(() => ({
   mockSignOut: vi.fn(),
   mockSelectWhere: vi.fn(),
@@ -91,7 +82,6 @@ const {
   mockClearFailures: vi.fn(),
   mockBump: vi.fn(),
   mockLockVersion: vi.fn(),
-  mockSecurityExecute: vi.fn(),
 }));
 
 vi.mock("@/auth", () => ({
@@ -129,185 +119,10 @@ const { mockDeleteOwnAccount } = vi.hoisted(() => ({ mockDeleteOwnAccount: vi.fn
 vi.mock("@/lib/account-deletion", () => ({ deleteOwnAccount: mockDeleteOwnAccount }));
 
 import bcrypt from "bcryptjs";
-import { changePassword, deleteAccount } from "./actions";
-import { AccountDeletionFailure, DEFAULT_PASSWORD_POLICY, LiveSyncEventType, TripDeletionAction } from "@/data/types";
+import { deleteAccount } from "./actions";
+import { AccountDeletionFailure, LiveSyncEventType, TripDeletionAction } from "@/data/types";
 import type { DeletedAccountSummary } from "@/data/types";
 import { SIGN_IN_PASSWORD_MAX_LENGTH } from "@/lib/validation-limits";
-describe("changePassword — throttling and session revocation", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockRecordActivity.mockReset();
-    mockAfter.mockReset();
-    mockBump.mockReset();
-    mockUpdate.mockReturnValue({ set: mockSet });
-    mockSet.mockReturnValue({ where: mockWhere });
-    mockWhere.mockReturnValue({ returning: mockReturning });
-    mockReturning.mockResolvedValue([{ username: "alice" }]);
-    mockRequireUser.mockResolvedValue({ id: "user-1" });
-    mockSelectWhere.mockResolvedValue([{ passwordHash: "hash" }]);
-    mockCheckThrottle.mockResolvedValue({ locked: false });
-    mockReadPolicy.mockReset();
-    mockReadPolicy.mockResolvedValue(DEFAULT_PASSWORD_POLICY);
-    vi.mocked(bcrypt.compare).mockResolvedValue(true as never);
-    vi.mocked(bcrypt.hash).mockResolvedValue("new-hash" as never);
-    mockLockVersion.mockResolvedValue(true);
-    mockRequireUser.mockResolvedValue({ id: "user-1", sessionVersion: 2 });
-    mockTransaction.mockImplementation(async (callback) =>
-      callback({
-        select: () => ({ from: () => ({ where: mockSelectWhere }) }),
-        update: mockUpdate,
-        execute: mockSecurityExecute.mockResolvedValue([]),
-      })
-    );
-  });
-
-  it("rejects a session revoked while the action waited for its account lock", async () => {
-    mockLockVersion.mockResolvedValue(false);
-    await expect(changePassword({ currentPassword: "old", newPassword: "new-password" })).resolves.toEqual({
-      error: "Session expired. Sign in again.",
-    });
-    expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mockSignOut).not.toHaveBeenCalled();
-  });
-
-  it("updates the hash, signs out every device and sends the user to sign in again", async () => {
-    await expect(changePassword({ currentPassword: "old", newPassword: "new-password" })).resolves.toEqual({});
-    expect(mockSet).toHaveBeenCalledWith(
-      expect.objectContaining({ passwordHash: "new-hash", totpPendingSecret: null })
-    );
-    expect(mockSecurityExecute).toHaveBeenCalledTimes(2);
-    expect(mockClearFailures).toHaveBeenCalledWith([expect.objectContaining({ key: "pwchange:user-1" })]);
-    expect(mockSignOut).toHaveBeenCalledWith({ redirectTo: "/sign-in?notice=password-changed" });
-  });
-
-  it("records one password_changed event with the current username after revocation, before sign-out", async () => {
-    await changePassword({ currentPassword: "old", newPassword: "new-password" });
-    expect(mockRecordActivity).toHaveBeenCalledTimes(1);
-    expect(mockRecordActivity).toHaveBeenCalledWith({
-      type: "password_changed",
-      actor: { id: "user-1", username: "alice" },
-    });
-    expect(JSON.stringify(mockRecordActivity.mock.calls)).not.toMatch(/hash|new-password/i);
-    const [recorded] = mockRecordActivity.mock.invocationCallOrder;
-    expect(mockSecurityExecute.mock.invocationCallOrder[1]).toBeLessThan(recorded);
-    expect(recorded).toBeLessThan(mockSignOut.mock.invocationCallOrder[0]);
-  });
-
-  it("emits no separate logout event for the implied sign-out", async () => {
-    await changePassword({ currentPassword: "old", newPassword: "new-password" });
-    expect(mockRecordActivity.mock.calls.map(([event]) => event.type)).toEqual(["password_changed"]);
-  });
-
-  it("refuses a new password one character under the minimum and accepts one at it", async () => {
-    await expect(changePassword({ currentPassword: "old", newPassword: "x".repeat(7) })).resolves.toEqual({
-      error: "Password must be 8 to 20 characters.",
-      policy: DEFAULT_PASSWORD_POLICY,
-    });
-    expect(mockSet).not.toHaveBeenCalled();
-    expect(bcrypt.hash).not.toHaveBeenCalled();
-
-    await expect(changePassword({ currentPassword: "old", newPassword: "x".repeat(8) })).resolves.toEqual({});
-    expect(mockSet).toHaveBeenCalledWith(expect.objectContaining({ passwordHash: "new-hash" }));
-  });
-
-  it("validates against the rules read at submission time and returns them on failure", async () => {
-    const strict = { ...DEFAULT_PASSWORD_POLICY, minNumbers: 2 };
-    mockReadPolicy.mockResolvedValue(strict);
-    await expect(changePassword({ currentPassword: "old", newPassword: "no-numbers-here" })).resolves.toEqual({
-      error: "Password must be 8 to 20 characters, with at least 2 numbers.",
-      policy: strict,
-    });
-    await expect(changePassword({ currentPassword: "old", newPassword: "has-two-nums-12" })).resolves.toEqual({});
-    expect(mockReadPolicy).toHaveBeenCalledTimes(2);
-  });
-
-  it("rejects a password beyond bcrypt's byte capacity with an explicit error and never hashes it", async () => {
-    const result = await changePassword({ currentPassword: "old", newPassword: "😀".repeat(19) });
-    expect(result.error).toMatch(/72 bytes/);
-    expect(bcrypt.hash).not.toHaveBeenCalled();
-  });
-
-  it("hashes with the shared cost and the password exactly as typed", async () => {
-    await changePassword({ currentPassword: "old", newPassword: "  padded pass  " });
-    expect(bcrypt.hash).toHaveBeenCalledWith("  padded pass  ", 10);
-  });
-
-  it("checks the throttle before reading the rules", async () => {
-    mockCheckThrottle.mockResolvedValue({ locked: true, retryAfterSeconds: 60 });
-    await changePassword({ currentPassword: "old", newPassword: "new-password" });
-    expect(mockReadPolicy).not.toHaveBeenCalled();
-  });
-
-  it("refuses safely, without weaker fallback rules, when the rules cannot be read", async () => {
-    mockReadPolicy.mockRejectedValue(new Error("db down"));
-    const result = await changePassword({ currentPassword: "old", newPassword: "new-password" });
-    expect(result.error).toMatch(/unavailable/i);
-    expect(bcrypt.hash).not.toHaveBeenCalled();
-    expect(mockSet).not.toHaveBeenCalled();
-  });
-
-  it("records nothing when the new password is refused, the current one is wrong, or the account is locked", async () => {
-    await changePassword({ currentPassword: "old", newPassword: "short" });
-    vi.mocked(bcrypt.compare).mockResolvedValue(false as never);
-    await changePassword({ currentPassword: "bad", newPassword: "new-password" });
-    mockCheckThrottle.mockResolvedValue({ locked: true, retryAfterSeconds: 60 });
-    await changePassword({ currentPassword: "old", newPassword: "new-password" });
-    mockCheckThrottle.mockResolvedValue({ locked: false });
-    mockSelectWhere.mockResolvedValue([{ passwordHash: null }]);
-    await changePassword({ currentPassword: "old", newPassword: "new-password" });
-    expect(mockRecordActivity).not.toHaveBeenCalled();
-  });
-
-  it("records nothing when revoking sessions fails", async () => {
-    mockSecurityExecute.mockRejectedValueOnce(new Error("db down"));
-    await expect(changePassword({ currentPassword: "old", newPassword: "new-password" })).resolves.toEqual({
-      error: "Something went wrong.",
-    });
-    expect(mockRecordActivity).not.toHaveBeenCalled();
-  });
-
-  it("records nothing when the update returned no row to name", async () => {
-    mockReturning.mockResolvedValue([]);
-    await changePassword({ currentPassword: "old", newPassword: "new-password" });
-    expect(mockRecordActivity).not.toHaveBeenCalled();
-    expect(mockSignOut).not.toHaveBeenCalled();
-  });
-
-  it("keeps the outcome when the real recorder cannot schedule its write", async () => {
-    const log = await breakRealRecorderScheduling();
-    await expect(changePassword({ currentPassword: "old", newPassword: "new-password" })).resolves.toEqual({});
-    expect(mockSignOut).toHaveBeenCalledWith({ redirectTo: "/sign-in?notice=password-changed" });
-    log.mockRestore();
-  });
-
-  it("records a failure when the current password is wrong", async () => {
-    vi.mocked(bcrypt.compare).mockResolvedValue(false as never);
-    await expect(changePassword({ currentPassword: "bad", newPassword: "new-password" })).resolves.toEqual({
-      error: "Current password is incorrect.",
-    });
-    expect(mockRecordFailure).toHaveBeenCalledWith([expect.objectContaining({ key: "pwchange:user-1" })]);
-    expect(mockBump).not.toHaveBeenCalled();
-  });
-
-  it("refuses to check the password while locked out", async () => {
-    mockCheckThrottle.mockResolvedValue({ locked: true, retryAfterSeconds: 900 });
-    await expect(changePassword({ currentPassword: "old", newPassword: "new-password" })).resolves.toEqual({
-      error: "Too many attempts. Try again in 15 minutes.",
-    });
-    expect(bcrypt.compare).not.toHaveBeenCalled();
-  });
-
-  it("does not revoke sessions when the update fails", async () => {
-    mockReturning.mockRejectedValueOnce(new Error("db down"));
-    await expect(changePassword({ currentPassword: "old", newPassword: "new-password" })).resolves.toEqual({
-      error: "Something went wrong.",
-    });
-    expect(mockBump).not.toHaveBeenCalled();
-    expect(mockSignOut).not.toHaveBeenCalled();
-    expect(mockRecordActivity).not.toHaveBeenCalled();
-  });
-});
-
 const SUMMARY: DeletedAccountSummary = {
   rescindedInvitations: [{ inviteeId: "user-grace", tripId: "trip-shared" }],
   transferredTrips: [["trip-transferred", "user-ada"]],
