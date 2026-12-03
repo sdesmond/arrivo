@@ -197,6 +197,10 @@ export const FEATURE_MAP = [
   ),
   entry("mfa-policy", [
     ...CREDENTIALS,
+    "src/app/api/v1/me/sessions/route.ts",
+    "src/lib/services/account-security.ts",
+    "src/lib/api/contract/account-security.ts",
+    "src/lib/api/session.ts",
     "src/lib/mfa-policy.ts",
     "src/lib/session-version.ts",
     "src/components/arrivo/mfa-policy-settings.tsx",
@@ -335,6 +339,10 @@ export const FEATURE_MAP = [
   ]),
   entry("password-reset", [
     ...PASSWORD_RULES,
+    "src/app/api/v1/me/sessions/route.ts",
+    "src/lib/services/account-security.ts",
+    "src/lib/api/contract/account-security.ts",
+    "src/lib/api/session.ts",
     "src/lib/account-deletion.ts",
     "src/lib/services/trip-cascade.ts",
     "src/app/(app)/profile/actions.ts",
@@ -925,6 +933,13 @@ export const FEATURE_MAP = [
     // Avatar upload and swap store and queue files.
     ...STORAGE,
   ]),
+  entry("api-account-security", [
+    "src/app/api/v1/me/sessions/route.ts",
+    "src/lib/services/account-security.ts",
+    "src/lib/api/contract/account-security.ts",
+    "src/lib/api/session.ts",
+    "tests/e2e/anonymous-api.ts",
+  ]),
   entry("preferences-cover-type", [
     "src/app/(app)/profile/preferences-section.tsx",
     "src/app/api/v1/me/route.ts",
@@ -939,6 +954,10 @@ export const FEATURE_MAP = [
   ]),
   entry("profile", [
     ...PASSWORD_RULES,
+    "src/app/api/v1/me/sessions/route.ts",
+    "src/lib/services/account-security.ts",
+    "src/lib/api/contract/account-security.ts",
+    "src/lib/api/session.ts",
     "tests/e2e/steps/profile.steps.ts",
     "src/app/(app)/profile/**",
     "src/app/api/v1/me/route.ts",

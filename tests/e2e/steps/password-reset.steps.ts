@@ -408,11 +408,18 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
       const [connection] = (await transaction.execute(sql`select pg_backend_pid() as pid`)) as unknown as {
         pid: number;
       }[];
-      actionResponse = waitForServerActionResponse(page, {
-        pathIncludes: "/profile",
-        expectedStatus: 303,
-        timeoutMs: 20_000,
-      });
+      // Sign out everywhere is an API call that loses the race with a 401; removing a browser is a server action.
+      actionResponse =
+        action === "global sign-out"
+          ? page.waitForResponse(
+              (response) => response.request().method() === "DELETE" && response.url().endsWith("/api/v1/me/sessions"),
+              { timeout: 20_000 }
+            )
+          : waitForServerActionResponse(page, {
+              pathIncludes: "/profile",
+              expectedStatus: 303,
+              timeoutMs: 20_000,
+            });
       await page
         .getByRole("button", {
           name: action === "global sign-out" ? "Sign out all devices" : `Remove ${deviceLabel}`,

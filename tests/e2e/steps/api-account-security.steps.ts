@@ -1,0 +1,94 @@
+import { expect, request, type APIResponse, type Cookie, type Page } from "@playwright/test";
+import { apiClient, markAnonymousApiRole } from "../anonymous-api";
+import { Given, Then, When } from "../fixtures";
+
+interface AccountSecurityState {
+  response?: APIResponse;
+  cookiesBefore: Cookie[];
+}
+const states = new WeakMap<Page, AccountSecurityState>();
+function state(page: Page): AccountSecurityState {
+  const current = states.get(page);
+  if (!current) throw new Error("Account security API state missing");
+  return current;
+}
+function isSessionCookie(cookie: { name: string }): boolean {
+  return cookie.name.includes("session-token");
+}
+function headers(page: Page) {
+  return { "x-arrivo-client": "web", "content-type": "application/json", origin: new URL(page.url()).origin };
+}
+
+Given("a signed-in user for the account security API", async ({ page, scenario }) => {
+  await scenario.ensureCurrentUser();
+  await scenario.signIn(page);
+  await page.goto("/profile");
+  states.set(page, { cookiesBefore: await page.context().cookies() });
+});
+
+Given("I am signed out for the account security API", async ({ page }) => {
+  await markAnonymousApiRole(page);
+});
+
+When("I sign out everywhere through the API", async ({ page }) => {
+  state(page).response = await (
+    await apiClient(page)
+  ).delete("/api/v1/me/sessions", { headers: headers(page), data: {} });
+});
+
+Then(
+  "the account security API answered 200 with a sign-in redirect and the signed-out-everywhere notice",
+  async ({ page }) => {
+    const response = state(page).response!;
+    expect(response.status()).toBe(200);
+    expect(await response.json()).toEqual({
+      signedOut: true,
+      redirectTo: "/sign-in?notice=signed-out-everywhere",
+    });
+  }
+);
+
+Then("the account security API answered {int} with code {string}", async ({ page }, status: number, code: string) => {
+  const response = state(page).response!;
+  expect(response.status()).toBe(status);
+  expect((await response.json()).error.code).toBe(code);
+});
+
+// The proxy re-issues the session cookie on every request, so the response can carry that Set-Cookie before the
+// clearing one. A browser applies the last Set-Cookie per name, so that is the one that must expire the cookie.
+Then("the response expires the session cookie", async ({ page }) => {
+  const lastByName = new Map<string, string>();
+  for (const header of state(page).response!.headersArray()) {
+    if (header.name.toLowerCase() !== "set-cookie" || !/session-token/.test(header.value)) continue;
+    lastByName.set(header.value.slice(0, header.value.indexOf("=")), header.value);
+  }
+  expect(lastByName.size).toBeGreaterThan(0);
+  for (const value of lastByName.values()) expect(value).toMatch(/max-age=0|expires=thu, 01 jan 1970/i);
+});
+
+Then("a follow-up API call is unauthenticated", async ({ page }) => {
+  const response = await (
+    await apiClient(page)
+  ).get("/api/v1/me", {
+    headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+  });
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("unauthenticated");
+});
+
+// The browser dropped its cookie, so replay the old one as another device would: only the bumped version refuses it.
+Then("the session I had before is refused by the API", async ({ page }) => {
+  const sessionCookies = state(page).cookiesBefore.filter(isSessionCookie);
+  expect(sessionCookies.length).toBeGreaterThan(0);
+  const origin = new URL(page.url()).origin;
+  const otherDevice = await request.newContext({
+    baseURL: origin,
+    storageState: { cookies: sessionCookies, origins: [] },
+  });
+  try {
+    const response = await otherDevice.get("/api/v1/me", { headers: { "x-arrivo-client": "web", origin } });
+    expect(response.status()).toBe(401);
+  } finally {
+    await otherDevice.dispose();
+  }
+});
