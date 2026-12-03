@@ -47,7 +47,7 @@ A failure is always this envelope:
 | 400    | `bad_request`                 | Malformed JSON or multipart, a non-object body, a repeated query field, or an `Idempotency-Key` the endpoint does not accept.                             |
 | 401    | `unauthenticated`             | No signed-in session.                                                                                                                                     |
 | 403    | `forbidden`                   | Failed the origin or content-type check, or the caller is a trip member without the needed role (`requiredRole` says which).                              |
-| 403    | `mfa_enrollment_required`     | The session is limited to MFA enrollment.                                                                                                                 |
+| 403    | `mfa_enrollment_required`     | The session is limited to MFA enrollment, which only `POST /api/v1/me/mfa` and `POST /api/v1/me/mfa/confirm` accept.                                      |
 | 404    | `not_found`                   | The resource does not exist, or belongs to a trip the caller is not a member of. The two are deliberately indistinguishable.                              |
 | 409    | `conflict`                    | The write lost a race or would overwrite newer state: a stale order list, a reused client id with different content, a recently deleted id, a busy retry. |
 | 409    | `confirmation_required`       | The write would destroy content; resend with the confirmation flag the endpoint names.                                                                    |
@@ -58,6 +58,7 @@ A failure is always this envelope:
 | 500    | `server_error`                | Unexpected failure. The message is always generic.                                                                                                        |
 | 502    | `upstream_error`              | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                               |
 | 503    | `deadline_exceeded`           | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                             |
+| 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read, so enrollment was not started or confirmed; nothing was changed. Retry shortly.                                  |
 | 503    | `password_policy_unavailable` | The password rules could not be read, so the new password was not judged; nothing was changed. Retry shortly.                                             |
 
 ### Roles
@@ -360,6 +361,26 @@ Changes the caller's password and signs them out everywhere. Body (strict): `cur
 4. A wrong `currentPassword`, or an account with no password, returns 422 `validation_failed` with `fields.currentPassword`. A wrong password counts against the attempt budget; an account with no password does not.
 
 On success the password hash is replaced, every session issued before is invalidated, every trusted browser is removed, unused password-reset and recovery links are voided, a `password_changed` activity event is recorded, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=password-changed`; a client navigates there. A session that was already revoked, or is revoked while the request runs, returns 401 `unauthenticated` and changes nothing, as does a request with no session. A body that is missing a field or has an empty or oversized one returns 422 `validation_failed`. Neither password is logged or returned.
+
+### POST /api/v1/me/mfa
+
+**Auth** signed in, or a session limited to MFA enrollment · **`Idempotency-Key`** no · **Success** `200` `{ secret: string, qrDataUrl: string }`
+
+Starts two-factor setup. Body: `{}`. Stores a new pending secret (replacing any earlier one) and returns it as a base32 `secret` with a `qrDataUrl` PNG data URL for an authenticator app; nothing is on until [confirm](#post-apiv1memfaconfirm). This is one of exactly two endpoints a session that still owes MFA enrollment can call; every other `/api/v1` route answers that session 403 `mfa_enrollment_required`. Refusals write nothing: a server without `DATA_ENCRYPTION_KEY`, or an account that already has two-factor on, returns 409 `conflict`; an unreadable policy returns 503 `mfa_policy_unavailable`; a revoked session returns 401 `unauthenticated`, as does a request with no session. The secret is never logged.
+
+### POST /api/v1/me/mfa/confirm
+
+**Auth** signed in, or a session limited to MFA enrollment · **`Idempotency-Key`** no · **Success** `200` `{ recoveryCodes: string[], signedOut: true, redirectTo: string }`
+
+Turns two-factor on. Body (strict): `code`, the current code for the pending secret (non-empty, at most 32 characters). The checks run in order, and a refusal writes nothing:
+
+1. A server without `DATA_ENCRYPTION_KEY` returns 409 `conflict`.
+2. Too many failed attempts returns 429 `locked_out` with `Retry-After` seconds; nothing is read or checked.
+3. An unreadable policy returns 503 `mfa_policy_unavailable`; a revoked session returns 401 `unauthenticated` and records no failure.
+4. Two-factor already on, or no pending secret (start again), returns 409 `conflict` and records no failure.
+5. A code that does not verify returns 422 `validation_failed` with `fields.code` and counts against the attempt budget.
+
+On success the pending secret becomes the account's secret, every session that never passed a second factor is invalidated (this one included), trusted browsers are removed, unused password-reset and recovery links are voided, and ten one-time recovery codes are issued. The session ends in the same request, so the codes are returned only here, together with `redirectTo` (`/sign-in?notice=mfa-enabled`); the response expires the session cookie (`Set-Cookie`). Show the codes before navigating, and do not refresh: the next call with this session is 401 `unauthenticated`. Neither the code nor the recovery codes are logged.
 
 ## Trips
 

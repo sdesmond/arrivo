@@ -438,3 +438,23 @@ it("keeps errors uncached and unconditional on an ETag route", async () => {
   expect(response.status).toBe(404);
   expect(response.headers.get("etag")).toBeNull();
 });
+
+it("passes allowEnrollment to the authenticator, and defaults it off", async () => {
+  requireApiUser.mockResolvedValue({ userId: "user" });
+  const body = JSON.stringify({ isChecked: true });
+  const request = () =>
+    new Request("http://localhost/api/v1/items/x", {
+      method: "PATCH",
+      headers: {
+        origin: "http://localhost",
+        host: "localhost",
+        "content-type": "application/json",
+        "x-arrivo-client": "web",
+      },
+      body,
+    });
+  await apiRoute(endpoint, handler, { allowEnrollment: true })(request(), context);
+  expect(requireApiUser).toHaveBeenLastCalledWith({ allowEnrollment: true });
+  await route(request(), context);
+  expect(requireApiUser).toHaveBeenLastCalledWith({ allowEnrollment: undefined });
+});

@@ -9,8 +9,6 @@ vi.mock("./actions", () => ({
 }));
 
 vi.mock("./security-actions", () => ({
-  startMfaEnrollment: vi.fn(),
-  confirmMfaEnrollment: vi.fn(),
   regenerateRecoveryCodes: vi.fn(),
   disableMfa: vi.fn(),
 }));

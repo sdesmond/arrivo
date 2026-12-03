@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, request, type APIResponse, type Cookie, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
+import { Secret, TOTP } from "otpauth";
 import { authThrottle, trustedDevices } from "../../../src/db/schema";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
@@ -244,4 +245,60 @@ Then("the error names the {string} field and carries the password rules", async 
   expect(error.policy).toEqual(
     expect.objectContaining({ minLength: expect.any(Number), maxLength: expect.any(Number) })
   );
+});
+
+function post(page: Page, path: string, data: unknown) {
+  return apiClient(page).then((client) => client.post(path, { headers: headers(page), data }));
+}
+
+When("I start MFA setup through the API", async ({ page, scenario }) => {
+  const response = await post(page, "/api/v1/me/mfa", {});
+  state(page).response = response;
+  if (response.status() === 200) scenario.setValue("api-mfa:secret", (await response.json()).secret);
+});
+
+When("I confirm MFA setup through the API with the current code", async ({ page, scenario }) => {
+  const secret = scenario.getValue<string>("api-mfa:secret")!;
+  const code = new TOTP({ secret: Secret.fromBase32(secret), digits: 6, period: 30 }).generate();
+  state(page).response = await post(page, "/api/v1/me/mfa/confirm", { code });
+});
+
+When("I confirm MFA setup through the API with the code {string}", async ({ page }, code: string) => {
+  state(page).response = await post(page, "/api/v1/me/mfa/confirm", { code });
+});
+
+Given("the MFA code check is locked for my account", async ({ scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  const now = new Date();
+  await withE2EDb((database) =>
+    database.insert(authThrottle).values({
+      key: `mfa:${user.id}`,
+      failures: 5,
+      windowStart: now,
+      lockedUntil: new Date(now.getTime() + 15 * 60_000),
+      lockCount: 1,
+      updatedAt: now,
+    })
+  );
+});
+
+Then("the account security API answered 200 with a setup secret and QR code", async ({ page }) => {
+  const response = state(page).response!;
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual({
+    secret: expect.stringMatching(/^[A-Z2-7]{32}$/),
+    qrDataUrl: expect.stringMatching(/^data:image\/png;base64,/),
+  });
+});
+
+Then("the account security API answered 200 with ten recovery codes and the mfa-enabled notice", async ({ page }) => {
+  const response = state(page).response!;
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body).toEqual({
+    signedOut: true,
+    redirectTo: "/sign-in?notice=mfa-enabled",
+    recoveryCodes: expect.any(Array),
+  });
+  expect(body.recoveryCodes).toHaveLength(10);
 });

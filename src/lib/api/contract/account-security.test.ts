@@ -1,6 +1,12 @@
 import { expect, it } from "vitest";
 import { SIGN_IN_PASSWORD_MAX_LENGTH } from "@/lib/validation-limits";
-import { changePassword, removeTrustedDevice, signOutEverywhere } from "./account-security";
+import {
+  changePassword,
+  confirmMfaEnrollment,
+  removeTrustedDevice,
+  signOutEverywhere,
+  startMfaEnrollment,
+} from "./account-security";
 
 it("declares DELETE /api/v1/me/sessions with an empty strict body", () => {
   expect(signOutEverywhere.method).toBe("DELETE");
@@ -50,4 +56,23 @@ it("refuses an empty password naming its field, and one past the sign-in cap", (
   expect(changePassword.body.safeParse({ currentPassword: "old-password", newPassword: atCap + "x" }).success).toBe(
     false
   );
+});
+
+it("declares POST /api/v1/me/mfa with an empty strict body", () => {
+  expect(startMfaEnrollment.method).toBe("POST");
+  expect(startMfaEnrollment.path).toBe("/api/v1/me/mfa");
+  expect(startMfaEnrollment.params.safeParse({}).success).toBe(true);
+  expect(startMfaEnrollment.body.safeParse({}).success).toBe(true);
+  expect(startMfaEnrollment.body.safeParse({ extra: 1 }).success).toBe(false);
+});
+
+it("declares POST /api/v1/me/mfa/confirm with a bounded strict code", () => {
+  expect(confirmMfaEnrollment.method).toBe("POST");
+  expect(confirmMfaEnrollment.path).toBe("/api/v1/me/mfa/confirm");
+  expect(confirmMfaEnrollment.body.safeParse({ code: "123456" }).success).toBe(true);
+  expect(confirmMfaEnrollment.body.safeParse({ code: "" }).success).toBe(false);
+  expect(confirmMfaEnrollment.body.safeParse({ code: "1".repeat(33) }).success).toBe(false);
+  expect(confirmMfaEnrollment.body.safeParse({ code: "123456", extra: true }).success).toBe(false);
+  expect(confirmMfaEnrollment.body.safeParse({}).success).toBe(false);
+  expect(confirmMfaEnrollment.body.safeParse({ code: 123456 }).success).toBe(false);
 });

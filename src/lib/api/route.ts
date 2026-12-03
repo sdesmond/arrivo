@@ -14,6 +14,8 @@ interface ApiRouteOptions {
   idempotent?: { expiryMs?: number };
   /** GET only: send a strong `ETag` hashed from the serialized result and answer 304 on a matching `If-None-Match`. */
   etag?: boolean;
+  /** Let a session that still owes MFA enrollment through; every other route answers it 403 `mfa_enrollment_required`. */
+  allowEnrollment?: boolean;
 }
 function matchesEtag(header: string | null, etag: string): boolean {
   if (header === null) return false;
@@ -71,7 +73,7 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
     runWithRequestDeadline(budgetMs, () => handle(request, context));
   async function handle(request: Request, context: { params: Promise<Record<string, string>> }): Promise<Response> {
     try {
-      const actor = await requireApiUser();
+      const actor = await requireApiUser({ allowEnrollment: options.allowEnrollment });
       if (endpoint.method === "GET") assertWebRead(request);
       else assertWebMutation(request);
       assertWithinRateLimit("api", actor.userId);

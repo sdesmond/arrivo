@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { SessionEnded } from "@/data/types";
+import type { MfaEnrollmentConfirmed, MfaEnrollmentStart, SessionEnded } from "@/data/types";
 import { isWithinSignInPasswordLimit } from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 
@@ -38,4 +38,23 @@ export const changePassword = defineEndpoint<SessionEnded>()({
     currentPassword: passwordInput("Enter your current password."),
     newPassword: passwordInput("Enter a new password."),
   }),
+});
+
+/** Starts MFA setup: stores a pending secret and answers it with a QR code. Reachable while enrollment is forced. */
+export const startMfaEnrollment = defineEndpoint<MfaEnrollmentStart>()({
+  method: "POST",
+  path: "/api/v1/me/mfa",
+  params: z.object({}),
+  body: z.strictObject({}),
+});
+
+/**
+ * Turns MFA on with a code from the pending secret. The session ends in the same request, so the one-time recovery
+ * codes come back with `redirectTo`. Reachable while enrollment is forced.
+ */
+export const confirmMfaEnrollment = defineEndpoint<MfaEnrollmentConfirmed>()({
+  method: "POST",
+  path: "/api/v1/me/mfa/confirm",
+  params: z.object({}),
+  body: z.strictObject({ code: z.string().min(1, "Enter the code from your app.").max(32, "That code is too long.") }),
 });
