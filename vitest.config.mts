@@ -1,6 +1,5 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
-import tsconfigPaths from "vite-tsconfig-paths";
 import { resolve } from "node:path";
 
 // Unit tests assume one local timezone (e.g. a flight that departs and lands on the same local day). Pin it so
@@ -10,13 +9,16 @@ process.env.TZ = "America/Denver";
 export default defineConfig({
   resolve: {
     alias: {
+      "@": resolve("./src"),
       "next/server": resolve("./node_modules/next/server.js"),
       "server-only": resolve("./tests/support/server-only.ts"),
     },
   },
-  plugins: [tsconfigPaths(), react()],
+  plugins: [react()],
   test: {
     globals: true,
+    // Route tests inspect mock calls recorded while their modules load.
+    clearMocks: false,
     passWithNoTests: true,
     // Dialog tests wait on real transitions; with every core busy they intermittently miss their timeouts.
     maxWorkers: 8,

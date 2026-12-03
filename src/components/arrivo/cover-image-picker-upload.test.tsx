@@ -184,10 +184,10 @@ describe("CoverImagePickerUpload", () => {
     const label = screen.getByText(/drop file here or browse/i).closest("label")!;
 
     fireEvent.dragOver(label);
-    expect(label).toHaveStyle({ background: "var(--accent-soft)" });
+    expect(label.style).toMatchObject({ background: "var(--accent-soft)" });
 
     fireEvent.dragLeave(label);
-    expect(label).not.toHaveStyle({ background: "var(--accent-soft)" });
+    expect(label.style).not.toMatchObject({ background: "var(--accent-soft)" });
   });
 
   it("drop event with no files does not trigger upload", () => {

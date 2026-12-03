@@ -86,7 +86,7 @@ describe("SyncStatusIndicator", () => {
 
     const container = screen.getByTestId("sync-status-indicator");
     expect(container).toHaveClass("pointer-events-none", "fixed", "bottom-0", "left-4", "lg:left-64");
-    expect(screen.getByTestId("sync-status-safe-area")).toHaveStyle({
+    expect(screen.getByTestId("sync-status-safe-area").style).toMatchObject({
       height: "calc(3.5rem + env(safe-area-inset-bottom))",
     });
 
