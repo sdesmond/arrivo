@@ -577,3 +577,13 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
   summary: POST /api/v1/me/mfa has no per-account limit beyond the generic API rate limit.
   evidence: Each call writes a pending secret and renders a QR code; the confirm endpoint has the mfa throttle, start does not.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
+  summary: Regenerating recovery codes and turning MFA off record no activity event.
+  evidence: The old `changeMfa` server action recorded none either, so this is carried over, not new; both are security-relevant and `confirmMfaEnrollment` also records none.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
+  summary: The `mfa` failure budget checks the throttle before the transaction and records the failure after it, so parallel wrong guesses can pass the check together.
+  evidence: Same pattern as `changeMfa`, `confirmMfaEnrollment` and `changePassword`; unverified how many guesses a burst gets (disable serialises on the app lock, regenerate on the version lock). Fix would be a shared change to the throttle helpers.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
+  summary: The mfa.feature regenerate scenario spends its only seeded recovery code as the factor, so it never tries a second unused old code.
+  evidence: `replaceRecoveryCodes` deletes every code for the user and is unchanged here; a seed with two old codes would prove replacement end to end.
