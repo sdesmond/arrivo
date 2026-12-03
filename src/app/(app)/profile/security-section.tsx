@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { SecondFactorDialog } from "./second-factor-dialog";
@@ -10,7 +10,9 @@ import { SignInNotice, type MfaStatus, type SecondFactorInput, type TrustedDevic
 import { MfaEnrollment } from "./mfa-enrollment";
 import { RecoveryCodesDialog } from "./recovery-codes-dialog";
 import { TrustedDevicesList } from "./trusted-devices-list";
-import { disableMfa, regenerateRecoveryCodes, signOutEverywhere } from "./security-actions";
+import { signOutEverywhere } from "@/lib/api/contract/account-security";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
+import { disableMfa, regenerateRecoveryCodes } from "./security-actions";
 
 interface ProfileSecuritySectionProps {
   status: MfaStatus;
@@ -33,7 +35,7 @@ export function ProfileSecuritySection({
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [codesFromEnrollment, setCodesFromEnrollment] = useState(false);
   const [confirmKind, setConfirmKind] = useState<ConfirmKind | null>(null);
-  const [isSignOutPending, startSignOutTransition] = useTransition();
+  const signingOut = useApiMutation(signOutEverywhere);
   const regenerateRef = useRef<HTMLButtonElement>(null);
   const disableRef = useRef<HTMLButtonElement>(null);
 
@@ -126,8 +128,8 @@ export function ProfileSecuritySection({
           <Button
             variant="outline"
             className="h-11"
-            loading={isSignOutPending}
-            onClick={() => startSignOutTransition(() => signOutEverywhere())}
+            loading={signingOut.isPending}
+            onClick={() => void signingOut.mutate({ params: {}, body: {} })}
           >
             Sign out all devices
           </Button>

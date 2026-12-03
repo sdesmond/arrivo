@@ -2,17 +2,19 @@ import * as React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { signOutEverywhere } from "@/lib/api/contract/account-security";
 
 const mocks = vi.hoisted(() => ({
   disableMfa: vi.fn(),
   regenerateRecoveryCodes: vi.fn(),
-  signOutEverywhere: vi.fn(),
   removeTrustedDevice: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+const api = vi.hoisted(() => vi.fn());
 
 vi.mock("./security-actions", () => mocks);
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
+vi.mock("@/lib/api/client", async (original) => ({ ...(await original<typeof import("@/lib/api/client")>()), api }));
 
 vi.mock("./mfa-enrollment", () => ({
   MfaEnrollment: ({ onEnrolled }: { onEnrolled: (codes: string[]) => void }) => (
@@ -176,10 +178,13 @@ describe("ProfileSecuritySection", () => {
   });
 
   it("signs out all devices", async () => {
+    api.mockResolvedValue({ signedOut: true, redirectTo: "/sign-in?notice=signed-out-everywhere" });
     const user = userEvent.setup();
     render(<ProfileSecuritySection status={OFF} devices={[]} encryptionConfigured />);
     await user.click(screen.getByRole("button", { name: "Sign out all devices" }));
-    expect(mocks.signOutEverywhere).toHaveBeenCalledOnce();
+    expect(api).toHaveBeenCalledExactlyOnceWith(signOutEverywhere, { params: {}, body: {} });
+    expect(router.push).toHaveBeenCalledWith("/sign-in?notice=signed-out-everywhere");
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 });
 

@@ -32,7 +32,6 @@ const mocks = vi.hoisted(() => {
     clearFailures: vi.fn(),
     verifySecondFactor: vi.fn(),
     replaceRecoveryCodes: vi.fn(),
-    bumpSessionVersion: vi.fn(),
     lockCurrentSecurityVersion: vi.fn(),
     toDataURL: vi.fn(),
     deleteTrustedDevice: vi.fn(),
@@ -72,7 +71,6 @@ vi.mock("@/lib/mfa-store", () => ({
   replaceRecoveryCodes: mocks.replaceRecoveryCodes,
 }));
 vi.mock("@/lib/session-version", () => ({
-  bumpSessionVersion: mocks.bumpSessionVersion,
   lockCurrentSecurityVersion: mocks.lockCurrentSecurityVersion,
 }));
 vi.mock("@/lib/trusted-devices", () => ({
@@ -93,7 +91,6 @@ import {
   disableMfa,
   removeTrustedDevice,
   regenerateRecoveryCodes,
-  signOutEverywhere,
   startMfaEnrollment,
 } from "./security-actions";
 
@@ -269,17 +266,6 @@ describe("password + code checks", () => {
   });
 });
 
-describe("session exits", () => {
-  it("signs out every device", async () => {
-    await signOutEverywhere();
-    expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
-    expect(mocks.bumpSessionVersion).toHaveBeenCalledExactlyOnceWith("user-1", mocks.transaction);
-    expect(mocks.signOut).toHaveBeenCalledWith({
-      redirectTo: `/sign-in?notice=${SignInNotice.SignedOutEverywhere}`,
-    });
-  });
-});
-
 describe("removeTrustedDevice", () => {
   function mockCookieJar(token?: string) {
     const jar = { get: vi.fn(() => (token ? { value: token } : undefined)), delete: vi.fn(), set: vi.fn() };
@@ -307,7 +293,7 @@ describe("removeTrustedDevice", () => {
 });
 
 describe("guarded session exits", () => {
-  const actions = [signOutEverywhere, () => removeTrustedDevice("device-1")];
+  const actions = [() => removeTrustedDevice("device-1")];
 
   it.each(actions)(
     "rejects stale, missing-version and deleted-account requests without success effects",
@@ -332,7 +318,6 @@ describe("guarded session exits", () => {
           "sessionVersion" in session ? session.sessionVersion : undefined
         );
         expect(redirect).toHaveBeenCalledWith("/sign-in");
-        expect(mocks.bumpSessionVersion).not.toHaveBeenCalled();
         expect(mocks.deleteTrustedDevice).not.toHaveBeenCalled();
         expect(jar.delete).not.toHaveBeenCalled();
         expect(mocks.signOut).not.toHaveBeenCalled();

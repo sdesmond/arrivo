@@ -14,7 +14,6 @@ vi.mock("./security-actions", () => ({
   confirmMfaEnrollment: vi.fn(),
   regenerateRecoveryCodes: vi.fn(),
   disableMfa: vi.fn(),
-  signOutEverywhere: vi.fn(),
   removeTrustedDevice: vi.fn(),
 }));
 
