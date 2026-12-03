@@ -567,3 +567,13 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
   summary: Two unit-test flakes made coverage pass only on retry.
   evidence: Story 9.5's first coverage run failed an unchanged trip-notes focus assertion; story 9.6's failed an unchanged setup-link dialog assertion (plans, Verification). Both passed on retry; cause not investigated.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
+  summary: MFA code throttle is checked before the transaction and failures recorded after it, so parallel guesses can exceed the attempt budget.
+  evidence: Same shape in the removed confirmMfaEnrollment and in changeMfa; fix belongs in auth-throttle design, not this story (unverified severity: medium).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
+  summary: A lost confirm response leaves MFA on with recovery codes unrecoverable and no documented recovery path.
+  evidence: Confirm ends the session in the same request, so a retry is 401; needs a product decision (regenerate codes after sign-in vs. re-deliverable codes).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
+  summary: POST /api/v1/me/mfa has no per-account limit beyond the generic API rate limit.
+  evidence: Each call writes a pending secret and renders a QR code; the confirm endpoint has the mfa throttle, start does not.
