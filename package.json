@@ -99,7 +99,7 @@
     "tailwindcss": "^4.3.5",
     "tsx": "^4.23.15",
     "typescript": "~6.0.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "overrides": {
     "@auth/core": "0.41.3",
