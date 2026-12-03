@@ -346,3 +346,19 @@ it("resolves null on 204 and the JSON body otherwise for a null-when-empty endpo
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ signedOut: true })));
   await expect(api(optIn, input)).resolves.toEqual({ signedOut: true });
 });
+
+it("preserves a stale deletion conflict through HTTP error parsing", async () => {
+  const { deleteAccount } = await import("./contract/account-security");
+  vi.stubGlobal(
+    "fetch",
+    vi
+      .fn()
+      .mockResolvedValue(
+        Response.json({ error: { code: "conflict", message: "Trips changed.", stale: true } }, { status: 409 })
+      )
+  );
+  await expect(api(deleteAccount, { params: {}, body: { password: "pw", choices: [] } })).rejects.toMatchObject({
+    status: 409,
+    stale: true,
+  });
+});

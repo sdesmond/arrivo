@@ -128,3 +128,18 @@ Feature: Account security API
     When a cross-site page asks the API to turn MFA off with my password and a recovery code
     Then the account security API answered 403 with code "forbidden"
     And two-factor authentication is still on for my account
+
+  Scenario: A cross-site deletion request is refused and the account survives
+    Given a signed-in user for the account security API
+    When a cross-site page asks the API to delete my account with my password
+    Then the account security API answered 403 with code "forbidden"
+    And my session still works
+
+  Scenario: Deleting an account ends the session and records one deletion
+    Given a signed-in user for the account security API
+    When I delete my account through the API
+    Then the account security API answered 200 with a sign-in redirect
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+    And the account is gone with one deletion event

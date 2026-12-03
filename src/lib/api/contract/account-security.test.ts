@@ -3,6 +3,7 @@ import { SIGN_IN_PASSWORD_MAX_LENGTH } from "@/lib/validation-limits";
 import {
   changePassword,
   confirmMfaEnrollment,
+  deleteAccount,
   disableMfa,
   regenerateRecoveryCodes,
   removeTrustedDevice,
@@ -104,4 +105,25 @@ it.each([regenerateRecoveryCodes, disableMfa])("bounds the password and code of 
   expect(contract.body.safeParse({ password: atCap, code: "x".repeat(32) }).success).toBe(true);
   expect(contract.body.safeParse({ password: atCap + "x", code: "1" }).success).toBe(false);
   expect(contract.body.safeParse({ password: "pw", code: "x".repeat(33) }).success).toBe(false);
+});
+
+it("accepts bounded Unicode passwords and strict account deletion choices", () => {
+  const tripId = "11111111-1111-4111-8111-111111111111";
+  const newOwnerUserId = "22222222-2222-4222-8222-222222222222";
+  const password = "🙂".repeat(SIGN_IN_PASSWORD_MAX_LENGTH);
+  const choices = [
+    { tripId, action: "delete" },
+    { tripId, action: "transfer", newOwnerUserId },
+  ];
+  expect(deleteAccount).toMatchObject({ method: "POST", path: "/api/v1/me/delete" });
+  expect(deleteAccount.body.parse({ password, choices })).toEqual({ password, choices });
+  expect(deleteAccount.body.safeParse({ password, choices, extra: true }).success).toBe(false);
+  expect(deleteAccount.body.safeParse({ password: password + "🙂", choices }).success).toBe(false);
+  expect(
+    deleteAccount.body.safeParse({ password, choices: [{ tripId, action: "delete", newOwnerUserId }] }).success
+  ).toBe(false);
+  expect(deleteAccount.body.safeParse({ password, choices: [{ tripId, action: "transfer" }] }).success).toBe(false);
+  expect(deleteAccount.body.safeParse({ password, choices: [{ tripId: "bad", action: "delete" }] }).success).toBe(
+    false
+  );
 });

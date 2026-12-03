@@ -7,12 +7,15 @@ import { CollaboratorRole, TripDeletionAction } from "@/data/types";
 import { SIGN_IN_PASSWORD_MAX_LENGTH } from "@/lib/validation-limits";
 import type { AccountDeletionTrip } from "@/data/types";
 
-const { mockDeleteAccount, router } = vi.hoisted(() => ({
-  mockDeleteAccount: vi.fn(),
+const { mockApi, router } = vi.hoisted(() => ({
+  mockApi: vi.fn(),
   router: { push: vi.fn(), refresh: vi.fn() },
 }));
 
-vi.mock("./actions", () => ({ deleteAccount: mockDeleteAccount }));
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: mockApi,
+}));
 
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({ children, open }: { children: React.ReactNode; open: boolean }) => (open ? <div>{children}</div> : null),
@@ -23,6 +26,8 @@ vi.mock("@/components/ui/dialog", () => ({
   DialogFooter: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
 }));
 
+import { ApiClientError } from "@/lib/api/client";
+import { deleteAccount } from "@/lib/api/contract/account-security";
 import { DeleteAccountDialog } from "./delete-account-dialog";
 
 const LISBON: AccountDeletionTrip = {
@@ -59,7 +64,7 @@ describe("DeleteAccountDialog", () => {
     vi.clearAllMocks();
     // The global next/navigation mock builds a fresh router per call; pin one so calls can be asserted.
     vi.spyOn(navigation, "useRouter").mockReturnValue(router as unknown as ReturnType<typeof navigation.useRouter>);
-    mockDeleteAccount.mockResolvedValue({ status: "success" });
+    mockApi.mockResolvedValue({ signedOut: true, redirectTo: "/sign-in" });
   });
 
   it("asks for the current password and keeps Delete account disabled until one is typed", async () => {
@@ -74,7 +79,7 @@ describe("DeleteAccountDialog", () => {
     expect(screen.getByRole("button", { name: "Delete account" })).toBeDisabled();
 
     await user.click(screen.getByRole("button", { name: "Delete account" }));
-    expect(mockDeleteAccount).not.toHaveBeenCalled();
+    expect(mockApi).not.toHaveBeenCalled();
 
     await user.type(password, "hunter2hunter2");
     expect(screen.getByRole("button", { name: "Delete account" })).toBeEnabled();
@@ -96,11 +101,11 @@ describe("DeleteAccountDialog", () => {
 
   it("clears the typed password after a wrong attempt", async () => {
     const user = userEvent.setup();
-    mockDeleteAccount.mockResolvedValue({
-      status: "error",
-      message: "Current password is incorrect.",
-      field: "password",
-    });
+    mockApi.mockRejectedValue(
+      new ApiClientError(422, "validation_failed", "Check the submitted fields.", {
+        password: ["Current password is incorrect."],
+      })
+    );
     renderDialog([]);
 
     await confirmWithPassword(user, "nope");
@@ -112,7 +117,7 @@ describe("DeleteAccountDialog", () => {
 
   it("keeps the typed password after a refusal that is not about the password", async () => {
     const user = userEvent.setup();
-    mockDeleteAccount.mockResolvedValue({ status: "error", message: "Nope." });
+    mockApi.mockRejectedValue(new ApiClientError(409, "conflict", "Nope."));
     renderDialog([]);
 
     await confirmWithPassword(user, "still-right");
@@ -123,7 +128,7 @@ describe("DeleteAccountDialog", () => {
 
   it("forgets the password and any error once the dialog is cancelled, so reopening starts clean", async () => {
     const user = userEvent.setup();
-    mockDeleteAccount.mockResolvedValue({ status: "error", message: "Nope." });
+    mockApi.mockRejectedValue(new ApiClientError(409, "conflict", "Nope."));
     const { rerender, onOpenChange } = renderDialog([]);
 
     await confirmWithPassword(user, "typed-secret");
@@ -144,16 +149,19 @@ describe("DeleteAccountDialog", () => {
 
     await user.type(screen.getByLabelText("Current password"), "correct-password{Enter}");
 
-    expect(mockDeleteAccount).toHaveBeenCalledWith([], "correct-password");
+    expect(mockApi).toHaveBeenCalledWith(deleteAccount, {
+      params: {},
+      body: { choices: [], password: "correct-password" },
+    });
   });
 
   it("marks the password invalid and keeps the dialog open when it is wrong", async () => {
     const user = userEvent.setup();
-    mockDeleteAccount.mockResolvedValue({
-      status: "error",
-      message: "Current password is incorrect.",
-      field: "password",
-    });
+    mockApi.mockRejectedValue(
+      new ApiClientError(422, "validation_failed", "Check the submitted fields.", {
+        password: ["Current password is incorrect."],
+      })
+    );
     renderDialog([]);
 
     await confirmWithPassword(user, "nope");
@@ -165,7 +173,7 @@ describe("DeleteAccountDialog", () => {
 
   it("does not flag the password for an unrelated refusal", async () => {
     const user = userEvent.setup();
-    mockDeleteAccount.mockResolvedValue({ status: "error", message: "Nope." });
+    mockApi.mockRejectedValue(new ApiClientError(409, "conflict", "Nope."));
     renderDialog([]);
 
     await confirmWithPassword(user);
@@ -204,13 +212,16 @@ describe("DeleteAccountDialog", () => {
 
     await confirmWithPassword(user);
 
-    expect(mockDeleteAccount).toHaveBeenCalledWith(
-      [
-        { tripId: "trip-lisbon", action: TripDeletionAction.Transfer, newOwnerUserId: "user-bo" },
-        { tripId: "trip-kyoto", action: TripDeletionAction.Transfer, newOwnerUserId: "user-grace" },
-      ],
-      "correct-password"
-    );
+    expect(mockApi).toHaveBeenCalledWith(deleteAccount, {
+      params: {},
+      body: {
+        choices: [
+          { tripId: "trip-lisbon", action: TripDeletionAction.Transfer, newOwnerUserId: "user-bo" },
+          { tripId: "trip-kyoto", action: TripDeletionAction.Transfer, newOwnerUserId: "user-grace" },
+        ],
+        password: "correct-password",
+      },
+    });
     expect(router.push).toHaveBeenCalledWith("/sign-in");
   });
 
@@ -228,13 +239,16 @@ describe("DeleteAccountDialog", () => {
 
     await confirmWithPassword(user);
 
-    expect(mockDeleteAccount).toHaveBeenCalledWith(
-      [
-        { tripId: "trip-lisbon", action: TripDeletionAction.Transfer, newOwnerUserId: "user-ada" },
-        { tripId: "trip-kyoto", action: TripDeletionAction.Delete },
-      ],
-      "correct-password"
-    );
+    expect(mockApi).toHaveBeenCalledWith(deleteAccount, {
+      params: {},
+      body: {
+        choices: [
+          { tripId: "trip-lisbon", action: TripDeletionAction.Transfer, newOwnerUserId: "user-ada" },
+          { tripId: "trip-kyoto", action: TripDeletionAction.Delete },
+        ],
+        password: "correct-password",
+      },
+    });
   });
 
   it("falls back to the new suggestion when a chosen heir is no longer on the trip after a refresh", async () => {
@@ -254,11 +268,18 @@ describe("DeleteAccountDialog", () => {
 
   it("refreshes and explains when the shared trips changed on the server", async () => {
     const user = userEvent.setup();
-    mockDeleteAccount.mockResolvedValue({
-      status: "error",
-      message: "Your shared trips changed. Review them and try again.",
-      stale: true,
-    });
+    mockApi.mockRejectedValue(
+      new ApiClientError(
+        409,
+        "conflict",
+        "Your shared trips changed. Review them and try again.",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true
+      )
+    );
     renderDialog();
 
     await confirmWithPassword(user);
@@ -270,7 +291,7 @@ describe("DeleteAccountDialog", () => {
 
   it("shows a non-stale error without refreshing", async () => {
     const user = userEvent.setup();
-    mockDeleteAccount.mockResolvedValue({ status: "error", message: "Nope." });
+    mockApi.mockRejectedValue(new ApiClientError(409, "conflict", "Nope."));
     renderDialog();
 
     await confirmWithPassword(user);
@@ -281,7 +302,7 @@ describe("DeleteAccountDialog", () => {
 
   it("disables both buttons while the deletion is pending", async () => {
     const user = userEvent.setup();
-    mockDeleteAccount.mockReturnValue(new Promise(() => {}));
+    mockApi.mockReturnValue(new Promise(() => {}));
     renderDialog();
 
     await confirmWithPassword(user);
@@ -307,5 +328,23 @@ describe("DeleteAccountDialog", () => {
     await user.click(screen.getByRole("button", { name: "Cancel" }));
 
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("clears and flags the password on lockout", async () => {
+    mockApi.mockRejectedValue(new ApiClientError(429, "locked_out", "Try again later."));
+    renderDialog([]);
+    await confirmWithPassword(userEvent.setup());
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again later.");
+    expect(screen.getByLabelText("Current password")).toHaveValue("");
+    expect(screen.getByLabelText("Current password")).toHaveAttribute("aria-invalid", "true");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("navigates to sign-in on a revoked session", async () => {
+    mockApi.mockRejectedValue(new ApiClientError(401, "unauthenticated", "Sign in to continue."));
+    renderDialog([]);
+    await confirmWithPassword(userEvent.setup());
+    expect(router.push).toHaveBeenCalledWith("/sign-in");
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 });

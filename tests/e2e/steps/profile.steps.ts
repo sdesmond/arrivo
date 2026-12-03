@@ -5,7 +5,6 @@ import { withE2EDb } from "../e2e-db";
 import { Given, When, Then } from "../fixtures";
 import type { ScenarioUserRecord } from "../scenario-fixture";
 import { waitForApiResponse } from "../api-response";
-import { waitForServerActionResponse } from "../server-action";
 import { reloadPage } from "../page-reload";
 
 interface ProfileMutationTraffic {
@@ -574,9 +573,12 @@ When("I open the delete account dialog", async ({ page }) => {
 When("I try to delete my account with the password {string}", async ({ page }, password: string) => {
   const dialog = page.getByRole("dialog", { name: "Delete account?" });
   await dialog.getByLabel("Current password").fill(password);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 15_000 });
+  const response = page.waitForResponse(
+    (reply) => new URL(reply.url()).pathname === "/api/v1/me/delete" && reply.request().method() === "POST",
+    { timeout: 20_000 }
+  );
   await dialog.getByRole("button", { name: "Delete account" }).click();
-  await response;
+  expect((await response).status()).toBe(422);
 });
 
 Then("the delete account dialog should say the password is incorrect", async ({ page }) => {
@@ -600,18 +602,13 @@ When("I choose {string} for {string}", async ({ page }, optionLabel: string, tri
 
 When("I confirm deleting my account", async ({ page, scenario }) => {
   await page.getByRole("dialog").getByLabel("Current password").fill(process.env.E2E_PASSWORD!);
+  const response = page.waitForResponse(
+    (reply) => new URL(reply.url()).pathname === "/api/v1/me/delete" && reply.request().method() === "POST",
+    { timeout: 20_000 }
+  );
   await page.getByRole("dialog").getByRole("button", { name: "Delete account" }).click();
-  // Success answers the action POST with signOut's 303, sent only after the transaction commits, so
-  // landing on sign-in already proves persistence (waitForServerActionResponse would reject the 303).
-  await page.waitForURL("**/sign-in**", { timeout: 15_000 });
-  // The root <Toaster> survives the SPA navigation, so a swallowed redirect would still show here. A
-  // retrying "count is 0" check would pass once the toast auto-dismisses, so fail if it ever appears.
-  const failureToastAppeared = await page
-    .getByText("Couldn't delete your account. Try again.")
-    .waitFor({ state: "visible", timeout: 2_000 })
-    .then(() => true)
-    .catch(() => false);
-  expect(failureToastAppeared).toBe(false);
+  expect((await response).status()).toBe(200);
+  await expect(page).toHaveURL(/\/sign-in$/);
   scenario.signOut();
 });
 

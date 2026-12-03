@@ -37,6 +37,11 @@ describe("feature-map consistency", async () => {
       ],
       ["@feat:api-profile", "@feat:profile"],
     ],
+    [
+      "src/app/api/v1/me",
+      ["/delete/route.ts"],
+      ["@feat:api-account-security", "@feat:app-activity", "@feat:password-reset", "@feat:profile"],
+    ],
     ["tests/e2e/steps", ["/api-profile.steps.ts"], ["@feat:api-profile"]],
     ["tests/e2e/steps", ["/profile.steps.ts"], ["@feat:profile"]],
   ])("selects profile tags for %s %j", (prefix, paths, requiredTags) => {

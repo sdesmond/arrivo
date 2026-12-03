@@ -16,7 +16,7 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 | `Content-Type`         | Every non-GET                                                                     | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`. |
 | `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                     | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).         |
 
-- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON, or an array or `null`, is 400 `bad_request`. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
+- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON or a non-object body is 400 `bad_request` by default. [Account deletion](#post-apiv1medelete) returns 422 `validation_failed` for these bodies. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
 - **Ids** are UUIDs and are compared case-insensitively; responses use lowercase. A malformed id in the path is 422 with the error under the parameter's name (for example `eventId`).
 - **Partial updates.** `PATCH` changes only the fields sent. Where a field is listed as nullable, `null` clears it; an absent field is kept.
@@ -361,6 +361,22 @@ Changes the caller's password and signs them out everywhere. Body (strict): `cur
 4. A wrong `currentPassword`, or an account with no password, returns 422 `validation_failed` with `fields.currentPassword`. A wrong password counts against the attempt budget; an account with no password does not.
 
 On success the password hash is replaced, every session issued before is invalidated, every trusted browser is removed, unused password-reset and recovery links are voided, a `password_changed` activity event is recorded, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=password-changed`; a client navigates there. A session that was already revoked, or is revoked while the request runs, returns 401 `unauthenticated` and changes nothing, as does a request with no session. A body that is missing a field or has an empty or oversized one returns 422 `validation_failed`. Neither password is logged or returned.
+
+### POST /api/v1/me/delete
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ signedOut: true, redirectTo: string }`
+
+Deletes the signed-in account. Requires a completed session, the current password, and one choice for every shared trip the account owns. Send an empty `choices` array if it owns no shared trips.
+
+The strict JSON body is `{ password, choices }`. The password is a non-empty string within the sign-in limit, counted in Unicode code points. Each choice is either `{ tripId, action: "delete" }` or `{ tripId, action: "transfer", newOwnerUserId }`. The IDs are UUIDs. Use the selected collaborator's account UUID for `newOwnerUserId`. A transfer makes that account the trip's owner and manager.
+
+Success returns 200 with `{ "signedOut": true, "redirectTo": "/sign-in" }` and expires the session cookie.
+
+- 401 `unauthenticated` for a missing or revoked session.
+- 403 for a cross-site request or a session restricted to MFA enrollment.
+- 409 `conflict` when the caller is the last completed admin or shared-trip choices are stale. Only the stale conflict includes `error.stale: true`. Arrivo's profile dialog refreshes shared trips before the user retries.
+- 422 `validation_failed` for a malformed body or a wrong, empty, or over-limit password. Password errors use `error.fields.password`.
+- 429 `locked_out` with `Retry-After` when the account deletion throttle is locked.
 
 ### POST /api/v1/me/mfa
 

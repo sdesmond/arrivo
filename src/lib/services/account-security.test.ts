@@ -1,7 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { randomBytes } from "node:crypto";
 import { Secret, TOTP } from "otpauth";
-import { ActivityEventType, DEFAULT_PASSWORD_POLICY, SignInNotice } from "@/data/types";
+import {
+  AccountDeletionFailure,
+  ActivityEventType,
+  TripDeletionAction,
+  DEFAULT_PASSWORD_POLICY,
+  SignInNotice,
+} from "@/data/types";
 
 const mocks = vi.hoisted(() => {
   const selectWhere = vi.fn();
@@ -35,6 +41,9 @@ const mocks = vi.hoisted(() => {
     recordActivity: vi.fn(),
     hash: vi.fn(),
     compare: vi.fn(),
+    deleteOwnAccount: vi.fn(),
+    runAccountDeletionEffects: vi.fn(),
+    revalidatePath: vi.fn(),
     readMfaPolicy: vi.fn(),
     replaceRecoveryCodes: vi.fn(),
     toDataURL: vi.fn(),
@@ -56,8 +65,14 @@ vi.mock("@/lib/account-lifecycle-locks", () => ({ lockAppAndUsersForUpdate: mock
 vi.mock("qrcode", () => ({ default: { toDataURL: mocks.toDataURL } }));
 vi.mock("@/lib/password-policy-store", () => ({ readPasswordPolicy: mocks.readPasswordPolicy }));
 vi.mock("@/lib/activity", () => ({ recordActivity: mocks.recordActivity }));
+vi.mock("@/lib/account-deletion", () => ({ deleteOwnAccount: mocks.deleteOwnAccount }));
+vi.mock("@/lib/account-deletion-effects", () => ({ runAccountDeletionEffects: mocks.runAccountDeletionEffects }));
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/db", () => ({
-  db: { transaction: (callback: (transaction: unknown) => unknown) => callback(mocks.transaction) },
+  db: {
+    select: mocks.transaction.select,
+    transaction: (callback: (transaction: unknown) => unknown) => callback(mocks.transaction),
+  },
 }));
 vi.mock("@/lib/session-version", () => ({
   lockCurrentSecurityVersion: mocks.lockCurrentSecurityVersion,
@@ -70,10 +85,12 @@ vi.mock("@/lib/trusted-devices", () => ({
 }));
 import { cookies } from "next/headers";
 import { db } from "@/db";
+import { errorResponse } from "@/lib/api/errors";
 import { decryptField, encryptField, isEncryptedField } from "@/lib/field-encryption";
 import {
   changePassword,
   confirmMfaEnrollment,
+  deleteAccount,
   disableMfa,
   regenerateRecoveryCodes,
   removeTrustedDevice,
@@ -671,4 +688,107 @@ describe.each([
       expect(mocks.set).not.toHaveBeenCalled();
     });
   }
+});
+
+describe("deleteAccount", () => {
+  const actor = { userId: "user-1", sessionVersion: 3 };
+  const body = {
+    password: "correct-password",
+    choices: [
+      { tripId: "trip-1", action: TripDeletionAction.Transfer, newOwnerUserId: "user-2" },
+      { tripId: "trip-2", action: TripDeletionAction.Delete },
+    ],
+  };
+  const account = { id: actor.userId, username: "member" };
+
+  beforeEach(() => {
+    mocks.selectWhere.mockResolvedValue([{ passwordHash: "hash", sessionVersion: actor.sessionVersion }]);
+    mocks.deleteOwnAccount.mockResolvedValue({ ok: true, summary: { account } });
+  });
+
+  it("forwards exact choices, then runs effects and ends the session after deletion returns", async () => {
+    await expect(deleteAccount(actor, body)).resolves.toEqual(ENDED);
+    expect(mocks.compare).toHaveBeenCalledWith(body.password, "hash");
+    expect(mocks.clearFailures).toHaveBeenCalledWith([expect.objectContaining({ key: "delete:user-1" })]);
+    expect(mocks.deleteOwnAccount).toHaveBeenCalledExactlyOnceWith(
+      db,
+      actor.userId,
+      body.choices,
+      actor.sessionVersion
+    );
+    expect(mocks.runAccountDeletionEffects).toHaveBeenCalledExactlyOnceWith(
+      { account },
+      { type: ActivityEventType.AccountDeleted, actor: account }
+    );
+    expect(mocks.revalidatePath).toHaveBeenCalledExactlyOnceWith("/trips");
+    expect(mocks.compare).toHaveBeenCalledBefore(mocks.deleteOwnAccount);
+    expect(mocks.deleteOwnAccount).toHaveBeenCalledBefore(mocks.runAccountDeletionEffects);
+    expect(mocks.runAccountDeletionEffects).toHaveBeenCalledBefore(mocks.revalidatePath);
+    expect(mocks.revalidatePath).toHaveBeenCalledBefore(mocks.endApiSession);
+    expect(mocks.endApiSession).toHaveBeenCalledExactlyOnceWith("/sign-in");
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it("checks lockout before reading the password hash or running bcrypt", async () => {
+    mocks.checkThrottle.mockResolvedValue({ locked: true, retryAfterSeconds: 42 });
+    await expect(deleteAccount(actor, body)).rejects.toMatchObject({ retryAfterSeconds: 42 });
+    expect(mocks.checkThrottle).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ key: "delete:user-1" })]);
+    expect(mocks.selectWhere).not.toHaveBeenCalled();
+    expect(mocks.compare).not.toHaveBeenCalled();
+    expect(mocks.deleteOwnAccount).not.toHaveBeenCalled();
+    expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
+    expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
+
+  it.each([false, null])("records a wrong or absent password hash (%s) without deleting", async (hashMatches) => {
+    if (hashMatches === null)
+      mocks.selectWhere.mockResolvedValue([{ passwordHash: null, sessionVersion: actor.sessionVersion }]);
+    mocks.compare.mockResolvedValue(false);
+    await expect(deleteAccount(actor, body)).rejects.toMatchObject({
+      status: 422,
+      fields: { password: ["Current password is incorrect."] },
+    });
+    expect(mocks.recordFailure).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ key: "delete:user-1" })]);
+    expect(mocks.deleteOwnAccount).not.toHaveBeenCalled();
+    expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
+    expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { reason: "account disappeared", rows: [] },
+    { reason: "session version changed", rows: [{ passwordHash: "replacement-hash", sessionVersion: 4 }] },
+  ])("refuses a session revoked before the password lookup ($reason)", async ({ rows }) => {
+    mocks.selectWhere.mockResolvedValue(rows);
+    await expect(deleteAccount(actor, body)).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
+    expect(mocks.compare).not.toHaveBeenCalled();
+    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(mocks.clearFailures).not.toHaveBeenCalled();
+    expect(mocks.deleteOwnAccount).not.toHaveBeenCalled();
+    expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
+    expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [AccountDeletionFailure.Unauthorized, { status: 401, code: "unauthenticated" }],
+    [AccountDeletionFailure.Stale, { status: 409, code: "conflict", stale: true }],
+    [
+      AccountDeletionFailure.LastAdmin,
+      {
+        status: 409,
+        code: "conflict",
+        message: "You're the only admin with a finished account. Make another account an admin before deleting yours.",
+      },
+    ],
+  ])("leaves the session and effects alone on transaction refusal %s", async (reason, error) => {
+    mocks.deleteOwnAccount.mockResolvedValue({ ok: false, reason });
+    const { status, ...expectedError } = error;
+    const failure = await deleteAccount(actor, body).catch(errorResponse);
+    expect(failure).toBeInstanceOf(Response);
+    if (!(failure instanceof Response)) throw new Error("Expected a refusal.");
+    expect(failure.status).toBe(status);
+    expect((await failure.json()).error).toMatchObject(expectedError);
+    expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+    expect(mocks.endApiSession).not.toHaveBeenCalled();
+  });
 });

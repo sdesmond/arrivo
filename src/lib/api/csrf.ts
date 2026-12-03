@@ -20,9 +20,9 @@ export function assertWebRead(request: Request): void {
   if (request.headers.get("x-arrivo-client") !== "web" || !isSameOrigin(request))
     throw new ApiError(403, "forbidden", "Request origin is not allowed.");
 }
-export function assertWebMutation(request: Request): void {
+export function assertWebMutation(request: Request, allowMultipart = true): void {
   assertWebRead(request);
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
-  if (!["application/json", "multipart/form-data"].includes(contentType ?? ""))
+  if (contentType !== "application/json" && !(allowMultipart && contentType === "multipart/form-data"))
     throw new ApiError(403, "forbidden", "Request origin is not allowed.");
 }

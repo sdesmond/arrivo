@@ -587,3 +587,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: The mfa.feature regenerate scenario spends its only seeded recovery code as the factor, so it never tries a second unused old code.
   evidence: `replaceRecoveryCodes` deletes every code for the user and is unchanged here; a seed with two old codes would prove replacement end to end.
+
+- source_plan: epic-account-security-api/story-delete-the-account-through-the-api-plan.md
+  summary: Bound account deletion's post-commit storage cleanup so it cannot delay the success response and session cookie expiry indefinitely.
+  evidence: The shared cleanup helper awaits storage deletes after the account transaction commits. Both the old profile action and the API wait for that helper before signing out.

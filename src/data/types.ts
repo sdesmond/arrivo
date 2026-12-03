@@ -945,11 +945,6 @@ export interface DeletedAccountSummary {
 export type DeleteOwnAccountResult =
   { ok: true; summary: DeletedAccountSummary } | { ok: false; reason: AccountDeletionFailure };
 
-// `stale` means the shared trips changed after the dialog loaded; the client refreshes and asks again.
-// `field: "password"` marks a failed re-authentication, so the dialog can flag the password input.
-export type DeleteAccountResult =
-  { status: "success" } | { status: "error"; message: string; stale?: boolean; field?: "password" };
-
 export const AdminDeletionFailure = {
   Forbidden: "forbidden",
   Changed: "changed",

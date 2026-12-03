@@ -16,6 +16,8 @@ interface ApiRouteOptions {
   etag?: boolean;
   /** Let a session that still owes MFA enrollment through; every other route answers it 403 `mfa_enrollment_required`. */
   allowEnrollment?: boolean;
+  /** Require JSON and report malformed JSON and non-object bodies as body field errors. */
+  requireJsonBody?: true;
 }
 function matchesEtag(header: string | null, etag: string): boolean {
   if (header === null) return false;
@@ -68,6 +70,12 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
   }) => Promise<Result>,
   options: ApiRouteOptions = {}
 ) {
+  function invalidJson(message: string): ApiError {
+    return options.requireJsonBody
+      ? new ApiError(422, "validation_failed", "Check the submitted fields.", { body: [message] })
+      : new ApiError(400, "bad_request", message);
+  }
+
   const budgetMs = endpoint.multipart ? UPLOAD_DEADLINE_MS : REQUEST_DEADLINE_MS;
   return (request: Request, context: { params: Promise<Record<string, string>> }): Promise<Response> =>
     runWithRequestDeadline(budgetMs, () => handle(request, context));
@@ -75,7 +83,7 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
     try {
       const actor = await requireApiUser({ allowEnrollment: options.allowEnrollment });
       if (endpoint.method === "GET") assertWebRead(request);
-      else assertWebMutation(request);
+      else assertWebMutation(request, !options.requireJsonBody);
       assertWithinRateLimit("api", actor.userId);
       const header = request.headers.get("idempotency-key");
       if (header !== null && (endpoint.method === "GET" || !options.idempotent))
@@ -96,10 +104,10 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
         try {
           raw = await request.json();
         } catch {
-          throw new ApiError(400, "bad_request", "Malformed JSON body.");
+          throw invalidJson("Malformed JSON body.");
         }
         if (raw === null || typeof raw !== "object" || Array.isArray(raw))
-          throw new ApiError(400, "bad_request", "Expected an object body.");
+          throw invalidJson("Expected an object body.");
       }
       const body = endpoint.body.parse(raw);
       let replay: IdempotentRequest | undefined;

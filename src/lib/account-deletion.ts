@@ -24,6 +24,7 @@ import {
   LastCompletedAdminError,
   lockAppAndUsersForUpdate,
 } from "@/lib/account-lifecycle-locks";
+import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { DELETION_RECORD_NAMESPACE } from "@/lib/services/deletion-records";
 import { recordTripCascade, selectTripCascade, type TripCascade } from "@/lib/services/trip-cascade";
 import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/server-action-locks";
@@ -62,74 +63,76 @@ export async function deleteOwnAccount(
     choice.action === TripDeletionAction.Transfer ? [choice.newOwnerUserId] : []
   );
 
-  return database.transaction(async (transaction): Promise<DeleteOwnAccountResult> => {
-    const scope = await lockAppAndUsersForUpdate(transaction, [accountId, ...heirIds]);
-    if (!scope.appLocked) throw new Error("App state not found.");
-    if (!scope.lockedUserIds.has(accountId)) return { ok: false, reason: AccountDeletionFailure.Unauthorized };
+  return database.transaction((transaction) =>
+    guardTransactionDeadline(transaction, async (): Promise<DeleteOwnAccountResult> => {
+      const scope = await lockAppAndUsersForUpdate(transaction, [accountId, ...heirIds]);
+      if (!scope.appLocked) throw new Error("App state not found.");
+      if (!scope.lockedUserIds.has(accountId)) return { ok: false, reason: AccountDeletionFailure.Unauthorized };
 
-    const [account] = await transaction
-      .select({
-        username: users.username,
-        image: users.image,
-        role: users.role,
-        passwordHash: users.passwordHash,
-        sessionVersion: users.sessionVersion,
-      })
-      .from(users)
-      .where(eq(users.id, accountId));
-    if (!account || account.sessionVersion !== sessionVersion)
-      return { ok: false, reason: AccountDeletionFailure.Unauthorized };
-    if (heirIds.some((heirId) => !scope.lockedUserIds.has(heirId.toLowerCase())))
-      return { ok: false, reason: AccountDeletionFailure.Stale };
-    // Only a completed admin counts toward the guard, so an unfinished admin leaving never strands the app.
-    if (account.role === UserRole.Admin && account.passwordHash !== null) {
+      const [account] = await transaction
+        .select({
+          username: users.username,
+          image: users.image,
+          role: users.role,
+          passwordHash: users.passwordHash,
+          sessionVersion: users.sessionVersion,
+        })
+        .from(users)
+        .where(eq(users.id, accountId));
+      if (!account || account.sessionVersion !== sessionVersion)
+        return { ok: false, reason: AccountDeletionFailure.Unauthorized };
+      if (heirIds.some((heirId) => !scope.lockedUserIds.has(heirId.toLowerCase())))
+        return { ok: false, reason: AccountDeletionFailure.Stale };
+      // Only a completed admin counts toward the guard, so an unfinished admin leaving never strands the app.
+      if (account.role === UserRole.Admin && account.passwordHash !== null) {
+        try {
+          await assertAnotherCompletedAdmin(transaction, accountId);
+        } catch (error) {
+          if (error instanceof LastCompletedAdminError) return { ok: false, reason: AccountDeletionFailure.LastAdmin };
+          throw error;
+        }
+      }
+
+      const ownedTrips = (await selectOwnedTrips(transaction, accountId)).sort((left, right) =>
+        compareText(left.id, right.id)
+      );
       try {
-        await assertAnotherCompletedAdmin(transaction, accountId);
+        for (const trip of ownedTrips) await lockTripForUpdate(transaction, trip.id);
       } catch (error) {
-        if (error instanceof LastCompletedAdminError) return { ok: false, reason: AccountDeletionFailure.LastAdmin };
+        if (error instanceof Error && error.message === TRIP_NOT_FOUND_MESSAGE)
+          return { ok: false, reason: AccountDeletionFailure.Stale };
         throw error;
       }
-    }
 
-    const ownedTrips = (await selectOwnedTrips(transaction, accountId)).sort((left, right) =>
-      compareText(left.id, right.id)
-    );
-    try {
-      for (const trip of ownedTrips) await lockTripForUpdate(transaction, trip.id);
-    } catch (error) {
-      if (error instanceof Error && error.message === TRIP_NOT_FOUND_MESSAGE)
+      const members = await selectMembers(
+        transaction,
+        ownedTrips.map((trip) => trip.id)
+      );
+
+      // The dialog's choices were made against an earlier read; a trip gaining or losing members since
+      // then must be shown again rather than resolved by a guess.
+      if (!areDeletionChoicesValid(buildSharedOwnedTrips(ownedTrips, members, accountId), choices)) {
         return { ok: false, reason: AccountDeletionFailure.Stale };
-      throw error;
-    }
+      }
 
-    const members = await selectMembers(
-      transaction,
-      ownedTrips.map((trip) => trip.id)
-    );
-
-    // The dialog's choices were made against an earlier read; a trip gaining or losing members since
-    // then must be shown again rather than resolved by a guess.
-    if (!areDeletionChoicesValid(buildSharedOwnedTrips(ownedTrips, members, accountId), choices)) {
-      return { ok: false, reason: AccountDeletionFailure.Stale };
-    }
-
-    const heirByTripId = new Map(
-      choices.flatMap((choice) =>
-        choice.action === TripDeletionAction.Transfer ? [[choice.tripId, choice.newOwnerUserId] as const] : []
-      )
-    );
-    return {
-      ok: true,
-      summary: await removeAccount(transaction, {
-        account: { id: accountId, username: account.username },
-        avatarUrl: account.image,
-        ownedTrips,
-        members,
-        heirByTripId,
-        clearCreators: false,
-      }),
-    };
-  });
+      const heirByTripId = new Map(
+        choices.flatMap((choice) =>
+          choice.action === TripDeletionAction.Transfer ? [[choice.tripId, choice.newOwnerUserId] as const] : []
+        )
+      );
+      return {
+        ok: true,
+        summary: await removeAccount(transaction, {
+          account: { id: accountId, username: account.username },
+          avatarUrl: account.image,
+          ownedTrips,
+          members,
+          heirByTripId,
+          clearCreators: false,
+        }),
+      };
+    })
+  );
 }
 
 interface OwnedTrip {

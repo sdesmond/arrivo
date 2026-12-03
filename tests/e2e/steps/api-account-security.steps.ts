@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, request, type APIResponse, type Cookie, type Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
-import { authThrottle, trustedDevices, users } from "../../../src/db/schema";
+import { activityEvents, authThrottle, trustedDevices, users } from "../../../src/db/schema";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Given, Then, When } from "../fixtures";
@@ -320,4 +320,36 @@ Then("two-factor authentication is still on for my account", async ({ scenario }
     database.select({ mfaEnabledAt: users.mfaEnabledAt }).from(users).where(eq(users.id, user.id))
   );
   expect(row.mfaEnabledAt).not.toBeNull();
+});
+
+When("a cross-site page asks the API to delete my account with my password", async ({ page }) => {
+  const client = await apiClient(page);
+  state(page).response = await client.post("/api/v1/me/delete", {
+    headers: { ...headers(page), origin: "https://evil.example", "sec-fetch-site": "cross-site" },
+    data: { password: process.env.E2E_PASSWORD!, choices: [] },
+  });
+});
+
+When("I delete my account through the API", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  scenario.setValue("api-delete:account-id", user.id);
+  state(page).response = await post(page, "/api/v1/me/delete", { password: process.env.E2E_PASSWORD!, choices: [] });
+});
+
+Then("the account is gone with one deletion event", async ({ scenario }) => {
+  const userId = scenario.getValue<string>("api-delete:account-id")!;
+  const accounts = await withE2EDb((database) =>
+    database.select({ id: users.id }).from(users).where(eq(users.id, userId))
+  );
+  expect(accounts).toHaveLength(0);
+  await expect
+    .poll(() =>
+      withE2EDb((database) =>
+        database
+          .select({ id: activityEvents.id })
+          .from(activityEvents)
+          .where(and(eq(activityEvents.actorId, userId), eq(activityEvents.type, "account_deleted")))
+      )
+    )
+    .toHaveLength(1);
 });
