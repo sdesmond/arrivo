@@ -649,3 +649,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Confirm that sign-in treats an unknown trusted-device id as a new browser (retro F10 follow-up).
   evidence: Password change, MFA confirm and MFA disable delete every trusted-device row but leave `arrivo_device` set (matches the old server actions).
   disposition: 2026-12-04 — deferred to epic 13 (unified sessions), which replaces device and session handling.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-delete-an-account-as-admin-through-the-api-plan.md`
+  summary: Add HTTP-level E2E for admin deletion of another user, pending accounts, last-admin 409 and 503 paths; document 401/429 and retry-after-lost-response guidance for the admin deletion endpoints.
+  evidence: Review found new api-admin scenarios only cover self-deletion, stale and non-admin; the rest is covered by mocked route tests only, and docs omit shared failures and lost-response retry ambiguity.

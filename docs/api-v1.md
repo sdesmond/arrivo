@@ -58,6 +58,8 @@ A failure is always this envelope:
 | 500    | `server_error`                | Unexpected failure. The message is always generic.                                                                                                                                            |
 | 502    | `upstream_error`              | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                                                                   |
 | 503    | `deadline_exceeded`           | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                                                                 |
+| 503    | `app_unavailable`             | An admin operation could not start because Arrivo is not set up yet; nothing was changed.                                                                                                     |
+| 503    | `retry_later`                 | An admin operation found Arrivo busy; nothing was changed. Retry shortly.                                                                                                                     |
 | 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read, so enrollment was not started or confirmed; nothing was changed. Retry shortly.                                                                      |
 | 503    | `password_policy_unavailable` | The password rules could not be read, so the new password was not judged; nothing was changed. Retry shortly.                                                                                 |
 
@@ -1261,3 +1263,27 @@ Endpoints for app admins. A signed-in caller who is not an admin gets 403 `forbi
 **Auth** admin · **`Idempotency-Key`** no · **Success** `200` `Metric`
 
 Measures one Overview metric now and returns it. No query fields. `metric` is one of `version`, `database`, `storage`, `upload-bytes`, `users`, `admins`, `pending`, `trips`, `documents`, `failed-sign-ins` or `admin-actions`; any other value returns 404 `not_found`. The body is `{ "status": "ok", "value": ..., "checkedAt": "<ISO 8601>" }`, where `value` is a number, a string (`version`), `"Healthy"` (`database`, `storage`) or an array of recent admin actions (`admin-actions`). A measurement that fails is still a 200 with `{ "status": "unavailable", "checkedAt": "<ISO 8601>" }`, never an error and never a zero, so a client keeps the last value it had. `checkedAt` is the real clock at measurement. Nothing is stored and responses are never cached (`Cache-Control: no-store`).
+
+### GET /api/v1/admin/users/:id/deletion
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `AdminDeletionPreview`
+
+Previews deleting an account, pending or completed, without changing anything. Returns `{ userId, username, setupComplete, transferredTripCount, deletedTripCount, fingerprint }`: counts only, never trip or successor identities. `fingerprint` is an opaque keyed digest of the exact outcomes; send it to [`POST /api/v1/admin/users/:id/delete`](#post-apiv1adminusersiddelete) to prove the review.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 409 `conflict` with `error.stale: true` when the target no longer exists; there is no 404. A 409 without `stale` means the target is the last finished admin.
+- 422 `validation_failed` for an `id` that is not a UUID.
+- 503 `app_unavailable` or `retry_later`; nothing was changed.
+
+### POST /api/v1/admin/users/:id/delete
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ userId, username }` or `{ signedOut: true, redirectTo: string }`
+
+Deletes the account the admin reviewed, transferring or deleting its trips as the preview counted. The strict JSON body is `{ fingerprint }`, a non-empty string from the preview. Activity, notifications and file cleanup run after the commit; a failure in them never undoes the deletion.
+
+An admin deleting their own account gets `{ "signedOut": true, "redirectTo": "/sign-in" }` and the session cookie is expired, so the next call is 401.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 409 `conflict` with `error.stale: true` when the outcomes moved since the preview or the target no longer exists. Nothing was deleted; read the preview again and confirm the new outcome. A 409 without `stale` means the target is the last finished admin.
+- 422 `validation_failed` for a malformed body or `id`.
+- 503 `app_unavailable` or `retry_later`; nothing was changed.
