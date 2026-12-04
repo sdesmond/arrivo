@@ -6,7 +6,7 @@ import { format, parseISO } from "date-fns";
 import { SecondFactorDialog } from "./second-factor-dialog";
 import { Section } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
-import { SignInNotice, type MfaStatus, type SecondFactorInput, type TrustedDeviceSummary } from "@/data/types";
+import { type MfaStatus, type SecondFactorInput, type TrustedDeviceSummary } from "@/data/types";
 import { MfaEnrollment } from "./mfa-enrollment";
 import { RecoveryCodesDialog } from "./recovery-codes-dialog";
 import { TrustedDevicesList } from "./trusted-devices-list";
@@ -34,21 +34,22 @@ export function ProfileSecuritySection({
 }: ProfileSecuritySectionProps) {
   const router = useRouter();
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
-  const [codesFromEnrollment, setCodesFromEnrollment] = useState(false);
+  // Set while showing the codes enrollment returned: where to sign in again once they are saved.
+  const [enrollmentSignInPath, setEnrollmentSignInPath] = useState<string | null>(null);
   const [confirmKind, setConfirmKind] = useState<ConfirmKind | null>(null);
   const signingOut = useApiMutation(signOutEverywhere);
   const regenerateRef = useRef<HTMLButtonElement>(null);
   const disableRef = useRef<HTMLButtonElement>(null);
 
-  function handleEnrolled(codes: string[]) {
-    setCodesFromEnrollment(true);
+  function handleEnrolled(codes: string[], signInPath: string) {
+    setEnrollmentSignInPath(signInPath);
     setRecoveryCodes(codes);
   }
 
   function handleCodesSaved() {
     setRecoveryCodes(null);
     // Turning two-factor on already signed out every session, this one included; sign in again with a code.
-    if (codesFromEnrollment) router.push(`/sign-in?notice=${SignInNotice.MfaEnabled}`);
+    if (enrollmentSignInPath) router.push(enrollmentSignInPath);
     else router.refresh();
   }
 
@@ -68,7 +69,7 @@ export function ProfileSecuritySection({
       }
       const result = await api(regenerateRecoveryCodes, { params: {}, body: input });
       setConfirmKind(null);
-      setCodesFromEnrollment(false);
+      setEnrollmentSignInPath(null);
       setRecoveryCodes(result.recoveryCodes);
       return undefined;
     } catch (failure) {
