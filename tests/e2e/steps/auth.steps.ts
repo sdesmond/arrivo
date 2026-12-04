@@ -2,6 +2,9 @@ import { expect, type Page } from "@playwright/test";
 import { Given, When, Then } from "../fixtures";
 import { waitForServerActionResponse } from "../server-action";
 
+const PARALLEL_SIGN_INS = 10;
+const BURST_CODES_KEY = "auth.parallelSignInCodes";
+
 When("I enter valid credentials", async ({ page }) => {
   await page.getByRole("textbox", { name: "Username" }).fill(process.env.E2E_USERNAME!);
   await page.getByRole("textbox", { name: "Password" }).fill(process.env.E2E_PASSWORD!);
@@ -125,4 +128,41 @@ When("I sign in to my account with Keep me signed in ticked", async ({ page, sce
   await page.getByRole("textbox", { name: "Password" }).fill(process.env.E2E_PASSWORD!);
   await page.getByRole("checkbox", { name: "Keep me signed in" }).check();
   await page.getByRole("button", { name: "Sign in" }).click();
+});
+
+/** The `code` Auth.js puts on the error URL it answers a refused credentials POST with ("credentials" or "locked"). */
+async function signInErrorCode(page: Page, username: string, password: string, csrfToken: string): Promise<string> {
+  const response = await page.request.post("/api/auth/callback/credentials", {
+    form: { csrfToken, json: "true", username, password },
+    headers: { "X-Auth-Return-Redirect": "1" },
+    maxRedirects: 0,
+    timeout: 30_000,
+  });
+  expect(response.status()).toBeLessThan(500);
+  const location = response.headers()["location"] ?? ((await response.json()) as { url: string }).url;
+  return new URL(location, page.url()).searchParams.get("code") ?? "";
+}
+
+When("ten wrong passwords for my account are posted to the sign-in callback at once", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  const { csrfToken } = (await (await page.request.get("/api/auth/csrf")).json()) as { csrfToken: string };
+  const codes = await Promise.all(
+    Array.from({ length: PARALLEL_SIGN_INS }, (_unused, index) =>
+      signInErrorCode(page, user.username, `wrong-password-${index}`, csrfToken)
+    )
+  );
+  scenario.setValue(BURST_CODES_KEY, codes);
+});
+
+Then("no more of those passwords were checked than the failure budget allows", async ({ scenario }) => {
+  const budget = Number(process.env.AUTH_MAX_FAILURES) || 5;
+  const checked = (scenario.getValue<string[]>(BURST_CODES_KEY) ?? []).filter((code) => code !== "locked");
+  expect(checked.length).toBeGreaterThan(0);
+  expect(checked.length).toBeLessThanOrEqual(budget);
+});
+
+Then("the rest were refused as locked out", async ({ scenario }) => {
+  const codes = scenario.getValue<string[]>(BURST_CODES_KEY) ?? [];
+  expect(codes.filter((code) => code === "locked").length).toBeGreaterThan(0);
+  expect(codes.every((code) => code === "locked" || code === "credentials")).toBe(true);
 });
