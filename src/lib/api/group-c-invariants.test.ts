@@ -14,7 +14,23 @@ const enrollmentSources = import.meta.glob("/src/app/mfa-enrollment/**/*.{ts,tsx
   eager: true,
 });
 
+// Every non-test source outside the two modules that define the option, so a helper that forwards it is caught too.
+const appSources = import.meta.glob(["/src/**/*.{ts,tsx}", "!/src/**/*.test.{ts,tsx}"], {
+  query: "?raw",
+  import: "default",
+  eager: true,
+});
+const ENROLLMENT_OPTION_OWNERS = ["/src/lib/api/auth.ts", "/src/lib/api/route.ts"];
+
 const ENROLLMENT_ROUTES = ["/src/app/api/v1/me/mfa/confirm/route.ts", "/src/app/api/v1/me/mfa/route.ts"];
+
+/** Source with comments removed, so a comment that names the option neither counts nor hides a real use. */
+function code(source: unknown): string {
+  return (source as string).replace(/\/\*[\s\S]*?\*\//g, "").replace(/(^|[^:])\/\/.*$/gm, "$1");
+}
+
+/** Any mention of the option in code: `allowEnrollment: true`, the `{ allowEnrollment }` shorthand, a computed value. */
+const MENTIONS_OPTION = /\ballowEnrollment\b/;
 
 describe("enrollment allowlist", () => {
   it("finds the API routes it is guarding", () => {
@@ -23,11 +39,28 @@ describe("enrollment allowlist", () => {
   });
 
   it("lets an enrollment-only session reach only MFA setup and its confirmation", () => {
-    const allowed = Object.entries(apiRoutes)
-      .filter(([, source]) => /allowEnrollment:\s*true/.test(source as string))
+    const mentioning = Object.entries(apiRoutes)
+      .filter(([, source]) => MENTIONS_OPTION.test(code(source)))
       .map(([path]) => path)
       .sort();
-    expect(allowed).toEqual(ENROLLMENT_ROUTES);
+    expect(mentioning).toEqual(ENROLLMENT_ROUTES);
+    for (const path of ENROLLMENT_ROUTES) expect(code(apiRoutes[path])).toMatch(/allowEnrollment:\s*true\b/);
+  });
+
+  it("keeps the option out of every other module, so nothing forwards it to a route", () => {
+    expect(Object.keys(appSources).length).toBeGreaterThan(100);
+    const mentioning = Object.entries(appSources)
+      .filter(([path]) => !ENROLLMENT_ROUTES.includes(path) && !ENROLLMENT_OPTION_OWNERS.includes(path))
+      .filter(([, source]) => MENTIONS_OPTION.test(code(source)))
+      .map(([path]) => path);
+    expect(mentioning).toEqual([]);
+  });
+
+  it("ignores the option when only a comment names it", () => {
+    expect(MENTIONS_OPTION.test(code("// `allowEnrollment` stays off\n/* allowEnrollment */ apiRoute(a, b);"))).toBe(
+      false
+    );
+    expect(MENTIONS_OPTION.test(code("const url = 'https://x'; apiRoute(a, b, { allowEnrollment });"))).toBe(true);
   });
 
   it.each([
@@ -39,7 +72,7 @@ describe("enrollment allowlist", () => {
     "/src/app/api/v1/me/mfa/disable/route.ts",
   ])("keeps %s behind a completed session", (path) => {
     expect(apiRoutes).toHaveProperty([path]);
-    expect(apiRoutes[path] as string).not.toMatch(/allowEnrollment:/);
+    expect(code(apiRoutes[path])).not.toMatch(MENTIONS_OPTION);
   });
 });
 

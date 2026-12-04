@@ -111,7 +111,7 @@ describe("MfaEnrollment", () => {
     await user.click(screen.getByRole("button", { name: "Escape" }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await act(async () => resolveConfirm({ ...ENDED, recoveryCodes: ["aaaaa-bbbbb"] }));
-    expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"]);
+    expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"], "/sign-in?notice=mfa-enabled");
   });
 
   it("shows an error when setup can't start", async () => {
@@ -164,8 +164,20 @@ describe("MfaEnrollment", () => {
     await user.type(screen.getByLabelText("Code from your app"), "123456");
     await user.click(screen.getByRole("button", { name: "Turn on" }));
     expect(mocks.confirmMfaEnrollment).toHaveBeenCalledWith({ code: "123456" });
-    expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"]);
+    expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"], "/sign-in?notice=mfa-enabled");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("falls back to sign-in when the server's redirect is not a same-site path", async () => {
+    const { user, onEnrolled } = await openSetup();
+    mocks.confirmMfaEnrollment.mockResolvedValue({
+      ...ENDED,
+      redirectTo: "//evil.example",
+      recoveryCodes: ["aaaaa-bbbbb"],
+    });
+    await user.type(screen.getByLabelText("Code from your app"), "123456");
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"], "/sign-in");
   });
 
   it("falls back to a generic error when confirm fails without an API error", async () => {
@@ -186,7 +198,7 @@ describe("MfaEnrollment", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Too many attempts");
     mocks.confirmMfaEnrollment.mockResolvedValueOnce({ ...ENDED, recoveryCodes: ["aaaaa-bbbbb"] });
     await user.click(screen.getByRole("button", { name: "Turn on" }));
-    expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"]);
+    expect(onEnrolled).toHaveBeenCalledWith(["aaaaa-bbbbb"], "/sign-in?notice=mfa-enabled");
     expect(push).not.toHaveBeenCalled();
   });
 

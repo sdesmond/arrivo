@@ -3,7 +3,7 @@ title: "Sign out everywhere through the API"
 type: "feature"
 ticket: "1"
 created: "2026-12-02"
-status: "built"
+status: done
 baseline_revision: "2ec5a4954e3288574f0f777f139437594f3f81c7"
 route: "full"
 route_source: "auto"
