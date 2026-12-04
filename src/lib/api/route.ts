@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { z } from "zod";
 import type { Actor, IdempotentRequest } from "@/data/types";
 import { MULTIPART_OVERHEAD_BYTES, type Endpoint } from "./endpoint";
-import { requireApiUser } from "./auth";
+import { requireApiAdmin, requireApiUser } from "./auth";
 import { assertWebMutation, assertWebRead } from "./csrf";
 import { ApiError, errorResponse } from "./errors";
 import { concretePath, parseIdempotencyKey } from "./idempotency";
@@ -18,6 +18,8 @@ interface ApiRouteOptions {
   allowEnrollment?: boolean;
   /** Require JSON and report malformed JSON and non-object bodies as body field errors. */
   requireJsonBody?: true;
+  /** Admin-only: a signed-in caller who is not an app admin is refused 403 `forbidden` before anything is read. */
+  admin?: true;
 }
 function matchesEtag(header: string | null, etag: string): boolean {
   if (header === null) return false;
@@ -96,6 +98,7 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
       const actor = await requireApiUser({ allowEnrollment: options.allowEnrollment });
       if (endpoint.method === "GET") assertWebRead(request);
       else assertWebMutation(request, !options.requireJsonBody);
+      if (options.admin) await requireApiAdmin(actor);
       assertWithinRateLimit("api", actor.userId);
       const header = request.headers.get("idempotency-key");
       if (header !== null && (endpoint.method === "GET" || !options.idempotent))

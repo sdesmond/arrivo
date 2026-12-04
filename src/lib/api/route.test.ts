@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
-const { requireApiUser, assertWithinRateLimit } = vi.hoisted(() => ({
+const { requireApiUser, requireApiAdmin, assertWithinRateLimit } = vi.hoisted(() => ({
   requireApiUser: vi.fn(),
+  requireApiAdmin: vi.fn(),
   assertWithinRateLimit: vi.fn(),
 }));
-vi.mock("./auth", () => ({ requireApiUser }));
+vi.mock("./auth", () => ({ requireApiUser, requireApiAdmin }));
 vi.mock("@/lib/rate-limit", async (original) => ({
   ...(await original<typeof import("@/lib/rate-limit")>()),
   assertWithinRateLimit,
@@ -14,7 +15,7 @@ import { apiRoute } from "./route";
 import { defineEndpoint, MULTIPART_OVERHEAD_BYTES } from "./endpoint";
 import nextConfig from "../../../next.config";
 import { MAX_UPLOAD_BYTES } from "@/lib/utils";
-import { ApiError } from "./errors";
+import { AdminForbiddenError, ApiError } from "./errors";
 import { RateLimitError } from "@/lib/rate-limit";
 import { REQUEST_DEADLINE_MS, UPLOAD_DEADLINE_MS, remainingRequestMs } from "@/lib/request-deadline";
 const endpoint = defineEndpoint<{ done: boolean }>()({
@@ -77,6 +78,7 @@ function request(body = '{"isChecked":true}', headers: Record<string, string> = 
 beforeEach(() => {
   vi.clearAllMocks();
   requireApiUser.mockResolvedValue({ userId: "user" });
+  requireApiAdmin.mockResolvedValue(undefined);
 });
 it("authenticates, validates, budgets, and returns no-store data", async () => {
   const response = await route(request(), context);
@@ -457,4 +459,23 @@ it("passes allowEnrollment to the authenticator, and defaults it off", async () 
   expect(requireApiUser).toHaveBeenLastCalledWith({ allowEnrollment: true });
   await route(request(), context);
   expect(requireApiUser).toHaveBeenLastCalledWith({ allowEnrollment: undefined });
+});
+
+it("checks the admin guard only on routes that opt in, after the origin check and before the rate limit", async () => {
+  await route(request(), context);
+  expect(requireApiAdmin).not.toHaveBeenCalled();
+  const adminRoute = apiRoute(endpoint, handler, { admin: true });
+  expect((await adminRoute(request(), context)).status).toBe(200);
+  expect(requireApiAdmin).toHaveBeenCalledWith({ userId: "user" });
+  vi.clearAllMocks();
+  requireApiUser.mockResolvedValue({ userId: "user" });
+  requireApiAdmin.mockRejectedValueOnce(new AdminForbiddenError());
+  const refused = await adminRoute(request(), context);
+  expect(refused.status).toBe(403);
+  expect((await refused.json()).error).toEqual({ code: "forbidden", message: "Admin access is required." });
+  expect(assertWithinRateLimit).not.toHaveBeenCalled();
+  expect(handler).not.toHaveBeenCalled();
+  const crossSite = await adminRoute(request(undefined, { "sec-fetch-site": "same-site" }), context);
+  expect(crossSite.status).toBe(403);
+  expect(requireApiAdmin).toHaveBeenCalledTimes(1);
 });
