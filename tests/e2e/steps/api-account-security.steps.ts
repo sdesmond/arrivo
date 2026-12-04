@@ -16,6 +16,7 @@ interface AccountSecurityState {
   deviceId?: string;
   deviceOwnerId?: string;
 }
+const RECOVERY_CODES_KEY = "api-mfa:recovery-codes";
 const states = new WeakMap<Page, AccountSecurityState>();
 function state(page: Page): AccountSecurityState {
   const current = states.get(page);
@@ -284,7 +285,12 @@ function post(page: Page, path: string, data: unknown) {
 When("I start MFA setup through the API", async ({ page, scenario }) => {
   const response = await post(page, "/api/v1/me/mfa", {});
   state(page).response = response;
-  if (response.status() === 200) scenario.setValue("api-mfa:secret", (await response.json()).secret);
+  if (response.status() === 200) {
+    const { secret } = await response.json();
+    scenario.setValue("api-mfa:secret", secret);
+    // The UI sign-in steps in mfa.steps.ts read the authenticator secret from this key.
+    scenario.setValue("mfa:totp-secret", secret);
+  }
 });
 
 When("I confirm MFA setup through the API with the current code", async ({ page, scenario }) => {
@@ -321,17 +327,21 @@ Then("the account security API answered 200 with a setup secret and QR code", as
   });
 });
 
-Then("the account security API answered 200 with ten recovery codes and the mfa-enabled notice", async ({ page }) => {
-  const response = state(page).response!;
-  expect(response.status()).toBe(200);
-  const body = await response.json();
-  expect(body).toEqual({
-    signedOut: true,
-    redirectTo: "/sign-in?notice=mfa-enabled",
-    recoveryCodes: expect.any(Array),
-  });
-  expect(body.recoveryCodes).toHaveLength(10);
-});
+Then(
+  "the account security API answered 200 with ten recovery codes and the mfa-enabled notice",
+  async ({ page, scenario }) => {
+    const response = state(page).response!;
+    expect(response.status()).toBe(200);
+    const body = await response.json();
+    expect(body).toEqual({
+      signedOut: true,
+      redirectTo: "/sign-in?notice=mfa-enabled",
+      recoveryCodes: expect.any(Array),
+    });
+    expect(body.recoveryCodes).toHaveLength(10);
+    scenario.setValue(RECOVERY_CODES_KEY, body.recoveryCodes);
+  }
+);
 
 When(
   "a cross-site page asks the API to turn MFA off with my password and a recovery code",
@@ -382,4 +392,60 @@ Then("the account is gone with one deletion event", async ({ scenario }) => {
       )
     )
     .toHaveLength(1);
+});
+
+// The combined scenario signs in again between session-ending calls; each later "refused" check replays that session.
+When("I note my current session", async ({ page }) => {
+  state(page).cookiesBefore = await page.context().cookies();
+});
+
+Then("the account security API answered 200 signed out to {string}", async ({ page }, redirectTo: string) => {
+  const response = state(page).response!;
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ signedOut: true, redirectTo });
+});
+
+When("I regenerate my recovery codes through the API with a recovery code", async ({ page, scenario }) => {
+  const [recoveryCode] = scenario.getValue<string[]>(RECOVERY_CODES_KEY)!;
+  const response = await post(page, "/api/v1/me/mfa/recovery-codes", {
+    password: process.env.E2E_PASSWORD!,
+    code: recoveryCode,
+  });
+  state(page).response = response;
+  if (response.status() === 200) scenario.setValue(RECOVERY_CODES_KEY, (await response.json()).recoveryCodes);
+});
+
+Then("the account security API answered 200 with ten new recovery codes", async ({ page, scenario }) => {
+  const response = state(page).response!;
+  expect(response.status()).toBe(200);
+  const { recoveryCodes } = await response.json();
+  expect(recoveryCodes).toHaveLength(10);
+  expect(recoveryCodes).toEqual(scenario.getValue<string[]>(RECOVERY_CODES_KEY));
+});
+
+When("I turn off MFA through the API with my password and a recovery code", async ({ page, scenario }) => {
+  const [recoveryCode] = scenario.getValue<string[]>(RECOVERY_CODES_KEY)!;
+  state(page).response = await post(page, "/api/v1/me/mfa/disable", {
+    password: process.env.E2E_PASSWORD!,
+    code: recoveryCode,
+  });
+});
+
+When("I sign in with the password {string}", async ({ page, scenario }, password: string) => {
+  const user = await scenario.ensureCurrentUser();
+  if (!page.url().includes("/sign-in")) await page.goto("/sign-in");
+  await page.getByRole("textbox", { name: "Username" }).fill(user.username);
+  await page.getByRole("textbox", { name: "Password" }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+});
+
+When("I delete my account through the API with the password {string}", async ({ page, scenario }, password: string) => {
+  const user = await scenario.ensureCurrentUser();
+  scenario.setValue("api-delete:account-id", user.id);
+  state(page).response = await post(page, "/api/v1/me/delete", { password, choices: [] });
+});
+
+Then("reloading the page lands on the sign-in page", async ({ page }) => {
+  await page.goto("/profile");
+  await expect(page).toHaveURL(/\/sign-in/);
 });
