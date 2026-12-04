@@ -584,7 +584,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: Regenerating recovery codes and turning MFA off record no activity event.
   evidence: The old `changeMfa` server action recorded none either, so this is carried over, not new; both are security-relevant and `confirmMfaEnrollment` also records none.
-  disposition: 2026-12-03 — deferred by decision: new activity event types are a public activity-feed change (events, types, docs); take it with epic 12 admin/activity work.
+  disposition: 2026-12-03 — deferred by decision: new activity event types are a public activity-feed change (events, types, docs); take it with epic 12 admin/activity work. 2026-12-04 — rerouted to epic 11 (admin API), which owns activity operations; epic 12 is web API cleanup.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: The `mfa` failure budget checks the throttle before the transaction and records the failure after it, so parallel wrong guesses can pass the check together.
   evidence: Same pattern as `changeMfa`, `confirmMfaEnrollment` and `changePassword`; unverified how many guesses a burst gets (disable serialises on the app lock, regenerate on the version lock). Fix would be a shared change to the throttle helpers.
@@ -620,3 +620,32 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Post-commit throttle clearing that throws returned a 500 for a change that had committed (story 10.3 deferred it, 10.5 rejected it).
   evidence: `clearFailures` ran after the transaction in `changePassword`, `confirmMfaEnrollment`, `withSecondFactor` and `deleteAccount`.
   disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; `clearAttempts` logs and continues, and `recordFailure` is no longer called after commit. `endApiSession` failing after commit is left throwing: the version bump already revokes the session and swallowing it would leave the cookie set. Tests: `account-security.test.ts` ("still succeeds when clearing the budget fails").
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
+  summary: Real-DB parallel-burst coverage for account deletion, MFA confirm, recovery-code regeneration and MFA disable (retro F7).
+  evidence: Only change-password had a burst scenario; the others relied on unit tests that mock `reserveAttempt`, and deletion reserves outside `guarded()`.
+  disposition: 2026-12-04 — completed on `chore/close-epic-10-final`; four "Parallel wrong …" scenarios in `api-account-security.feature`, the deletion one mutation-checked (10 checked against a budget of 5 with the reservation moved after bcrypt).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
+  summary: The four sign-in, reset, setup and admin-recovery throttles still checked then recorded, the race 10.7 fixed for account security (retro A2, security part).
+  evidence: `authorize-credentials.ts`, `password-reset-session.ts`, `account-setup-session.ts`, `admin-recovery-session.ts`.
+  disposition: 2026-12-04 — completed in PR #648 (`fix/auth-throttle-race`): `reserveAttempt` before verification, `refundAttempt` for failure-only budgets; `auth.feature` burst scenario. ADR: `docs/decisions/adr-credential-attempts-are-reserved-before-verification.md`.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
+  summary: Duplication inside `account-security.ts` (retro A2, cleanup part): the throttle pre-check plus `LockedOutError` is repeated five times, reset-link voiding SQL is inline in `changePassword` beside the `invalidateResetLinks` helper, the 401 refusal is built inline three times beside `revokedSession()`, and `mfa_policy_unavailable` is built twice.
+  evidence: `account-security.ts:97,124,178,288,377`; `:208-210` vs `:246-249`; `:67,81,213` vs `:231`; `:242,387` (line numbers at `984d8eb2`).
+  disposition: 2026-12-04 — deferred: behavior-neutral cleanup; take it with epic 12 (web API cleanup) or when epic 11 adds admin session-ending flows to this service.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
+  summary: `ApiError` takes eight positional arguments, so callers pass rows of `undefined` (retro A4).
+  evidence: `errors.ts:10-21`; `account-security.ts:145-154`.
+  disposition: 2026-12-04 — deferred: switch to an options object in epic 12, before more callers appear.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
+  summary: The account deletion and MFA disable dialogs do nothing when a 200 body fails `sessionEndedPath` (retro F4).
+  evidence: `delete-account-dialog.tsx` and `security-section.tsx` (disable) navigate only when the path parses; the account is already deleted or MFA already off, and the next action is 401.
+  disposition: 2026-12-04 — deferred: only a proxy rewriting the body triggers it; fall back to `/sign-in` when epic 13 reworks session ending.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
+  summary: The "no legacy server actions behind group C pages" guard scans folders, not imports (retro F6).
+  evidence: `group-c-invariants.test.ts` would miss a group C action moved into a shared actions file and imported back.
+  disposition: 2026-12-04 — deferred to epic 12, which owns final enforcement that no web data path uses server actions.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
+  summary: Confirm that sign-in treats an unknown trusted-device id as a new browser (retro F10 follow-up).
+  evidence: Password change, MFA confirm and MFA disable delete every trusted-device row but leave `arrivo_device` set (matches the old server actions).
+  disposition: 2026-12-04 — deferred to epic 13 (unified sessions), which replaces device and session handling.

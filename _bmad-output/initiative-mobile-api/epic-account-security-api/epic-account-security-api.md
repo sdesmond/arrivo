@@ -6,6 +6,7 @@ covers: [R5, R7]
 after: []
 assignee: ""
 risk: high
+status: done
 ---
 
 # Signed-in account security through the API
@@ -48,3 +49,7 @@ Migrate group C: MFA enrollment/confirmation/disable, recovery codes, device rem
 - Decision (2026-12-02): Every session-ending handler, including enrollment confirm, calls one helper, `endApiSession` in `src/lib/api/session.ts`, returning `{ signedOut: true, redirectTo }`; epic 11 reuses it and epic 13 replaces it with `user_sessions` revocation.
 - Decision (2026-12-02): Turning MFA off and deleting the account use `POST /api/v1/me/mfa/disable` and `POST /api/v1/me/delete`, not DELETE with a body, because self-hosted proxies may drop DELETE bodies; `docs/api-v1.md` records the deviation from the plan's inventory. Bodyless removals stay DELETE (`/me/sessions`, `/me/devices/:id`).
 - Decision (2026-12-02): Epic 9 guard parity L8/L9 built before this epic on `fix/profile-api-l8-l9` rather than folded into the refactor sweep.
+- Decision (2026-12-04): Epic closed. Closure check: Done when 1 met (no group C server action remains; only `/me/mfa` and `/me/mfa/confirm` admit enrollment-only sessions, guarded by `group-c-invariants.test.ts`); Done when 2 met by `api-account-security.feature` cookie-expiry and old-cookie replay scenarios on the production build, with every client following `redirectTo`; Done when 3 met by affected security E2E (106 at `984d8eb2`, 68 in #647, 174 in #648) plus a trip-notes/trip-sharing/trip-tabs rerun (47 passed) covering story 10.4's un-rerun failures. Retrospective: `epic-account-security-api-retrospective.md` (accepted-with-open-items); its fix-now items landed in #647 and the sibling throttle race in #648.
+- Decision (2026-12-04): Parallel-burst E2E for deletion, MFA confirm, recovery-code regeneration and MFA disable added before closing (retro F7), at the user's choice.
+- Decision (2026-12-04): Closed with known items carried in `deferred-work.md`: `account-security.ts` dedupe (A2), `ApiError` options object (A4), dialog fallback on an unexpected 200 (F4), import-graph legacy-action guard (F6), unknown device id at sign-in (F10).
+- Decision (2026-12-04): ADRs recorded: `docs/decisions/adr-session-ending-api-calls-go-through-end-api-session.md`, `docs/decisions/adr-account-security-endpoints-refuse-idempotency-key.md`, `docs/decisions/adr-credential-lockouts-answer-429-locked-out.md`, `docs/decisions/adr-credential-attempts-are-reserved-before-verification.md`. POST-not-DELETE for disable and deletion stays recorded as the deviation note in `docs/api-v1.md`.

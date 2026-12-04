@@ -143,7 +143,7 @@ Proposed; nothing here has been applied.
 
 ## Decision records
 
-Proposed; no ADR file was written. The user has not yet chosen which to write; the question was put to them and not answered in this run. Candidates, none of them covered by an existing ADR (the enrollment allowlist is already covered by `docs/decisions/adr-api-staged-auth.md`):
+Update 2026-12-04, at closure: the user approved records 1-4, written as `docs/decisions/adr-session-ending-api-calls-go-through-end-api-session.md`, `adr-account-security-endpoints-refuse-idempotency-key.md`, `adr-credential-lockouts-answer-429-locked-out.md` and `adr-credential-attempts-are-reserved-before-verification.md`. Record 5 was not selected; `docs/api-v1.md` keeps it as a deviation note. The original proposal follows. Candidates, none of them covered by an existing ADR (the enrollment allowlist is already covered by `docs/decisions/adr-api-staged-auth.md`):
 
 1. **One session-ending helper, `endApiSession`, returning `{ signedOut, redirectTo }`.** Epic Decision 2026-12-02, plan 10.1, `e47b5973`.
 2. **No `Idempotency-Key` on group C; confirm returns the recovery codes once.** Epic Decision, plans 10.1 and 10.4, `f4d6d79c`. Why: replay storage would hold plaintext codes; a lost response means sign in and regenerate.
