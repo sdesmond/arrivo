@@ -1,0 +1,131 @@
+[[entry]]
+id = 1
+type = "story"
+title = "Refresh overview metrics through the API"
+description = "Tracer: first convert ApiError in src/lib/api/errors.ts from eight positional arguments to an options object and update every existing caller (deferred retro A4, folded in here before this epic adds callers), then add the admin guard (apiRoute option admin: true -> requireApiAdmin in src/lib/api/auth.ts throwing a new AdminForbiddenError mapped to 403 forbidden with no requiredRole, reused by stories 2-8, which also map store-level {status:'forbidden'} results to it), add src/lib/services/admin-overview.ts wrapping the existing overview-readers, contract/admin.ts with GET /api/v1/admin/overview/:metric (metric enum of the 11 metrics, Metric<T> body {status, value?, checkedAt}, no persistence), document an Admin section plus admin in the Roles section of docs/api-v1.md, create tests/e2e/features/api-admin.feature (@feat:api-admin) with api-admin.steps.ts and a scenario-owned non-admin fixture, switch overview-metrics.tsx to api(), switch admin-overview.feature waits, mark adr-api-overview-metrics.md implemented and update the superseded ADR's 'Existing runtime stays unchanged until the admin API slice' line, register in feature-map.mjs, and delete overview/actions.ts and its tests."
+verify = "admin-overview.feature passes on the production build with API waits; a new api-admin.feature scenario proves a signed-in non-admin gets 403 forbidden from GET /api/v1/admin/overview/users while the /admin page still 404s; route tests cover unknown metric 404, reader failure returning 200 with an unavailable Metric (RefreshableMetric keeps the stale value client-side), and unauthenticated 401; errors.test.ts and every existing route test still pass after the ApiError options-object change."
+covers = ["R5", "R7"]
+after = ["1.10", "10.8"]
+risk = "high"
+hitl = false
+plan_checkpoint = true
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Delete an account as admin through the API"
+description = "Reusing story 1's admin guard, move previewAccountDeletionAction and deleteAccountAction into src/lib/services/admin-users.ts behind GET /api/v1/admin/users/:id/deletion (read-only preview with the keyed stateless fingerprint, per adr-admin-deletion-uses-keyed-stateless-outcome-fingerprints) and POST /api/v1/admin/users/:id/delete (fingerprint in body; Changed, including a missing target, as 409 stale: true; last-admin refusal 409; runAccountDeletionEffects; self-deletion ends the session through endApiSession returning { signedOut, redirectTo }); own the shared admin failure mapping for the app-unavailable and retry reasons (codes added to errors.ts and the docs error table) that stories 3-8 reuse; switch the admin delete-account-dialog to api() with a router refresh on 403/409 answers, switch admin-account-deletion and unfinished-account-deletion waits, document and register them, and delete both actions and tests."
+verify = "admin-account-deletion.feature (12 scenarios), unfinished-account-deletion.feature and integrated-recovery-and-deletion.feature pass on the production build; an api-admin.feature scenario proves admin self-deletion expires the session cookie and a follow-up apiClient() call is 401; route tests cover stale fingerprint and missing target 409, last admin 409, app-unavailable and retry mappings, non-admin 403."
+covers = ["R5", "R7"]
+after = [1]
+risk = "high"
+hitl = false
+plan_checkpoint = true
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Manage security policies through the API"
+description = "Reusing story 1's admin guard and story 2's failure mapping, move savePasswordPolicySettings, refreshPasswordPolicy and saveMfaPolicySettings into src/lib/services/admin-security.ts behind GET/PUT /api/v1/admin/security/password-policy and PUT /api/v1/admin/security/mfa-policy, collapsing the duplicated MFA-policy save body (security and users actions) into one saveMfaPolicyAsAdmin(actor, { required, expected, targetUserId? }) that story 7 reuses; store forbidden -> 403, stale -> 409 stale: true, invalid -> 422, unavailable -> existing 503 password_policy_unavailable / mfa_policy_unavailable, key-unavailable -> 503; switch password-policy-settings and mfa-policy-settings to api(), switch password-policy and mfa-policy admin waits, document and register them, and delete security/actions.ts with its tests."
+verify = "password-policy.feature admin flows and mfa-policy.feature admin policy scenarios pass on the production build; route tests cover a non-admin 403 from the guard and a demoted-under-lock 403 from the store, stale 409, invalid 422, unavailable and key-unavailable 503."
+covers = ["R5", "R7"]
+after = [2]
+risk = "medium"
+hitl = false
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 4
+type = "story"
+title = "Read activity and set retention through the API"
+description = "Reusing story 1's admin guard and story 2's failure mapping, move loadActivityPage, refreshActivityRetention and saveActivityRetentionPolicy into src/lib/services/admin-activity.ts behind GET /api/v1/admin/activity (actorId, type, from, to and cursor query; same page shape) and GET/PUT /api/v1/admin/activity/retention (stale 409, unavailable 503 activity_unavailable), keep scheduleActivityMaintenance on retention save inside the service, switch app-activity-viewer and activity-retention-settings to api(), switch app-activity and activity-retention waits, document and register them, and delete activity/actions.ts and its tests."
+verify = "app-activity.feature and activity-retention.feature pass on the production build; route tests cover filters plus cursor paging, invalid cursor or filter 422, store forbidden 403, retention stale 409, unavailable 503, and that saving retention schedules maintenance."
+covers = ["R5", "R7"]
+after = [3]
+risk = "medium"
+hitl = false
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 5
+type = "story"
+title = "Record MFA changes in the activity feed"
+description = "Add activity event types for MFA enrollment confirmed, recovery codes regenerated and MFA turned off (the latter two from deferred-work line 587, rerouted to epic 11; enrollment added at the user's choice), record them post-response best effort from account-security.ts per adr-activity-recording-is-post-response-best-effort-without-retry, render them in the activity viewer, and document the new event types in story 4's activity section of docs/api-v1.md."
+verify = "New app-activity.feature scenarios show each MFA change in the admin activity feed via GET /api/v1/admin/activity; unit tests cover each event's recording and rendering."
+covers = ["R5", "R7"]
+after = [4]
+risk = "low"
+hitl = false
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 6
+type = "story"
+title = "Add a user through the API"
+description = "Reusing story 1's admin guard and story 2's failure mapping, move checkAddedUserAction and addUserAction into admin-users.ts behind GET /api/v1/admin/users/availability?username= and POST /api/v1/admin/users (returns setupUrl; refuses Idempotency-Key because the response carries a secret link), extract the repeated trusted-link-origin check and ORIGIN_UNAVAILABLE_MESSAGE into one helper that story 8 reuses (503 origin_unavailable), switch add-user-dialog to api() with a router refresh, switch add-user-dialog and integrated-onboarding waits, document and register them, and delete both actions and tests."
+verify = "add-user-dialog.feature and integrated-onboarding scenarios pass on the production build and account-creation.feature still passes; route tests cover duplicate username 409, normalized-username availability, origin unavailable 503, non-admin 403."
+covers = ["R5", "R7"]
+after = [5]
+risk = "medium"
+hitl = false
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 7
+type = "story"
+title = "Change a user's role and MFA requirement through the API"
+description = "Reusing story 1's admin guard and story 2's failure mapping, move changeUserRoleAction and saveUserMfaRequirement into admin-users.ts behind PUT /api/v1/admin/users/:id/role (NotFound 404, LastAdmin and UnfinishedAccount 409, InvalidRole 422) and PUT /api/v1/admin/users/:id/mfa-requirement (calls story 3's saveMfaPolicyAsAdmin with targetUserId; stale 409), switch change-role-dialog and user-mfa-requirement to api(), switch the app-users.steps.ts and per-user mfa-policy waits, document and register them, and delete both actions and tests."
+verify = "app-users.feature role change and mfa-policy per-user requirement scenarios pass on the production build, and app-role-service and account-menu still pass; route tests cover role last admin 409, unfinished account 409, invalid role 422, unknown user 404, MFA requirement stale 409, non-admin 403."
+covers = ["R5", "R7"]
+after = [6]
+risk = "medium"
+hitl = false
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 8
+type = "story"
+title = "Issue password resets and setup links through the API"
+description = "Reusing story 1's admin guard, story 2's failure mapping and story 6's origin helper, move checkSetupLinkTargetAction, issuePasswordResetAction and regenerateSetupLinkAction into admin-users.ts behind GET /api/v1/admin/users/:id/setup-link (link-target state, missing as state 'missing' in a 200 body), POST /api/v1/admin/users/:id/password-reset and POST /api/v1/admin/users/:id/setup-link (changed-state 409; both refuse Idempotency-Key because the response carries a secret link), keep recordActivity, switch reset-password-dialog and regenerate-setup-link-dialog to api(), update app-users-list.test.tsx's mock, switch password-reset and setup-link-regeneration waits, document and register them, delete users/actions.ts and its tests, and remove its nine literal paths from feature-map.mjs (mfa-policy, setup-link-regeneration, unfinished-account-deletion, add-user-dialog, password-reset, account-creation, app-activity, integrated-recovery-and-deletion, admin-account-deletion) so feature-map.test.mjs stays green, leaving no admin server action."
+verify = "password-reset.feature admin issuance and setup-link-regeneration.feature pass on the production build; route tests cover changed-state 409, missing target state, origin unavailable 503, non-admin 403; feature-map.test.mjs passes and no actions.ts remains under src/app/(app)/admin."
+covers = ["R5", "R7"]
+after = [7]
+risk = "medium"
+hitl = false
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 9
+type = "story"
+title = "Refactor sweep"
+description = "Resolve cleanup identified in stories 1-8 and their deferred review findings with public contracts unchanged; for each finding patched during the epic, grep the epic's earlier services and components for the same pattern and fix or log each sibling; also check for oversized files whose split has been put off (deferred-work entries, retro size warnings such as account-security.ts at A3, and the files this epic grew, e.g. account-deletion.ts, admin-users.ts, api-admin.steps.ts, docs/api-v1.md) and recommend a split for each that needs one, done here when behavior-neutral and logged to deferred-work.md otherwise."
+verify = "Rerun the targeted checks the cleanup diff names, verify each deferred finding has a recorded disposition, and record in the plan a table of each oversized-file candidate with its size, the recommended split or why none, and its disposition."
+covers = ["R7"]
+after = [1, 2, 3, 4, 5, 6, 7, 8]
+risk = "low"
+hitl = false
+notes = ["The refactor sweep should include a check for files that are too large where the splitting has been put off and recommend splits where needed.", "Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+
+[[entry]]
+id = 10
+type = "story"
+title = "Verify administration end to end"
+description = "Exercise overview refresh, add user, role change, per-user MFA requirement, password reset, setup link, policy saves, activity paging/retention and admin deletion together on the production build with scenario-owned users, plus an invariant pass: every /api/v1/admin route returns 403 to a signed-in non-admin (enumerated from the contract so new routes cannot slip), admin pages still 404 for non-admins, no Next-Action POST to /admin, and admin self-deletion clears the cookie; every absence assertion is mutation-checked once."
+verify = "Run the combined scenario and reload, and record in the plan a table of each invariant with the test that proves it."
+covers = ["R5", "R7"]
+after = [9]
+risk = "medium"
+hitl = false
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
