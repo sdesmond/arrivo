@@ -337,6 +337,10 @@ Accepts an empty JSON object. An owned companion is removed and its ID is record
 
 Sign-in and session controls for the signed-in user's own account.
 
+None of these endpoints accepts `Idempotency-Key`: sending one returns 400 `bad_request`, as on every endpoint that does not say **yes**. A repeat after a session-ending call is a plain 401, and a replay of a recovery-code response would have to store the plaintext codes.
+
+**Attempt budget.** Password change, account deletion, MFA confirm, recovery codes and MFA disable each keep a per-account budget of failed attempts. A request made while the budget is spent returns 429 `locked_out` with `Retry-After` seconds before anything is read. Each attempt is also counted just before its password or code is checked, so when several arrive at once, the ones that find the budget spent at that point return the same 429 and write nothing, after the steps before the check have run. A correct attempt clears the count.
+
 ### DELETE /api/v1/me/sessions
 
 **Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ signedOut: true, redirectTo: string }`
@@ -355,7 +359,7 @@ Removes one of the caller's own trusted browsers. `:id` is the device UUID from 
 
 Changes the caller's password and signs them out everywhere. Body (strict): `currentPassword` and `newPassword`, both non-empty strings within the sign-in length cap. The checks run in order, and a refusal at any step writes nothing:
 
-1. Too many failed attempts returns 429 `locked_out` with `Retry-After` seconds and the lockout message; nothing is read or checked.
+1. A spent [attempt budget](#account-security) returns 429 `locked_out` with `Retry-After` seconds and the lockout message, before anything is read.
 2. The password rules are read for this request. If they cannot be, 503 `password_policy_unavailable`.
 3. A `newPassword` that breaks the rules returns 422 `validation_failed` with `fields.newPassword` and the rules in `policy`, and does not count against the attempt budget.
 4. A wrong `currentPassword`, or an account with no password, returns 422 `validation_failed` with `fields.currentPassword`. A wrong password counts against the attempt budget; an account with no password does not.
@@ -376,7 +380,7 @@ Success returns 200 with `{ "signedOut": true, "redirectTo": "/sign-in" }` and e
 - 403 for a cross-site request or a session restricted to MFA enrollment.
 - 409 `conflict` when the caller is the last completed admin or shared-trip choices are stale. Only the stale conflict includes `error.stale: true`. Arrivo's profile dialog refreshes shared trips before the user retries.
 - 422 `validation_failed` for a malformed body or a wrong, empty, or over-limit password. Password errors use `error.fields.password`.
-- 429 `locked_out` with `Retry-After` when the account deletion throttle is locked.
+- 429 `locked_out` with `Retry-After` when the [attempt budget](#account-security) is spent.
 
 ### POST /api/v1/me/mfa
 
@@ -391,7 +395,7 @@ Starts two-factor setup. Body: `{}`. Stores a new pending secret (replacing any 
 Turns two-factor on. Body (strict): `code`, the current code for the pending secret (non-empty, at most 32 characters). The checks run in order, and a refusal writes nothing:
 
 1. A server without `DATA_ENCRYPTION_KEY` returns 409 `conflict`.
-2. Too many failed attempts returns 429 `locked_out` with `Retry-After` seconds; nothing is read or checked.
+2. A spent [attempt budget](#account-security) returns 429 `locked_out` with `Retry-After` seconds, before anything is read.
 3. An unreadable policy returns 503 `mfa_policy_unavailable`; a revoked session returns 401 `unauthenticated` and records no failure.
 4. Two-factor already on, or no pending secret (start again), returns 409 `conflict` and records no failure.
 5. A code that does not verify returns 422 `validation_failed` with `fields.code` and counts against the attempt budget.
@@ -402,9 +406,9 @@ On success the pending secret becomes the account's secret, every session that n
 
 **Auth** signed in (not a session limited to MFA enrollment) · **`Idempotency-Key`** no · **Success** `200` `{ recoveryCodes: string[] }`
 
-Replaces the recovery codes. Body (strict): `password` (non-empty, within the sign-in length cap) and `code` (non-empty, at most 32 characters), either a current authenticator code or an unused recovery code. Not idempotent: a replay would store the plaintext codes, so the header is ignored. The checks run in order, and a refusal writes nothing:
+Replaces the recovery codes. Body (strict): `password` (non-empty, within the sign-in length cap) and `code` (non-empty, at most 32 characters), either a current authenticator code or an unused recovery code. Not idempotent: a replay would store the plaintext codes, so `Idempotency-Key` returns 400 `bad_request`. The checks run in order, and a refusal writes nothing:
 
-1. Too many failed attempts returns 429 `locked_out` with `Retry-After` seconds; nothing is read or checked.
+1. A spent [attempt budget](#account-security) returns 429 `locked_out` with `Retry-After` seconds, before anything is read.
 2. A revoked session returns 401 `unauthenticated` and records no failure.
 3. Two-factor off returns 409 `conflict` and records no failure.
 4. A wrong password or code returns 422 `validation_failed` with `fields.code`, the same message either way, and counts against the attempt budget. A recovery code used as the factor is consumed only when both checks pass.
@@ -417,7 +421,7 @@ On success ten new one-time codes are returned and every earlier code stops work
 
 Turns two-factor off and signs the caller out everywhere. Body (strict): `password` and `code`, as for [recovery codes](#post-apiv1memfarecovery-codes). The checks run in order, and a refusal writes nothing:
 
-1. Too many failed attempts returns 429 `locked_out` with `Retry-After` seconds.
+1. A spent [attempt budget](#account-security) returns 429 `locked_out` with `Retry-After` seconds, before anything is read.
 2. The request queues behind any change to the instance or account policy. A missing account returns 401 `unauthenticated`; an unreadable policy returns 503 `mfa_policy_unavailable`; a policy that requires two-factor (instance-wide or for this account) returns 409 `conflict` and records no failure.
 3. A revoked session returns 401 `unauthenticated`; two-factor already off returns 409 `conflict`. Neither records a failure.
 4. A wrong password or code returns 422 `validation_failed` with `fields.code` and counts against the attempt budget.

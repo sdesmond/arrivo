@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { signOutAction } from "@/app/(auth)/actions";
 import { Button } from "@/components/ui/button";
 import { ArrivoBrand } from "@/components/arrivo/arrivo-brand";
-import { SignInNotice } from "@/data/types";
 import { MfaEnrollment } from "@/app/(app)/profile/mfa-enrollment";
 import { RecoveryCodesDialog } from "@/app/(app)/profile/recovery-codes-dialog";
 
@@ -16,6 +15,12 @@ interface MfaEnrollmentFormProps {
 export function MfaEnrollmentForm({ title = "Set up two-factor authentication" }: MfaEnrollmentFormProps) {
   const router = useRouter();
   const [codes, setCodes] = useState<string[] | null>(null);
+  const [signInPath, setSignInPath] = useState("/sign-in");
+
+  function handleEnrolled(recoveryCodes: string[], nextPath: string) {
+    setSignInPath(nextPath);
+    setCodes(recoveryCodes);
+  }
   return (
     <main
       className="flex min-h-screen items-center justify-center px-4 py-12"
@@ -38,13 +43,13 @@ export function MfaEnrollmentForm({ title = "Set up two-factor authentication" }
               Two-factor authentication is required for your account. Set it up before continuing to Arrivo.
             </p>
           </header>
-          <MfaEnrollment onEnrolled={setCodes} />
+          <MfaEnrollment onEnrolled={handleEnrolled} />
           <Button variant="outline" className="h-11" disabled={codes !== null} onClick={() => signOutAction()}>
             Sign out
           </Button>
         </section>
       </div>
-      <RecoveryCodesDialog codes={codes} onDone={() => router.push(`/sign-in?notice=${SignInNotice.MfaEnabled}`)} />
+      <RecoveryCodesDialog codes={codes} onDone={() => router.push(signInPath)} />
     </main>
   );
 }

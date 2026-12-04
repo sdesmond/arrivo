@@ -15,13 +15,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { MfaEnrollmentStart } from "@/data/types";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
+import { authRedirectPath, sessionEndedPath } from "@/lib/api/auth-redirect";
 import { api, ApiClientError } from "@/lib/api/client";
 import { confirmMfaEnrollment, startMfaEnrollment } from "@/lib/api/contract/account-security";
 import { copyToClipboard } from "@/lib/clipboard";
 
 interface MfaEnrollmentProps {
-  onEnrolled: (recoveryCodes: string[]) => void;
+  /** `signInPath` is where the server says to go once the codes are saved: confirm has already ended the session. */
+  onEnrolled: (recoveryCodes: string[], signInPath: string) => void;
 }
 
 function failureMessage(failure: unknown): string {
@@ -66,9 +67,9 @@ export function MfaEnrollment({ onEnrolled }: MfaEnrollmentProps) {
       try {
         const result = await api(confirmMfaEnrollment, { params: {}, body: { code } });
         // Closed first, so it's never open together with the recovery codes dialog. The session is already gone, so
-        // there is nothing to refresh: the consumer navigates once the codes are saved.
+        // there is nothing to refresh: the consumer navigates to the server's redirect once the codes are saved.
         setOpen(false);
-        onEnrolled(result.recoveryCodes);
+        onEnrolled(result.recoveryCodes, sessionEndedPath(result) ?? "/sign-in");
       } catch (failure) {
         const authPath = authRedirectPath(failure);
         if (authPath) {

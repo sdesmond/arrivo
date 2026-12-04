@@ -53,14 +53,15 @@ export function RecoveryCodesDialog({ codes, onDone }: RecoveryCodesDialogProps)
             <li key={code}>{code}</li>
           ))}
         </ul>
-        <DialogFooter>
-          <Button variant="outline" className="h-11 px-2 sm:flex-1" onClick={handleCopy} autoFocus>
+        {/* Buttons wrap to a second row rather than overflow a narrow dialog, keeping the 44px target padding. */}
+        <DialogFooter className="sm:flex-wrap">
+          <Button variant="outline" className="h-11 px-3 sm:grow" onClick={handleCopy} autoFocus>
             Copy codes
           </Button>
-          <Button variant="outline" className="h-11 px-2 sm:flex-1" onClick={handleDownload}>
+          <Button variant="outline" className="h-11 px-3 sm:grow" onClick={handleDownload}>
             Download .txt
           </Button>
-          <Button className="h-11 px-2 sm:flex-1" onClick={onDone}>
+          <Button className="h-11 px-3 sm:grow" onClick={onDone}>
             I saved these
           </Button>
         </DialogFooter>

@@ -12,8 +12,8 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 vi.mock("@/lib/api/client", async (original) => ({ ...(await original<typeof import("@/lib/api/client")>()), api }));
 
 vi.mock("./mfa-enrollment", () => ({
-  MfaEnrollment: ({ onEnrolled }: { onEnrolled: (codes: string[]) => void }) => (
-    <button onClick={() => onEnrolled(["aaaaa-bbbbb"])}>Finish enrollment</button>
+  MfaEnrollment: ({ onEnrolled }: { onEnrolled: (codes: string[], signInPath: string) => void }) => (
+    <button onClick={() => onEnrolled(["aaaaa-bbbbb"], "/sign-in?notice=from-server")}>Finish enrollment</button>
   ),
 }));
 
@@ -95,7 +95,7 @@ describe("ProfileSecuritySection", () => {
     await user.click(screen.getByRole("button", { name: "Finish enrollment" }));
     expect(screen.getByText("Codes: aaaaa-bbbbb")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "I saved these" }));
-    expect(router.push).toHaveBeenCalledWith("/sign-in?notice=mfa-enabled");
+    expect(router.push).toHaveBeenCalledWith("/sign-in?notice=from-server");
   });
 
   it("regenerates recovery codes after password and code", async () => {

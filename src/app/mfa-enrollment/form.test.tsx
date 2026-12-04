@@ -4,8 +4,10 @@ import userEvent from "@testing-library/user-event";
 const mocks = vi.hoisted(() => ({ signOut: vi.fn(), push: vi.fn() }));
 vi.mock("@/app/(auth)/actions", () => ({ signOutAction: mocks.signOut }));
 vi.mock("@/app/(app)/profile/mfa-enrollment", () => ({
-  MfaEnrollment: ({ onEnrolled }: { onEnrolled: (codes: string[]) => void }) => (
-    <button onClick={() => onEnrolled(["recovery-code"])}>Set up two-factor authentication</button>
+  MfaEnrollment: ({ onEnrolled }: { onEnrolled: (codes: string[], signInPath: string) => void }) => (
+    <button onClick={() => onEnrolled(["recovery-code"], "/sign-in?notice=from-server")}>
+      Set up two-factor authentication
+    </button>
   ),
 }));
 vi.mock("@/app/(app)/profile/recovery-codes-dialog", () => ({
@@ -21,7 +23,7 @@ describe("mandatory enrollment form", () => {
     await userEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
     expect(mocks.push).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText("I saved these"));
-    expect(mocks.push).toHaveBeenCalledWith("/sign-in?notice=mfa-enabled");
+    expect(mocks.push).toHaveBeenCalledWith("/sign-in?notice=from-server");
   });
   it("can sign out without app access", async () => {
     render(<MfaEnrollmentForm />);

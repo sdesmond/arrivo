@@ -964,6 +964,14 @@ export const FEATURE_MAP = [
     "src/lib/services/account-security.ts",
     "src/lib/api/contract/account-security.ts",
     "src/lib/api/session.ts",
+    // The service's collaborators: lockout and parallel-guess counting, deletion, MFA secrets, trusted devices,
+    // session revocation and the transaction deadline all have scenarios only in this feature.
+    "src/lib/auth-throttle.ts",
+    "src/lib/account-deletion.ts",
+    "src/lib/mfa-store.ts",
+    "src/lib/trusted-devices.ts",
+    "src/lib/session-version.ts",
+    "src/lib/request-deadline.ts",
     "tests/e2e/anonymous-api.ts",
   ]),
   entry("preferences-cover-type", [
