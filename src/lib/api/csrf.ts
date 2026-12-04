@@ -18,11 +18,11 @@ function isSameOrigin(request: Request): boolean {
 }
 export function assertWebRead(request: Request): void {
   if (request.headers.get("x-arrivo-client") !== "web" || !isSameOrigin(request))
-    throw new ApiError(403, "forbidden", "Request origin is not allowed.");
+    throw new ApiError({ status: 403, code: "forbidden", message: "Request origin is not allowed." });
 }
 export function assertWebMutation(request: Request, allowMultipart = true): void {
   assertWebRead(request);
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (contentType !== "application/json" && !(allowMultipart && contentType === "multipart/form-data"))
-    throw new ApiError(403, "forbidden", "Request origin is not allowed.");
+    throw new ApiError({ status: 403, code: "forbidden", message: "Request origin is not allowed." });
 }

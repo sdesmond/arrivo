@@ -32,7 +32,7 @@ it("returns the no-store location and passes actor and validated query", async (
   expect(mocks.service).toHaveBeenCalledWith({ userId: "user" }, "mapbox-id", "session");
 });
 it("rejects unauthenticated, cross-origin, malformed and keyed reads before retrieve", async () => {
-  mocks.auth.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  mocks.auth.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await GET(request(), context)).status).toBe(401);
   expect((await GET(request(valid, { "x-arrivo-client": "" }), context)).status).toBe(403);
   expect((await GET(request(valid, { "sec-fetch-site": "cross-site" }), context)).status).toBe(403);

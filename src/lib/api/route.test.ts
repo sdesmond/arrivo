@@ -107,7 +107,7 @@ it("rejects CSRF before writes and sends no CORS", async () => {
   expect(handler).not.toHaveBeenCalled();
 });
 it("maps auth, limit and unexpected failures", async () => {
-  requireApiUser.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await route(request(), context)).status).toBe(401);
   assertWithinRateLimit.mockImplementationOnce(() => {
     throw new RateLimitError(4);
@@ -123,7 +123,7 @@ it.each([
   [401, "unauthenticated"],
   [403, "mfa_enrollment_required"],
 ] as const)("keeps auth %s %s JSON and no-store", async (status, code) => {
-  requireApiUser.mockRejectedValueOnce(new ApiError(status, code, "Authenticate."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status, code, message: "Authenticate." }));
   const response = await route(request(), context);
   expect(response.status).toBe(status);
   expect(response.headers.get("cache-control")).toBe("no-store");
@@ -174,7 +174,7 @@ it("explicitly rejects a key on a handler that does not support replay", async (
 });
 it("still enforces auth, CSRF and validation before honoring a key", async () => {
   const keyed = { "idempotency-key": "retry-1" };
-  requireApiUser.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await replayRoute(request(undefined, keyed), context)).status).toBe(401);
   expect((await replayRoute(request(undefined, { ...keyed, "sec-fetch-site": "same-site" }), context)).status).toBe(
     403
@@ -254,7 +254,7 @@ it("parses one file part and named fields for a multipart endpoint", async () =>
 it("keeps CSRF, auth and the key rule ahead of the multipart body", async () => {
   expect((await uploadRoute(multipartRequest(undefined, { "sec-fetch-site": "same-site" }), context)).status).toBe(403);
   expect((await uploadRoute(multipartRequest(undefined, { "x-arrivo-client": "" }), context)).status).toBe(403);
-  requireApiUser.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await uploadRoute(multipartRequest(), context)).status).toBe(401);
   const keyed = await uploadRoute(multipartRequest(undefined, { "idempotency-key": "k" }), context);
   expect(keyed.status).toBe(400);
@@ -386,7 +386,7 @@ it("rejects repeated GET keys and invalid queries", async () => {
   expect(handler).not.toHaveBeenCalled();
 });
 it("authenticates and guards GET before spending budget", async () => {
-  requireApiUser.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await getRoute(getRequest(), context)).status).toBe(401);
   expect((await getRoute(getRequest(undefined, { "x-arrivo-client": "" }), context)).status).toBe(403);
   expect(assertWithinRateLimit).not.toHaveBeenCalled();
@@ -433,7 +433,7 @@ it("answers 200 with the payload when If-None-Match does not match", async () =>
   expect(await response.json()).toEqual({ done: true });
 });
 it("keeps errors uncached and unconditional on an ETag route", async () => {
-  handler.mockRejectedValueOnce(new ApiError(404, "not_found", "Not found."));
+  handler.mockRejectedValueOnce(new ApiError({ status: 404, code: "not_found", message: "Not found." }));
   const response = await etagRoute(etagRequest({ "if-none-match": "*" }), context);
   expect(response.status).toBe(404);
   expect(response.headers.get("etag")).toBeNull();

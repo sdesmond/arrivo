@@ -29,7 +29,7 @@ it("returns no-store result and passes actor and validated query", async () => {
   expect(mocks.service).toHaveBeenCalledWith({ userId: "user" }, "Paris", { query: "Paris", page: 2 });
 });
 it("rejects unauthenticated, cross-origin, malformed and keyed reads before search", async () => {
-  mocks.auth.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  mocks.auth.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await GET(request(), context)).status).toBe(401);
   expect((await GET(request(undefined, { "x-arrivo-client": "" }), context)).status).toBe(403);
   expect((await GET(request(undefined, { "sec-fetch-site": "cross-site" }), context)).status).toBe(403);

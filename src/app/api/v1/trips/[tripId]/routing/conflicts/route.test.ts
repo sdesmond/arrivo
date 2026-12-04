@@ -192,7 +192,7 @@ it("maps foreign or missing events to a v1 404 without routing", async () => {
 });
 
 it("rejects an anonymous read with 401 before any query or routing", async () => {
-  mocks.auth.mockRejectedValue(new ApiError(401, "unauthenticated", "Sign in."));
+  mocks.auth.mockRejectedValue(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   const response = await post();
   expect(response.status).toBe(401);
   expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });

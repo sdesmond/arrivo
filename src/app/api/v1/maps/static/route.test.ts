@@ -100,7 +100,7 @@ describe("GET /api/v1/maps/static", () => {
     [401, "unauthenticated"],
     [403, "mfa_enrollment_required"],
   ])("answers %i %s without calling Mapbox", async (status, code) => {
-    mocks.auth.mockRejectedValue(new ApiError(status, code, "Refused."));
+    mocks.auth.mockRejectedValue(new ApiError({ status, code, message: "Refused." }));
 
     await expectFailure(await GET(request()), status, code);
 
