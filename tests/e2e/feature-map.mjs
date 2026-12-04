@@ -320,6 +320,10 @@ export const FEATURE_MAP = [
     "src/lib/account-deletion-effects.ts",
     // Deletion effects remove the account's stored files.
     "src/lib/storage/**",
+    // The dialog reviews and deletes through the admin API.
+    "src/lib/services/admin-users.ts",
+    "src/app/api/v1/admin/users/**",
+    "src/lib/api/contract/admin.ts",
     "src/components/arrivo/delete-account-dialog.tsx",
     "src/app/(app)/admin/users/actions.ts",
     "src/components/arrivo/app-users-list.tsx",
@@ -431,6 +435,7 @@ export const FEATURE_MAP = [
   entry("api-admin", [
     "src/app/api/v1/admin/**",
     "src/lib/api/contract/admin.ts",
+    "src/lib/services/admin-users.ts",
     "src/lib/services/admin-overview.ts",
     "tests/e2e/anonymous-api.ts",
     "tests/e2e/steps/api-admin.steps.ts",
@@ -585,6 +590,10 @@ export const FEATURE_MAP = [
     "src/lib/activity-labels.ts",
     "src/components/arrivo/app-activity-viewer.tsx",
     "src/components/arrivo/app-activity.tsx",
+    // The dialog reviews and deletes through the admin API.
+    "src/lib/services/admin-users.ts",
+    "src/app/api/v1/admin/users/**",
+    "src/lib/api/contract/admin.ts",
     "src/components/arrivo/delete-account-dialog.tsx",
     "src/app/account-reset/**",
     "src/app/account-recovery/**",
@@ -599,6 +608,10 @@ export const FEATURE_MAP = [
     "src/lib/storage/**",
     "src/lib/account-lifecycle-locks.ts",
     "src/lib/activity-labels.ts",
+    // The dialog reviews and deletes through the admin API.
+    "src/lib/services/admin-users.ts",
+    "src/app/api/v1/admin/users/**",
+    "src/lib/api/contract/admin.ts",
     "src/components/arrivo/delete-account-dialog.tsx",
     "src/components/arrivo/app-users-list.tsx",
     "src/app/(app)/admin/users/actions.ts",

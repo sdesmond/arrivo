@@ -19,7 +19,6 @@ import {
 import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion";
 import { After, Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
 import { createAdminDeletionFixture, type AdminDeletionFixture } from "../admin-account-deletion-fixture";
 import { createLockGate } from "../role-service-fixture";
 import type { ScenarioFixtureContext, ScenarioTripRecord, ScenarioUserRecord } from "../scenario-fixture";
@@ -118,21 +117,14 @@ Then("deletion records remember the trip, its reservation and its cost", async (
 });
 
 async function reviewDeletionOf(page: Page, scenario: Scenario, username: string) {
-  // The browser drops the rest of a streamed action response once the router has applied it, so its body cannot be
-  // read back afterwards. Fetch the review action here instead and keep the full payload the admin received.
-  let reviewBody: Promise<string> | undefined;
-  await page.route("**/admin/users**", async (route) => {
-    const request = route.request();
-    if (reviewBody || request.method() !== "POST" || request.headers()["next-action"] === undefined) {
-      await route.fallback();
-      return;
-    }
-    const fetched = route.fetch();
-    reviewBody = fetched.then((response) => response.text());
-    const response = await fetched;
-    if (!response.ok()) throw new Error(`Deletion review POST failed with status ${response.status()}.`);
-    await route.fulfill({ response });
-  });
+  // Opening the dialog GETs the review from the API. Keep the full payload the admin received so the scenario can
+  // check it exposes no private detail. Arm before the click: the retry loop below may click more than once.
+  const reviewResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      /\/api\/v1\/admin\/users\/[^/]+\/deletion$/.test(new URL(response.url()).pathname),
+    { timeout: 15_000 }
+  );
   const trigger = page.getByRole("button", { name: `Delete account: ${username}`, exact: true });
   const dialog = page.getByRole("dialog");
   // A click before the page hydrates opens nothing, so retry until the dialog is up.
@@ -140,9 +132,9 @@ async function reviewDeletionOf(page: Page, scenario: Scenario, username: string
     if (!(await dialog.isVisible())) await trigger.click();
     await expect(dialog).toBeVisible({ timeout: 1_500 });
   }).toPass({ timeout: 10_000 });
-  await expect.poll(() => reviewBody !== undefined, { timeout: 15_000 }).toBe(true);
-  scenario.setValue(REVIEW_BODY_KEY, await reviewBody!);
-  await page.unroute("**/admin/users**");
+  const review = await reviewResponse;
+  if (!review.ok()) throw new Error(`Deletion review GET failed with status ${review.status()}.`);
+  scenario.setValue(REVIEW_BODY_KEY, await review.text());
   // An account with no trips has no outcome copy, so the enabled confirm button is what says the review arrived.
   await expect(page.getByRole("dialog").getByRole("button", { name: /^Delete account$/ })).toBeEnabled();
 }
@@ -184,7 +176,11 @@ Then("the review exposes no trip or collaborator detail", async ({ page, scenari
 });
 
 When("I confirm the reviewed deletion", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  // Any status settles the wait: a stale fingerprint is a legitimate 409, and each scenario asserts its own outcome.
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "POST" && candidate.url().includes("/api/v1/admin/users/"),
+    { timeout: 15_000 }
+  );
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /^Delete account$/ })
@@ -197,7 +193,8 @@ When("I confirm deleting my own account after review", async ({ page, scenario }
     .getByRole("dialog")
     .getByRole("button", { name: /^Delete account$/ })
     .click();
-  // Success answers the action POST with signOut's redirect, sent only after the transaction commits.
+  // Success answers the API POST with the sign-out body, sent only after the transaction commits; the dialog then
+  // pushes the redirect it names.
   await page.waitForURL("**/sign-in**", { timeout: 15_000 });
   scenario.signOut();
 });

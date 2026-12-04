@@ -3,16 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as navigation from "next/navigation";
 import { TooltipProvider } from "@/components/ui/tooltip";
-const { changeUserRoleAction, previewAccountDeletionAction, success } = vi.hoisted(() => ({
+const { changeUserRoleAction, api, success } = vi.hoisted(() => ({
   changeUserRoleAction: vi.fn(),
-  previewAccountDeletionAction: vi.fn(),
+  api: vi.fn(),
   success: vi.fn(),
 }));
-vi.mock("@/app/(app)/admin/users/actions", () => ({
-  changeUserRoleAction,
-  previewAccountDeletionAction,
-  deleteAccountAction: vi.fn(),
-}));
+vi.mock("@/app/(app)/admin/users/actions", () => ({ changeUserRoleAction }));
+vi.mock("@/lib/api/client", async (original) => ({ ...(await original<typeof import("@/lib/api/client")>()), api }));
 vi.mock("sonner", () => ({ toast: { success } }));
 import { AppUsersList } from "./app-users-list";
 import type { ChangeUserRoleResult, AppUserSummary } from "@/data/types";
@@ -73,21 +70,21 @@ describe("AppUsersList", () => {
     }
   });
   it("tells the signed-in admin that deleting their own account signs them out", async () => {
-    previewAccountDeletionAction.mockResolvedValue({
-      ok: true,
-      preview: {
-        userId: "self",
-        username: "me",
-        setupComplete: true,
-        transferredTripCount: 0,
-        deletedTripCount: 0,
-        fingerprint: "fingerprint",
-      },
+    api.mockResolvedValue({
+      userId: "self",
+      username: "me",
+      setupComplete: true,
+      transferredTripCount: 0,
+      deletedTripCount: 0,
+      fingerprint: "fingerprint",
     });
     show([{ ...member, id: "self", username: "me" }]);
     await userEvent.setup().click(screen.getByRole("button", { name: "Delete account: me" }));
     expect(await screen.findByText("This is your account. You will be signed out.")).toBeVisible();
-    expect(previewAccountDeletionAction).toHaveBeenCalledWith("self");
+    expect(api).toHaveBeenCalledWith(expect.objectContaining({ path: "/api/v1/admin/users/:id/deletion" }), {
+      params: { id: "self" },
+      body: {},
+    });
   });
   it("keeps the list focusable so focus has somewhere to land once a deleted row is gone", () => {
     show([member]);
@@ -191,7 +188,7 @@ describe("AppUsersList", () => {
     await userEvent.click(screen.getByLabelText("Delete account unavailable: bob"));
     expect(await screen.findByRole("tooltip")).toHaveTextContent("Make another user an admin first.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    expect(previewAccountDeletionAction).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
   it("explains disabled removal on touch without opening confirmation", async () => {
     show([{ ...member, role: "admin", isLastCompletedAdmin: true }]);

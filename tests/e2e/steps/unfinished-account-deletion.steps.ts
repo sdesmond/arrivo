@@ -40,10 +40,15 @@ const readEvents = (scenario: ScenarioFixtureContext) =>
       )
   );
 
-// Opening the dialog is what asks the server for the review; arm the response before the click. A click that lands
-// before the page hydrates opens nothing, so retry until the dialog is up rather than waiting on a POST that never fires.
+// Opening the dialog is what asks the API for the review; arm the response before the click. A click that lands
+// before the page hydrates opens nothing, so retry until the dialog is up rather than waiting on a GET that never fires.
 async function openDeleteReview(page: Page, scenario: ScenarioFixtureContext) {
-  const review = waitForServerActionResponse(page, { pathIncludes: "/admin/users", timeoutMs: 15_000 });
+  const review = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      /\/api\/v1\/admin\/users\/[^/]+\/deletion$/.test(new URL(response.url()).pathname),
+    { timeout: 15_000 }
+  );
   const trigger = page.getByRole("button", { name: `Delete account: ${targetOf(scenario).username}`, exact: true });
   const dialog = page.getByRole("dialog");
   await expect(async () => {
@@ -60,7 +65,7 @@ When("I open the delete review for the account in Users", async ({ page, scenari
 When("I delete the unfinished account in Users", async ({ page, scenario }) => {
   await openDeleteReview(page, scenario);
   await expect(confirmButton(page)).toBeEnabled();
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForServerActionResponse(page, { pathIncludes: "/api/v1/admin/users/" });
   await confirmButton(page).click();
   await response;
 });
