@@ -28,7 +28,7 @@ vi.mock("@/lib/trip-events", () => ({
 }));
 vi.mock("@/lib/invitations", () => ({ publishInvitationChanged: mockInvite }));
 
-import { runAccountDeletionEffects } from "./account-deletion-effects";
+import { runAccountDeletionEffects, STORAGE_CLEANUP_TIMEOUT_MS } from "./account-deletion-effects";
 
 const SUMMARY: DeletedAccountSummary = {
   rescindedInvitations: [{ inviteeId: "user-grace", tripId: "trip-shared" }],
@@ -109,6 +109,36 @@ describe("runAccountDeletionEffects", () => {
 
     expect(mockStorageDel).toHaveBeenCalledTimes(2);
     expect(console.warn).toHaveBeenCalled();
+  });
+
+  it("stops waiting for a cleanup that outlasts the timeout and warns", async () => {
+    vi.useFakeTimers();
+    try {
+      mockStorageDel.mockReturnValue(new Promise(() => undefined));
+      let settled = false;
+      const done = runAccountDeletionEffects(SUMMARY, EVENT).then(() => {
+        settled = true;
+      });
+      await vi.advanceTimersByTimeAsync(STORAGE_CLEANUP_TIMEOUT_MS - 1);
+      expect(settled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+      expect(settled).toBe(true);
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining("storage cleanup"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not warn or hold a timer when cleanup finishes in time", async () => {
+    vi.useFakeTimers();
+    try {
+      await runAccountDeletionEffects(SUMMARY, EVENT);
+      expect(vi.getTimerCount()).toBe(0);
+      expect(console.warn).not.toHaveBeenCalledWith(expect.stringContaining("storage cleanup"));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("survives the storage adapter failing to initialise", async () => {

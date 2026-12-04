@@ -2,6 +2,7 @@ import "server-only";
 import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { db } from "@/db";
 import { authThrottle } from "@/db/schema";
+import type { DbTransaction } from "@/lib/server-action-locks";
 import { normalizeUsername } from "@/lib/username";
 
 // Failed-attempt limits for sign-in, password change and two-factor codes, kept in Postgres so they survive
@@ -129,6 +130,48 @@ export async function checkThrottle(targets: ThrottleTarget[], now = new Date())
   const latestLock = Math.max(0, ...rows.map((throttleRow) => throttleRow.lockedUntil?.getTime() ?? 0));
   if (latestLock <= now.getTime()) return { locked: false };
   return { locked: true, retryAfterSeconds: Math.ceil((latestLock - now.getTime()) / 1000) };
+}
+
+/**
+ * Counts one attempt before its credential is checked, so concurrent attempts are counted before any verifies; the
+ * caller clears the count on success. Each key is locked for update first, which serializes attempts for one key, and
+ * a key that is locked is refused without counting. Pass the caller's transaction as `executor` when one is open, so
+ * the reservation takes no second connection (parallel requests would starve the pool) and shares its lock order. The attempt that exhausts the budget sets the lock but is still
+ * let through, as a wrong final guess would have been.
+ */
+export async function reserveAttempt(
+  targets: ThrottleTarget[],
+  now = new Date(),
+  executor?: DbTransaction
+): Promise<ThrottleStatus> {
+  if (targets.length === 0) return { locked: false };
+
+  const reserve = async (transaction: DbTransaction): Promise<ThrottleStatus> => {
+    const rows: ThrottleRow[] = [];
+    for (const target of targets) {
+      await transaction
+        .insert(authThrottle)
+        .values({ key: target.key, failures: 0, windowStart: now, updatedAt: now })
+        .onConflictDoNothing();
+      const [current] = await transaction
+        .select()
+        .from(authThrottle)
+        .where(eq(authThrottle.key, target.key))
+        .for("update");
+      rows.push(current);
+    }
+
+    const latestLock = Math.max(0, ...rows.map((current) => current.lockedUntil?.getTime() ?? 0));
+    if (latestLock > now.getTime())
+      return { locked: true, retryAfterSeconds: Math.ceil((latestLock - now.getTime()) / 1000) };
+
+    for (const [index, target] of targets.entries()) {
+      const { key, ...next } = applyFailure(rows[index], now, target.policy);
+      await transaction.update(authThrottle).set(next).where(eq(authThrottle.key, key));
+    }
+    return { locked: false };
+  };
+  return executor ? reserve(executor) : db.transaction(reserve);
 }
 
 export async function recordFailure(targets: ThrottleTarget[], now = new Date()): Promise<void> {

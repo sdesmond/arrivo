@@ -9,6 +9,8 @@ import { Given, Then, When } from "../fixtures";
 
 interface AccountSecurityState {
   response?: APIResponse;
+  /** The responses of a burst of parallel requests. */
+  burst?: APIResponse[];
   cookiesBefore: Cookie[];
   /** The trusted device a scenario removes, and who owns it. */
   deviceId?: string;
@@ -217,6 +219,34 @@ When("I change my password through the API to {string}", async ({ page }, newPas
 
 When("I change my password through the API giving the wrong current password", async ({ page }) => {
   state(page).response = await putPassword(page, `${process.env.E2E_PASSWORD!}-wrong`, "changed-pass-1");
+});
+
+// Counting an attempt before its password is checked is what holds a burst to the budget; checking first and
+// recording after let every parallel guess through.
+const BURST_SIZE = 10;
+When("I send ten wrong current passwords at once through the API", async ({ page }) => {
+  const wrongPassword = `${process.env.E2E_PASSWORD!}-wrong`;
+  state(page).burst = await Promise.all(
+    Array.from({ length: BURST_SIZE }, () => putPassword(page, wrongPassword, "changed-pass-1"))
+  );
+});
+
+Then("no more wrong passwords were checked than the failure budget allows", async ({ page }) => {
+  const budget = Number(process.env.AUTH_MAX_FAILURES) || 5;
+  const burst = state(page).burst!;
+  const checked = burst.filter((response) => response.status() === 422).length;
+  expect(checked).toBeGreaterThan(0);
+  expect(checked).toBeLessThanOrEqual(budget);
+});
+
+Then("the rest were refused with code {string}", async ({ page }, code: string) => {
+  const burst = state(page).burst!;
+  const refused = burst.filter((response) => response.status() !== 422);
+  expect(refused.length).toBeGreaterThan(0);
+  for (const response of refused) {
+    expect(response.status()).toBe(429);
+    expect((await response.json()).error.code).toBe(code);
+  }
 });
 
 Then(

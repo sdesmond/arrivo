@@ -62,6 +62,12 @@ Feature: Account security API
     And the response says when to retry
     And my session still works
 
+  Scenario: Parallel wrong current passwords cannot exceed the failure budget
+    Given a signed-in user for the account security API
+    When I send ten wrong current passwords at once through the API
+    Then no more wrong passwords were checked than the failure budget allows
+    And the rest were refused with code "locked_out"
+
   Scenario: A new password that breaks the rules answers 422 with the rules
     Given a signed-in user for the account security API
     When I change my password through the API to "short"

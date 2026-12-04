@@ -571,23 +571,52 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
   summary: MFA code throttle is checked before the transaction and failures recorded after it, so parallel guesses can exceed the attempt budget.
   evidence: Same shape in the removed confirmMfaEnrollment and in changeMfa; fix belongs in auth-throttle design, not this story (unverified severity: medium).
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; `reserveAttempt` (`auth-throttle.ts`) counts each credential attempt under the key's row lock before it is verified, in `confirmMfaEnrollment`, `changePassword`, `withSecondFactor` and `deleteAccount`; a correct attempt clears the count. Tests: `auth-throttle.test.ts`, `account-security.test.ts` ("reserve-then-settle throttling"), `api-account-security.feature` ("Parallel wrong current passwords", mutation-checked: 10 checked without the reservation, at most 5 with it).
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
   summary: A lost confirm response leaves MFA on with recovery codes unrecoverable and no documented recovery path.
   evidence: Confirm ends the session in the same request, so a retry is 401; needs a product decision (regenerate codes after sign-in vs. re-deliverable codes).
+  disposition: 2026-12-03 — deferred by decision: product choice. Current path: sign in (session ended, MFA on) and regenerate through `POST /me/mfa/recovery-codes`; document that in the self-hosting docs when epic 14 fixes the mobile contract.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
   summary: POST /api/v1/me/mfa has no per-account limit beyond the generic API rate limit.
   evidence: Each call writes a pending secret and renders a QR code; the confirm endpoint has the mfa throttle, start does not.
+  disposition: 2026-12-03 — deferred by decision: the generic `api` rate limit bounds it and each call only overwrites one pending secret; add a per-account budget only if abuse shows up.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: Regenerating recovery codes and turning MFA off record no activity event.
   evidence: The old `changeMfa` server action recorded none either, so this is carried over, not new; both are security-relevant and `confirmMfaEnrollment` also records none.
+  disposition: 2026-12-03 — deferred by decision: new activity event types are a public activity-feed change (events, types, docs); take it with epic 12 admin/activity work.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: The `mfa` failure budget checks the throttle before the transaction and records the failure after it, so parallel wrong guesses can pass the check together.
   evidence: Same pattern as `changeMfa`, `confirmMfaEnrollment` and `changePassword`; unverified how many guesses a burst gets (disable serialises on the app lock, regenerate on the version lock). Fix would be a shared change to the throttle helpers.
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; same `reserveAttempt` change; see the entry above.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: The mfa.feature regenerate scenario spends its only seeded recovery code as the factor, so it never tries a second unused old code.
   evidence: `replaceRecoveryCodes` deletes every code for the user and is unchanged here; a seed with two old codes would prove replacement end to end.
+  disposition: 2026-12-03 — deferred by decision: `replaceRecoveryCodes` deletes every row for the user and has its own tests; story 10.8's end-to-end pass may seed two old codes.
 
 - source_plan: epic-account-security-api/story-delete-the-account-through-the-api-plan.md
   summary: Bound account deletion's post-commit storage cleanup so it cannot delay the success response and session cookie expiry indefinitely.
   evidence: The shared cleanup helper awaits storage deletes after the account transaction commits. Both the old profile action and the API wait for that helper before signing out.
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; `runAccountDeletionEffects` stops waiting for stored-file deletes after `STORAGE_CLEANUP_TIMEOUT_MS` (5 s) and logs a warning; the deletes keep running. Shared with admin deletion. Test: `account-deletion-effects.test.ts`.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-refactor-sweep-plan.md`
+  summary: Sibling of 10.6's JSON-only guard: `/me/password`, `/me/mfa/confirm`, `/me/mfa/recovery-codes` and `/me/mfa/disable` do not set `requireJsonBody`.
+  evidence: Setting it changes malformed-JSON answers from 400 `bad_request` to 422 `validation_failed` and stops multipart passing the CSRF check, a public contract change the sweep may not make.
+  disposition: 2026-12-03 — deferred to epic 14 (mobile contracts), which decides error-shape changes together.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-refactor-sweep-plan.md`
+  summary: Sibling of 10.6's stale-version-before-bcrypt check: `changePassword` hashes the new password before the version lock.
+  evidence: Intentional (hash outside the transaction, version checked under the lock) and recorded in story 10.3's design notes; a revoked session costs one wasted hash.
+  disposition: 2026-12-03 — rejected, no change.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-refactor-sweep-plan.md`
+  summary: Sibling of 10.6's route auth coverage: sibling `/me` route tests mock `apiRoute` and do not assert the 401 and enrollment refusals.
+  evidence: Refusal is enforced once in `apiRoute` (`route.test.ts`) and exercised end to end by `api-account-security.feature`; only the delete route test runs the real wrapper.
+  disposition: 2026-12-03 — rejected, no change.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-refactor-sweep-plan.md`
+  summary: Fixed siblings: account-security transactions now use `guarded` (`guardTransactionDeadline`), and `mfa-enrollment.tsx` uses `authRedirectPath`.
+  evidence: Siblings of 10.6's deadline guard and 10.4's lost-session handling.
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`. Tests: `account-security.test.ts` ("request deadline"), `mfa-enrollment.test.tsx`.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-refactor-sweep-plan.md`
+  summary: Post-commit throttle clearing that throws returned a 500 for a change that had committed (story 10.3 deferred it, 10.5 rejected it).
+  evidence: `clearFailures` ran after the transaction in `changePassword`, `confirmMfaEnrollment`, `withSecondFactor` and `deleteAccount`.
+  disposition: 2026-12-03 — completed on `story/10-7-refactor-sweep`; `clearAttempts` logs and continues, and `recordFailure` is no longer called after commit. `endApiSession` failing after commit is left throwing: the version bump already revokes the session and swallowing it would leave the cookie set. Tests: `account-security.test.ts` ("still succeeds when clearing the budget fails").
