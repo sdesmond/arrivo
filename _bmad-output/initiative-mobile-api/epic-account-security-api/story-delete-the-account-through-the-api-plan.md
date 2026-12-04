@@ -3,7 +3,7 @@ title: "Delete the account through the API"
 type: "feature"
 ticket: 6
 created: "2026-12-03"
-status: "built"
+status: done
 baseline_revision: "1789a3717eeb8e4ff064045373c936783fac3169"
 route: "full"
 route_source: "auto"

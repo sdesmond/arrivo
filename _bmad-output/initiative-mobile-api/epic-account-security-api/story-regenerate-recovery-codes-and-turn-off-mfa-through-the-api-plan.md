@@ -3,7 +3,7 @@ title: "Regenerate recovery codes and turn off MFA through the API"
 type: "feature"
 ticket: "5"
 created: "2026-12-03"
-status: "built"
+status: done
 baseline_revision: "3520921ee8a8b90027b1b1ca0ee8a3764138a365"
 route: "full"
 route_source: "auto"

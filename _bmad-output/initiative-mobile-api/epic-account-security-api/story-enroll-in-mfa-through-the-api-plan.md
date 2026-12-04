@@ -3,7 +3,7 @@ title: "Enroll in MFA through the API"
 type: "feature"
 ticket: "4"
 created: "2026-12-03"
-status: "in-review"
+status: done
 baseline_revision: "5fb72cfe3ed1719aa88c0efcf243e43666a6d20e"
 route: "full"
 route_source: "auto"

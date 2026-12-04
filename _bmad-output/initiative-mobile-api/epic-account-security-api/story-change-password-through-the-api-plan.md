@@ -3,7 +3,7 @@ title: "Change password through the API"
 type: "feature"
 ticket: "3"
 created: "2026-12-03"
-status: "built"
+status: done
 baseline_revision: "5f741fbb0825eeb005ef4e5f87b5fcdb0565d390"
 route: "full"
 route_source: "auto"
