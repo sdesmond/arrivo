@@ -42,28 +42,30 @@ A failure is always this envelope:
 
 `fields` appears only for 422 and maps a field path (nested paths joined with `.`, the whole body as `body`) to its messages. `requiredRole` appears only on a 403 for a trip role, naming the role that was needed. `policy` appears only on the 422 for a refused new password and carries the password rules the server applied.
 
-| Status | `code`                        | Meaning                                                                                                                                                   |
-| ------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | `bad_request`                 | Malformed JSON or multipart, a non-object body, a repeated query field, or an `Idempotency-Key` the endpoint does not accept.                             |
-| 401    | `unauthenticated`             | No signed-in session.                                                                                                                                     |
-| 403    | `forbidden`                   | Failed the origin or content-type check, or the caller is a trip member without the needed role (`requiredRole` says which).                              |
-| 403    | `mfa_enrollment_required`     | The session is limited to MFA enrollment, which only `POST /api/v1/me/mfa` and `POST /api/v1/me/mfa/confirm` accept.                                      |
-| 404    | `not_found`                   | The resource does not exist, or belongs to a trip the caller is not a member of. The two are deliberately indistinguishable.                              |
-| 409    | `conflict`                    | The write lost a race or would overwrite newer state: a stale order list, a reused client id with different content, a recently deleted id, a busy retry. |
-| 409    | `confirmation_required`       | The write would destroy content; resend with the confirmation flag the endpoint names.                                                                    |
-| 413    | `payload_too_large`           | The upload is over the endpoint's file limit.                                                                                                             |
-| 422    | `validation_failed`           | A field failed validation; see `fields`.                                                                                                                  |
-| 429    | `rate_limited`                | Too many requests; wait the `Retry-After` seconds.                                                                                                        |
-| 429    | `locked_out`                  | Too many failed attempts on an account credential; wait the `Retry-After` seconds. Unlike `rate_limited` it is not a request budget.                      |
-| 500    | `server_error`                | Unexpected failure. The message is always generic.                                                                                                        |
-| 502    | `upstream_error`              | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                               |
-| 503    | `deadline_exceeded`           | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                             |
-| 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read, so enrollment was not started or confirmed; nothing was changed. Retry shortly.                                  |
-| 503    | `password_policy_unavailable` | The password rules could not be read, so the new password was not judged; nothing was changed. Retry shortly.                                             |
+| Status | `code`                        | Meaning                                                                                                                                                                                       |
+| ------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | `bad_request`                 | Malformed JSON or multipart, a non-object body, a repeated query field, or an `Idempotency-Key` the endpoint does not accept.                                                                 |
+| 401    | `unauthenticated`             | No signed-in session.                                                                                                                                                                         |
+| 403    | `forbidden`                   | Failed the origin or content-type check, the caller is a trip member without the needed role (`requiredRole` says which), or an admin endpoint was called by a non-admin (no `requiredRole`). |
+| 403    | `mfa_enrollment_required`     | The session is limited to MFA enrollment, which only `POST /api/v1/me/mfa` and `POST /api/v1/me/mfa/confirm` accept.                                                                          |
+| 404    | `not_found`                   | The resource does not exist, or belongs to a trip the caller is not a member of. The two are deliberately indistinguishable.                                                                  |
+| 409    | `conflict`                    | The write lost a race or would overwrite newer state: a stale order list, a reused client id with different content, a recently deleted id, a busy retry.                                     |
+| 409    | `confirmation_required`       | The write would destroy content; resend with the confirmation flag the endpoint names.                                                                                                        |
+| 413    | `payload_too_large`           | The upload is over the endpoint's file limit.                                                                                                                                                 |
+| 422    | `validation_failed`           | A field failed validation; see `fields`.                                                                                                                                                      |
+| 429    | `rate_limited`                | Too many requests; wait the `Retry-After` seconds.                                                                                                                                            |
+| 429    | `locked_out`                  | Too many failed attempts on an account credential; wait the `Retry-After` seconds. Unlike `rate_limited` it is not a request budget.                                                          |
+| 500    | `server_error`                | Unexpected failure. The message is always generic.                                                                                                                                            |
+| 502    | `upstream_error`              | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                                                                   |
+| 503    | `deadline_exceeded`           | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                                                                 |
+| 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read, so enrollment was not started or confirmed; nothing was changed. Retry shortly.                                                                      |
+| 503    | `password_policy_unavailable` | The password rules could not be read, so the new password was not judged; nothing was changed. Retry shortly.                                                                                 |
 
 ### Roles
 
 Sharing reads and invitation creation require **manager**; insufficient member roles receive 403 with `"requiredRole": "manager"`. Other trip-scoped writes need the **editor** role or above (`viewer` < `editor` < `manager`). A caller who is not a member gets 404; a viewer gets 403 with `"requiredRole": "editor"`. Access is checked again inside the write's transaction, after the trip lock, so a role removed mid-request still refuses.
+
+**Admin** endpoints sit outside trip roles. The caller's app role is read from the database on every request, and a signed-in caller who is not an admin gets 403 `forbidden` with no `requiredRole`, before anything is read. This is the same check the `/admin` pages make, except those answer 404.
 
 ### Rate limits
 
@@ -1249,3 +1251,13 @@ Editors may update trip metadata and dates with a strict partial JSON body: `nam
 **Dates.** `startDate` and `endDate` are `YYYY-MM-DD` or `null`. Sending only one keeps the other, and a start without an end is a one-day trip. Extending the range adds days, shrinking it removes the days that fall outside, `null` for `startDate` clears the dates and keeps the day rows, and giving a dateless trip dates maps its days onto them (days beyond the new range are removed). Remaining days are renumbered. Metadata and dates in one request commit together, including currency conversion.
 
 **Removed content.** When removed days hold events, notes, checklists or reservations that overlap them, a request without `resolution` writes nothing and returns 409 `confirmation_required`. The error body carries a `confirmation` object (`removedDates`, optional `removedDayLabels`, `events`, optional `reservations`, `noteCount`, `checklistCount`, `eventDocumentCount`, and `reservationDocumentCount` when the overlapping reservations hold files). It is never cached for `Idempotency-Key` replay. To apply, send the same request again with `resolution` and that `confirmation` echoed back unchanged. `delete-events` deletes the events, the overlapping reservations and their documents, and the removed days; `keep-as-unscheduled` moves the events to the unscheduled list with the date they came from and deletes the removed days. Stored files are queued in the same transaction and removed after commit. The ids of deleted reservations, their expenses and documents, and of the notes, checklists and checklist items on removed days, are recorded as deleted, so a late create retry with one returns 409 `conflict`. A `resolution` without a `confirmation` is 422 `validation_failed`. If the trip changed since the preview, so that the confirmation no longer matches, the response is 409 `conflict` and nothing is written; preview again.
+
+## Admin
+
+Endpoints for app admins. A signed-in caller who is not an admin gets 403 `forbidden` with no `requiredRole` (see [Roles](#roles)); a signed-out caller gets 401 `unauthenticated`.
+
+### GET /api/v1/admin/overview/:metric
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `Metric`
+
+Measures one Overview metric now and returns it. No query fields. `metric` is one of `version`, `database`, `storage`, `upload-bytes`, `users`, `admins`, `pending`, `trips`, `documents`, `failed-sign-ins` or `admin-actions`; any other value returns 404 `not_found`. The body is `{ "status": "ok", "value": ..., "checkedAt": "<ISO 8601>" }`, where `value` is a number, a string (`version`), `"Healthy"` (`database`, `storage`) or an array of recent admin actions (`admin-actions`). A measurement that fails is still a 200 with `{ "status": "unavailable", "checkedAt": "<ISO 8601>" }`, never an error and never a zero, so a client keeps the last value it had. `checkedAt` is the real clock at measurement. Nothing is stored and responses are never cached (`Cache-Control: no-store`).
