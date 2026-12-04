@@ -232,12 +232,41 @@ When("I send ten wrong current passwords at once through the API", async ({ page
   );
 });
 
-Then("no more wrong passwords were checked than the failure budget allows", async ({ page }) => {
+/** A wrong body for each credential-checking endpoint: a wrong password, a wrong code, or both. */
+function wrongAttemptBody(path: string): Record<string, unknown> {
+  const wrongPassword = `${process.env.E2E_PASSWORD!}-wrong`;
+  switch (path) {
+    case "/api/v1/me/delete":
+      return { password: wrongPassword, choices: [] };
+    case "/api/v1/me/mfa/confirm":
+      return { code: "000000" };
+    case "/api/v1/me/mfa/recovery-codes":
+    case "/api/v1/me/mfa/disable":
+      return { password: wrongPassword, code: "000000" };
+    default:
+      throw new Error(`No wrong-attempt body for ${path}`);
+  }
+}
+
+When("I send ten wrong attempts at once to {string} through the API", async ({ page }, path: string) => {
+  const body = wrongAttemptBody(path);
+  state(page).burst = await Promise.all(Array.from({ length: BURST_SIZE }, () => post(page, path, body)));
+});
+
+function expectWithinFailureBudget(page: Page) {
   const budget = Number(process.env.AUTH_MAX_FAILURES) || 5;
   const burst = state(page).burst!;
   const checked = burst.filter((response) => response.status() === 422).length;
   expect(checked).toBeGreaterThan(0);
   expect(checked).toBeLessThanOrEqual(budget);
+}
+
+Then("no more wrong passwords were checked than the failure budget allows", async ({ page }) => {
+  expectWithinFailureBudget(page);
+});
+
+Then("no more wrong attempts were checked than the failure budget allows", async ({ page }) => {
+  expectWithinFailureBudget(page);
 });
 
 Then("the rest were refused with code {string}", async ({ page }, code: string) => {

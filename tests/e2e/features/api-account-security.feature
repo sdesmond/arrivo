@@ -68,6 +68,35 @@ Feature: Account security API
     Then no more wrong passwords were checked than the failure budget allows
     And the rest were refused with code "locked_out"
 
+  Scenario: Parallel wrong passwords cannot exceed the account deletion budget
+    Given a signed-in user for the account security API
+    When I send ten wrong attempts at once to "/api/v1/me/delete" through the API
+    Then no more wrong attempts were checked than the failure budget allows
+    And the rest were refused with code "locked_out"
+    And my session still works
+
+  Scenario: Parallel wrong confirmation codes cannot exceed the MFA code budget
+    Given a signed-in user for the account security API
+    When I start MFA setup through the API
+    And I send ten wrong attempts at once to "/api/v1/me/mfa/confirm" through the API
+    Then no more wrong attempts were checked than the failure budget allows
+    And the rest were refused with code "locked_out"
+
+  Scenario: Parallel wrong factors cannot exceed the budget when regenerating recovery codes
+    Given a signed-in user for the account security API
+    And my account has two-factor authentication on
+    When I send ten wrong attempts at once to "/api/v1/me/mfa/recovery-codes" through the API
+    Then no more wrong attempts were checked than the failure budget allows
+    And the rest were refused with code "locked_out"
+
+  Scenario: Parallel wrong factors cannot exceed the budget when turning MFA off
+    Given a signed-in user for the account security API
+    And my account has two-factor authentication on
+    When I send ten wrong attempts at once to "/api/v1/me/mfa/disable" through the API
+    Then no more wrong attempts were checked than the failure budget allows
+    And the rest were refused with code "locked_out"
+    And two-factor authentication is still on for my account
+
   Scenario: A new password that breaks the rules answers 422 with the rules
     Given a signed-in user for the account security API
     When I change my password through the API to "short"
