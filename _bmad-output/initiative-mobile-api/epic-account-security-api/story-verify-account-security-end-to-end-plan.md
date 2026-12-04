@@ -3,7 +3,7 @@ title: "Verify account security end to end"
 type: "chore"
 ticket: 8
 created: "2026-12-03"
-status: "built"
+status: done
 baseline_revision: "9e8fed11399c415379edc0ba74e58279f8d8e566"
 route: "full"
 route_source: "auto"

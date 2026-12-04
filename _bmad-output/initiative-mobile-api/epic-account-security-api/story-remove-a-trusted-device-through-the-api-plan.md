@@ -3,7 +3,7 @@ title: "Remove a trusted device through the API"
 type: "feature"
 ticket: "2"
 created: "2026-12-02"
-status: "built"
+status: done
 baseline_revision: "f600e45bc34b4a4ee4d492b09cf43890f3c53aab"
 route: "full"
 route_source: "auto"
