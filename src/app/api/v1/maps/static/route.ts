@@ -35,7 +35,7 @@ async function fetchTile(url: string, clientSignal: AbortSignal): Promise<Respon
   if (!upstream?.ok || !upstream.body) {
     if (clientSignal.aborted) outcome = "client disconnected";
     console.error("[maps] Map tile request failed:", upstream?.status ?? outcome);
-    throw new ApiError(502, "upstream_error", "Could not load map tile.");
+    throw new ApiError({ status: 502, code: "upstream_error", message: "Could not load map tile." });
   }
   return tileResponse(upstream.body, upstream.headers.get("content-type") ?? "image/jpeg");
 }
@@ -48,7 +48,11 @@ export async function GET(request: Request): Promise<Response> {
     const actor = await requireApiUser();
     assertWithinRateLimit("api", actor.userId);
     if (request.headers.has("idempotency-key"))
-      throw new ApiError(400, "bad_request", "Idempotency-Key is not supported for this endpoint.");
+      throw new ApiError({
+        status: 400,
+        code: "bad_request",
+        message: "Idempotency-Key is not supported for this endpoint.",
+      });
     assertWithinRateLimit("mapboxStatic", actor.userId);
     const query = new URL(request.url).searchParams;
     const { lat, lng } = getStaticMap.body.parse({

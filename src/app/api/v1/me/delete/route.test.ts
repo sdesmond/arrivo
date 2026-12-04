@@ -56,7 +56,7 @@ it.each([
   [401, "unauthenticated", "Sign in to continue."],
   [403, "mfa_enrollment_required", "Enroll in two-factor authentication."],
 ])("refuses session status %i with %s before calling the service", async (status, code, message) => {
-  requireApiUser.mockRejectedValue(new ApiError(status, code, message));
+  requireApiUser.mockRejectedValue(new ApiError({ status, code, message }));
   const response = await POST(request(), context);
   expect(response.status).toBe(status);
   expect((await response.json()).error.code).toBe(code);
@@ -110,9 +110,7 @@ it("translates a lockout to 429 with Retry-After", async () => {
 });
 
 it("round-trips the stale conflict through the real route and API client", async () => {
-  service.mockRejectedValue(
-    new ApiError(409, "conflict", "Trips changed.", undefined, undefined, undefined, undefined, true)
-  );
+  service.mockRejectedValue(new ApiError({ status: 409, code: "conflict", message: "Trips changed.", stale: true }));
   vi.stubGlobal("fetch", () => POST(request(), context));
   try {
     await expect(api(deleteAccount, { params: {}, body: input })).rejects.toMatchObject({

@@ -10,7 +10,7 @@ export const POST = apiRoute(
   {
     ...contract,
     body: contract.body.catch(() => {
-      throw new ApiError(400, "bad_request", "Invalid routing request.");
+      throw new ApiError({ status: 400, code: "bad_request", message: "Invalid routing request." });
     }),
   },
   async ({ actor, params, body }) => {

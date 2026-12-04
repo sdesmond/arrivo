@@ -85,7 +85,7 @@ it.each([
   if (status === 422) expect(payload.error.fields.file).toEqual(["bad type"]);
 });
 it("answers 401 when unauthenticated", async () => {
-  mocks.auth.mockRejectedValue(new ApiError(401, "unauthenticated", "Sign in."));
+  mocks.auth.mockRejectedValue(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await PUT(put(formWith(png())), context)).status).toBe(401);
   expect((await DELETE(del(), context)).status).toBe(401);
   expect(mocks.upload).not.toHaveBeenCalled();

@@ -132,7 +132,7 @@ it("returns 200 unavailable when the provider is unavailable and no route is cac
 });
 
 it("rejects an anonymous read with 401 before any query or routing", async () => {
-  mocks.auth.mockRejectedValue(new ApiError(401, "unauthenticated", "Sign in."));
+  mocks.auth.mockRejectedValue(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   const response = await post();
   expect(response.status).toBe(401);
   expect(await response.json()).toMatchObject({ error: { code: "unauthenticated" } });

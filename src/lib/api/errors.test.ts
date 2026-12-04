@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { ApiError, errorResponse, LockedOutError } from "./errors";
+import { AdminForbiddenError, ApiError, errorResponse, LockedOutError } from "./errors";
 import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import { TripForbiddenError, TripNotFoundError } from "@/lib/services/trip-access";
 import { ConflictError } from "@/lib/services/conflict-error";
@@ -25,9 +25,14 @@ it.each([
   [new RateLimitError(12), 429, "rate_limited"],
   [new LockedOutError("Too many attempts. Try again in 1 minute.", 12), 429, "locked_out"],
   [new RequestDeadlineError(), 503, "deadline_exceeded"],
-  [new ApiError(401, "unauthenticated", "Sign in."), 401, "unauthenticated"],
-  [new ApiError(403, "mfa_enrollment_required", "Enroll MFA."), 403, "mfa_enrollment_required"],
-  [new ApiError(400, "bad_request", "Invalid JSON."), 400, "bad_request"],
+  [new AdminForbiddenError(), 403, "forbidden"],
+  [new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }), 401, "unauthenticated"],
+  [
+    new ApiError({ status: 403, code: "mfa_enrollment_required", message: "Enroll MFA." }),
+    403,
+    "mfa_enrollment_required",
+  ],
+  [new ApiError({ status: 400, code: "bad_request", message: "Invalid JSON." }), 400, "bad_request"],
   [new Error("private SQL"), 500, "server_error"],
 ] as const)("maps %s to no-store status %s code %s without internals", async (error, status, code) => {
   const response = errorResponse(error);
@@ -37,7 +42,7 @@ it.each([
   expect(body.error.code).toBe(code);
   expect(JSON.stringify(body)).not.toContain("private SQL");
   if (status === 429) expect(response.headers.get("retry-after")).toBe("12");
-  if (code === "forbidden") expect(body.error.requiredRole).toBe("editor");
+  if (code === "forbidden" && error instanceof TripForbiddenError) expect(body.error.requiredRole).toBe("editor");
 });
 it("returns validation fields", async () => {
   const parsed = z.object({ isChecked: z.boolean() }).safeParse({ isChecked: "no" });
@@ -76,18 +81,16 @@ it("sends the retry delay of a lockout and its message", async () => {
 
 it("carries the password policy a refused password broke, and omits it otherwise", async () => {
   const refused = await errorResponse(
-    new ApiError(
-      422,
-      "validation_failed",
-      "Too short.",
-      { newPassword: ["Too short."] },
-      undefined,
-      undefined,
-      DEFAULT_PASSWORD_POLICY
-    )
+    new ApiError({
+      status: 422,
+      code: "validation_failed",
+      message: "Too short.",
+      fields: { newPassword: ["Too short."] },
+      policy: DEFAULT_PASSWORD_POLICY,
+    })
   ).json();
   expect(refused.error.policy).toEqual(DEFAULT_PASSWORD_POLICY);
-  const plain = await errorResponse(new ApiError(422, "validation_failed", "Bad.")).json();
+  const plain = await errorResponse(new ApiError({ status: 422, code: "validation_failed", message: "Bad." })).json();
   expect(plain.error).not.toHaveProperty("policy");
 });
 
@@ -106,11 +109,19 @@ it("logs only a sanitized unexpected error name", () => {
 });
 
 it("serializes the stale deletion flag only when set", async () => {
-  const stale = new ApiError(409, "conflict", "Trips changed.", undefined, undefined, undefined, undefined, true);
+  const stale = new ApiError({ status: 409, code: "conflict", message: "Trips changed.", stale: true });
   expect(await errorResponse(stale).json()).toEqual({
     error: { code: "conflict", message: "Trips changed.", stale: true },
   });
   expect(await errorResponse(new ConflictError("Other conflict.")).json()).toEqual({
     error: { code: "conflict", message: "Other conflict." },
   });
+});
+
+it("answers a non-admin with 403 forbidden and no required role", async () => {
+  const response = errorResponse(new AdminForbiddenError());
+  expect(response.status).toBe(403);
+  const body = await response.json();
+  expect(body.error.code).toBe("forbidden");
+  expect(body.error).not.toHaveProperty("requiredRole");
 });

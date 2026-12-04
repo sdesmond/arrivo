@@ -1,11 +1,12 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 import { z } from "zod";
-const { requireApiUser, assertWithinRateLimit } = vi.hoisted(() => ({
+const { requireApiUser, requireApiAdmin, assertWithinRateLimit } = vi.hoisted(() => ({
   requireApiUser: vi.fn(),
+  requireApiAdmin: vi.fn(),
   assertWithinRateLimit: vi.fn(),
 }));
-vi.mock("./auth", () => ({ requireApiUser }));
+vi.mock("./auth", () => ({ requireApiUser, requireApiAdmin }));
 vi.mock("@/lib/rate-limit", async (original) => ({
   ...(await original<typeof import("@/lib/rate-limit")>()),
   assertWithinRateLimit,
@@ -14,7 +15,7 @@ import { apiRoute } from "./route";
 import { defineEndpoint, MULTIPART_OVERHEAD_BYTES } from "./endpoint";
 import nextConfig from "../../../next.config";
 import { MAX_UPLOAD_BYTES } from "@/lib/utils";
-import { ApiError } from "./errors";
+import { AdminForbiddenError, ApiError } from "./errors";
 import { RateLimitError } from "@/lib/rate-limit";
 import { REQUEST_DEADLINE_MS, UPLOAD_DEADLINE_MS, remainingRequestMs } from "@/lib/request-deadline";
 const endpoint = defineEndpoint<{ done: boolean }>()({
@@ -77,6 +78,7 @@ function request(body = '{"isChecked":true}', headers: Record<string, string> = 
 beforeEach(() => {
   vi.clearAllMocks();
   requireApiUser.mockResolvedValue({ userId: "user" });
+  requireApiAdmin.mockResolvedValue(undefined);
 });
 it("authenticates, validates, budgets, and returns no-store data", async () => {
   const response = await route(request(), context);
@@ -107,7 +109,7 @@ it("rejects CSRF before writes and sends no CORS", async () => {
   expect(handler).not.toHaveBeenCalled();
 });
 it("maps auth, limit and unexpected failures", async () => {
-  requireApiUser.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await route(request(), context)).status).toBe(401);
   assertWithinRateLimit.mockImplementationOnce(() => {
     throw new RateLimitError(4);
@@ -123,7 +125,7 @@ it.each([
   [401, "unauthenticated"],
   [403, "mfa_enrollment_required"],
 ] as const)("keeps auth %s %s JSON and no-store", async (status, code) => {
-  requireApiUser.mockRejectedValueOnce(new ApiError(status, code, "Authenticate."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status, code, message: "Authenticate." }));
   const response = await route(request(), context);
   expect(response.status).toBe(status);
   expect(response.headers.get("cache-control")).toBe("no-store");
@@ -174,7 +176,7 @@ it("explicitly rejects a key on a handler that does not support replay", async (
 });
 it("still enforces auth, CSRF and validation before honoring a key", async () => {
   const keyed = { "idempotency-key": "retry-1" };
-  requireApiUser.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await replayRoute(request(undefined, keyed), context)).status).toBe(401);
   expect((await replayRoute(request(undefined, { ...keyed, "sec-fetch-site": "same-site" }), context)).status).toBe(
     403
@@ -254,7 +256,7 @@ it("parses one file part and named fields for a multipart endpoint", async () =>
 it("keeps CSRF, auth and the key rule ahead of the multipart body", async () => {
   expect((await uploadRoute(multipartRequest(undefined, { "sec-fetch-site": "same-site" }), context)).status).toBe(403);
   expect((await uploadRoute(multipartRequest(undefined, { "x-arrivo-client": "" }), context)).status).toBe(403);
-  requireApiUser.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await uploadRoute(multipartRequest(), context)).status).toBe(401);
   const keyed = await uploadRoute(multipartRequest(undefined, { "idempotency-key": "k" }), context);
   expect(keyed.status).toBe(400);
@@ -386,7 +388,7 @@ it("rejects repeated GET keys and invalid queries", async () => {
   expect(handler).not.toHaveBeenCalled();
 });
 it("authenticates and guards GET before spending budget", async () => {
-  requireApiUser.mockRejectedValueOnce(new ApiError(401, "unauthenticated", "Sign in."));
+  requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await getRoute(getRequest(), context)).status).toBe(401);
   expect((await getRoute(getRequest(undefined, { "x-arrivo-client": "" }), context)).status).toBe(403);
   expect(assertWithinRateLimit).not.toHaveBeenCalled();
@@ -433,7 +435,7 @@ it("answers 200 with the payload when If-None-Match does not match", async () =>
   expect(await response.json()).toEqual({ done: true });
 });
 it("keeps errors uncached and unconditional on an ETag route", async () => {
-  handler.mockRejectedValueOnce(new ApiError(404, "not_found", "Not found."));
+  handler.mockRejectedValueOnce(new ApiError({ status: 404, code: "not_found", message: "Not found." }));
   const response = await etagRoute(etagRequest({ "if-none-match": "*" }), context);
   expect(response.status).toBe(404);
   expect(response.headers.get("etag")).toBeNull();
@@ -457,4 +459,23 @@ it("passes allowEnrollment to the authenticator, and defaults it off", async () 
   expect(requireApiUser).toHaveBeenLastCalledWith({ allowEnrollment: true });
   await route(request(), context);
   expect(requireApiUser).toHaveBeenLastCalledWith({ allowEnrollment: undefined });
+});
+
+it("checks the admin guard only on routes that opt in, after the origin check and before the rate limit", async () => {
+  await route(request(), context);
+  expect(requireApiAdmin).not.toHaveBeenCalled();
+  const adminRoute = apiRoute(endpoint, handler, { admin: true });
+  expect((await adminRoute(request(), context)).status).toBe(200);
+  expect(requireApiAdmin).toHaveBeenCalledWith({ userId: "user" });
+  vi.clearAllMocks();
+  requireApiUser.mockResolvedValue({ userId: "user" });
+  requireApiAdmin.mockRejectedValueOnce(new AdminForbiddenError());
+  const refused = await adminRoute(request(), context);
+  expect(refused.status).toBe(403);
+  expect((await refused.json()).error).toEqual({ code: "forbidden", message: "Admin access is required." });
+  expect(assertWithinRateLimit).not.toHaveBeenCalled();
+  expect(handler).not.toHaveBeenCalled();
+  const crossSite = await adminRoute(request(undefined, { "sec-fetch-site": "same-site" }), context);
+  expect(crossSite.status).toBe(403);
+  expect(requireApiAdmin).toHaveBeenCalledTimes(1);
 });

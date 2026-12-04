@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { z } from "zod";
 import type { Actor, IdempotentRequest } from "@/data/types";
 import { MULTIPART_OVERHEAD_BYTES, type Endpoint } from "./endpoint";
-import { requireApiUser } from "./auth";
+import { requireApiAdmin, requireApiUser } from "./auth";
 import { assertWebMutation, assertWebRead } from "./csrf";
 import { ApiError, errorResponse } from "./errors";
 import { concretePath, parseIdempotencyKey } from "./idempotency";
@@ -18,6 +18,8 @@ interface ApiRouteOptions {
   allowEnrollment?: boolean;
   /** Require JSON and report malformed JSON and non-object bodies as body field errors. */
   requireJsonBody?: true;
+  /** Admin-only: a signed-in caller who is not an app admin is refused 403 `forbidden` before anything is read. */
+  admin?: true;
 }
 function matchesEtag(header: string | null, etag: string): boolean {
   if (header === null) return false;
@@ -36,26 +38,33 @@ async function readMultipart(
 ): Promise<{ fields: Record<string, string>; file: File }> {
   const length = Number(request.headers.get("content-length"));
   if (Number.isFinite(length) && length > maxFileBytes + MULTIPART_OVERHEAD_BYTES)
-    throw new ApiError(413, "payload_too_large", "The upload is too large.");
+    throw new ApiError({ status: 413, code: "payload_too_large", message: "The upload is too large." });
   let form: FormData;
   try {
     form = await request.formData();
   } catch {
-    throw new ApiError(400, "bad_request", "Malformed multipart body.");
+    throw new ApiError({ status: 400, code: "bad_request", message: "Malformed multipart body." });
   }
   const fields: Record<string, string> = {};
   let file: File | undefined;
   for (const [name, value] of form.entries()) {
     if (typeof value === "string") {
-      if (name === "file" || name in fields) throw new ApiError(400, "bad_request", "Repeated or misplaced field.");
+      if (name === "file" || name in fields)
+        throw new ApiError({ status: 400, code: "bad_request", message: "Repeated or misplaced field." });
       fields[name] = value;
     } else {
-      if (name !== "file" || file) throw new ApiError(400, "bad_request", "Expected one file part named file.");
+      if (name !== "file" || file)
+        throw new ApiError({ status: 400, code: "bad_request", message: "Expected one file part named file." });
       file = value;
     }
   }
   if (!file)
-    throw new ApiError(422, "validation_failed", "Check the submitted fields.", { file: ["A file is required."] });
+    throw new ApiError({
+      status: 422,
+      code: "validation_failed",
+      message: "Check the submitted fields.",
+      fields: { file: ["A file is required."] },
+    });
   return { fields, file };
 }
 export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodType>(
@@ -72,8 +81,13 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
 ) {
   function invalidJson(message: string): ApiError {
     return options.requireJsonBody
-      ? new ApiError(422, "validation_failed", "Check the submitted fields.", { body: [message] })
-      : new ApiError(400, "bad_request", message);
+      ? new ApiError({
+          status: 422,
+          code: "validation_failed",
+          message: "Check the submitted fields.",
+          fields: { body: [message] },
+        })
+      : new ApiError({ status: 400, code: "bad_request", message });
   }
 
   const budgetMs = endpoint.multipart ? UPLOAD_DEADLINE_MS : REQUEST_DEADLINE_MS;
@@ -84,17 +98,23 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
       const actor = await requireApiUser({ allowEnrollment: options.allowEnrollment });
       if (endpoint.method === "GET") assertWebRead(request);
       else assertWebMutation(request, !options.requireJsonBody);
+      if (options.admin) await requireApiAdmin(actor);
       assertWithinRateLimit("api", actor.userId);
       const header = request.headers.get("idempotency-key");
       if (header !== null && (endpoint.method === "GET" || !options.idempotent))
-        throw new ApiError(400, "bad_request", "Idempotency-Key is not supported for this endpoint.");
+        throw new ApiError({
+          status: 400,
+          code: "bad_request",
+          message: "Idempotency-Key is not supported for this endpoint.",
+        });
       const params = endpoint.params.parse((await context.params) ?? {});
       let file: File | undefined;
       let raw: unknown;
       if (endpoint.method === "GET") {
         const fields: Record<string, string> = Object.create(null);
         for (const [name, value] of new URL(request.url).searchParams) {
-          if (Object.hasOwn(fields, name)) throw new ApiError(400, "bad_request", "Repeated query field.");
+          if (Object.hasOwn(fields, name))
+            throw new ApiError({ status: 400, code: "bad_request", message: "Repeated query field." });
           fields[name] = value;
         }
         raw = fields;

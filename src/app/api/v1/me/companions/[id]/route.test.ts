@@ -48,7 +48,7 @@ it("returns 404 for a foreign PATCH and quiet 204 for a foreign DELETE", async (
   expect(remove).toHaveBeenCalledWith(actor, id, {}, { key: "retry", method: "DELETE", path });
 });
 it.each(["PATCH", "DELETE"] as const)("rejects unauthenticated %s", async (method) => {
-  auth.mockRejectedValue(new ApiError(401, "unauthenticated", "Sign in."));
+  auth.mockRejectedValue(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await item(method)).status).toBe(401);
   expect(update).not.toHaveBeenCalled();
   expect(remove).not.toHaveBeenCalled();

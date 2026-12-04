@@ -48,7 +48,7 @@ it("reports invalid fields without writing", async () => {
   expect(create).not.toHaveBeenCalled();
 });
 it("rejects unauthenticated requests before writing", async () => {
-  auth.mockRejectedValue(new ApiError(401, "unauthenticated", "Sign in."));
+  auth.mockRejectedValue(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
   expect((await post()).status).toBe(401);
   expect(create).not.toHaveBeenCalled();
 });

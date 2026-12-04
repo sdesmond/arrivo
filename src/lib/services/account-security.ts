@@ -64,7 +64,7 @@ export async function signOutEverywhere(actor: Actor): Promise<SessionEnded> {
     await bumpSessionVersion(actor.userId, transaction);
     return true;
   });
-  if (!current) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+  if (!current) throw new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
   return endApiSession(`/sign-in?notice=${SignInNotice.SignedOutEverywhere}`);
 }
 
@@ -78,7 +78,7 @@ export async function removeTrustedDevice(actor: Actor, deviceId: string): Promi
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) return null;
     return forgetTrustedDevice(actor.userId, deviceId, cookieJar.get(DEVICE_COOKIE)?.value, transaction);
   });
-  if (!outcome) throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+  if (!outcome) throw new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
   if (!outcome.wasCurrent) return null;
   cookieJar.delete(DEVICE_COOKIE);
   return endApiSession("/sign-in");
@@ -108,7 +108,7 @@ async function clearAttempts(targets: ThrottleTarget[]): Promise<void> {
 }
 
 function fieldRefusal(field: string, message: string, policy?: PasswordPolicy): ApiError {
-  return new ApiError(422, "validation_failed", message, { [field]: [message] }, undefined, undefined, policy);
+  return new ApiError({ status: 422, code: "validation_failed", message, fields: { [field]: [message] }, policy });
 }
 
 /**
@@ -142,16 +142,12 @@ export async function deleteAccount(
         "You're the only admin with a finished account. Make another account an admin before deleting yours."
       );
     }
-    throw new ApiError(
-      409,
-      "conflict",
-      "Your shared trips changed. Review them and try again.",
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      true
-    );
+    throw new ApiError({
+      status: 409,
+      code: "conflict",
+      message: "Your shared trips changed. Review them and try again.",
+      stale: true,
+    });
   }
 
   await runAccountDeletionEffects(result.summary, {
@@ -181,7 +177,11 @@ export async function changePassword(
   try {
     policy = await readPasswordPolicy(db);
   } catch {
-    throw new ApiError(503, "password_policy_unavailable", PASSWORD_POLICY_UNAVAILABLE_ERROR);
+    throw new ApiError({
+      status: 503,
+      code: "password_policy_unavailable",
+      message: PASSWORD_POLICY_UNAVAILABLE_ERROR,
+    });
   }
   const policyError = validatePasswordAgainstPolicy(newPassword, policy);
   if (policyError) throw fieldRefusal("newPassword", policyError, policy);
@@ -210,7 +210,8 @@ export async function changePassword(
       and ${credentialAuthorizations.consumedAt} is null and ${credentialAuthorizations.invalidatedAt} is null`);
     return { status: "changed" as const, username: updated.username };
   });
-  if (outcome.status === "revoked") throw new ApiError(401, "unauthenticated", "Sign in to continue.");
+  if (outcome.status === "revoked")
+    throw new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
   if (outcome.status === "no-password") throw fieldRefusal("currentPassword", NO_PASSWORD_SET);
   if (outcome.status === "wrong-password") throw fieldRefusal("currentPassword", WRONG_CURRENT_PASSWORD);
   await clearAttempts(throttleTargets);
@@ -229,7 +230,7 @@ const WRONG_CODE = "That code didn't work. Check your authenticator app and try 
 const RESTART_SETUP = "Start two-factor setup again.";
 
 function revokedSession(): ApiError {
-  return new ApiError(401, "unauthenticated", "Sign in to continue.");
+  return new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
 }
 
 async function assertMfaPolicyReadable(
@@ -239,7 +240,7 @@ async function assertMfaPolicyReadable(
   try {
     await readMfaPolicy(transaction, userId);
   } catch {
-    throw new ApiError(503, "mfa_policy_unavailable", "Two-factor policy is unavailable.");
+    throw new ApiError({ status: 503, code: "mfa_policy_unavailable", message: "Two-factor policy is unavailable." });
   }
 }
 
@@ -384,7 +385,11 @@ async function withSecondFactor<Result>(
       try {
         required = (await readMfaPolicy(transaction, actor.userId)).required;
       } catch {
-        throw new ApiError(503, "mfa_policy_unavailable", "Two-factor policy is unavailable.");
+        throw new ApiError({
+          status: 503,
+          code: "mfa_policy_unavailable",
+          message: "Two-factor policy is unavailable.",
+        });
       }
       if (required) throw new ConflictError(MFA_REQUIRED);
     }

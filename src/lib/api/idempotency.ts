@@ -31,8 +31,11 @@ export function parseIdempotencyKey(header: string | null): string | undefined {
   if (header === null) return undefined;
   const key = header.trim();
   if (key.length === 0 || key.length > IDEMPOTENCY_KEY_MAX) {
-    throw new ApiError(422, "validation_failed", "Check the submitted fields.", {
-      "Idempotency-Key": [`Must be 1 to ${IDEMPOTENCY_KEY_MAX} characters.`],
+    throw new ApiError({
+      status: 422,
+      code: "validation_failed",
+      message: "Check the submitted fields.",
+      fields: { "Idempotency-Key": [`Must be 1 to ${IDEMPOTENCY_KEY_MAX} characters.`] },
     });
   }
   return key;

@@ -7,20 +7,42 @@ import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 import { RateLimitError } from "@/lib/rate-limit";
 import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
 import { UploadInvalidError, UploadTooLargeError } from "@/lib/upload-policy";
+export interface ApiErrorOptions {
+  status: number;
+  code: string;
+  message: string;
+  fields?: Record<string, string[]>;
+  requiredRole?: CollaboratorRole;
+  confirmation?: unknown;
+  /** The rules a refused password broke, so a client can redraw its checklist. */
+  policy?: PasswordPolicy;
+  stale?: true;
+}
 export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: string,
-    message: string,
-    readonly fields?: Record<string, string[]>,
-    readonly requiredRole?: CollaboratorRole,
-    readonly confirmation?: unknown,
-    /** The rules a refused password broke, so a client can redraw its checklist. */
-    readonly policy?: PasswordPolicy,
-    readonly stale?: true
-  ) {
+  readonly status: number;
+  readonly code: string;
+  readonly fields?: Record<string, string[]>;
+  readonly requiredRole?: CollaboratorRole;
+  readonly confirmation?: unknown;
+  readonly policy?: PasswordPolicy;
+  readonly stale?: true;
+  constructor({ status, code, message, fields, requiredRole, confirmation, policy, stale }: ApiErrorOptions) {
     super(message);
     this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.fields = fields;
+    this.requiredRole = requiredRole;
+    this.confirmation = confirmation;
+    this.policy = policy;
+    this.stale = stale;
+  }
+}
+/** A signed-in caller without the app admin role: 403 `forbidden`, with no `requiredRole` (that names a trip role). */
+export class AdminForbiddenError extends Error {
+  constructor(message = "Admin access is required.") {
+    super(message);
+    this.name = "AdminForbiddenError";
   }
 }
 /** An account lockout (too many failed attempts): 429 `locked_out`, unlike `rate_limited`, which is a request budget. */
@@ -37,23 +59,44 @@ export function errorResponse(error: unknown): Response {
   let failure: ApiError;
   let retryAfter: number | undefined;
   if (error instanceof ApiError) failure = error;
-  else if (error instanceof TripNotFoundError) failure = new ApiError(404, "not_found", error.message);
-  else if (error instanceof ConflictError) failure = new ApiError(409, "conflict", error.message);
+  else if (error instanceof TripNotFoundError)
+    failure = new ApiError({ status: 404, code: "not_found", message: error.message });
+  else if (error instanceof ConflictError)
+    failure = new ApiError({ status: 409, code: "conflict", message: error.message });
   else if (error instanceof ConfirmationRequiredError)
-    failure = new ApiError(409, "confirmation_required", error.message, undefined, undefined, error.confirmation);
+    failure = new ApiError({
+      status: 409,
+      code: "confirmation_required",
+      message: error.message,
+      confirmation: error.confirmation,
+    });
   else if (error instanceof ValidationFailedError)
-    failure = new ApiError(422, "validation_failed", error.message, error.fields);
-  else if (error instanceof UploadTooLargeError) failure = new ApiError(413, "payload_too_large", error.message);
+    failure = new ApiError({ status: 422, code: "validation_failed", message: error.message, fields: error.fields });
+  else if (error instanceof UploadTooLargeError)
+    failure = new ApiError({ status: 413, code: "payload_too_large", message: error.message });
   else if (error instanceof UploadInvalidError)
-    failure = new ApiError(422, "validation_failed", error.message, { file: [error.message] });
+    failure = new ApiError({
+      status: 422,
+      code: "validation_failed",
+      message: error.message,
+      fields: { file: [error.message] },
+    });
   else if (error instanceof TripForbiddenError)
-    failure = new ApiError(403, "forbidden", error.message, undefined, error.requiredRole);
-  else if (error instanceof RequestDeadlineError) failure = new ApiError(503, "deadline_exceeded", error.message);
+    failure = new ApiError({
+      status: 403,
+      code: "forbidden",
+      message: error.message,
+      requiredRole: error.requiredRole,
+    });
+  else if (error instanceof AdminForbiddenError)
+    failure = new ApiError({ status: 403, code: "forbidden", message: error.message });
+  else if (error instanceof RequestDeadlineError)
+    failure = new ApiError({ status: 503, code: "deadline_exceeded", message: error.message });
   else if (error instanceof RateLimitError) {
-    failure = new ApiError(429, "rate_limited", error.message);
+    failure = new ApiError({ status: 429, code: "rate_limited", message: error.message });
     retryAfter = error.retryAfterSeconds;
   } else if (error instanceof LockedOutError) {
-    failure = new ApiError(429, "locked_out", error.message);
+    failure = new ApiError({ status: 429, code: "locked_out", message: error.message });
     retryAfter = error.retryAfterSeconds;
   } else if (error instanceof z.ZodError) {
     const fields: Record<string, string[]> = {};
@@ -61,7 +104,7 @@ export function errorResponse(error: unknown): Response {
       const field = issue.path.join(".") || "body";
       (fields[field] ??= []).push(issue.message);
     }
-    failure = new ApiError(422, "validation_failed", "Check the submitted fields.", fields);
+    failure = new ApiError({ status: 422, code: "validation_failed", message: "Check the submitted fields.", fields });
   } else {
     const knownNames = [
       "Error",
@@ -76,7 +119,7 @@ export function errorResponse(error: unknown): Response {
     const errorName =
       error instanceof Error ? (knownNames.includes(error.name) ? error.name : "Error") : "UnknownError";
     console.error("[api] Unexpected error:", errorName);
-    failure = new ApiError(500, "server_error", "Something went wrong. Try again.");
+    failure = new ApiError({ status: 500, code: "server_error", message: "Something went wrong. Try again." });
   }
   return Response.json(
     {

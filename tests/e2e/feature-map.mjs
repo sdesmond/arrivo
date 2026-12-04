@@ -423,6 +423,17 @@ export const FEATURE_MAP = [
     "tests/e2e/activity-seed.ts",
     "src/app/(app)/admin/overview/**",
     "src/app/(app)/admin/page.tsx",
+    // The Overview refreshes each metric through the admin API.
+    "src/app/api/v1/admin/**",
+    "src/lib/api/contract/admin.ts",
+    "src/lib/services/admin-overview.ts",
+  ]),
+  entry("api-admin", [
+    "src/app/api/v1/admin/**",
+    "src/lib/api/contract/admin.ts",
+    "src/lib/services/admin-overview.ts",
+    "tests/e2e/anonymous-api.ts",
+    "tests/e2e/steps/api-admin.steps.ts",
   ]),
   entry("app-users", [
     "src/components/arrivo/app-users-list.tsx",
