@@ -45,6 +45,20 @@ export class AdminForbiddenError extends Error {
     this.name = "AdminForbiddenError";
   }
 }
+/**
+ * An admin operation the store could not start: the app is not set up yet (`app-unavailable`, 503 `app_unavailable`) or
+ * it was busy (`retry`, 503 `retry_later`). Nothing was changed either way. Shared by every admin endpoint.
+ */
+export class AdminUnavailableError extends Error {
+  constructor(readonly reason: "app-unavailable" | "retry") {
+    super(
+      reason === "app-unavailable"
+        ? "Arrivo isn't set up yet. Nothing was changed."
+        : "Arrivo was busy. Nothing was changed. Try again."
+    );
+    this.name = "AdminUnavailableError";
+  }
+}
 /** An account lockout (too many failed attempts): 429 `locked_out`, unlike `rate_limited`, which is a request budget. */
 export class LockedOutError extends Error {
   constructor(
@@ -90,6 +104,12 @@ export function errorResponse(error: unknown): Response {
     });
   else if (error instanceof AdminForbiddenError)
     failure = new ApiError({ status: 403, code: "forbidden", message: error.message });
+  else if (error instanceof AdminUnavailableError)
+    failure = new ApiError({
+      status: 503,
+      code: error.reason === "app-unavailable" ? "app_unavailable" : "retry_later",
+      message: error.message,
+    });
   else if (error instanceof RequestDeadlineError)
     failure = new ApiError({ status: 503, code: "deadline_exceeded", message: error.message });
   else if (error instanceof RateLimitError) {
