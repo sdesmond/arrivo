@@ -149,3 +149,55 @@ Feature: Account security API
     And a follow-up API call is unauthenticated
     And the session I had before is refused by the API
     And the account is gone with one deletion event
+
+  Scenario: Every account security flow works in sequence on one account
+    Given a signed-in user for the account security API
+    When I start MFA setup through the API
+    And I confirm MFA setup through the API with the current code
+    Then the account security API answered 200 with ten recovery codes and the mfa-enabled notice
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+    When I sign in with my password
+    And I enter the next code from my authenticator app
+    Then I should be redirected to the trips page
+    When I note my current session
+    And I regenerate my recovery codes through the API with a recovery code
+    Then the account security API answered 200 with ten new recovery codes
+    And my session still works
+    Given I have another trusted browser
+    When I remove that device through the API
+    Then the account security API answered 204 with no body
+    And that trusted device is gone
+    And my session still works
+    When I turn off MFA through the API with my password and a recovery code
+    Then the account security API answered 200 signed out to "/sign-in?notice=mfa-disabled"
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+    When I sign in with my password
+    Then I should be redirected to the trips page
+    When I note my current session
+    And I change my password through the API to "changed-pass-1"
+    Then the account security API answered 200 with a sign-in redirect and the password-changed notice
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+    When I sign in with the password "changed-pass-1"
+    Then I should be redirected to the trips page
+    When I note my current session
+    And I sign out everywhere through the API
+    Then the account security API answered 200 with a sign-in redirect and the signed-out-everywhere notice
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+    When I sign in with the password "changed-pass-1"
+    Then I should be redirected to the trips page
+    When I note my current session
+    And I delete my account through the API with the password "changed-pass-1"
+    Then the account security API answered 200 with a sign-in redirect
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+    And the account is gone with one deletion event
+    And reloading the page lands on the sign-in page
