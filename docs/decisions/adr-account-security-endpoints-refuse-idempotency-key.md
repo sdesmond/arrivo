@@ -1,0 +1,5 @@
+# Account security endpoints refuse Idempotency-Key
+
+Date: 2026-12-04. Status: accepted (decided 2026-12-02, epic 10).
+
+None of the group C account security endpoints (`/api/v1/me/sessions`, `/me/devices/:id`, `/me/password`, `/me/mfa`, `/me/mfa/confirm`, `/me/mfa/recovery-codes`, `/me/mfa/disable`, `/me/delete`) accepts `Idempotency-Key`. Like every endpoint that does not say **yes**, they answer 400 `bad_request` when it is sent. The epic records two reasons. First, the session-ending calls revoke the session, so a retry is a plain 401 before any replay could matter. Second, replaying regenerate or confirm would mean storing their response, the plaintext recovery codes, in `idempotency_keys`, outside the hashing those codes get everywhere else. Accepted consequence: MFA enrollment confirm returns the recovery codes once, in the same response that ends the session, and nothing later can fetch them. A client that loses that response signs in with its authenticator and regenerates the codes. Source: epic file `epic-account-security-api.md` (Decision 2026-12-02), plan `story-enroll-in-mfa-through-the-api-plan.md` (Design Notes), commit `f4d6d79c`.
