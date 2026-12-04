@@ -9,12 +9,21 @@ const { preview, remove, success, info } = vi.hoisted(() => ({
   info: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { success, info } }));
-vi.mock("@/app/(app)/admin/users/actions", () => ({
-  previewAccountDeletionAction: preview,
-  deleteAccountAction: remove,
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: (endpoint: { path: string }, input: { params: { id: string }; body: { fingerprint?: string } }) =>
+    endpoint.path.endsWith("/deletion") ? preview(input.params.id) : remove(input.params.id, input.body.fingerprint),
 }));
 import { DeleteAccountDialog } from "./delete-account-dialog";
 import type { AdminDeletionPreview } from "@/data/types";
+import { ApiClientError } from "@/lib/api/client";
+
+function refusal(status: number, code: string, stale?: true) {
+  return new ApiClientError(status, code, "Refused.", undefined, undefined, undefined, undefined, stale);
+}
+const STALE = () => refusal(409, "conflict", true);
+const LAST_ADMIN = () => refusal(409, "conflict");
+const FORBIDDEN = () => refusal(403, "forbidden");
 
 const PREVIEW: AdminDeletionPreview = {
   userId: "target",
@@ -30,8 +39,8 @@ describe("DeleteAccountDialog", () => {
   beforeEach(() => {
     vi.resetAllMocks();
     vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh });
-    preview.mockResolvedValue({ ok: true, preview: PREVIEW });
-    remove.mockResolvedValue({ ok: true, userId: "target", username: "pat" });
+    preview.mockResolvedValue(PREVIEW);
+    remove.mockResolvedValue({ userId: "target", username: "pat" });
   });
   afterEach(() => {
     cleanup();
@@ -68,7 +77,7 @@ describe("DeleteAccountDialog", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus());
     expect(submit()).toBeDisabled();
     expect(remove).not.toHaveBeenCalled();
-    await act(async () => finish({ ok: true, preview: PREVIEW }));
+    await act(async () => finish(PREVIEW));
   });
 
   it("shows aggregate outcomes only and enables deletion once reviewed", async () => {
@@ -79,11 +88,11 @@ describe("DeleteAccountDialog", () => {
     expect(submit()).toBeEnabled();
     expect(screen.getByRole("status")).toHaveTextContent("2 trips will pass");
     expect(screen.getByRole("dialog")).not.toHaveTextContent("first-fingerprint");
-    expect(preview).toHaveBeenCalledWith("target");
+    expect(preview).toHaveBeenCalledExactlyOnceWith("target");
   });
 
   it("adds no trip copy when the account owns no trips", async () => {
-    preview.mockResolvedValue({ ok: true, preview: { ...PREVIEW, transferredTripCount: 0, deletedTripCount: 0 } });
+    preview.mockResolvedValue({ ...PREVIEW, transferredTripCount: 0, deletedTripCount: 0 });
     await open();
 
     await waitFor(() => expect(submit()).toBeEnabled());
@@ -93,7 +102,7 @@ describe("DeleteAccountDialog", () => {
   });
 
   it("describes a pending account without trip detail it cannot have", async () => {
-    preview.mockResolvedValue({ ok: true, preview: { ...PREVIEW, setupComplete: false } });
+    preview.mockResolvedValue({ ...PREVIEW, setupComplete: false });
     await open({ setupComplete: false });
 
     expect(screen.getByRole("dialog", { name: "Delete unfinished account" })).toBeVisible();
@@ -104,7 +113,7 @@ describe("DeleteAccountDialog", () => {
     ["a pending row whose account has since completed setup", false, true],
     ["a completed row whose account is somehow unfinished", true, false],
   ])("refreshes instead of reviewing %s", async (_label, rowSetupComplete, previewSetupComplete) => {
-    preview.mockResolvedValue({ ok: true, preview: { ...PREVIEW, setupComplete: previewSetupComplete } });
+    preview.mockResolvedValue({ ...PREVIEW, setupComplete: previewSetupComplete });
     await open({ setupComplete: rowSetupComplete });
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
@@ -113,7 +122,8 @@ describe("DeleteAccountDialog", () => {
   });
 
   it("refreshes instead of renewing the review when the account changed state after review", async () => {
-    remove.mockResolvedValueOnce({ ok: false, reason: "changed", preview: { ...PREVIEW, setupComplete: false } });
+    remove.mockRejectedValueOnce(STALE());
+    preview.mockResolvedValueOnce(PREVIEW).mockResolvedValueOnce({ ...PREVIEW, setupComplete: false });
     const user = await open();
     await screen.findByText(/2 trips/);
 
@@ -163,7 +173,7 @@ describe("DeleteAccountDialog", () => {
   });
 
   it("uses the unfinished wording for a pending account", async () => {
-    preview.mockResolvedValue({ ok: true, preview: { ...PREVIEW, setupComplete: false } });
+    preview.mockResolvedValue({ ...PREVIEW, setupComplete: false });
     const user = await open({ setupComplete: false });
     await screen.findByText(/2 trips/);
 
@@ -187,10 +197,12 @@ describe("DeleteAccountDialog", () => {
   });
 
   it("shows the new outcome and needs a second confirmation when outcomes changed", async () => {
-    remove.mockResolvedValueOnce({
-      ok: false,
-      reason: "changed",
-      preview: { ...PREVIEW, transferredTripCount: 1, deletedTripCount: 2, fingerprint: "second-fingerprint" },
+    remove.mockRejectedValueOnce(STALE());
+    preview.mockResolvedValueOnce(PREVIEW).mockResolvedValueOnce({
+      ...PREVIEW,
+      transferredTripCount: 1,
+      deletedTripCount: 2,
+      fingerprint: "second-fingerprint",
     });
     const user = await open();
     await screen.findByText(/2 trips/);
@@ -222,15 +234,14 @@ describe("DeleteAccountDialog", () => {
 
     expect(screen.getByRole("dialog")).toBeVisible();
     expect(remove).toHaveBeenCalledOnce();
-    await act(async () => finish({ ok: true, userId: "target", username: "pat" }));
+    await act(async () => finish({ userId: "target", username: "pat" }));
   });
 
   it.each([
-    ["forbidden", "Admin access changed"],
-    ["last-admin", "only finished admin"],
-    ["changed", "Account changed"],
-  ])("refreshes Users without claiming success when deleting returns %s", async (reason, text) => {
-    remove.mockResolvedValue({ ok: false, reason });
+    ["403 forbidden", FORBIDDEN, "Admin access changed"],
+    ["a non-stale 409 (last admin)", LAST_ADMIN, "only finished admin"],
+  ])("refreshes Users without claiming success when deleting returns %s", async (_label, failure, text) => {
+    remove.mockRejectedValue(failure());
     const user = await open();
     await screen.findByText(/2 trips/);
 
@@ -241,26 +252,65 @@ describe("DeleteAccountDialog", () => {
     expect(success).not.toHaveBeenCalled();
   });
 
-  it.each(["retry", "app-unavailable"])(
-    "keeps the dialog open with an error when deleting returns %s",
-    async (reason) => {
-      remove.mockResolvedValue({ ok: false, reason });
-      const user = await open();
-      await screen.findByText(/2 trips/);
+  it("refreshes Users when a stale delete cannot re-read the new outcome", async () => {
+    remove.mockRejectedValue(STALE());
+    preview.mockResolvedValueOnce(PREVIEW).mockRejectedValueOnce(STALE());
+    const user = await open();
+    await screen.findByText(/2 trips/);
 
-      await user.click(submit());
+    await user.click(submit());
 
-      expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't delete the account. Try again.");
-      expect(refresh).not.toHaveBeenCalled();
-      await waitFor(() => expect(submit()).toBeEnabled());
-      await user.click(await screen.findByRole("button", { name: "Cancel" }));
-      await user.click(await screen.findByRole("button", { name: "Delete account: pat" }));
-      expect(screen.queryByText("Couldn't delete the account. Try again.")).not.toBeInTheDocument();
-    }
-  );
+    await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
+    expect(info).toHaveBeenCalledWith(expect.stringContaining("Account changed"));
+  });
+
+  it("sends a signed-out admin to the sign-in page instead of refreshing", async () => {
+    remove.mockRejectedValue(refusal(401, "unauthenticated"));
+    const push = vi.fn();
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh, push });
+    const user = await open();
+    await screen.findByText(/2 trips/);
+
+    await user.click(submit());
+
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/sign-in"));
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("follows the sign-out answer when the admin deleted their own account", async () => {
+    remove.mockResolvedValue({ signedOut: true, redirectTo: "/sign-in" });
+    const push = vi.fn();
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh, push });
+    const user = await open({ isCurrentUser: true });
+    await screen.findByText(/2 trips/);
+
+    await user.click(submit());
+
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/sign-in"));
+    expect(refresh).not.toHaveBeenCalled();
+    expect(remove).toHaveBeenCalledWith("target", "first-fingerprint");
+  });
+
+  it.each([
+    ["app_unavailable", () => refusal(503, "app_unavailable")],
+    ["retry_later", () => refusal(503, "retry_later")],
+  ])("keeps the dialog open with an error when deleting returns %s", async (_code, failure) => {
+    remove.mockRejectedValue(failure());
+    const user = await open();
+    await screen.findByText(/2 trips/);
+
+    await user.click(submit());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't delete the account. Try again.");
+    expect(refresh).not.toHaveBeenCalled();
+    await waitFor(() => expect(submit()).toBeEnabled());
+    await user.click(await screen.findByRole("button", { name: "Cancel" }));
+    await user.click(await screen.findByRole("button", { name: "Delete account: pat" }));
+    expect(screen.queryByText("Couldn't delete the account. Try again.")).not.toBeInTheDocument();
+  });
 
   it("refreshes Users and asks for review when the delete response is lost", async () => {
-    remove.mockRejectedValue(new Error("lost"));
+    remove.mockRejectedValue(new ApiClientError(0, "network_error", "Could not reach the server."));
     const user = await open();
     await screen.findByText(/2 trips/);
 
@@ -271,8 +321,12 @@ describe("DeleteAccountDialog", () => {
     expect(success).not.toHaveBeenCalled();
   });
 
-  it.each(["forbidden", "last-admin", "changed"])("closes and refreshes when the review returns %s", async (reason) => {
-    preview.mockResolvedValue({ ok: false, reason });
+  it.each([
+    ["forbidden", FORBIDDEN],
+    ["last-admin", LAST_ADMIN],
+    ["changed", STALE],
+  ])("closes and refreshes when the review returns %s", async (_label, failure) => {
+    preview.mockRejectedValue(failure());
     await open();
 
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
@@ -281,7 +335,8 @@ describe("DeleteAccountDialog", () => {
   });
 
   it.each([
-    ["a retryable refusal", () => preview.mockResolvedValue({ ok: false, reason: "retry" })],
+    ["a retryable refusal", () => preview.mockRejectedValue(refusal(503, "retry_later"))],
+    ["an unready app", () => preview.mockRejectedValue(refusal(503, "app_unavailable"))],
     ["a thrown error", () => preview.mockRejectedValue(new Error("down"))],
   ])("offers Try again, never deletion, when the review fails with %s", async (_label, arrange) => {
     arrange();
@@ -289,20 +344,43 @@ describe("DeleteAccountDialog", () => {
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't check what deleting this account changes.");
     expect(submit()).toBeDisabled();
-    preview.mockResolvedValue({ ok: true, preview: PREVIEW });
+    preview.mockResolvedValue(PREVIEW);
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
     expect(await screen.findByText(/2 trips/)).toBeVisible();
     expect(submit()).toBeEnabled();
   });
 
+  it("sends a signed-out admin to sign-in when the review itself is refused 401", async () => {
+    preview.mockRejectedValue(refusal(401, "unauthenticated"));
+    const push = vi.fn();
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh, push });
+    await open();
+
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/sign-in"));
+    expect(screen.queryByText("Couldn't check what deleting this account changes.")).not.toBeInTheDocument();
+  });
+
+  it("sends an MFA-enrollment 403 to enrollment, not an admin access change message", async () => {
+    remove.mockRejectedValue(refusal(403, "mfa_enrollment_required"));
+    const push = vi.fn();
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh, push });
+    const user = await open();
+    await screen.findByText(/2 trips/);
+
+    await user.click(submit());
+
+    await waitFor(() => expect(push).toHaveBeenCalledExactlyOnceWith("/mfa-enrollment"));
+    expect(info).not.toHaveBeenCalledWith(expect.stringContaining("Admin access changed"));
+  });
+
   it("ignores a review that arrives after the dialog was closed", async () => {
-    let finish!: (value: unknown) => void;
-    preview.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let fail!: (reason: unknown) => void;
+    preview.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
     const user = await open();
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));
-    await act(async () => finish({ ok: false, reason: "forbidden" }));
+    await act(async () => fail(FORBIDDEN()));
 
     expect(refresh).not.toHaveBeenCalled();
     expect(info).not.toHaveBeenCalled();

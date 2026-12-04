@@ -1,10 +1,9 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { deleteAccountAction, previewAccountDeletionAction } from "@/app/(app)/admin/users/actions";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,7 +14,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { AdminDeletionFailure, type AdminDeletionPreview } from "@/data/types";
+import type { AdminDeletionPreview } from "@/data/types";
+import { authRedirectPath, sessionEndedPath } from "@/lib/api/auth-redirect";
+import { api, ApiClientError } from "@/lib/api/client";
+import { deleteAdminAccount, previewAdminDeletion } from "@/lib/api/contract/admin";
 
 interface DeleteAccountDialogProps {
   userId: string;
@@ -34,11 +36,22 @@ function focusOnMount(node: HTMLButtonElement | null) {
   node?.focus();
 }
 
-const REFRESH_MESSAGES: Partial<Record<AdminDeletionFailure, string>> = {
-  [AdminDeletionFailure.Forbidden]: "Admin access changed. Users has been refreshed.",
-  [AdminDeletionFailure.LastAdmin]: "This is the only finished admin account. Make another user an admin first.",
-  [AdminDeletionFailure.Changed]: "Account changed. Users has been refreshed.",
-};
+const FORBIDDEN_MESSAGE = "Admin access changed. Users has been refreshed.";
+const LAST_ADMIN_MESSAGE = "This is the only finished admin account. Make another user an admin first.";
+const CHANGED_MESSAGE = "Account changed. Users has been refreshed.";
+
+/** The message for a refusal that says the list is out of date, or undefined for any other failure. */
+function refreshMessage(error: unknown): string | undefined {
+  if (!(error instanceof ApiClientError)) return undefined;
+  if (error.status === 403 && error.code === "forbidden") return FORBIDDEN_MESSAGE;
+  if (error.status === 409 && error.code === "conflict") return error.stale ? CHANGED_MESSAGE : LAST_ADMIN_MESSAGE;
+  return undefined;
+}
+
+/** A response that never arrived says nothing about whether the deletion committed. */
+function isLost(error: unknown): boolean {
+  return !(error instanceof ApiClientError) || error.status === 0;
+}
 
 function pluralTrips(count: number): string {
   return `${count} ${count === 1 ? "trip" : "trips"}`;
@@ -87,7 +100,7 @@ export function DeleteAccountDialog({
   // what is about to happen, so show Users as it now is instead of a review under the wrong heading.
   function showReview(nextPreview: AdminDeletionPreview, changed: boolean) {
     if (nextPreview.setupComplete !== setupComplete) {
-      closeAndRefresh(REFRESH_MESSAGES[AdminDeletionFailure.Changed]!);
+      closeAndRefresh(CHANGED_MESSAGE);
       return;
     }
     setReview({ status: "ready", preview: nextPreview, changed });
@@ -97,22 +110,23 @@ export function DeleteAccountDialog({
     const current = ++requestId.current;
     setReview({ status: "loading" });
     setErrorMessage(undefined);
-    let result;
+    let nextPreview: AdminDeletionPreview;
     try {
-      result = await previewAccountDeletionAction(userId);
+      nextPreview = await api(previewAdminDeletion, { params: { id: userId }, body: {} });
     } catch (error) {
-      unstable_rethrow(error);
-      if (current === requestId.current) setReview({ status: "failed" });
+      if (current !== requestId.current) return;
+      const signInPath = authRedirectPath(error);
+      if (signInPath) {
+        router.push(signInPath);
+        return;
+      }
+      const message = refreshMessage(error);
+      if (message) closeAndRefresh(message);
+      else setReview({ status: "failed" });
       return;
     }
     if (current !== requestId.current) return;
-    if (result.ok) {
-      showReview(result.preview, false);
-      return;
-    }
-    const message = REFRESH_MESSAGES[result.reason];
-    if (message) closeAndRefresh(message);
-    else setReview({ status: "failed" });
+    showReview(nextPreview, false);
   }
 
   function changeOpen(nextOpen: boolean) {
@@ -123,39 +137,60 @@ export function DeleteAccountDialog({
     else requestId.current++;
   }
 
+  // The outcomes moved and nothing was written: read the new one so the admin confirms it, not the old one.
+  async function reviewChangedOutcome() {
+    try {
+      showReview(await api(previewAdminDeletion, { params: { id: userId }, body: {} }), true);
+    } catch (error) {
+      const signInPath = authRedirectPath(error);
+      if (signInPath) router.push(signInPath);
+      else closeAndRefresh(CHANGED_MESSAGE);
+    }
+  }
+
   function confirmDelete() {
     if (isPending || review.status !== "ready") return;
     const { preview } = review;
     setErrorMessage(undefined);
     startTransition(async () => {
-      let outcome;
       try {
-        outcome = await deleteAccountAction(userId, preview.fingerprint);
-      } catch (error) {
-        unstable_rethrow(error);
-        // The response is unknown: never claim success, show Users as it now is.
-        toast.info("Couldn't confirm the deletion. Review Users.");
-        router.refresh();
-        setOpen(false);
-        return;
-      }
-      if (outcome.ok) {
+        const result = await api(deleteAdminAccount, {
+          params: { id: userId },
+          body: { fingerprint: preview.fingerprint },
+        });
         deleted.current = true;
-        router.refresh();
+        const signedOutTo = sessionEndedPath(result);
+        if (signedOutTo) {
+          // An admin who deleted their own account has no session left.
+          router.push(signedOutTo);
+        } else {
+          router.refresh();
+        }
         setOpen(false);
-        return;
+      } catch (error) {
+        if (isLost(error)) {
+          // The response is unknown: never claim success, show Users as it now is.
+          toast.info("Couldn't confirm the deletion. Review Users.");
+          router.refresh();
+          setOpen(false);
+          return;
+        }
+        const signInPath = authRedirectPath(error);
+        if (signInPath) {
+          router.push(signInPath);
+          return;
+        }
+        if (error instanceof ApiClientError && error.status === 409 && error.stale) {
+          await reviewChangedOutcome();
+          return;
+        }
+        const message = refreshMessage(error);
+        if (message) {
+          closeAndRefresh(message);
+          return;
+        }
+        setErrorMessage("Couldn't delete the account. Try again.");
       }
-      if (outcome.reason === AdminDeletionFailure.Changed && outcome.preview) {
-        // Nothing was written. The admin has to look at the new outcome and confirm again.
-        showReview(outcome.preview, true);
-        return;
-      }
-      const message = REFRESH_MESSAGES[outcome.reason];
-      if (message) {
-        closeAndRefresh(message);
-        return;
-      }
-      setErrorMessage("Couldn't delete the account. Try again.");
     });
   }
 
