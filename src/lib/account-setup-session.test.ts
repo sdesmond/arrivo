@@ -1,17 +1,18 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { validate, checkThrottle, recordFailure, database } = vi.hoisted(() => ({
+const { validate, checkThrottle, reserveAttempt, refundAttempt, database } = vi.hoisted(() => ({
   validate: vi.fn(),
   checkThrottle: vi.fn(),
-  recordFailure: vi.fn(),
+  reserveAttempt: vi.fn(),
+  refundAttempt: vi.fn(),
   database: { transaction: vi.fn() },
 }));
 vi.mock("@/db", () => ({ db: database }));
 vi.mock("@/lib/credential-authorizations", () => ({ validateCredentialAuthorization: validate }));
 vi.mock("@/lib/auth-throttle", async () => {
   const actual = await vi.importActual<typeof import("@/lib/auth-throttle")>("@/lib/auth-throttle");
-  return { ...actual, checkThrottle, recordFailure };
+  return { ...actual, checkThrottle, reserveAttempt, refundAttempt };
 });
 
 import {
@@ -69,50 +70,63 @@ describe("resolveAccountSetupContext", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     checkThrottle.mockResolvedValue({ locked: false });
-    recordFailure.mockResolvedValue(undefined);
+    reserveAttempt.mockResolvedValue({ locked: false });
+    refundAttempt.mockResolvedValue(undefined);
     validate.mockResolvedValue({ ok: true, account });
   });
+
+  const reservedKeys = () =>
+    reserveAttempt.mock.calls.map((call) => call[0].map((target: { key: string }) => target.key));
 
   it("is unavailable without a token and touches nothing", async () => {
     expect(await resolveAccountSetupContext(undefined, { headers: headers(), clock })).toEqual({
       status: "unavailable",
     });
     expect(validate).not.toHaveBeenCalled();
-    expect(recordFailure).not.toHaveBeenCalled();
+    expect(reserveAttempt).not.toHaveBeenCalled();
   });
 
-  it("validates a setup-purpose token against the database without counting a page view", async () => {
+  it("validates a setup-purpose token against the database, giving back the IP attempt for a page view", async () => {
     const result = await resolveAccountSetupContext(TOKEN, { headers: headers(), clock });
     expect(result).toEqual({ status: "ready", account });
     expect(validate).toHaveBeenCalledWith(database, { token: TOKEN, purpose: "setup" }, clock);
-    expect(recordFailure).not.toHaveBeenCalled();
+    expect(reservedKeys()).toEqual([["setup-ip:203.0.113.9"]]);
+    expect(refundAttempt).toHaveBeenCalledWith([expect.objectContaining({ key: "setup-ip:203.0.113.9" })], NOW);
   });
 
-  it("counts a valid exchange against the account", async () => {
-    await resolveAccountSetupContext(TOKEN, { headers: headers(), clock, countAttempt: true });
-    expect(recordFailure).toHaveBeenCalledWith([expect.objectContaining({ key: "setup:user-1" })], NOW);
+  it("counts the IP attempt before validating, so parallel bad tokens can't all pass the check first", async () => {
+    await resolveAccountSetupContext(TOKEN, { headers: headers(), clock });
+    expect(reserveAttempt.mock.invocationCallOrder[0]).toBeLessThan(validate.mock.invocationCallOrder[0]);
   });
 
-  it("counts an invalid token against the client IP and shows the generic result", async () => {
+  it("refuses before validating when a parallel attempt spent the IP budget", async () => {
+    reserveAttempt.mockResolvedValueOnce({ locked: true, retryAfterSeconds: 60 });
+    expect(await resolveAccountSetupContext(TOKEN, { headers: headers(), clock })).toEqual({ status: "unavailable" });
+    expect(validate).not.toHaveBeenCalled();
+    expect(refundAttempt).not.toHaveBeenCalled();
+  });
+
+  it("keeps the IP attempt for an invalid token and shows the generic result", async () => {
     validate.mockResolvedValue({ ok: false, reason: "invalid" });
     expect(await resolveAccountSetupContext(TOKEN, { headers: headers(), clock })).toEqual({
       status: "unavailable",
     });
-    expect(recordFailure).toHaveBeenCalledWith([expect.objectContaining({ key: "setup-ip:203.0.113.9" })], NOW);
+    expect(reservedKeys()).toEqual([["setup-ip:203.0.113.9"]]);
+    expect(refundAttempt).not.toHaveBeenCalled();
   });
 
   it("skips IP accounting when no proxy header identifies the client", async () => {
     validate.mockResolvedValue({ ok: false, reason: "invalid" });
     await resolveAccountSetupContext(TOKEN, { headers: new Headers(), clock });
-    expect(recordFailure).toHaveBeenCalledWith([], NOW);
+    expect(reserveAttempt).toHaveBeenCalledWith([], NOW);
   });
 
-  it("does not count transient validation failures against the IP", async () => {
+  it("gives back the IP attempt for a transient validation failure", async () => {
     validate.mockResolvedValue({ ok: false, reason: "retry" });
     expect(await resolveAccountSetupContext(TOKEN, { headers: headers(), clock })).toEqual({
       status: "unavailable",
     });
-    expect(recordFailure).not.toHaveBeenCalled();
+    expect(refundAttempt).toHaveBeenCalledWith([expect.objectContaining({ key: "setup-ip:203.0.113.9" })], NOW);
   });
 
   it("refuses an IP that is locked out before validating", async () => {
@@ -121,15 +135,33 @@ describe("resolveAccountSetupContext", () => {
       status: "unavailable",
     });
     expect(validate).not.toHaveBeenCalled();
+    expect(reserveAttempt).not.toHaveBeenCalled();
   });
 
-  it("gives the same generic result for a locked account", async () => {
+  it("reserves a valid exchange against the account rather than checking then recording it", async () => {
+    await resolveAccountSetupContext(TOKEN, { headers: headers(), clock, countAttempt: true });
+    expect(reservedKeys()).toEqual([["setup-ip:203.0.113.9"], ["setup:user-1"]]);
+  });
+
+  it("checks the account budget for a page view without spending it", async () => {
+    await resolveAccountSetupContext(TOKEN, { headers: headers(), clock });
+    expect(checkThrottle).toHaveBeenLastCalledWith([expect.objectContaining({ key: "setup:user-1" })], NOW);
+    expect(reservedKeys()).toEqual([["setup-ip:203.0.113.9"]]);
+  });
+
+  it("gives the same generic result for a locked account on a page view", async () => {
     checkThrottle
+      .mockResolvedValueOnce({ locked: false })
+      .mockResolvedValueOnce({ locked: true, retryAfterSeconds: 9 });
+    expect(await resolveAccountSetupContext(TOKEN, { headers: headers(), clock })).toEqual({ status: "unavailable" });
+  });
+
+  it("gives the same generic result once the account's budget is spent, even by parallel exchanges", async () => {
+    reserveAttempt
       .mockResolvedValueOnce({ locked: false })
       .mockResolvedValueOnce({ locked: true, retryAfterSeconds: 9 });
     expect(await resolveAccountSetupContext(TOKEN, { headers: headers(), clock, countAttempt: true })).toEqual({
       status: "unavailable",
     });
-    expect(recordFailure).not.toHaveBeenCalled();
   });
 });

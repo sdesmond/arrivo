@@ -29,6 +29,12 @@ Feature: Authentication
     And I sign in to my account with the correct password
     Then I should see a sign-in lockout message
 
+  Scenario: Parallel wrong passwords cannot exceed the sign-in failure budget
+    Given I am on the sign-in page
+    When ten wrong passwords for my account are posted to the sign-in callback at once
+    Then no more of those passwords were checked than the failure budget allows
+    And the rest were refused as locked out
+
   Scenario: A browser I've signed in from isn't locked out by failed attempts elsewhere
     Given I have signed in and out on this browser
     When someone enters the wrong password for my account 5 times on another browser

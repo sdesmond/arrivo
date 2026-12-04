@@ -11,7 +11,8 @@ import {
   checkThrottle,
   clientIpFromHeaders,
   getIpPolicy,
-  recordFailure,
+  refundAttempt,
+  reserveAttempt,
   type ThrottleTarget,
 } from "@/lib/auth-throttle";
 import { validateCredentialAuthorization, type CredentialAuthorizationDatabase } from "@/lib/credential-authorizations";
@@ -24,8 +25,7 @@ export const ADMIN_RECOVERY_COOKIE = "arrivo_admin_recovery";
 export const ADMIN_RECOVERY_COOKIE_PATH = "/account-recovery";
 
 export type AdminRecoveryContext =
-  | { status: "ready"; account: CredentialAuthorizationAccount }
-  | { status: "unavailable" };
+  { status: "ready"; account: CredentialAuthorizationAccount } | { status: "unavailable" };
 
 const UNAVAILABLE: AdminRecoveryContext = { status: "unavailable" };
 const realClock: CredentialSecurityClock = () => new Date();
@@ -75,22 +75,23 @@ export async function resolveAdminRecoveryContext(
 
   const failureTargets = ipTargets(headers);
   if ((await checkThrottle(failureTargets, clock())).locked) return UNAVAILABLE;
+  // Counted before validating, so parallel bad tokens can't all pass the check above; only an invalid token keeps it.
+  if ((await reserveAttempt(failureTargets, clock())).locked) return UNAVAILABLE;
 
   const validated = await validateCredentialAuthorization(
     database,
     { token, purpose: CredentialAuthorizationPurpose.Recovery },
     clock
   );
-  if (!validated.ok) {
-    if (validated.reason === "invalid") await recordFailure(failureTargets, clock());
-    return UNAVAILABLE;
-  }
+  if (!validated.ok && validated.reason === "invalid") return UNAVAILABLE;
+  await refundAttempt(failureTargets, clock());
+  if (!validated.ok) return UNAVAILABLE;
 
   if (attempt) {
     const digest = createHash("sha256").update(token).digest("hex");
     const target = { ...accountTarget("reset", digest), key: `recovery-${attempt}:${digest}` };
-    if ((await checkThrottle([target], clock())).locked) return UNAVAILABLE;
-    await recordFailure([target], clock());
+    // Reserved, not checked then recorded, so parallel uses of one link can't exceed its budget.
+    if ((await reserveAttempt([target], clock())).locked) return UNAVAILABLE;
   }
   return { status: "ready", account: validated.account };
 }

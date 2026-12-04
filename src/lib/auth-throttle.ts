@@ -169,39 +169,51 @@ export async function reserveAttempt(
       const { key, ...next } = applyFailure(rows[index], now, target.policy);
       await transaction.update(authThrottle).set(next).where(eq(authThrottle.key, key));
     }
+    await purgeStaleRows(transaction, now);
     return { locked: false };
   };
   return executor ? reserve(executor) : db.transaction(reserve);
 }
 
-export async function recordFailure(targets: ThrottleTarget[], now = new Date()): Promise<void> {
+/**
+ * Gives back an attempt `reserveAttempt` counted, for a budget that only failures should spend (sign-in's username and
+ * IP keys, a link flow's IP key) once the attempt turned out to succeed. A lock the reservation set stays: undoing it
+ * would need the row's state from before, and keeping it only fails safe.
+ */
+export async function refundAttempt(
+  targets: ThrottleTarget[],
+  now = new Date(),
+  executor?: DbTransaction
+): Promise<void> {
   if (targets.length === 0) return;
 
-  await db.transaction(async (transaction) => {
+  const refund = async (transaction: DbTransaction): Promise<void> => {
     for (const target of targets) {
-      // Insert-then-lock so concurrent failures for one key serialize instead of overwriting each other's count.
-      await transaction
-        .insert(authThrottle)
-        .values({ key: target.key, failures: 0, windowStart: now, updatedAt: now })
-        .onConflictDoNothing();
       const [current] = await transaction
         .select()
         .from(authThrottle)
         .where(eq(authThrottle.key, target.key))
         .for("update");
-      const { key, ...next } = applyFailure(current, now, target.policy);
-      await transaction.update(authThrottle).set(next).where(eq(authThrottle.key, key));
+      if (!current || current.failures === 0) continue;
+      if (current.lockedUntil && current.lockedUntil.getTime() > now.getTime()) continue;
+      await transaction
+        .update(authThrottle)
+        .set({ failures: current.failures - 1, updatedAt: now })
+        .where(eq(authThrottle.key, target.key));
     }
+  };
+  return executor ? refund(executor) : db.transaction(refund);
+}
 
-    await transaction
-      .delete(authThrottle)
-      .where(
-        and(
-          lt(authThrottle.updatedAt, new Date(now.getTime() - STALE_ROW_MS)),
-          or(isNull(authThrottle.lockedUntil), lt(authThrottle.lockedUntil, now))
-        )
-      );
-  });
+async function purgeStaleRows(transaction: DbTransaction, now: Date): Promise<void> {
+  await transaction
+    .delete(authThrottle)
+    .where(
+      and(
+        lt(authThrottle.updatedAt, new Date(now.getTime() - STALE_ROW_MS)),
+        or(isNull(authThrottle.lockedUntil), lt(authThrottle.lockedUntil, now))
+      )
+    );
 }
 
 // Call with account targets only: clearing the IP key on one good sign-in would let a client with a single

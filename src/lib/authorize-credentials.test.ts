@@ -7,7 +7,8 @@ const mocks = vi.hoisted(() => ({
   lockCurrentSecurityVersion: vi.fn(),
   compare: vi.fn(),
   checkThrottle: vi.fn(),
-  recordFailure: vi.fn(),
+  reserveAttempt: vi.fn(),
+  refundAttempt: vi.fn(),
   clearFailures: vi.fn(),
   verifySecondFactor: vi.fn(),
   verifyMfaTicket: vi.fn(),
@@ -30,7 +31,8 @@ vi.mock("bcryptjs", () => ({ default: { compare: mocks.compare } }));
 vi.mock("./auth-throttle", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./auth-throttle")>()),
   checkThrottle: mocks.checkThrottle,
-  recordFailure: mocks.recordFailure,
+  reserveAttempt: mocks.reserveAttempt,
+  refundAttempt: mocks.refundAttempt,
   clearFailures: mocks.clearFailures,
 }));
 vi.mock("./activity", () => ({ recordActivity: mocks.recordActivity }));
@@ -65,6 +67,7 @@ beforeEach(() => {
   mocks.readMfaPolicy.mockResolvedValue({ required: false, enrolled: false, sessionVersion: 2 });
   mocks.lockCurrentSecurityVersion.mockResolvedValue(true);
   mocks.rememberDevice.mockResolvedValue({ token: "device-token", deviceId: "device-9" });
+  mocks.reserveAttempt.mockResolvedValue({ locked: false });
   vi.mocked(cookies).mockResolvedValue({ set: mocks.cookieSet, get: vi.fn(), delete: vi.fn() } as never);
 });
 
@@ -100,9 +103,21 @@ describe("authorizeCredentials — password step", () => {
       authorizeCredentials({ username: "alice", password: "pw" }, request({ "x-forwarded-for": "1.2.3.4" }))
     ).resolves.toEqual({ ...SIGNED_IN, keepSignedIn: false });
     expect(targetKeys(mocks.checkThrottle.mock.calls[0])).toEqual(["username:alice", "ip:1.2.3.4"]);
-    // Only the account key is cleared; the IP budget is never refunded.
+    // Both keys are counted before bcrypt runs, so parallel guesses can't all pass the check first.
+    expect(targetKeys(mocks.reserveAttempt.mock.calls[0])).toEqual(["username:alice", "ip:1.2.3.4"]);
+    expect(mocks.reserveAttempt.mock.invocationCallOrder[0]).toBeLessThan(mocks.compare.mock.invocationCallOrder[0]);
+    // A success clears the account key and gives back the IP attempt, so it never spends the IP budget.
     expect(targetKeys(mocks.clearFailures.mock.calls[0])).toEqual(["username:alice"]);
-    expect(mocks.recordFailure).not.toHaveBeenCalled();
+    expect(targetKeys(mocks.refundAttempt.mock.calls[0])).toEqual(["ip:1.2.3.4"]);
+  });
+
+  it("refuses an attempt that finds the budget spent when it reserves, without running bcrypt", async () => {
+    mocks.reserveAttempt.mockResolvedValue({ locked: true, retryAfterSeconds: 900 });
+    const attempt = authorizeCredentials({ username: "alice", password: "pw" }, request());
+    await expect(attempt).rejects.toMatchObject({ code: AuthErrorCode.Locked, retryAfterSeconds: 900 });
+    expect(mocks.compare).not.toHaveBeenCalled();
+    expect(mocks.clearFailures).not.toHaveBeenCalled();
+    expect(failures()).toEqual([expect.objectContaining({ target: { id: "user-1", username: "alice" } })]);
   });
 
   it("looks the account up by lowercased username and throttles that normalized key", async () => {
@@ -150,23 +165,29 @@ describe("authorizeCredentials — password step", () => {
     expect(mocks.checkThrottle).toHaveBeenCalledTimes(1);
   });
 
-  it("records a failure on a wrong password", async () => {
+  it("keeps the attempt it counted on a wrong password", async () => {
     mocks.compare.mockResolvedValue(false);
-    await expect(authorizeCredentials({ username: "alice", password: "bad" }, request())).resolves.toBeNull();
-    expect(targetKeys(mocks.recordFailure.mock.calls[0])).toEqual(["username:alice"]);
+    await expect(
+      authorizeCredentials({ username: "alice", password: "bad" }, request({ "x-forwarded-for": "1.2.3.4" }))
+    ).resolves.toBeNull();
+    expect(targetKeys(mocks.reserveAttempt.mock.calls[0])).toEqual(["username:alice", "ip:1.2.3.4"]);
+    expect(mocks.refundAttempt).not.toHaveBeenCalled();
+    expect(mocks.clearFailures).not.toHaveBeenCalled();
   });
 
   it("still runs bcrypt and records a failure for an unknown username", async () => {
     mocks.selectWhere.mockResolvedValue([]);
     await expect(authorizeCredentials({ username: "nobody", password: "pw" }, request())).resolves.toBeNull();
     expect(mocks.compare).toHaveBeenCalledWith("pw", expect.stringMatching(/^\$2[aby]\$/));
-    expect(mocks.recordFailure).toHaveBeenCalled();
+    expect(mocks.reserveAttempt).toHaveBeenCalled();
+    expect(mocks.refundAttempt).not.toHaveBeenCalled();
   });
 
   it("treats an account without a password as a failure", async () => {
     mocks.selectWhere.mockResolvedValue([{ ...USER, passwordHash: null }]);
     await expect(authorizeCredentials({ username: "alice", password: "pw" }, request())).resolves.toBeNull();
-    expect(mocks.recordFailure).toHaveBeenCalled();
+    expect(mocks.reserveAttempt).toHaveBeenCalled();
+    expect(mocks.refundAttempt).not.toHaveBeenCalled();
   });
 
   it("throws LockedOutError before checking the password while locked", async () => {
@@ -288,12 +309,13 @@ describe("authorizeCredentials — trusted devices", () => {
     expect(mocks.findTrustedDevice).toHaveBeenCalledWith("device-token", USER);
     expect(targetKeys(mocks.checkThrottle.mock.calls[0])).toEqual(["device:device-1"]);
     expect(targetKeys(mocks.clearFailures.mock.calls[0])).toEqual(["device:device-1"]);
+    expect(mocks.refundAttempt).not.toHaveBeenCalled();
   });
 
   it("counts wrong passwords from a known browser against that browser only", async () => {
     mocks.compare.mockResolvedValue(false);
     await authorizeCredentials({ username: "alice", password: "bad" }, withDeviceCookie());
-    expect(targetKeys(mocks.recordFailure.mock.calls[0])).toEqual(["device:device-1"]);
+    expect(targetKeys(mocks.reserveAttempt.mock.calls[0])).toEqual(["device:device-1"]);
   });
 
   it("falls back to the username and IP keys when the cookie isn't a trusted device for this user", async () => {
@@ -355,6 +377,36 @@ describe("authorizeCredentials — two-factor step", () => {
     expect(targetKeys(mocks.clearFailures.mock.calls[0])).toEqual(["mfa:user-1"]);
   });
 
+  it("counts the code on the account's transaction before verifying it", async () => {
+    await authorizeCredentials({ mfaTicket: "t", code: "123456" }, request());
+    const [targets, , executor] = mocks.reserveAttempt.mock.calls[0];
+    expect(targetKeys([targets])).toEqual(["mfa:user-1"]);
+    expect(executor).toEqual(expect.any(Object));
+    expect(mocks.reserveAttempt.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.verifySecondFactor.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("refuses a code that finds the budget spent when it reserves, without verifying or spending it", async () => {
+    mocks.reserveAttempt.mockResolvedValue({ locked: true, retryAfterSeconds: 120 });
+    await expect(authorizeCredentials({ mfaTicket: "t", code: "123456" }, request())).rejects.toMatchObject({
+      code: AuthErrorCode.Locked,
+      retryAfterSeconds: 120,
+    });
+    expect(mocks.verifySecondFactor).not.toHaveBeenCalled();
+    expect(mocks.clearFailures).not.toHaveBeenCalled();
+    expect(failures()).toEqual([expect.objectContaining({ target: { id: "user-1", username: "alice" } })]);
+  });
+
+  it("counts nothing when the proof was revoked or two-factor is off, since no code was checked", async () => {
+    mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+    await authorizeCredentials({ mfaTicket: "t", code: "123456" }, request());
+    mocks.lockCurrentSecurityVersion.mockResolvedValue(true);
+    mocks.selectWhere.mockResolvedValue([{ ...MFA_USER, mfaEnabledAt: null }]);
+    await authorizeCredentials({ mfaTicket: "t", code: "123456" }, request());
+    expect(mocks.reserveAttempt).not.toHaveBeenCalled();
+  });
+
   it("rejects a password proof from before a security version change", async () => {
     mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
     await expect(authorizeCredentials({ mfaTicket: "t", code: "123456" }, request())).resolves.toBeNull();
@@ -399,10 +451,11 @@ describe("authorizeCredentials — two-factor step", () => {
     await expect(authorizeCredentials({ mfaTicket: "t" }, request())).resolves.toBeNull();
   });
 
-  it("records a failure on a wrong code", async () => {
+  it("keeps the attempt it counted on a wrong code", async () => {
     mocks.verifySecondFactor.mockResolvedValue(false);
     await expect(authorizeCredentials({ mfaTicket: "t", code: "000000" }, request())).resolves.toBeNull();
-    expect(targetKeys(mocks.recordFailure.mock.calls[0])).toEqual(["mfa:user-1"]);
+    expect(targetKeys(mocks.reserveAttempt.mock.calls[0])).toEqual(["mfa:user-1"]);
+    expect(mocks.clearFailures).not.toHaveBeenCalled();
   });
 
   it("throws LockedOutError while code attempts are locked", async () => {

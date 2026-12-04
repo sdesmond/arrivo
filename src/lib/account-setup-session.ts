@@ -10,7 +10,8 @@ import {
   checkThrottle,
   clientIpFromHeaders,
   getIpPolicy,
-  recordFailure,
+  refundAttempt,
+  reserveAttempt,
   type ThrottleTarget,
 } from "@/lib/auth-throttle";
 import { validateCredentialAuthorization, type CredentialAuthorizationDatabase } from "@/lib/credential-authorizations";
@@ -23,8 +24,7 @@ export const ACCOUNT_SETUP_COOKIE = "arrivo_account_setup";
 export const ACCOUNT_SETUP_COOKIE_PATH = "/account-setup";
 
 export type AccountSetupContext =
-  | { status: "ready"; account: CredentialAuthorizationAccount }
-  | { status: "unavailable" };
+  { status: "ready"; account: CredentialAuthorizationAccount } | { status: "unavailable" };
 
 const UNAVAILABLE: AccountSetupContext = { status: "unavailable" };
 const realClock: CredentialSecurityClock = () => new Date();
@@ -74,19 +74,22 @@ export async function resolveAccountSetupContext(
 
   const failureTargets = ipTargets(headers);
   if ((await checkThrottle(failureTargets, clock())).locked) return UNAVAILABLE;
+  // Counted before validating, so parallel bad tokens can't all pass the check above; only an invalid token keeps it.
+  if ((await reserveAttempt(failureTargets, clock())).locked) return UNAVAILABLE;
 
   const validated = await validateCredentialAuthorization(
     database,
     { token, purpose: CredentialAuthorizationPurpose.Setup },
     clock
   );
-  if (!validated.ok) {
-    if (validated.reason === "invalid") await recordFailure(failureTargets, clock());
-    return UNAVAILABLE;
-  }
+  if (!validated.ok && validated.reason === "invalid") return UNAVAILABLE;
+  await refundAttempt(failureTargets, clock());
+  if (!validated.ok) return UNAVAILABLE;
 
   const target = accountTarget("setup", validated.account.userId);
-  if ((await checkThrottle([target], clock())).locked) return UNAVAILABLE;
-  if (countAttempt) await recordFailure([target], clock());
+  // An exchange is reserved, not checked then recorded, so parallel exchanges can't exceed the budget; a page view only
+  // checks it.
+  const status = countAttempt ? await reserveAttempt([target], clock()) : await checkThrottle([target], clock());
+  if (status.locked) return UNAVAILABLE;
   return { status: "ready", account: validated.account };
 }

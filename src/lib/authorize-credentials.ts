@@ -11,7 +11,8 @@ import {
   checkThrottle,
   clearFailures,
   clientIpFromHeaders,
-  recordFailure,
+  refundAttempt,
+  reserveAttempt,
   signInTargets,
 } from "./auth-throttle";
 import { recordActivity } from "./activity";
@@ -175,15 +176,23 @@ async function authorizePassword(username: string, password: string, keepSignedI
     recordRejection(attempted);
     throw new LockedOutError(throttle.retryAfterSeconds);
   }
+  // Counted before bcrypt, so parallel guesses can't all pass the check above before any of them is recorded.
+  const reservation = await reserveAttempt(targets);
+  if (reservation.locked) {
+    recordRejection(attempted);
+    throw new LockedOutError(reservation.retryAfterSeconds);
+  }
 
   const valid = await bcrypt.compare(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
   if (!user?.passwordHash || !valid) {
-    await recordFailure(targets);
     recordRejection(attempted);
     return null;
   }
 
+  // The account key is cleared; the IP key only gives back this attempt, so one valid account can't reset the IP
+  // budget for guessing at others.
   await clearFailures([targets[0]]);
+  if (targets.length > 1) await refundAttempt(targets.slice(1));
   if (user.mfaEnabledAt && !isMfaRemembered(device)) {
     throw new MfaRequiredError(createMfaTicket(user.id, { keepSignedIn, sessionVersion: user.sessionVersion }));
   }
@@ -222,6 +231,9 @@ async function authorizeSecondFactor(ticket: string, code: string | undefined, r
     if (!user?.mfaEnabledAt) return { user, accepted: false };
     const policy = await readMfaPolicy(transaction, userId);
     if (!policy.enrolled || policy.sessionVersion !== sessionVersion) return { user, accepted: false };
+    // Counted on this transaction before the code is checked, so parallel codes can't outrun the budget.
+    const reservation = await reserveAttempt([target], undefined, transaction);
+    if (reservation.locked) return { user, accepted: false, retryAfterSeconds: reservation.retryAfterSeconds };
     const accepted = await verifySecondFactor(
       { id: user.id, totpSecret: user.totpSecret, totpLastStep: user.totpLastStep },
       code,
@@ -235,8 +247,11 @@ async function authorizeSecondFactor(ticket: string, code: string | undefined, r
     recordRejection(user ? knownTarget(user) : undefined);
     return null;
   }
+  if (outcome.retryAfterSeconds !== undefined) {
+    recordRejection(knownTarget(user));
+    throw new LockedOutError(outcome.retryAfterSeconds);
+  }
   if (!accepted) {
-    await recordFailure([target]);
     recordRejection(knownTarget(user));
     return null;
   }
