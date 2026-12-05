@@ -60,8 +60,9 @@ A failure is always this envelope:
 | 503    | `deadline_exceeded`           | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                                                                 |
 | 503    | `app_unavailable`             | An admin operation could not start because Arrivo is not set up yet; nothing was changed.                                                                                                     |
 | 503    | `retry_later`                 | An admin operation found Arrivo busy; nothing was changed. Retry shortly.                                                                                                                     |
-| 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read, so enrollment was not started or confirmed; nothing was changed. Retry shortly.                                                                      |
-| 503    | `password_policy_unavailable` | The password rules could not be read, so the new password was not judged; nothing was changed. Retry shortly.                                                                                 |
+| 503    | `key_unavailable`             | Requiring two-factor authentication needs `DATA_ENCRYPTION_KEY` on the server; nothing was changed.                                                                                           |
+| 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read or saved (enrollment, or an admin policy save); nothing was changed. Retry shortly.                                                                   |
+| 503    | `password_policy_unavailable` | The password rules could not be read or saved (judging a new password, or an admin read or save); nothing was changed. Retry shortly.                                                         |
 
 ### Roles
 
@@ -1287,3 +1288,34 @@ An admin deleting their own account gets `{ "signedOut": true, "redirectTo": "/s
 - 409 `conflict` with `error.stale: true` when the outcomes moved since the preview or the target no longer exists. Nothing was deleted; read the preview again and confirm the new outcome. A 409 without `stale` means the target is the last finished admin.
 - 422 `validation_failed` for a malformed body or `id`.
 - 503 `app_unavailable` or `retry_later`; nothing was changed.
+
+### GET /api/v1/admin/security/password-policy
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `PasswordPolicy`
+
+Returns the saved password rules `{ minLength, maxLength, minUppercase, minNumbers, minSpecial }`. A client reads them again after a stale save.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 503 `password_policy_unavailable` when the saved rules cannot be read.
+
+### PUT /api/v1/admin/security/password-policy
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `PasswordPolicy`
+
+Saves the password rules. The strict JSON body is `{ policy, expected }`: `policy` is the proposed rules and `expected` the saved rules the client last saw. Both are validated by the server. Returns the saved rules.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access, including loss under the app lock.
+- 409 `conflict` with `error.stale: true` when `expected` differs from the saved rules. Nothing was saved; read the rules again and save deliberately.
+- 422 `validation_failed` when the rules break their bounds or either value is malformed; `error.fields` is keyed by the failing rule when one is named.
+- 503 `password_policy_unavailable`; nothing was changed.
+
+### PUT /api/v1/admin/security/mfa-policy
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ required: boolean }`
+
+Sets the instance-wide two-factor requirement. The strict JSON body is `{ required, expected }`, both booleans: `expected` is the value the client last saw. Returns the saved value. A retry of a save that committed but whose response was lost answers 409 `stale`: read the value you hold, not the response.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access, including loss under the app lock.
+- 409 `conflict` with `error.stale: true` when `expected` differs from the saved value.
+- 422 `validation_failed` for a malformed body.
+- 503 `mfa_policy_unavailable`; nothing was changed. 503 `key_unavailable` when `required` is `true` and the server has no `DATA_ENCRYPTION_KEY`.
