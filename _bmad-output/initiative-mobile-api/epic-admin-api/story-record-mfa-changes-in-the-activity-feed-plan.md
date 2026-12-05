@@ -43,4 +43,4 @@ Oneshot: about 40 production lines across 3 files, one flow, no schema change (`
 
 ## Review Triage Log
 
-- Quick review done inline by the implementer (no subagent): no findings. Username is read in the same transaction as the verification, events record after `clearAttempts` and never on wrong code, lock or revoked session.
+- Subagent quick review (context-free): no unmet criteria or bugs. Two low findings, both patched. MFA endpoint sections in `docs/api-v1.md` now name their activity event (convention from `password_changed`). `app-activity.test.tsx` label table now covers the three new types (ticket asks for rendering tests).

@@ -405,7 +405,7 @@ Turns two-factor on. Body (strict): `code`, the current code for the pending sec
 4. Two-factor already on, or no pending secret (start again), returns 409 `conflict` and records no failure.
 5. A code that does not verify returns 422 `validation_failed` with `fields.code` and counts against the attempt budget.
 
-On success the pending secret becomes the account's secret, every session that never passed a second factor is invalidated (this one included), trusted browsers are removed, unused password-reset and recovery links are voided, and ten one-time recovery codes are issued. The session ends in the same request, so the codes are returned only here, together with `redirectTo` (`/sign-in?notice=mfa-enabled`); the response expires the session cookie (`Set-Cookie`). Show the codes before navigating, and do not refresh: the next call with this session is 401 `unauthenticated`. Neither the code nor the recovery codes are logged.
+On success the pending secret becomes the account's secret, every session that never passed a second factor is invalidated (this one included), trusted browsers are removed, unused password-reset and recovery links are voided, and ten one-time recovery codes are issued. The session ends in the same request, so the codes are returned only here, together with `redirectTo` (`/sign-in?notice=mfa-enabled`); the response expires the session cookie (`Set-Cookie`). Show the codes before navigating, and do not refresh: the next call with this session is 401 `unauthenticated`. Neither the code nor the recovery codes are logged. An `mfa_enrollment_confirmed` activity event is recorded.
 
 ### POST /api/v1/me/mfa/recovery-codes
 
@@ -418,7 +418,7 @@ Replaces the recovery codes. Body (strict): `password` (non-empty, within the si
 3. Two-factor off returns 409 `conflict` and records no failure.
 4. A wrong password or code returns 422 `validation_failed` with `fields.code`, the same message either way, and counts against the attempt budget. A recovery code used as the factor is consumed only when both checks pass.
 
-On success ten new one-time codes are returned and every earlier code stops working; unused password-reset and recovery links are voided. The session stays signed in and the session version does not change. The codes are returned only here and are not logged.
+On success ten new one-time codes are returned and every earlier code stops working; unused password-reset and recovery links are voided. The session stays signed in and the session version does not change. The codes are returned only here and are not logged. A `recovery_codes_regenerated` activity event is recorded.
 
 ### POST /api/v1/me/mfa/disable
 
@@ -431,7 +431,7 @@ Turns two-factor off and signs the caller out everywhere. Body (strict): `passwo
 3. A revoked session returns 401 `unauthenticated`; two-factor already off returns 409 `conflict`. Neither records a failure.
 4. A wrong password or code returns 422 `validation_failed` with `fields.code` and counts against the attempt budget.
 
-On success the authenticator secret, recovery codes and trusted browsers are removed, unused password-reset and recovery links are voided, every session issued before is invalidated, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=mfa-disabled`; a client navigates there. The next call with this session is 401 `unauthenticated`.
+On success the authenticator secret, recovery codes and trusted browsers are removed, unused password-reset and recovery links are voided, every session issued before is invalidated, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=mfa-disabled`; a client navigates there. The next call with this session is 401 `unauthenticated`. An `mfa_turned_off` activity event is recorded.
 
 ## Trips
 

@@ -138,6 +138,9 @@ describe("AppActivity", () => {
     ["password_changed", "Accounts", "Changed password"],
     ["account_deleted", "Accounts", "Deleted own account"],
     ["account_deleted_by_admin", "Accounts", "Deleted account"],
+    ["mfa_enrollment_confirmed", "Accounts", "Turned on two-factor authentication"],
+    ["recovery_codes_regenerated", "Accounts", "Regenerated recovery codes"],
+    ["mfa_turned_off", "Accounts", "Turned off two-factor authentication"],
   ] as const)("labels %s", (type, group, action) => {
     render(<AppActivity events={[{ ...EVENT, type }]} />);
     const cells = within(screen.getAllByRole("row")[1]).getAllByRole("cell");
