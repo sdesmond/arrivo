@@ -5,7 +5,6 @@ import { DEFAULT_PASSWORD_POLICY, UserRole, type PasswordPolicy } from "../../..
 import { savePasswordPolicy, type PasswordPolicyDatabase } from "../../../src/lib/password-policy-store";
 import { Given, When, Then } from "../fixtures";
 import type { PolicyAppRegistry } from "../fixtures";
-import { waitForServerActionResponse } from "../server-action";
 import { cloneSecurityPolicyUserMother, type SecurityPolicyUser } from "../security-policy-fixture";
 import { reloadPage } from "../page-reload";
 
@@ -113,20 +112,25 @@ When(
 );
 
 /**
- * Clicks until the server action fires, so a click that lands before hydration is simply retried. The response is armed
- * before each click and awaited after it: a reload right afterwards must not abort the in-flight save.
+ * Clicks until the API save answers, so a click that lands before hydration is simply retried. The response is armed
+ * before each click and awaited after it: a reload right afterwards must not abort the in-flight save. Any status
+ * settles the wait: a stale save is a legitimate 409, and each scenario asserts its own outcome.
  */
-async function clickAndWaitForAction(page: Page, button: Locator, pathIncludes: string) {
+async function clickAndWaitForSave(page: Page, button: Locator) {
   let lastError: unknown;
   for (let attempt = 0; attempt < 8; attempt++) {
-    const response = waitForServerActionResponse(page, { pathIncludes, timeoutMs: 5_000 });
+    const response = page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === "PUT" &&
+        new URL(candidate.url()).pathname === "/api/v1/admin/security/password-policy",
+      { timeout: 5_000 }
+    );
     await button.click();
     try {
       await response;
       return;
     } catch (error) {
-      // A click before hydration never reaches React; a failed (non-2xx) action must not be retried.
-      if (error instanceof Error && error.message.includes("failed with status")) throw error;
+      // A click before hydration never reaches React, so no request fires: retry.
       lastError = error;
     }
   }
@@ -135,7 +139,7 @@ async function clickAndWaitForAction(page: Page, button: Locator, pathIncludes: 
 
 When("the {string} browser saves the password rules", async ({ policyApp }, label: string) => {
   const page = policyApp.browser(label);
-  await clickAndWaitForAction(page, page.getByRole("button", { name: "Save password rules" }), "/admin/security");
+  await clickAndWaitForSave(page, page.getByRole("button", { name: "Save password rules" }));
 });
 
 When("the {string} browser tries to save invalid password rules", async ({ policyApp }, label: string) => {
