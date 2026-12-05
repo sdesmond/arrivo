@@ -8,8 +8,6 @@ import type { MfaPolicySaveResult } from "@/data/types";
 import { db } from "@/db";
 import {
   ActivityEventType,
-  AddUserFailure,
-  type AddUserResult,
   type ChangeUserRoleResult,
   type UserRole,
   type RegenerateSetupLinkResult,
@@ -18,11 +16,10 @@ import {
 } from "@/data/types";
 import { recordActivity } from "@/lib/activity";
 import { requireAdmin } from "@/lib/auth-helpers";
-import { addUser } from "@/lib/account-creation";
 import { changeUserRole } from "@/lib/account-role-changes";
 import { trustedLinkOrigin } from "@/lib/request-origin";
+import { ORIGIN_UNAVAILABLE_MESSAGE } from "@/lib/link-origin";
 import { listAppUsers } from "@/lib/app-users";
-import { normalizeUsername } from "@/lib/username";
 import { regenerateSetupLink } from "@/lib/setup-link-regeneration";
 import { issuePasswordReset } from "@/lib/password-reset-issuance";
 
@@ -79,34 +76,6 @@ export async function regenerateSetupLinkAction(targetUserId: string): Promise<R
     expiresAt: outcome.expiresAt,
     setupUrl: setupUrlFor(origin, outcome.token),
   };
-}
-
-export async function checkAddedUserAction(username: string): Promise<boolean> {
-  await requireAdmin();
-  const normalized = normalizeUsername(username);
-  const users = await listAppUsers();
-  return users.some((user) => user.username === normalized);
-}
-
-const ORIGIN_UNAVAILABLE_MESSAGE =
-  "Setup links need a configured address. Set NEXTAUTH_URL (or AUTH_URL) to the http(s) address people use to reach Arrivo, then restart.";
-
-export async function addUserAction(username: string): Promise<AddUserResult> {
-  const user = await requireAdmin();
-  // Refuse before the transaction: the link origin is process state, and nothing may be written without it.
-  const origin = trustedLinkOrigin();
-  if (!origin) return { ok: false, reason: AddUserFailure.OriginUnavailable, message: ORIGIN_UNAVAILABLE_MESSAGE };
-
-  const outcome = await addUser(db, user.id!, { username });
-  if (!outcome.ok) return outcome;
-
-  revalidatePath("/admin/users");
-  // Identities only: the token and link never reach Activity.
-  const target = { id: outcome.userId, username: outcome.username };
-  recordActivity({ type: ActivityEventType.AccountCreated, actor: outcome.actor, target });
-  recordActivity({ type: ActivityEventType.SetupLinkGenerated, actor: outcome.actor, target });
-  const setupUrl = setupUrlFor(origin, outcome.token);
-  return { ok: true, userId: outcome.userId, username: outcome.username, setupUrl, expiresAt: outcome.expiresAt };
 }
 
 export async function changeUserRoleAction(targetUserId: string, role: UserRole): Promise<ChangeUserRoleResult> {

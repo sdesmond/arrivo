@@ -107,3 +107,34 @@ Feature: Admin API
     Then the admin API answered 403 with code "forbidden"
     When I save Activity retention of 180 days expecting 90 through the admin API
     Then the admin API answered 403 with code "forbidden"
+
+  Scenario: An admin adds a user and the name is then unavailable in any case
+    Given I am signed in as an admin for the admin API
+    When I add a fresh user through the admin API
+    Then the admin API answered 200 with a setup link for the added user
+    And the added user is a pending account
+    When I check the added username in upper case through the admin API
+    Then the admin API reports the username unavailable
+
+  Scenario: Adding an existing username in other casing is a conflict and writes nothing
+    Given I am signed in as an admin for the admin API
+    When I add a fresh user through the admin API
+    And I add the same user again in upper case through the admin API
+    Then the admin API answered 409 with code "conflict"
+    And the added user has exactly one account
+
+  Scenario: Adding a user refuses an Idempotency-Key
+    Given I am signed in as an admin for the admin API
+    When I add a fresh user through the admin API with an Idempotency-Key
+    Then the admin API answered 400 with code "bad_request"
+    And no account exists for the added user
+
+  Scenario: A non-admin is forbidden from the add-user endpoints
+    Given I am signed in as a non-admin for the admin API
+    When I check a username through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    And the admin API error names no required role
+    When I add a fresh user through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    And the admin API error names no required role
+    And no account exists for the added user

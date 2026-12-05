@@ -301,6 +301,11 @@ export const FEATURE_MAP = [
     "src/lib/account-deletion-effects.ts",
     "src/app/(app)/admin/users/**",
     "src/app/account-setup/**",
+    // The dialog checks and adds through the admin API.
+    "src/lib/link-origin.ts",
+    "src/lib/services/admin-users.ts",
+    "src/app/api/v1/admin/users/**",
+    "src/lib/api/contract/admin.ts",
     "src/components/arrivo/add-user-dialog.tsx",
     "src/components/arrivo/account-setup-dialog.tsx",
     ...CREDENTIALS,
@@ -336,6 +341,11 @@ export const FEATURE_MAP = [
     "src/lib/activity-labels.ts",
   ]),
   entry("add-user-dialog", [
+    // The dialog checks and adds through the admin API.
+    "src/lib/link-origin.ts",
+    "src/lib/services/admin-users.ts",
+    "src/app/api/v1/admin/users/**",
+    "src/lib/api/contract/admin.ts",
     "tests/e2e/onboarding-browser.ts",
     "src/components/arrivo/add-user-dialog.tsx",
     "src/components/arrivo/setup-link-result.tsx",
@@ -382,7 +392,14 @@ export const FEATURE_MAP = [
     "src/lib/error-utils.ts",
   ]),
   // request-origin.ts stays in SHARED_GLOBS (full suite): browserUrl redirects every auth entry point.
-  entry("account-creation", ["src/lib/account-creation.ts", "src/app/(app)/admin/users/actions.ts"]),
+  entry("account-creation", [
+    "src/lib/account-creation.ts",
+    "src/lib/link-origin.ts",
+    "src/lib/services/admin-users.ts",
+    "src/app/api/v1/admin/users/**",
+    "src/lib/api/contract/admin.ts",
+    "src/app/(app)/admin/users/actions.ts",
+  ]),
   entry("credential-authorizations", [
     "src/lib/credential-authorizations.ts",
     "tests/e2e/credential-authorization-fixture.ts",
@@ -454,6 +471,7 @@ export const FEATURE_MAP = [
     "src/app/api/v1/admin/**",
     "src/lib/api/contract/admin.ts",
     "src/lib/services/admin-users.ts",
+    "src/lib/link-origin.ts",
     "src/lib/services/admin-overview.ts",
     "src/lib/services/admin-security.ts",
     "tests/e2e/anonymous-api.ts",

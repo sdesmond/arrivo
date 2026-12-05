@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { unstable_rethrow, useRouter } from "next/navigation";
-import { addUserAction, checkAddedUserAction } from "@/app/(app)/admin/users/actions";
-import { AddUserFailure, type AddUserResult } from "@/data/types";
+import { useRouter } from "next/navigation";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
+import { api, ApiClientError } from "@/lib/api/client";
+import { addAdminUser, checkUsernameAvailability } from "@/lib/api/contract/admin";
 import { normalizeUsername, validateUsername } from "@/lib/username";
 import { Button } from "@/components/ui/button";
 import { SetupLinkResult } from "./setup-link-result";
@@ -19,8 +20,36 @@ import {
 } from "@/components/ui/dialog";
 import { Field, Section as FieldGroup } from "./form-section";
 
+/** `setupUrl` is the only copy of the link; it lives in state until the dialog closes. */
+interface AddedUser {
+  userId: string;
+  username: string;
+  setupUrl: string;
+  expiresAt: string;
+}
+
 interface AddUserDialogProps {
   triggerLabel?: string;
+}
+
+const GENERIC_MESSAGE = "Couldn't create the account. Try again.";
+
+/** Whether the refusal says the admin's view is out of date, so Users should be refreshed. */
+function refreshesUsers(error: unknown): boolean {
+  return (
+    error instanceof ApiClientError &&
+    ((error.status === 403 && error.code === "forbidden") ||
+      (error.status === 503 && (error.code === "app_unavailable" || error.code === "retry_later")))
+  );
+}
+
+/** The field message for a definite refusal, or undefined when the outcome is unknown and the account must be checked. */
+function refusalMessage(error: unknown): string | undefined {
+  if (!(error instanceof ApiClientError)) return undefined;
+  if (error.status === 409 && error.code === "conflict") return "That username is already taken.";
+  if (error.status === 422 && error.code === "validation_failed") return "Enter a valid username.";
+  if (error.status === 503 && error.code === "origin_unavailable") return error.message;
+  return refreshesUsers(error) ? GENERIC_MESSAGE : undefined;
 }
 
 export function AddUserDialog({ triggerLabel = "Add User" }: AddUserDialogProps) {
@@ -28,7 +57,7 @@ export function AddUserDialog({ triggerLabel = "Add User" }: AddUserDialogProps)
   const [open, setOpen] = useState(false);
   const [username, setUsername] = useState("");
   const [errorMessage, setErrorMessage] = useState<string>();
-  const [result, setResult] = useState<Extract<AddUserResult, { ok: true }> | null>(null);
+  const [result, setResult] = useState<AddedUser | null>(null);
   const [phase, setPhase] = useState<"form" | "creating" | "checking" | "found" | "absent" | "uncertain">("form");
   const [isPending, startTransition] = useTransition();
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -55,9 +84,13 @@ export function AddUserDialog({ triggerLabel = "Add User" }: AddUserDialogProps)
     setErrorMessage(undefined);
     let exists;
     try {
-      exists = await checkAddedUserAction(name);
+      exists = !(await api(checkUsernameAvailability, { params: {}, body: { username: name } })).available;
     } catch (error) {
-      unstable_rethrow(error);
+      const signInPath = authRedirectPath(error);
+      if (signInPath) {
+        router.push(signInPath);
+        return;
+      }
       setPhase("uncertain");
       return;
     }
@@ -74,29 +107,27 @@ export function AddUserDialog({ triggerLabel = "Add User" }: AddUserDialogProps)
     setUsername(name);
     setPhase("creating");
     startTransition(async () => {
-      let outcome;
+      let outcome: AddedUser;
       try {
-        outcome = await addUserAction(name);
+        outcome = await api(addAdminUser, { params: {}, body: { username: name } });
       } catch (error) {
-        unstable_rethrow(error);
-        await checkAccount(name);
+        const signInPath = authRedirectPath(error);
+        if (signInPath) {
+          router.push(signInPath);
+          return;
+        }
+        const message = refusalMessage(error);
+        if (message === undefined) {
+          // The response is unknown (lost, timed out or a server error): learn whether the account exists.
+          await checkAccount(name);
+          return;
+        }
+        setPhase("form");
+        setErrorMessage(message);
+        if (refreshesUsers(error)) router.refresh();
         return;
       }
       setPhase("form");
-      if (!outcome.ok) {
-        setErrorMessage(
-          outcome.reason === AddUserFailure.UsernameTaken
-            ? "That username is already taken."
-            : outcome.reason === AddUserFailure.InvalidUsername
-              ? "Enter a valid username."
-              : outcome.reason === AddUserFailure.OriginUnavailable && outcome.message
-                ? outcome.message
-                : "Couldn't create the account. Try again."
-        );
-        if (outcome.reason === AddUserFailure.Forbidden || outcome.reason === AddUserFailure.AppUnavailable)
-          router.refresh();
-        return;
-      }
       setResult(outcome);
       router.refresh();
     });

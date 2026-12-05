@@ -392,3 +392,113 @@ Then("the admin API returns committed retention of {int} days", async ({ page },
   expect(response.status()).toBe(200);
   expect(await response.json()).toEqual({ days });
 });
+
+const USERS_PATH = "/api/v1/admin/users";
+const ADDED_KEY = "api-admin:addedUsername";
+
+async function addedAccounts(username: string) {
+  return withE2EDb((database) =>
+    database.select({ id: users.id, passwordHash: users.passwordHash }).from(users).where(eq(users.username, username))
+  );
+}
+
+async function postAddUser(
+  page: Page,
+  username: string,
+  extraHeaders: Record<string, string> = {}
+): Promise<APIResponse> {
+  return (await apiClient(page)).post(USERS_PATH, {
+    headers: { ...jsonHeaders(page), ...extraHeaders },
+    data: { username },
+  });
+}
+
+function addedUsername(scenario: {
+  getValue<T>(key: string): T | undefined;
+  setValue(key: string, value: unknown): void;
+  uniqueUsername(label?: string): string;
+}) {
+  let username = scenario.getValue<string>(ADDED_KEY);
+  if (!username) {
+    username = scenario.uniqueUsername("added");
+    scenario.setValue(ADDED_KEY, username);
+  }
+  return username;
+}
+
+async function rememberAdded(
+  scenario: Parameters<typeof addedUsername>[0] & { registerCleanup(handle: { entity: "user"; id: string }): void }
+) {
+  for (const record of await addedAccounts(addedUsername(scenario))) {
+    scenario.registerCleanup({ entity: "user", id: record.id });
+  }
+}
+
+When("I add a fresh user through the admin API", async ({ page, scenario }) => {
+  const response = await postAddUser(page, addedUsername(scenario));
+  responses.get(page)!.push(response);
+  await rememberAdded(scenario);
+});
+
+When("I add a fresh user through the admin API with an Idempotency-Key", async ({ page, scenario }) => {
+  responses
+    .get(page)!
+    .push(
+      await postAddUser(page, addedUsername(scenario), { "idempotency-key": "0b0f6e0e-3a5d-4c1c-9f6e-0a1b2c3d4e5f" })
+    );
+  await rememberAdded(scenario);
+});
+
+When("I add the same user again in upper case through the admin API", async ({ page, scenario }) => {
+  responses.get(page)!.push(await postAddUser(page, addedUsername(scenario).toUpperCase()));
+});
+
+When("I check a username through the admin API", async ({ page }) => {
+  responses.get(page)!.push(
+    await (
+      await apiClient(page)
+    ).get(`${USERS_PATH}/availability?username=anyone`, {
+      headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+    })
+  );
+});
+
+When("I check the added username in upper case through the admin API", async ({ page, scenario }) => {
+  const username = addedUsername(scenario).toUpperCase();
+  responses.get(page)!.push(
+    await (
+      await apiClient(page)
+    ).get(`${USERS_PATH}/availability?${new URLSearchParams({ username: ` ${username} ` })}`, {
+      headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+    })
+  );
+});
+
+Then("the admin API answered 200 with a setup link for the added user", async ({ page, scenario }) => {
+  const response = latest(page);
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body.username).toBe(addedUsername(scenario));
+  expect(new URL(body.setupUrl).pathname).toBe("/account-setup/open");
+  expect(Date.parse(body.expiresAt)).not.toBeNaN();
+});
+
+Then("the added user is a pending account", async ({ scenario }) => {
+  const records = await addedAccounts(addedUsername(scenario));
+  expect(records).toHaveLength(1);
+  expect(records[0].passwordHash === null).toBe(true);
+});
+
+Then("the added user has exactly one account", async ({ scenario }) => {
+  expect(await addedAccounts(addedUsername(scenario))).toHaveLength(1);
+});
+
+Then("no account exists for the added user", async ({ scenario }) => {
+  expect(await addedAccounts(addedUsername(scenario))).toEqual([]);
+});
+
+Then("the admin API reports the username unavailable", async ({ page }) => {
+  const response = latest(page);
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual({ available: false });
+});
