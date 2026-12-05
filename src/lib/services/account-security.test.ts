@@ -431,7 +431,9 @@ describe("confirmMfaEnrollment", () => {
   const codeFor = () => new TOTP({ secret: Secret.fromBase32(secret), digits: 6, period: 30 }).generate();
 
   beforeEach(() => {
-    mocks.selectWhere.mockResolvedValue([{ mfaEnabledAt: null, totpPendingSecret: encryptField(secret) }]);
+    mocks.selectWhere.mockResolvedValue([
+      { username: "alice", mfaEnabledAt: null, totpPendingSecret: encryptField(secret) },
+    ]);
   });
 
   it("promotes the secret, voids links and devices, issues codes, then ends the session with them", async () => {
@@ -460,6 +462,24 @@ describe("confirmMfaEnrollment", () => {
     expect(mocks.replaceRecoveryCodes).toHaveBeenCalledWith(mocks.transaction, "user-1");
     expect(mocks.clearFailures).toHaveBeenCalledExactlyOnceWith([expect.objectContaining({ key: "mfa:user-1" })]);
     expect(mocks.endApiSession).toHaveBeenCalledExactlyOnceWith(MFA_ENDED.redirectTo);
+  });
+
+  it("records one enrollment event after the budget clears, with identities only", async () => {
+    mocks.endApiSession.mockImplementation(async (redirectTo: string) => ({ signedOut: true, redirectTo }));
+    await confirmMfaEnrollment(actor, codeFor());
+    expect(mocks.recordActivity).toHaveBeenCalledExactlyOnceWith({
+      type: ActivityEventType.MfaEnrollmentConfirmed,
+      actor: { id: "user-1", username: "alice" },
+    });
+    expect(JSON.stringify(mocks.recordActivity.mock.calls)).not.toMatch(/aaaaa|secret|code/i);
+    expect(mocks.clearFailures.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.recordActivity.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("records nothing for a wrong code", async () => {
+    await expect(confirmMfaEnrollment(actor, "000000")).rejects.toMatchObject({ status: 422 });
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
   });
 
   it("answers 422 on `code` and counts the failure for a wrong code", async () => {
@@ -528,6 +548,7 @@ describe("confirmMfaEnrollment", () => {
 });
 
 const enrolledUser = {
+  username: "alice",
   passwordHash: "hash",
   totpSecret: "secret",
   totpLastStep: 7,
@@ -544,6 +565,29 @@ describe.each([
   beforeEach(() => {
     mocks.selectWhere.mockResolvedValue([enrolledUser]);
     mocks.endApiSession.mockImplementation(async (redirectTo: string) => ({ signedOut: true, redirectTo }));
+  });
+
+  it("records one event for the change, with identities only, and none for a wrong factor", async () => {
+    mocks.verifySecondFactor.mockResolvedValueOnce(false);
+    await expect(call(actor, input)).rejects.toMatchObject({ status: 422 });
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
+    await call(actor, input);
+    expect(mocks.recordActivity).toHaveBeenCalledExactlyOnceWith({
+      type: disables ? ActivityEventType.MfaTurnedOff : ActivityEventType.RecoveryCodesRegenerated,
+      actor: { id: "user-1", username: "alice" },
+    });
+    expect(JSON.stringify(mocks.recordActivity.mock.calls)).not.toMatch(/aaaaa|secret|pw|123456/i);
+    expect(mocks.clearFailures.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.recordActivity.mock.invocationCallOrder[0]
+    );
+  });
+
+  it("records nothing while locked or when the session is revoked", async () => {
+    mocks.checkThrottle.mockResolvedValueOnce({ locked: true, retryAfterSeconds: 90 });
+    await expect(call(actor, input)).rejects.toMatchObject({ name: "LockedOutError" });
+    mocks.lockCurrentSecurityVersion.mockResolvedValueOnce(false);
+    await expect(call(actor, input)).rejects.toMatchObject({ status: 401 });
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
   });
 
   it("answers 429 and reads nothing while locked", async () => {

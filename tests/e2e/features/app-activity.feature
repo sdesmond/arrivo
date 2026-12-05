@@ -323,3 +323,41 @@ Feature: App activity
     Then the Username filter lists my account once under its latest name
     And the filtered Activity shows "Sign-in, Changed username" under my original username
     And the filtered Activity shows "Sign-out, Sign-in, Deleted own account" under my latest username
+
+  Scenario: Turning on two-factor authentication is recorded
+    Given the current account is an app admin
+    And I am on the profile page
+    When I open the Security section
+    And I set up two-factor authentication with my authenticator app
+    Then I should see 10 recovery codes
+    When I confirm I saved my recovery codes
+    Then I should be redirected to the sign-in page
+    When I sign in with my password
+    And I enter the next code from my authenticator app
+    Then I should be redirected to the trips page
+    And the admin Activity API lists one "mfa_enrollment_confirmed" event for me without secrets
+
+  Scenario: Regenerating recovery codes is recorded
+    Given the current account is an app admin
+    And my account has two-factor authentication on
+    And I am on the sign-in page
+    When I sign in with my password
+    And I enter the next code from my authenticator app
+    Then I should be redirected to the trips page
+    When I open my profile's Security section
+    And I regenerate my recovery codes with my password and a recovery code
+    Then the admin Activity API lists one "recovery_codes_regenerated" event for me without secrets
+
+  Scenario: Turning off two-factor authentication is recorded
+    Given the current account is an app admin
+    And my account has two-factor authentication on
+    And I am on the sign-in page
+    When I sign in with my password
+    And I enter the next code from my authenticator app
+    Then I should be redirected to the trips page
+    When I open my profile's Security section
+    And I turn off two-factor authentication with my password and a code
+    Then I should be redirected to the sign-in page
+    When I sign in with my password
+    Then I should be redirected to the trips page
+    And the admin Activity API lists one "mfa_turned_off" event for me without secrets
