@@ -77,3 +77,33 @@ Feature: Admin API
     When I save the MFA policy as "off" expecting "on" through the admin API
     Then the admin API answered 409 with code "conflict"
     And the admin API error is stale
+
+  Scenario: An admin pages through privacy-safe Activity filtered by actor, type and inclusive dates
+    Given I am signed in as an admin for the admin API
+    And I have a scenario-owned Activity history for API paging
+    When I read the filtered Activity history through the admin API
+    Then the admin API returns the newest 20 matching summaries and a cursor
+    When I follow the Activity cursor through the admin API
+    Then the admin API returns the matching summary at the lower date boundary
+
+  Scenario: An admin saves retention and a stale expectation is refused
+    Given I am signed in as an admin for the admin API
+    And Activity retention starts at 90 days
+    When I read Activity retention through the admin API
+    Then the admin API returns a retention inspection for 90 days
+    When I save Activity retention of 180 days expecting 90 through the admin API
+    Then the admin API returns committed retention of 180 days
+    When I save Activity retention of 365 days expecting 90 through the admin API
+    Then the admin API answered 409 with code "conflict"
+    And the admin API error is stale
+    When I read Activity retention through the admin API
+    Then the admin API returns a retention inspection for 180 days
+
+  Scenario: A member cannot read Activity or read or save retention
+    Given I am signed in as a non-admin for the admin API
+    When I read Activity through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    When I read Activity retention through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    When I save Activity retention of 180 days expecting 90 through the admin API
+    Then the admin API answered 403 with code "forbidden"

@@ -2,6 +2,9 @@
 import { describe, expect, it } from "vitest";
 import {
   deleteAdminAccount,
+  getActivity,
+  getActivityRetention,
+  putActivityRetention,
   getOverviewMetric,
   getPasswordPolicy,
   OVERVIEW_METRICS,
@@ -85,4 +88,48 @@ describe("saveMfaPolicy", () => {
     expect(() => saveMfaPolicy.body.parse({ required: true })).toThrow();
     expect(() => saveMfaPolicy.body.parse({ required: true, expected: false, extra: 1 })).toThrow();
   });
+});
+
+describe("activity endpoints", () => {
+  it("accepts optional UUID, event type, ISO instants and cursor on a GET", () => {
+    const filter = {
+      actorId: "22222222-2222-4222-8222-222222222222",
+      type: "sign_in",
+      from: "2026-10-28T00:00:00-06:00",
+      to: "2026-10-27T00:00:00.123Z",
+      cursor: "abc",
+    };
+    expect(getActivity).toMatchObject({ method: "GET", path: "/api/v1/admin/activity" });
+    expect(getActivity.body.parse({})).toEqual({});
+    expect(getActivity.body.parse(filter)).toEqual(filter);
+  });
+
+  it.each([
+    { actorId: "alice" },
+    { type: "unknown" },
+    { from: "2026-10-26" },
+    { to: "today" },
+    { from: "2026-10-26T00:00:00.1234Z" },
+    { to: "2026-10-26T00:00:00.1234-06:00" },
+    { cursor: "" },
+    { actor: "alice" },
+  ])("rejects malformed query %j", (query) => expect(getActivity.body.safeParse(query).success).toBe(false));
+
+  it("reads retention with a GET and saves with a PUT taking both supported numeric values", () => {
+    expect(getActivityRetention).toMatchObject({ method: "GET", path: "/api/v1/admin/activity/retention" });
+    expect(getActivityRetention.body.parse({})).toEqual({});
+    expect(putActivityRetention).toMatchObject({ method: "PUT", path: getActivityRetention.path });
+    for (const days of [30, 90, 180, 365]) {
+      expect(putActivityRetention.body.parse({ days, expectedDays: days })).toEqual({ days, expectedDays: days });
+    }
+  });
+
+  it.each([
+    { days: 31, expectedDays: 90 },
+    { days: 30, expectedDays: "90" },
+    { days: 30 },
+    { days: 30, expectedDays: 90, extra: true },
+  ])("rejects invalid retention input %j", (body) =>
+    expect(putActivityRetention.body.safeParse(body).success).toBe(false)
+  );
 });

@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readActivityRetention, saveActivityRetention, isRetentionDays } from "./activity-retention";
+import { runWithRequestDeadline } from "./request-deadline";
+import { RequestDeadlineError } from "./services/request-deadline-error";
 
 const execute = vi.fn();
 const transaction = { execute };
@@ -18,6 +20,13 @@ describe("activity retention", () => {
   it("rejects invalid input before opening a transaction", async () => {
     expect(await saveActivityRetention(database, actor.id, 31, 90)).toEqual({ status: "invalid" });
     expect(database.transaction).not.toHaveBeenCalled();
+  });
+  it("rejects an expired request before taking locks or mutating policy", async () => {
+    await expect(runWithRequestDeadline(0, () => saveActivityRetention(database, actor.id, 30, 90))).rejects.toThrow(
+      RequestDeadlineError
+    );
+    expect(database.transaction).toHaveBeenCalledOnce();
+    expect(execute).not.toHaveBeenCalled();
   });
   function locked(days = 90, role = "admin", passwordHash: string | null = "hash") {
     execute

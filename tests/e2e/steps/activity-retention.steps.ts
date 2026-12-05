@@ -9,10 +9,11 @@ import {
 } from "../activity-retention-fixture";
 import { holdActivityMaintenance, type ActivityMaintenanceHold } from "../activity-integration-fixture";
 import { withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
 import { reloadPage } from "../page-reload";
 
 const MAINTENANCE_HOLD_KEY = "retentionMaintenanceHold";
+const RETENTION_API_PATH = "/api/v1/admin/activity/retention";
 
 After(async ({ scenario }) => {
   await scenario.getValue<ActivityMaintenanceHold>(MAINTENANCE_HOLD_KEY)?.release();
@@ -38,7 +39,7 @@ When("I choose Activity retention of {int} days", async ({ page }, days: number)
   await page.getByRole("option", { name: `${days} days`, exact: true }).click();
 });
 When("I save Activity retention", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = waitForApiResponse(page, { method: "PUT", path: RETENTION_API_PATH });
   await page.getByRole("button", { name: "Save retention" }).click();
   await response;
 });
@@ -114,9 +115,10 @@ When("I dismiss retention confirmation using Escape", async ({ page }) => {
 Then("retention Save regains focus", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Save retention" })).toBeFocused();
 });
-When("retention action requests fail", async ({ page }) => {
-  await page.route("**/admin/activity**", (route) =>
-    route.request().method() === "POST" ? route.abort() : route.continue()
+When("retention API requests fail", async ({ page }) => {
+  await page.route(
+    (url) => url.pathname === RETENTION_API_PATH,
+    (route) => (route.request().method() === "PUT" ? route.abort() : route.continue())
   );
 });
 When("I attempt to save Activity retention", async ({ page }) => {
@@ -180,7 +182,7 @@ When("Activity cleanup is released", async ({ scenario }) => {
 });
 
 When("I confirm shorter Activity retention", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = waitForApiResponse(page, { method: "PUT", path: RETENTION_API_PATH });
   await page.getByRole("button", { name: "Confirm retention change" }).click();
   await response;
 });
@@ -190,10 +192,24 @@ When("I confirm shorter Activity retention without waiting", async ({ page }) =>
 });
 
 When("I refresh cleanup status", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = waitForApiResponse(page, { method: "GET", path: RETENTION_API_PATH });
   await page.getByRole("button", { name: "Refresh cleanup status" }).click();
   await response;
 });
+
+When(
+  /^I attempt to (save Activity retention|refresh cleanup status) after demotion$/,
+  async ({ page }, action: string) => {
+    const saving = action === "save Activity retention";
+    const response = page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === (saving ? "PUT" : "GET") &&
+        new URL(candidate.url()).pathname === RETENTION_API_PATH
+    );
+    await page.getByRole("button", { name: saving ? "Save retention" : "Refresh cleanup status" }).click();
+    expect((await response).status()).toBe(403);
+  }
+);
 
 Then("retention is {int} days without an inline success message", async ({ page }, days: number) => {
   await expect(page.getByText(`Saved retention: ${days} days`, { exact: true })).toBeVisible();
@@ -212,7 +228,7 @@ Then("cleanup status eventually reports no expired Activity", async ({ page }) =
   await page.goto("/admin/activity");
   // Other scenarios may hold short-lived expired rows of their own, so ask again until none are left.
   await expect(async () => {
-    const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+    const response = waitForApiResponse(page, { method: "GET", path: RETENTION_API_PATH });
     await page.getByRole("button", { name: "Refresh cleanup status" }).click();
     await response;
     await expect(page.getByText(/^No expired activity found at /)).toBeVisible({ timeout: 2_000 });

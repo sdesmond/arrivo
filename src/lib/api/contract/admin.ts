@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  ACTIVITY_RETENTION_DAYS,
+  ActivityEventType,
+  type ActivityPage,
+  type ActivityRetentionDays,
+  type ActivityRetentionInspection,
+} from "@/data/types";
 import type { AdminDeletionPreview, PasswordPolicy, SessionEnded } from "@/data/types";
 import type { Metric } from "@/lib/overview-metric";
 import { defineEndpoint } from "../endpoint";
@@ -74,4 +81,38 @@ export const saveMfaPolicy = defineEndpoint<{ required: boolean }>()({
   path: "/api/v1/admin/security/mfa-policy",
   params: z.object({}),
   body: z.strictObject({ required: z.boolean(), expected: z.boolean() }),
+});
+
+const activityInstant = z.iso
+  .datetime({ offset: true })
+  .refine((value) => !/\.\d{4}/.test(value), "Use at most three fractional second digits.");
+
+export const getActivity = defineEndpoint<ActivityPage>()({
+  method: "GET",
+  path: "/api/v1/admin/activity",
+  params: z.object({}),
+  body: z.strictObject({
+    actorId: z.guid().optional(),
+    type: z.enum(ActivityEventType).optional(),
+    from: activityInstant.optional(),
+    to: activityInstant.optional(),
+    cursor: z.string().min(1).optional(),
+  }),
+});
+
+export const getActivityRetention = defineEndpoint<ActivityRetentionInspection>()({
+  method: "GET",
+  path: "/api/v1/admin/activity/retention",
+  params: z.object({}),
+  body: z.strictObject({}),
+});
+
+export const putActivityRetention = defineEndpoint<{ days: ActivityRetentionDays }>()({
+  method: "PUT",
+  path: "/api/v1/admin/activity/retention",
+  params: z.object({}),
+  body: z.strictObject({
+    days: z.literal(ACTIVITY_RETENTION_DAYS),
+    expectedDays: z.literal(ACTIVITY_RETENTION_DAYS),
+  }),
 });

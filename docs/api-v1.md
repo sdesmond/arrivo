@@ -1259,6 +1259,46 @@ Editors may update trip metadata and dates with a strict partial JSON body: `nam
 
 Endpoints for app admins. A signed-in caller who is not an admin gets 403 `forbidden` with no `requiredRole` (see [Roles](#roles)); a signed-out caller gets 401 `unauthenticated`.
 
+### GET /api/v1/admin/activity
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `ActivityPage`
+
+Returns `{ events, actors, loadedAt, nextCursor?, invalidRange? }`. Each page contains up to 20 event summaries, newest first, and up to 200 actor options shaped as `{ id, username }` with stable account IDs and latest recorded usernames. `loadedAt` is a UTC timestamp.
+
+Each event summary has `id`, `type`, nullable `actorUsername`, and `occurredAt` (a UTC timestamp). When a target username was recorded, the summary includes `targetUsername` and `targetKnown` to indicate whether the name matched an account. Batched summaries include `startedAt` and `ongoing`, and trip events can include `tripId`. Event summaries omit storage fields such as actor and target account IDs.
+
+Optional query fields are `actorId` (UUID), `type` (one of the [`ActivityEventType` values](../src/data/types.ts#L120)), `from` and `to` (ISO 8601 instants with offsets and up to three fractional second digits), and `cursor` (the opaque `nextCursor` from the previous page). Pass the same filters when following a cursor. Date filters use millisecond precision. A row matches if its activity interval overlaps the requested interval, including either boundary. An inverted interval returns 200 with empty `events` and `invalidRange: true`.
+
+- 400 `bad_request` for repeated query keys.
+- 401 `unauthenticated` for a signed-out caller.
+- 403 `forbidden` when the caller lacks or lost admin access.
+- 422 `validation_failed` for malformed filter values or cursor.
+- 503 `activity_unavailable` when the store cannot read activity.
+
+### GET /api/v1/admin/activity/retention
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `ActivityRetentionInspection`
+
+Returns `{ days, expired, checkedAt }` with the saved policy, whether any expired activity exists, and the UTC inspection timestamp. Accepts no query fields.
+
+- 400 `bad_request` for repeated query keys.
+- 401 `unauthenticated` for a signed-out caller.
+- 403 `forbidden` when the caller lacks or lost admin access.
+- 422 `validation_failed` for unexpected query fields.
+- 503 `activity_unavailable` when the store cannot read retention.
+
+### PUT /api/v1/admin/activity/retention
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ days }`
+
+The strict JSON body requires numeric `days` and `expectedDays`, each one of 30, 90, 180, or 365. Send the saved value last read as `expectedDays`. The store compares it under lock and returns the committed value. A successful save schedules background maintenance, including when `days` is already saved. A changed save records one retention change event. A repeat after a changed save conflicts while the original expectation differs from current policy. A retry of a successful no-op with the same current expectation can succeed again.
+
+- 401 `unauthenticated` for a signed-out caller.
+- 403 `forbidden` when the caller lacks or lost admin access, including under the store lock.
+- 409 `conflict` with `error.stale: true` when the expected value differs. Read retention again before retrying.
+- 422 `validation_failed` for invalid JSON values or fields.
+- 503 `activity_unavailable` when the store cannot save retention.
+
 ### GET /api/v1/admin/overview/:metric
 
 **Auth** admin · **`Idempotency-Key`** no · **Success** `200` `Metric`

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { loadActivityPage } from "@/app/(app)/admin/activity/actions";
+import { api, ApiClientError } from "@/lib/api/client";
+import { getActivity } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
-import type { ActivityLoadResult, ActivityPage, ActivityQuery } from "@/data/types";
+import type { ActivityPage, ActivityQuery } from "@/data/types";
 import { formatInstant } from "@/lib/activity-dates";
 import { useBrowserTimeZone } from "@/lib/browser-time-zone";
 import { ActivityFilters, hasActivityFilters } from "./activity-filters";
@@ -61,31 +62,23 @@ export function AppActivityViewer({ initialQuery, initialPage }: AppActivityView
     setLoading(true);
     setFailed(false);
     focusResults.current = moveFocus;
-    let result: ActivityLoadResult;
     try {
-      result = await loadActivityPage(next);
-    } catch {
-      result = { status: "unavailable" };
-    }
-    // A newer request owns the screen; its answer is the one to show.
-    if (request !== latestRequest.current) return;
-    setLoading(false);
-    if (result.status === "ok") {
-      const page: ActivityPage = {
-        events: result.events,
-        actors: result.actors,
-        loadedAt: result.loadedAt,
-        ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
-        ...(result.invalidRange ? { invalidRange: true } : {}),
-      };
+      const page = await api(getActivity, { params: {}, body: next });
+      // A newer request owns the screen; its answer is the one to show.
+      if (request !== latestRequest.current) return;
       setView({ kind: "page", query: next, page });
       setNewerCursors(nextNewerCursors);
       window.history.replaceState(null, "", `${window.location.pathname}${toSearch(next)}`);
-    } else if (result.status === "forbidden") {
-      setView({ kind: "forbidden" });
-      window.history.replaceState(null, "", window.location.pathname);
-    } else {
-      setFailed(true);
+    } catch (error) {
+      if (request !== latestRequest.current) return;
+      if (error instanceof ApiClientError && (error.status === 403 || error.status === 401)) {
+        setView({ kind: "forbidden" });
+        window.history.replaceState(null, "", window.location.pathname);
+      } else {
+        setFailed(true);
+      }
+    } finally {
+      if (request === latestRequest.current) setLoading(false);
     }
   }
 
