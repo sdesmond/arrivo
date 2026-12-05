@@ -1,13 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   PASSWORD_POLICY_BOUNDS,
   type PasswordPolicy,
   type PasswordPolicyField,
   type PasswordPolicyReadResult,
 } from "@/data/types";
-import { refreshPasswordPolicy, savePasswordPolicySettings } from "@/app/(app)/admin/security/actions";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
+import { api, ApiClientError } from "@/lib/api/client";
+import { getPasswordPolicy, savePasswordPolicy } from "@/lib/api/contract/admin";
 import { validatePasswordPolicy } from "@/lib/password-policy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +52,7 @@ const STALE_MESSAGE = "Password rules changed elsewhere. Review the updated valu
 const FIELD_STYLE = { fontFamily: "var(--font-body, ui-sans-serif)" };
 
 export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps) {
+  const router = useRouter();
   const initialPolicy = initial.status === "ok" ? initial.policy : null;
   const [saved, setSaved] = useState<PasswordPolicy | null>(initialPolicy);
   const [draft, setDraft] = useState<Draft | null>(initialPolicy ? toDraft(initialPolicy) : null);
@@ -65,10 +69,9 @@ export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps)
 
   async function refresh(): Promise<boolean> {
     try {
-      const result = await refreshPasswordPolicy();
-      if (result.status !== "ok") return false;
-      setSaved(result.policy);
-      setDraft(toDraft(result.policy));
+      const policy = await api(getPasswordPolicy, { params: {}, body: {} });
+      setSaved(policy);
+      setDraft(toDraft(policy));
       return true;
     } catch {
       return false;
@@ -88,23 +91,25 @@ export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps)
     }
     setPending(true);
     try {
-      const result = await savePasswordPolicySettings(checked.policy, saved);
-      if (result.status === "ok") {
-        setSaved(result.policy);
-        setDraft(toDraft(result.policy));
-      } else if (result.status === "invalid") {
-        fail(result.error, result.field);
-      } else if (result.status === "stale") {
+      const policy = await api(savePasswordPolicy, { params: {}, body: { policy: checked.policy, expected: saved } });
+      setSaved(policy);
+      setDraft(toDraft(policy));
+    } catch (error) {
+      const authPath = authRedirectPath(error);
+      if (authPath) {
+        router.push(authPath);
+      } else if (error instanceof ApiClientError && error.status === 409 && error.stale) {
         // A stale save never goes through on its own: show what is saved now and require another deliberate save.
         const refreshed = await refresh();
         fail(refreshed ? STALE_MESSAGE : "Password rules changed elsewhere. Reload this page, then try again.");
-      } else if (result.status === "forbidden") {
+      } else if (error instanceof ApiClientError && error.status === 403 && error.code === "forbidden") {
         fail("Admin access is required to save password rules.");
+      } else if (error instanceof ApiClientError && error.status === 422) {
+        const field = Object.keys(error.fields ?? {})[0];
+        fail(error.message, field && field in draft ? (field as PasswordPolicyField) : undefined);
       } else {
         fail("Could not save password rules. The saved rules are unchanged. Try again.");
       }
-    } catch {
-      fail("Could not save password rules. The saved rules are unchanged. Try again.");
     } finally {
       setPending(false);
     }

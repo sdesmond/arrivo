@@ -2,11 +2,13 @@ import { expect, type Page, type Request } from "@playwright/test";
 import { Secret, TOTP } from "otpauth";
 import { Given, When, Then, type PolicyAppRegistry } from "../fixtures";
 import { cloneSecurityPolicyUserMother, type SecurityPolicyUser } from "../security-policy-fixture";
+import { waitForApiResponse } from "../api-response";
 import { waitForServerActionResponse } from "../server-action";
 
 const secrets = new WeakMap<PolicyAppRegistry, string>();
 const recoveryCodes = new WeakMap<PolicyAppRegistry, string>();
-const privateRequests = new WeakMap<PolicyAppRegistry, { action: string; body: string }>();
+const INSTANCE_POLICY_PATH = "/api/v1/admin/security/mfa-policy";
+const privateRequests = new WeakMap<PolicyAppRegistry, { url: string; body: string }>();
 
 Then("overlapping instance enable and member disable preserve enrolled MFA", async ({ policyApp }) => {
   const page = policyApp.browser("new");
@@ -102,12 +104,14 @@ async function toggle(registry: PolicyAppRegistry, instance: boolean, enabled: b
   await expect(control).toBeVisible();
   if ((await control.isChecked()) === enabled) return;
   const capture = (request: Request) => {
-    const action = request.headers()["next-action"];
-    if (action && request.method() === "POST")
-      privateRequests.set(registry, { action, body: request.postData() ?? "" });
+    if (instance && request.method() === "PUT" && new URL(request.url()).pathname === INSTANCE_POLICY_PATH)
+      privateRequests.set(registry, { url: request.url(), body: request.postData() ?? "" });
   };
   page.on("request", capture);
-  const response = waitForServerActionResponse(page, { pathIncludes: path, timeoutMs: 120_000 });
+  // The instance switch saves through the API; the per-user switch is still a server action on the Users page.
+  const response = instance
+    ? waitForApiResponse(page, { method: "PUT", path: INSTANCE_POLICY_PATH, timeoutMs: 120_000 })
+    : waitForServerActionResponse(page, { pathIncludes: path, timeoutMs: 120_000 });
   await control.click();
   await response;
   page.off("request", capture);
@@ -221,18 +225,15 @@ Then(
 
 Then("the {string} browser cannot replay a private policy action", async ({ policyApp }, label: string) => {
   const captured = privateRequests.get(policyApp);
-  if (!captured) throw new Error("Missing action request.");
+  if (!captured) throw new Error("Missing policy request.");
   const page = policyApp.browser(label);
-  const response = await page.request.post("/admin/security", {
-    headers: {
-      "next-action": captured.action,
-      "content-type": "text/plain;charset=UTF-8",
-      origin: policyApp.app.baseURL!,
-    },
+  const response = await page.request.put(captured.url, {
+    headers: { "content-type": "application/json", "x-arrivo-client": "web", origin: policyApp.app.baseURL! },
     data: captured.body,
     maxRedirects: 0,
   });
-  expect(response.headers()["x-action-redirect"]).toContain("/mfa-enrollment");
+  expect(response.status()).toBe(403);
+  expect((await response.json()).error.code).toBe("mfa_enrollment_required");
   const [row] = await policyApp.app.client`select mfa_required from app_state where id = true`;
   expect(row.mfa_required).toBe(true);
 });

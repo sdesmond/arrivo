@@ -5,7 +5,9 @@ import { useRouter } from "next/navigation";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Switch } from "@/components/ui/switch";
 import type { MfaPolicySaveResult } from "@/data/types";
-import { saveMfaPolicySettings } from "@/app/(app)/admin/security/actions";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
+import { api, ApiClientError } from "@/lib/api/client";
+import { saveMfaPolicy } from "@/lib/api/contract/admin";
 
 interface MfaRequirementControlProps {
   required: boolean;
@@ -101,11 +103,37 @@ export function MfaRequirementControl({
   );
 }
 
+/** Answers the control in the statuses it already understands; a failure the API names is mapped, anything else is unavailable. */
+async function saveInstancePolicy(
+  required: boolean,
+  expected: boolean,
+  signIn: (path: string) => void
+): Promise<MfaPolicySaveResult> {
+  try {
+    const result = await api(saveMfaPolicy, { params: {}, body: { required, expected } });
+    return { status: "ok", required: result.required };
+  } catch (error) {
+    if (!(error instanceof ApiClientError)) throw error;
+    // A lost session or owed enrollment is not a policy refusal: send the admin where the app sends everyone.
+    const authPath = authRedirectPath(error);
+    if (authPath) {
+      signIn(authPath);
+      return { status: "unavailable" };
+    }
+    if (error.status === 403 && error.code === "forbidden") return { status: "forbidden" };
+    if (error.status === 409 && error.stale) return { status: "stale" };
+    if (error.status === 422) return { status: "invalid" };
+    if (error.code === "key_unavailable") return { status: "key-unavailable" };
+    return { status: "unavailable" };
+  }
+}
+
 interface MfaPolicySettingsProps {
   required?: boolean;
 }
 
 export function MfaPolicySettings({ required }: MfaPolicySettingsProps) {
+  const router = useRouter();
   return (
     <div className="mt-6 flex flex-col gap-2">
       <h3 className="font-semibold">Two-factor authentication</h3>
@@ -114,7 +142,7 @@ export function MfaPolicySettings({ required }: MfaPolicySettingsProps) {
         required={required ?? false}
         unavailable={required === undefined}
         label="Require two-factor authentication for everyone"
-        onSave={saveMfaPolicySettings}
+        onSave={(next, expected) => saveInstancePolicy(next, expected, (path) => router.push(path))}
       />
     </div>
   );

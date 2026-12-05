@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { deleteAdminAccount, getOverviewMetric, OVERVIEW_METRICS, previewAdminDeletion } from "./admin";
+import {
+  deleteAdminAccount,
+  getOverviewMetric,
+  getPasswordPolicy,
+  OVERVIEW_METRICS,
+  previewAdminDeletion,
+  saveMfaPolicy,
+  savePasswordPolicy,
+} from "./admin";
 
 describe("previewAdminDeletion", () => {
   it("is a GET on the deletion path with an empty body and a uuid id", () => {
@@ -49,5 +57,32 @@ describe("getOverviewMetric", () => {
 
   it("accepts any string as the metric so an unknown one is a 404, not a 422", () => {
     expect(getOverviewMetric.params.parse({ metric: "bogus" })).toEqual({ metric: "bogus" });
+  });
+});
+
+describe("password policy endpoints", () => {
+  it("reads with a GET and an empty body", () => {
+    expect(getPasswordPolicy).toMatchObject({ method: "GET", path: "/api/v1/admin/security/password-policy" });
+    expect(getPasswordPolicy.body.parse({})).toEqual({});
+    expect(() => getPasswordPolicy.body.parse({ extra: 1 })).toThrow();
+  });
+
+  it("saves with a PUT taking only policy and expected, validated by the store", () => {
+    expect(savePasswordPolicy).toMatchObject({ method: "PUT", path: "/api/v1/admin/security/password-policy" });
+    expect(savePasswordPolicy.body.parse({ policy: { minLength: 1 }, expected: "x" })).toEqual({
+      policy: { minLength: 1 },
+      expected: "x",
+    });
+    expect(() => savePasswordPolicy.body.parse({ policy: 1, expected: 2, extra: 3 })).toThrow();
+  });
+});
+
+describe("saveMfaPolicy", () => {
+  it("is a PUT taking two booleans and nothing else", () => {
+    expect(saveMfaPolicy).toMatchObject({ method: "PUT", path: "/api/v1/admin/security/mfa-policy" });
+    expect(saveMfaPolicy.body.parse({ required: true, expected: false })).toEqual({ required: true, expected: false });
+    expect(() => saveMfaPolicy.body.parse({ required: "yes", expected: false })).toThrow();
+    expect(() => saveMfaPolicy.body.parse({ required: true })).toThrow();
+    expect(() => saveMfaPolicy.body.parse({ required: true, expected: false, extra: 1 })).toThrow();
   });
 });
