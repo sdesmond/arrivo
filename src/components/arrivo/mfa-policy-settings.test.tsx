@@ -2,16 +2,73 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 const save = vi.hoisted(() => vi.fn());
-vi.mock("@/app/(app)/admin/security/actions", () => ({ saveMfaPolicySettings: save }));
+const apiCalls = vi.hoisted(() => vi.fn());
+// `save` stands in for the server's answer in the control's statuses; the shim turns it into the API's wire shape.
+vi.mock("@/lib/api/client", async (original) => {
+  const actual = await original<typeof import("@/lib/api/client")>();
+  const refuse = (status: number, code: string, stale?: true) =>
+    new actual.ApiClientError(status, code, code, undefined, undefined, undefined, undefined, stale);
+  return {
+    ...actual,
+    api: async (endpoint: unknown, input: { body: { required: boolean; expected: boolean } }) => {
+      apiCalls(endpoint, input);
+      const result = await save(input.body.required, input.body.expected);
+      if (result.status === "ok") return { required: result.required };
+      if (result.status === "stale") throw refuse(409, "conflict", true);
+      if (result.status === "forbidden") throw refuse(403, "forbidden");
+      if (result.status === "signed-out") throw refuse(401, "unauthenticated");
+      if (result.status === "enrollment") throw refuse(403, "mfa_enrollment_required");
+      if (result.status === "csrf") throw refuse(403, "forbidden_origin");
+      if (result.status === "invalid") throw refuse(422, "validation_failed");
+      if (result.status === "key-unavailable") throw refuse(503, "key_unavailable");
+      throw refuse(503, "mfa_policy_unavailable");
+    },
+  };
+});
+import { saveMfaPolicy } from "@/lib/api/contract/admin";
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 import { MfaPolicySettings, MfaRequirementControl } from "./mfa-policy-settings";
 describe("MfaPolicySettings", () => {
-  beforeEach(() => save.mockReset());
+  beforeEach(() => {
+    save.mockReset();
+    router.push.mockClear();
+  });
   it("saves expected value and shows no save status", async () => {
     save.mockResolvedValue({ status: "ok", required: true });
     render(<MfaPolicySettings required={false} />);
     await userEvent.click(screen.getByRole("switch"));
-    expect(save).toHaveBeenCalledWith(true, false);
+    expect(apiCalls).toHaveBeenCalledWith(saveMfaPolicy, { params: {}, body: { required: true, expected: false } });
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+  it.each([
+    ["signed-out", "/sign-in"],
+    ["enrollment", "/mfa-enrollment"],
+  ])("sends a %s save to %s", async (status, path) => {
+    save.mockResolvedValue({ status });
+    render(<MfaPolicySettings required={false} />);
+    await userEvent.click(screen.getByRole("switch"));
+    expect(router.push).toHaveBeenCalledWith(path);
+    expect(screen.getByRole("switch")).not.toBeChecked();
+  });
+  it("does not call another 403 a change of admin access", async () => {
+    save.mockResolvedValue({ status: "csrf" });
+    render(<MfaPolicySettings required={false} />);
+    await userEvent.click(screen.getByRole("switch"));
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/admin access changed/i);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+  it.each([
+    ["forbidden", "admin access changed"],
+    ["invalid", "Invalid policy change"],
+    ["key-unavailable", "DATA_ENCRYPTION_KEY"],
+    ["unavailable", "unavailable"],
+  ])("explains a %s refusal and keeps the saved value", async (status, text) => {
+    save.mockResolvedValue({ status });
+    render(<MfaPolicySettings required={false} />);
+    await userEvent.click(screen.getByRole("switch"));
+    expect(screen.getByRole("switch")).not.toBeChecked();
+    expect(screen.getByRole("alert")).toHaveTextContent(new RegExp(text, "i"));
   });
   it("preserves value and explains refused saves", async () => {
     save.mockResolvedValue({ status: "stale" });

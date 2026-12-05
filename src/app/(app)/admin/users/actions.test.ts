@@ -29,12 +29,14 @@ vi.mock("@/lib/account-creation", () => ({ addUser }));
 vi.mock("@/lib/setup-link-regeneration", () => ({ regenerateSetupLink }));
 vi.mock("@/lib/password-reset-issuance", () => ({ issuePasswordReset }));
 const mfaMocks = vi.hoisted(() => ({ save: vi.fn() }));
-vi.mock("@/lib/mfa-policy", () => ({ saveMfaPolicy: mfaMocks.save }));
+vi.mock("@/lib/services/admin-security", () => ({ saveMfaPolicyAsAdmin: mfaMocks.save }));
 vi.mock("@/db", () => ({ db: database }));
 vi.mock("@/lib/activity", () => ({ recordActivity }));
 vi.mock("next/server", () => ({ after: nextAfter }));
 vi.mock("next/cache", () => ({ revalidatePath }));
 import { RoleChangeFailure } from "@/data/types";
+import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
+import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 vi.mock("@/lib/app-users", () => ({ listAppUsers }));
 import {
   addUserAction,
@@ -406,20 +408,31 @@ describe("checkAddedUserAction", () => {
 });
 
 describe("MFA policy save", () => {
-  it("returns safe unavailable result without leaking DB errors", async () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mfaMocks.save.mockReset();
     requireAdmin.mockResolvedValue({ id: "actor", sessionVersion: 2 });
-    mfaMocks.save.mockRejectedValue(new Error("private DB detail"));
-    const { saveUserMfaRequirement } = await import("./actions");
-    expect(await saveUserMfaRequirement("target", true, false)).toEqual({ status: "unavailable" });
   });
-  it("returns committed policy even when cache revalidation fails", async () => {
-    requireAdmin.mockResolvedValue({ id: "actor", sessionVersion: 2 });
-    mfaMocks.save.mockResolvedValue({ status: "ok", required: true });
-    revalidatePath.mockImplementation(() => {
-      throw new Error("cache");
-    });
+  it("saves through the shared admin service with the target user", async () => {
+    mfaMocks.save.mockResolvedValue({ required: true });
     const { saveUserMfaRequirement } = await import("./actions");
     expect(await saveUserMfaRequirement("target", true, false)).toEqual({ status: "ok", required: true });
+    expect(mfaMocks.save).toHaveBeenCalledExactlyOnceWith(
+      { userId: "actor", sessionVersion: 2 },
+      { required: true, expected: false, targetUserId: "target" }
+    );
+  });
+  it.each([
+    [new AdminForbiddenError(), "forbidden"],
+    [new ApiError({ status: 409, code: "conflict", message: "x", stale: true }), "stale"],
+    [new ValidationFailedError("x"), "invalid"],
+    [new ApiError({ status: 503, code: "key_unavailable", message: "x" }), "key-unavailable"],
+    [new ApiError({ status: 503, code: "mfa_policy_unavailable", message: "x" }), "unavailable"],
+    [new Error("private DB detail"), "unavailable"],
+  ])("maps %s back to the %s result", async (error, status) => {
+    mfaMocks.save.mockRejectedValue(error);
+    const { saveUserMfaRequirement } = await import("./actions");
+    expect(await saveUserMfaRequirement("target", true, false)).toEqual({ status });
   });
 });
 

@@ -1,7 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { saveMfaPolicy } from "@/lib/mfa-policy";
+import { saveMfaPolicyAsAdmin } from "@/lib/services/admin-security";
+import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
+import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 import type { MfaPolicySaveResult } from "@/data/types";
 import { db } from "@/db";
 import {
@@ -121,6 +123,7 @@ export async function changeUserRoleAction(targetUserId: string, role: UserRole)
   return { ok: true, userId: outcome.userId, role: outcome.role, changed: outcome.changed };
 }
 
+/** Keeps the action's result shape until the Users tab moves to the API; the service owns the save itself. */
 export async function saveUserMfaRequirement(
   targetUserId: string,
   required: unknown,
@@ -128,26 +131,17 @@ export async function saveUserMfaRequirement(
 ): Promise<MfaPolicySaveResult> {
   const actor = await requireAdmin();
   if (typeof targetUserId !== "string" || !targetUserId.trim()) return { status: "invalid" };
-  let result: MfaPolicySaveResult;
   try {
-    result = await saveMfaPolicy(
-      db,
-      { id: actor.id!, sessionVersion: actor.sessionVersion },
-      required,
-      expected,
-      targetUserId
+    const result = await saveMfaPolicyAsAdmin(
+      { userId: actor.id!, sessionVersion: actor.sessionVersion },
+      { required, expected, targetUserId }
     );
-  } catch {
+    return { status: "ok", required: result.required };
+  } catch (error) {
+    if (error instanceof AdminForbiddenError) return { status: "forbidden" };
+    if (error instanceof ValidationFailedError) return { status: "invalid" };
+    if (error instanceof ApiError && error.stale) return { status: "stale" };
+    if (error instanceof ApiError && error.code === "key_unavailable") return { status: "key-unavailable" };
     return { status: "unavailable" };
   }
-  if (result.status === "ok") {
-    try {
-      revalidatePath("/admin/security");
-      revalidatePath("/admin/users");
-      revalidatePath("/profile");
-    } catch {
-      /* Committed policy remains authoritative. */
-    }
-  }
-  return result;
 }
