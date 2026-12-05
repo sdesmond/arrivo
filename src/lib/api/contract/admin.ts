@@ -56,6 +56,27 @@ export const deleteAdminAccount = defineEndpoint<{ userId: string; username: str
   body: z.strictObject({ fingerprint: z.string().min(1) }),
 });
 
+/** Whether a username is free, compared after normalizing (trim, lowercase). A missing `username` is a 422. */
+export const checkUsernameAvailability = defineEndpoint<{ available: boolean }>()({
+  method: "GET",
+  path: "/api/v1/admin/users/availability",
+  params: z.object({}),
+  body: z.strictObject({ username: z.string().min(1) }),
+});
+
+/**
+ * Creates a pending account and answers its one-time setup link. Refuses `Idempotency-Key`: the response carries a
+ * secret link that must never be stored for replay.
+ */
+export const addAdminUser = defineEndpoint<{ userId: string; username: string; setupUrl: string; expiresAt: string }>()(
+  {
+    method: "POST",
+    path: "/api/v1/admin/users",
+    params: z.object({}),
+    body: z.strictObject({ username: z.string() }),
+  }
+);
+
 /** The saved password rules, for a client refreshing after a stale save. */
 export const getPasswordPolicy = defineEndpoint<PasswordPolicy>()({
   method: "GET",

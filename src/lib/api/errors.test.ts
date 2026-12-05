@@ -1,5 +1,12 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { AdminForbiddenError, AdminUnavailableError, ApiError, errorResponse, LockedOutError } from "./errors";
+import {
+  AdminForbiddenError,
+  AdminUnavailableError,
+  ApiError,
+  errorResponse,
+  LockedOutError,
+  OriginUnavailableError,
+} from "./errors";
 import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import { TripForbiddenError, TripNotFoundError } from "@/lib/services/trip-access";
 import { ConflictError } from "@/lib/services/conflict-error";
@@ -28,6 +35,7 @@ it.each([
   [new AdminForbiddenError(), 403, "forbidden"],
   [new AdminUnavailableError("app-unavailable"), 503, "app_unavailable"],
   [new AdminUnavailableError("retry"), 503, "retry_later"],
+  [new OriginUnavailableError("Set NEXTAUTH_URL."), 503, "origin_unavailable"],
   [new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }), 401, "unauthenticated"],
   [
     new ApiError({ status: 403, code: "mfa_enrollment_required", message: "Enroll MFA." }),

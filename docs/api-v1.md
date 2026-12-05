@@ -58,6 +58,7 @@ A failure is always this envelope:
 | 500    | `server_error`                | Unexpected failure. The message is always generic.                                                                                                                                            |
 | 502    | `upstream_error`              | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                                                                   |
 | 503    | `deadline_exceeded`           | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                                                                 |
+| 503    | `origin_unavailable`          | No trusted address is configured for setup links (`NEXTAUTH_URL` or `AUTH_URL`); nothing was written.                                                                                         |
 | 503    | `app_unavailable`             | An admin operation could not start because Arrivo is not set up yet; nothing was changed.                                                                                                     |
 | 503    | `retry_later`                 | An admin operation found Arrivo busy; nothing was changed. Retry shortly.                                                                                                                     |
 | 503    | `key_unavailable`             | Requiring two-factor authentication needs `DATA_ENCRYPTION_KEY` on the server; nothing was changed.                                                                                           |
@@ -1304,6 +1305,27 @@ The strict JSON body requires numeric `days` and `expectedDays`, each one of 30,
 **Auth** admin · **`Idempotency-Key`** no · **Success** `200` `Metric`
 
 Measures one Overview metric now and returns it. No query fields. `metric` is one of `version`, `database`, `storage`, `upload-bytes`, `users`, `admins`, `pending`, `trips`, `documents`, `failed-sign-ins` or `admin-actions`; any other value returns 404 `not_found`. The body is `{ "status": "ok", "value": ..., "checkedAt": "<ISO 8601>" }`, where `value` is a number, a string (`version`), `"Healthy"` (`database`, `storage`) or an array of recent admin actions (`admin-actions`). A measurement that fails is still a 200 with `{ "status": "unavailable", "checkedAt": "<ISO 8601>" }`, never an error and never a zero, so a client keeps the last value it had. `checkedAt` is the real clock at measurement. Nothing is stored and responses are never cached (`Cache-Control: no-store`).
+
+### GET /api/v1/admin/users/availability
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ available: boolean }`
+
+Tells whether a username is free. Query field `username` (required) is trimmed and lowercased before the comparison, so `" Alex.Q "` is taken when `alex.q` exists. Reads only; another admin can still take the name before it is added.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin.
+- 422 `validation_failed` when `username` is missing or empty.
+
+### POST /api/v1/admin/users
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ userId, username, setupUrl, expiresAt }`
+
+Creates a pending account and answers its setup link, the only copy: it is never stored, logged or recorded in Activity. The strict JSON body is `{ username }`; the name is normalized and validated like a sign-up name. `expiresAt` is a UTC timestamp. After the commit the Users list is refreshed and `account_created` and `setup_link_generated` are recorded with identities only. A keyed request is a 400 `bad_request`, because the response carries a secret link that must not be stored for replay.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 409 `conflict` when the username exists in any case; nothing was written.
+- 422 `validation_failed` with `fields.username` for an invalid username, or for a malformed body.
+- 503 `origin_unavailable` when neither `NEXTAUTH_URL` nor `AUTH_URL` is a usable http(s) address, so no link can be built; nothing was written.
+- 503 `app_unavailable` or `retry_later`; nothing was changed.
 
 ### GET /api/v1/admin/users/:id/deletion
 

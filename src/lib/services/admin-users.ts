@@ -3,11 +3,18 @@ import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
   ActivityEventType,
+  AddUserFailure,
   AdminDeletionFailure,
   type Actor,
   type AdminDeletionPreview,
   type SessionEnded,
 } from "@/data/types";
+import { addUser } from "@/lib/account-creation";
+import { recordActivity } from "@/lib/activity";
+import { listAppUsers } from "@/lib/app-users";
+import { requireLinkOrigin } from "@/lib/link-origin";
+import { normalizeUsername } from "@/lib/username";
+import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin, type AdminActor } from "@/lib/account-deletion";
 import { runAccountDeletionEffects } from "@/lib/account-deletion-effects";
 import { AdminForbiddenError, AdminUnavailableError, ApiError } from "@/lib/api/errors";
@@ -85,4 +92,49 @@ export async function deleteAdminAccount(
   }
   if (account.id === actor.userId) return endApiSession("/sign-in");
   return { userId: account.id, username: account.username };
+}
+
+/** Whether the normalized username is free. Reads only; the answer can be stale by the time the account is added. */
+export async function checkUsernameAvailable(username: string): Promise<{ available: boolean }> {
+  const normalized = normalizeUsername(username);
+  const users = await listAppUsers();
+  return { available: !users.some((user) => user.username === normalized) };
+}
+
+/**
+ * Creates a pending account and returns its one-time setup link. The trusted origin is required first, so nothing is
+ * written without it. Only a committed account produces Activity, with identities only: the token and link are never
+ * stored, logged or recorded.
+ */
+export async function addAdminUser(
+  actor: Actor,
+  username: string
+): Promise<{ userId: string; username: string; setupUrl: string; expiresAt: string }> {
+  const origin = requireLinkOrigin();
+  const outcome = await addUser(db, actor.userId, { username });
+  if (!outcome.ok) {
+    switch (outcome.reason) {
+      case AddUserFailure.InvalidUsername: {
+        const message = outcome.message ?? "Enter a valid username.";
+        throw new ValidationFailedError(message, { username: [message] });
+      }
+      case AddUserFailure.UsernameTaken:
+        throw new ConflictError("That username is already taken.");
+      case AddUserFailure.Forbidden:
+        throw new AdminForbiddenError();
+      case AddUserFailure.AppUnavailable:
+      case AddUserFailure.Retry:
+        throw new AdminUnavailableError(outcome.reason);
+    }
+  }
+  revalidatePath(USERS_PATH);
+  const target = { id: outcome.userId, username: outcome.username };
+  recordActivity({ type: ActivityEventType.AccountCreated, actor: outcome.actor, target });
+  recordActivity({ type: ActivityEventType.SetupLinkGenerated, actor: outcome.actor, target });
+  return {
+    userId: outcome.userId,
+    username: outcome.username,
+    setupUrl: `${origin}/account-setup/open?token=${encodeURIComponent(outcome.token)}`,
+    expiresAt: outcome.expiresAt,
+  };
 }

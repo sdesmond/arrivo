@@ -1,6 +1,6 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ActivityEventType, AdminDeletionFailure, type AdminDeletionPreview } from "@/data/types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { ActivityEventType, AddUserFailure, AdminDeletionFailure, type AdminDeletionPreview } from "@/data/types";
 
 const mocks = vi.hoisted(() => ({
   previewAccountDeletionAsAdmin: vi.fn(),
@@ -8,6 +8,9 @@ const mocks = vi.hoisted(() => ({
   runAccountDeletionEffects: vi.fn(),
   revalidatePath: vi.fn(),
   endApiSession: vi.fn(),
+  addUser: vi.fn(),
+  listAppUsers: vi.fn(),
+  recordActivity: vi.fn(),
 }));
 vi.mock("@/db", () => ({ db: { id: "db" } }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -16,12 +19,16 @@ vi.mock("@/lib/account-deletion", () => ({
   deleteAccountAsAdmin: mocks.deleteAccountAsAdmin,
 }));
 vi.mock("@/lib/account-deletion-effects", () => ({ runAccountDeletionEffects: mocks.runAccountDeletionEffects }));
+vi.mock("@/lib/account-creation", () => ({ addUser: mocks.addUser }));
+vi.mock("@/lib/app-users", () => ({ listAppUsers: mocks.listAppUsers }));
+vi.mock("@/lib/activity", () => ({ recordActivity: mocks.recordActivity }));
 vi.mock("@/lib/api/session", () => ({ endApiSession: mocks.endApiSession }));
 
 import { db } from "@/db";
-import { AdminForbiddenError, AdminUnavailableError, ApiError } from "@/lib/api/errors";
+import { AdminForbiddenError, AdminUnavailableError, ApiError, OriginUnavailableError } from "@/lib/api/errors";
+import { ValidationFailedError } from "./validation-failed-error";
 import { ConflictError } from "./conflict-error";
-import { deleteAdminAccount, previewAdminAccountDeletion } from "./admin-users";
+import { addAdminUser, checkUsernameAvailable, deleteAdminAccount, previewAdminAccountDeletion } from "./admin-users";
 
 const actor = { userId: "admin-1", sessionVersion: 3 };
 const adminActor = { id: "admin-1", sessionVersion: 3 };
@@ -180,4 +187,89 @@ describe("deleteAdminAccount", () => {
       expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
     }
   );
+});
+
+describe("checkUsernameAvailable", () => {
+  it("compares the normalized name", async () => {
+    mocks.listAppUsers.mockResolvedValue([{ username: "alex.q" }]);
+    await expect(checkUsernameAvailable(" Alex.Q ")).resolves.toEqual({ available: false });
+    await expect(checkUsernameAvailable("sam")).resolves.toEqual({ available: true });
+  });
+});
+
+describe("addAdminUser", () => {
+  const added = {
+    ok: true,
+    userId: "new-1",
+    username: "alex.q",
+    token: "secret-token",
+    expiresAt: "2026-12-06T00:00:00.000Z",
+    actor: { id: "admin-1", username: "ada" },
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("NEXTAUTH_URL", "https://arrivo.example");
+    mocks.addUser.mockResolvedValue(added);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("creates the account, refreshes Users, records two events and returns the link once", async () => {
+    const result = await addAdminUser(actor, " Alex.Q ");
+    expect(mocks.addUser).toHaveBeenCalledExactlyOnceWith(db, "admin-1", { username: " Alex.Q " });
+    expect(result).toEqual({
+      userId: "new-1",
+      username: "alex.q",
+      setupUrl: "https://arrivo.example/account-setup/open?token=secret-token",
+      expiresAt: added.expiresAt,
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledExactlyOnceWith("/admin/users");
+    const target = { id: "new-1", username: "alex.q" };
+    expect(mocks.recordActivity).toHaveBeenNthCalledWith(1, {
+      type: ActivityEventType.AccountCreated,
+      actor: added.actor,
+      target,
+    });
+    expect(mocks.recordActivity).toHaveBeenNthCalledWith(2, {
+      type: ActivityEventType.SetupLinkGenerated,
+      actor: added.actor,
+      target,
+    });
+    expect(JSON.stringify(mocks.recordActivity.mock.calls)).not.toContain("secret-token");
+  });
+
+  it("refuses without a trusted origin before writing anything", async () => {
+    vi.stubEnv("NEXTAUTH_URL", "");
+    vi.stubEnv("AUTH_URL", "");
+    await expect(addAdminUser(actor, "alex.q")).rejects.toBeInstanceOf(OriginUnavailableError);
+    expect(mocks.addUser).not.toHaveBeenCalled();
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it("maps an invalid username to a validation failure keyed by username", async () => {
+    mocks.addUser.mockResolvedValue({
+      ok: false,
+      reason: AddUserFailure.InvalidUsername,
+      message: "Enter a username.",
+    });
+    const error = await addAdminUser(actor, "!").catch((caught) => caught);
+    expect(error).toBeInstanceOf(ValidationFailedError);
+    expect(error.fields).toEqual({ username: ["Enter a username."] });
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it("maps a taken username to a conflict", async () => {
+    mocks.addUser.mockResolvedValue({ ok: false, reason: AddUserFailure.UsernameTaken });
+    await expect(addAdminUser(actor, "alex.q")).rejects.toBeInstanceOf(ConflictError);
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("maps a lost admin to forbidden", async () => {
+    mocks.addUser.mockResolvedValue({ ok: false, reason: AddUserFailure.Forbidden });
+    await expect(addAdminUser(actor, "alex.q")).rejects.toBeInstanceOf(AdminForbiddenError);
+  });
+
+  it.each([AddUserFailure.AppUnavailable, AddUserFailure.Retry])("maps %s to AdminUnavailableError", async (reason) => {
+    mocks.addUser.mockResolvedValue({ ok: false, reason });
+    await expect(addAdminUser(actor, "alex.q")).rejects.toMatchObject({ name: "AdminUnavailableError", reason });
+  });
 });

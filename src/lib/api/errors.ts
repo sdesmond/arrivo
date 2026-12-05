@@ -59,6 +59,13 @@ export class AdminUnavailableError extends Error {
     this.name = "AdminUnavailableError";
   }
 }
+/** No trusted link origin is configured, so no setup or recovery link can be built: 503 `origin_unavailable`. */
+export class OriginUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "OriginUnavailableError";
+  }
+}
 /** An account lockout (too many failed attempts): 429 `locked_out`, unlike `rate_limited`, which is a request budget. */
 export class LockedOutError extends Error {
   constructor(
@@ -110,6 +117,8 @@ export function errorResponse(error: unknown): Response {
       code: error.reason === "app-unavailable" ? "app_unavailable" : "retry_later",
       message: error.message,
     });
+  else if (error instanceof OriginUnavailableError)
+    failure = new ApiError({ status: 503, code: "origin_unavailable", message: error.message });
   else if (error instanceof RequestDeadlineError)
     failure = new ApiError({ status: 503, code: "deadline_exceeded", message: error.message });
   else if (error instanceof RateLimitError) {

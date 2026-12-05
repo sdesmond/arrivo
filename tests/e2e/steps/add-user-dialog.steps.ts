@@ -4,9 +4,12 @@ import { users } from "../../../src/db/schema";
 import { When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
 import { openDialog } from "../dialog";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
 import { reloadPage } from "../page-reload";
+
+const ADD_USER_PATH = "/api/v1/admin/users";
+const AVAILABILITY_PATH = "/api/v1/admin/users/availability";
 
 async function rememberAddedAccount(scenario: ScenarioFixtureContext) {
   const username = scenario.getValue<string>("addedUsername")!;
@@ -23,7 +26,7 @@ When("I create a fresh account through Add User", async ({ page, scenario }) => 
   scenario.setValue("addedUsername", username);
   await openDialog(page, page.getByRole("button", { name: "Add User", exact: true }));
   await page.getByRole("textbox", { name: "Username" }).fill(username);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForApiResponse(page, { method: "POST", path: ADD_USER_PATH });
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await response;
   await rememberAddedAccount(scenario);
@@ -82,7 +85,10 @@ When("I submit an existing Add User username", async ({ page, scenario }) => {
   if (!user) throw new Error("Missing scenario account.");
   scenario.setValue("takenUsername", user.username);
   await page.getByRole("textbox", { name: "Username" }).fill(user.username.toUpperCase());
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  // A duplicate answers 409, which waitForApiResponse treats as a failure.
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "POST" && new URL(candidate.url()).pathname === ADD_USER_PATH
+  );
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await response;
 });
@@ -103,31 +109,29 @@ Then("Add User reports the username is taken without a duplicate", async ({ page
 When("the Add User response is lost after account creation", async ({ page, scenario }) => {
   const username = scenario.uniqueUsername("lost");
   scenario.setValue("addedUsername", username);
-  let postCount = 0;
+  let availabilityCount = 0;
   let releaseCheck!: () => void;
   const checkGate = new Promise<void>((resolve) => {
     releaseCheck = resolve;
   });
-  await page.route("**/admin/users", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    postCount += 1;
-    if (postCount === 1) {
-      // Fetch waits for the actual transaction to commit before discarding its response.
-      await route.fetch();
-      await rememberAddedAccount(scenario);
-      await route.abort("failed");
-    } else {
-      await checkGate;
-      await route.continue();
-    }
+  await page.route(`**${ADD_USER_PATH}`, async (route) => {
+    // Fetch waits for the actual transaction to commit before discarding its response.
+    await route.fetch();
+    await rememberAddedAccount(scenario);
+    await route.abort("failed");
+  });
+  await page.route(`**${AVAILABILITY_PATH}?*`, async (route) => {
+    availabilityCount += 1;
+    await checkGate;
+    await route.continue();
   });
   await openDialog(page, page.getByRole("button", { name: "Add User", exact: true }));
   await page.getByRole("textbox", { name: "Username" }).fill(username);
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   try {
     await expect(page.getByRole("button", { name: "Create account", exact: true })).toBeDisabled();
-    // The label no longer changes between creating and checking, so wait for the check request itself.
-    await expect.poll(() => postCount).toBe(2);
+    // The label no longer changes between creating and checking, so wait for the availability request itself.
+    await expect.poll(() => availabilityCount).toBe(1);
     await page.keyboard.press("Escape");
     await expect(page.getByRole("dialog")).toBeVisible();
   } finally {
@@ -141,5 +145,6 @@ Then("Add User reports an existing account without recovering its link", async (
   );
   await expect(page.getByRole("button", { name: "Create account", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(0);
-  await page.unroute("**/admin/users");
+  await page.unroute(`**${ADD_USER_PATH}`);
+  await page.unroute(`**${AVAILABILITY_PATH}?*`);
 });

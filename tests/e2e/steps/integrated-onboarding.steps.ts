@@ -154,7 +154,11 @@ When("I submit the added username again with different casing", async ({ page, s
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Add User", exact: true }).click();
   await page.getByLabel("Username", { exact: true }).fill(usernameOf(scenario).toUpperCase());
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  // A duplicate answers 409, which waitForApiResponse treats as a failure.
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" && new URL(candidate.url()).pathname === "/api/v1/admin/users"
+  );
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await response;
 });

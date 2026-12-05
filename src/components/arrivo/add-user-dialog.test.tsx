@@ -1,51 +1,40 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { Component, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as navigation from "next/navigation";
 import { toast } from "sonner";
-import { AddUserFailure, type AddUserResult } from "@/data/types";
-const { addUserAction, checkAddedUserAction } = vi.hoisted(() => ({
-  addUserAction: vi.fn(),
-  checkAddedUserAction: vi.fn(),
-}));
-vi.mock("@/app/(app)/admin/users/actions", () => ({ addUserAction, checkAddedUserAction }));
+
+const { create, check } = vi.hoisted(() => ({ create: vi.fn(), check: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: (endpoint: { path: string }, input: { body: { username: string } }) =>
+    endpoint.path === "/api/v1/admin/users/availability" ? check(input.body.username) : create(input.body.username),
+}));
+import { ApiClientError } from "@/lib/api/client";
 import { AddUserDialog } from "./add-user-dialog";
 
-class FrameworkErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state = { error: null as Error | null };
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-  render() {
-    return this.state.error ? <p>{this.state.error.message}</p> : this.props.children;
-  }
-}
 const success = {
-  ok: true,
   userId: "new",
   username: "alex.q",
   setupUrl: "https://arrivo.example/account-setup/open?token=sample",
   expiresAt: "2026-10-29T12:00:00.000Z",
 } as const;
+const refusal = (status: number, code: string, message = "Refused.") => new ApiClientError(status, code, message);
 describe("AddUserDialog", () => {
   const refresh = vi.fn();
+  const push = vi.fn();
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh });
-    addUserAction.mockResolvedValue(success);
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh, push });
+    create.mockResolvedValue(success);
   });
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
   });
   async function open() {
-    render(
-      <FrameworkErrorBoundary>
-        <AddUserDialog />
-      </FrameworkErrorBoundary>
-    );
+    render(<AddUserDialog />);
     const user = userEvent.setup();
     screen.getByRole("button", { name: "Add User" }).focus();
     await user.keyboard("{Enter}");
@@ -60,13 +49,13 @@ describe("AddUserDialog", () => {
   it("validates locally and associates errors without a request", async () => {
     await submit("a!");
     expect(screen.getByLabelText("Username")).toHaveAccessibleDescription("Username must be 3–30 characters.");
-    expect(addUserAction).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
   it("normalizes creation, focuses result, copies, and clears result on close/reopen", async () => {
     const user = await submit();
     const heading = await screen.findByRole("heading", { name: "Account created. Share this setup link." });
     await waitFor(() => expect(heading).toHaveFocus());
-    expect(addUserAction).toHaveBeenCalledWith("alex.q");
+    expect(create).toHaveBeenCalledWith("alex.q");
     expect(refresh).toHaveBeenCalledOnce();
     expect(screen.getByText(success.setupUrl)).toHaveClass("select-text");
     expect(screen.getByText(new Date(success.expiresAt).toLocaleString(), { exact: false })).toBeVisible();
@@ -91,30 +80,58 @@ describe("AddUserDialog", () => {
     expect(screen.getByText(success.setupUrl)).toBeVisible();
     vi.unstubAllGlobals();
   });
-  it.each(Object.values(AddUserFailure))("keeps %s refusal editable with safe feedback", async (reason) => {
-    addUserAction.mockResolvedValue({
-      ok: false,
-      reason,
-      ...(reason === "origin-unavailable" ? { message: "Configure NEXTAUTH_URL." } : {}),
-    });
+  it.each([
+    ["a taken username", refusal(409, "conflict"), "That username is already taken.", 0],
+    ["an invalid username", refusal(422, "validation_failed"), "Enter a valid username.", 0],
+    [
+      "a missing link origin",
+      refusal(503, "origin_unavailable", "Configure NEXTAUTH_URL."),
+      "Configure NEXTAUTH_URL.",
+      0,
+    ],
+    ["lost admin access", refusal(403, "forbidden"), "Couldn't create the account. Try again.", 1],
+    ["an unready app", refusal(503, "app_unavailable"), "Couldn't create the account. Try again.", 1],
+    ["a busy app", refusal(503, "retry_later"), "Couldn't create the account. Try again.", 1],
+  ])("keeps %s editable with safe feedback", async (_name, error, message, refreshes) => {
+    create.mockRejectedValue(error);
     await submit();
     expect(screen.getByLabelText("Username")).toHaveAttribute("aria-invalid", "true");
+    expect(screen.getByLabelText("Username")).toHaveAccessibleDescription(message);
     await waitFor(() => expect(screen.getByRole("button", { name: "Create account" })).toBeEnabled());
-    expect(screen.getByRole("status")).not.toBeEmptyDOMElement();
-    expect(refresh).toHaveBeenCalledTimes(reason === "forbidden" || reason === "app-unavailable" ? 1 : 0);
-    if (reason === "origin-unavailable")
-      expect(screen.getByRole("status")).toHaveTextContent("Configure NEXTAUTH_URL.");
+    expect(refresh).toHaveBeenCalledTimes(refreshes);
+    expect(check).not.toHaveBeenCalled();
+  });
+  it("sends a lost session to sign-in without checking the account", async () => {
+    create.mockRejectedValue(refusal(401, "unauthenticated"));
+    await submit();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/sign-in"));
+    expect(check).not.toHaveBeenCalled();
+  });
+  it("sends a session that needs MFA enrollment to enrollment", async () => {
+    create.mockRejectedValue(refusal(403, "mfa_enrollment_required"));
+    await submit();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/mfa-enrollment"));
+  });
+  it.each([
+    ["a network failure", new ApiClientError(0, "network_error", "Could not reach the server.")],
+    ["a server error", refusal(500, "server_error")],
+  ])("checks the account after %s", async (_name, error) => {
+    create.mockRejectedValue(error);
+    check.mockResolvedValue({ available: true });
+    await submit();
+    expect(await screen.findByText("No account found. You can retry creation.")).toBeVisible();
+    expect(check).toHaveBeenCalledWith("alex.q");
   });
   it("blocks dismissal while creating and checking, then blocks repeated create when found", async () => {
     let rejectCreation!: (error: Error) => void;
-    let finishCheck!: (exists: boolean) => void;
-    addUserAction.mockReturnValue(
-      new Promise<AddUserResult>((resolve, reject) => {
+    let finishCheck!: (result: { available: boolean }) => void;
+    create.mockReturnValue(
+      new Promise((resolve, reject) => {
         rejectCreation = reject;
       })
     );
-    checkAddedUserAction.mockReturnValue(
-      new Promise<boolean>((resolve) => {
+    check.mockReturnValue(
+      new Promise((resolve) => {
         finishCheck = resolve;
       })
     );
@@ -132,26 +149,27 @@ describe("AddUserDialog", () => {
     await user.keyboard("{Escape}");
     expect(screen.getByRole("dialog")).toBeVisible();
     await act(async () => {
-      finishCheck(true);
+      finishCheck({ available: false });
     });
     expect(await screen.findByText("Account exists; link unavailable. Review Users before continuing.")).toBeVisible();
     expect(screen.queryByRole("button", { name: "Create account" })).not.toBeInTheDocument();
-    expect(checkAddedUserAction).toHaveBeenCalledWith("alex.q");
-    expect(addUserAction).toHaveBeenCalledOnce();
+    expect(check).toHaveBeenCalledWith("alex.q");
+    expect(create).toHaveBeenCalledOnce();
+    expect(refresh).toHaveBeenCalledOnce();
   });
   it("only allows explicit retry after authoritative absence", async () => {
-    addUserAction.mockRejectedValueOnce(new Error("private"));
-    checkAddedUserAction.mockResolvedValue(false);
+    create.mockRejectedValueOnce(new Error("private"));
+    check.mockResolvedValue({ available: true });
     const user = await submit();
     expect(await screen.findByText("No account found. You can retry creation.")).toBeVisible();
-    expect(addUserAction).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledOnce();
     await user.click(screen.getByRole("button", { name: "Retry creation" }));
     expect(await screen.findByRole("heading", { name: "Account created. Share this setup link." })).toBeVisible();
-    expect(addUserAction).toHaveBeenCalledTimes(2);
+    expect(create).toHaveBeenCalledTimes(2);
   });
   it("keeps creation locked after failed checking until Check again confirms absence", async () => {
-    addUserAction.mockRejectedValue(new Error("private"));
-    checkAddedUserAction.mockRejectedValueOnce(new Error("private")).mockResolvedValue(false);
+    create.mockRejectedValue(new Error("private"));
+    check.mockRejectedValueOnce(new Error("private")).mockResolvedValue({ available: true });
     const user = await submit();
     expect(
       await screen.findByText("Result uncertain. Check again before trying to create this account.")
@@ -160,13 +178,19 @@ describe("AddUserDialog", () => {
     expect(screen.queryByRole("button", { name: "Create account" })).not.toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Check again" }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry creation" })).toBeEnabled());
-    expect(addUserAction).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledOnce();
+  });
+  it("sends a session lost while checking to sign-in", async () => {
+    create.mockRejectedValue(new Error("private"));
+    check.mockRejectedValue(refusal(401, "unauthenticated"));
+    await submit();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/sign-in"));
   });
   it.each(["Cancel", "Escape"])(
     "preserves uncertain username and creation lock after %s and reopen",
     async (dismissal) => {
-      addUserAction.mockRejectedValueOnce(new Error("private"));
-      checkAddedUserAction.mockRejectedValueOnce(new Error("private")).mockResolvedValue(false);
+      create.mockRejectedValueOnce(new Error("private"));
+      check.mockRejectedValueOnce(new Error("private")).mockResolvedValue({ available: true });
       const user = await submit();
       await screen.findByText("Result uncertain. Check again before trying to create this account.");
       if (dismissal === "Cancel") await user.click(screen.getByRole("button", { name: "Cancel" }));
@@ -178,26 +202,12 @@ describe("AddUserDialog", () => {
       expect(screen.getByText("Result uncertain. Check again before trying to create this account.")).toBeVisible();
       expect(screen.queryByRole("button", { name: "Create account" })).not.toBeInTheDocument();
       expect(screen.queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
-      expect(addUserAction).toHaveBeenCalledOnce();
-      expect(checkAddedUserAction).toHaveBeenCalledOnce();
+      expect(create).toHaveBeenCalledOnce();
+      expect(check).toHaveBeenCalledOnce();
       await user.click(screen.getByRole("button", { name: "Check again" }));
       await waitFor(() => expect(screen.getByRole("button", { name: "Retry creation" })).toBeEnabled());
-      expect(checkAddedUserAction).toHaveBeenLastCalledWith("alex.q");
-      expect(addUserAction).toHaveBeenCalledOnce();
+      expect(check).toHaveBeenLastCalledWith("alex.q");
+      expect(create).toHaveBeenCalledOnce();
     }
   );
-  it.each(["creation", "checking"])("preserves framework signals during %s", async (phase) => {
-    const signal = Object.assign(new Error("NEXT_REDIRECT;push;/profile;307;"), {
-      digest: "NEXT_REDIRECT;push;/profile;307;",
-    });
-    vi.mocked(navigation.unstable_rethrow).mockImplementation((error) => {
-      if (error === signal) throw error;
-    });
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    addUserAction.mockRejectedValue(phase === "creation" ? signal : new Error("network"));
-    checkAddedUserAction.mockRejectedValue(signal);
-    await submit();
-    expect(await screen.findByText(signal.message)).toBeVisible();
-    expect(navigation.unstable_rethrow).toHaveBeenCalledWith(signal);
-  });
 });

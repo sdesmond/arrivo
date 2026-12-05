@@ -4,7 +4,6 @@ const {
   nextAfter,
   requireAdmin,
   changeUserRole,
-  addUser,
   regenerateSetupLink,
   issuePasswordReset,
   listAppUsers,
@@ -16,7 +15,6 @@ const {
   recordActivity: vi.fn(),
   requireAdmin: vi.fn(),
   changeUserRole: vi.fn(),
-  addUser: vi.fn(),
   regenerateSetupLink: vi.fn(),
   issuePasswordReset: vi.fn(),
   listAppUsers: vi.fn(),
@@ -25,7 +23,6 @@ const {
 }));
 vi.mock("@/lib/auth-helpers", () => ({ requireAdmin }));
 vi.mock("@/lib/account-role-changes", () => ({ changeUserRole }));
-vi.mock("@/lib/account-creation", () => ({ addUser }));
 vi.mock("@/lib/setup-link-regeneration", () => ({ regenerateSetupLink }));
 vi.mock("@/lib/password-reset-issuance", () => ({ issuePasswordReset }));
 const mfaMocks = vi.hoisted(() => ({ save: vi.fn() }));
@@ -39,8 +36,6 @@ import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 vi.mock("@/lib/app-users", () => ({ listAppUsers }));
 import {
-  addUserAction,
-  checkAddedUserAction,
   changeUserRoleAction,
   regenerateSetupLinkAction,
   checkSetupLinkTargetAction,
@@ -205,92 +200,6 @@ describe("setup link regeneration actions", () => {
   });
 });
 
-describe("addUserAction", () => {
-  const ACTOR = { id: "actor", username: "admin" };
-  const okOutcome = {
-    ok: true,
-    userId: "new-id",
-    username: "alex.q",
-    token: "secret-token",
-    expiresAt: "2026-10-29T12:00:00.000Z",
-    actor: ACTOR,
-  };
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.unstubAllEnvs();
-    vi.stubEnv("NEXTAUTH_URL", "https://arrivo.example.com/app");
-    vi.stubEnv("AUTH_URL", "");
-    requireAdmin.mockResolvedValue({ id: "actor", sessionVersion: 2 });
-    recordActivity.mockReset();
-  });
-
-  it("creates the account, revalidates Users, records both events and returns the link once", async () => {
-    addUser.mockResolvedValue(okOutcome);
-    await expect(addUserAction("Alex.Q")).resolves.toEqual({
-      ok: true,
-      userId: "new-id",
-      username: "alex.q",
-      setupUrl: "https://arrivo.example.com/account-setup/open?token=secret-token",
-      expiresAt: "2026-10-29T12:00:00.000Z",
-    });
-    expect(addUser).toHaveBeenCalledWith(database, "actor", { username: "Alex.Q" });
-    expect(revalidatePath).toHaveBeenCalledWith("/admin/users");
-    const target = { id: "new-id", username: "alex.q" };
-    expect(recordActivity.mock.calls).toEqual([
-      [{ type: "account_created", actor: ACTOR, target }],
-      [{ type: "setup_link_generated", actor: ACTOR, target }],
-    ]);
-    expect(addUser.mock.invocationCallOrder[0]).toBeLessThan(recordActivity.mock.invocationCallOrder[0]);
-    expect(JSON.stringify(recordActivity.mock.calls)).not.toContain("secret-token");
-  });
-
-  it("refuses without a trusted origin before touching the service, revalidation or Activity", async () => {
-    vi.stubEnv("NEXTAUTH_URL", "");
-    const result = await addUserAction("alex.q");
-    expect(result).toMatchObject({ ok: false, reason: "origin-unavailable" });
-    expect((result as { message: string }).message).toMatch(/NEXTAUTH_URL.*AUTH_URL/);
-    expect(addUser).not.toHaveBeenCalled();
-    expect(revalidatePath).not.toHaveBeenCalled();
-    expect(recordActivity).not.toHaveBeenCalled();
-  });
-
-  it.each(["invalid-username", "username-taken", "forbidden", "app-unavailable", "retry"])(
-    "passes through the %s refusal without revalidating or recording",
-    async (reason) => {
-      const refusal = { ok: false, reason };
-      addUser.mockResolvedValue(refusal);
-      expect(await addUserAction("alex.q")).toBe(refusal);
-      expect(revalidatePath).not.toHaveBeenCalled();
-      expect(recordActivity).not.toHaveBeenCalled();
-    }
-  );
-
-  it("denies a non-admin before the service", async () => {
-    requireAdmin.mockRejectedValue(new Error("NEXT_HTTP_ERROR_FALLBACK;404"));
-    await expect(addUserAction("alex.q")).rejects.toThrow("404");
-    expect(addUser).not.toHaveBeenCalled();
-  });
-
-  it("rethrows service failures without revalidating or recording", async () => {
-    addUser.mockRejectedValue(new Error("disk full"));
-    await expect(addUserAction("alex.q")).rejects.toThrow("disk full");
-    expect(revalidatePath).not.toHaveBeenCalled();
-    expect(recordActivity).not.toHaveBeenCalled();
-  });
-
-  it("keeps the result when the real recorder cannot schedule its write", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const actual = await vi.importActual<typeof import("@/lib/activity")>("@/lib/activity");
-    recordActivity.mockImplementation(actual.recordActivity);
-    nextAfter.mockImplementation(() => {
-      throw new Error("outside request scope");
-    });
-    addUser.mockResolvedValue(okOutcome);
-    await expect(addUserAction("alex.q")).resolves.toMatchObject({ ok: true, userId: "new-id" });
-    expect(revalidatePath).toHaveBeenCalledWith("/admin/users");
-    log.mockRestore();
-  });
-});
 describe("changeUserRoleAction", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -379,31 +288,6 @@ describe("changeUserRoleAction", () => {
     expect(changeUserRole).not.toHaveBeenCalled();
     expect(revalidatePath).not.toHaveBeenCalled();
     expect(recordActivity).not.toHaveBeenCalled();
-  });
-});
-
-describe("checkAddedUserAction", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    requireAdmin.mockResolvedValue({ id: "actor", sessionVersion: 2 });
-  });
-  it("authorizes before reading and returns only normalized existence", async () => {
-    listAppUsers.mockResolvedValue([{ id: "new", username: "alex.q" }]);
-    expect(await checkAddedUserAction(" Alex.Q ")).toBe(true);
-    expect(await checkAddedUserAction("absent")).toBe(false);
-    expect(requireAdmin).toHaveBeenCalledTimes(2);
-    expect(requireAdmin.mock.invocationCallOrder[0]).toBeLessThan(listAppUsers.mock.invocationCallOrder[0]);
-    expect(addUser).not.toHaveBeenCalled();
-    expect(recordActivity).not.toHaveBeenCalled();
-  });
-  it("denies reads when admin authority is lost", async () => {
-    requireAdmin.mockRejectedValue(new Error("NEXT_HTTP_ERROR_FALLBACK;404"));
-    await expect(checkAddedUserAction("alex.q")).rejects.toThrow("404");
-    expect(listAppUsers).not.toHaveBeenCalled();
-  });
-  it("propagates read failures", async () => {
-    listAppUsers.mockRejectedValue(new Error("unavailable"));
-    await expect(checkAddedUserAction("alex.q")).rejects.toThrow("unavailable");
   });
 });
 

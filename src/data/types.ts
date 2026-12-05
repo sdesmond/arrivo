@@ -346,11 +346,6 @@ export interface SetupLinkTargetState {
   setupExpiresAt?: string;
 }
 
-/** `setupUrl` is the only copy of the link: it is never stored, logged or recorded in Activity. */
-export type AddUserResult =
-  | { ok: true; userId: string; username: string; setupUrl: string; expiresAt: string }
-  | { ok: false; reason: AddUserFailure; message?: string };
-
 /** Service result: the setup token (no origin) plus identities read under the lock, for the post-commit events. */
 export type AddUserOutcome =
   | { ok: true; userId: string; username: string; token: string; expiresAt: string; actor: ActivityIdentity }
