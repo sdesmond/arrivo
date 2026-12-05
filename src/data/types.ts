@@ -141,6 +141,10 @@ export const ActivityEventType = {
   AccountDeleted: "account_deleted",
   /** The actor is the admin; the target is the deleted completed account. Identities only, no trip detail. */
   AccountDeletedByAdmin: "account_deleted_by_admin",
+  /** The actor is the account that turned MFA on; secrets and recovery codes are never recorded. */
+  MfaEnrollmentConfirmed: "mfa_enrollment_confirmed",
+  RecoveryCodesRegenerated: "recovery_codes_regenerated",
+  MfaTurnedOff: "mfa_turned_off",
   TripCreated: "trip_created",
   /** Summary only: one row per burst of trip edits, merged by `src/lib/activity-batches.ts`. */
   TripUpdated: "trip_updated",

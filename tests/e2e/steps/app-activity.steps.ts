@@ -10,6 +10,7 @@ import {
   trips,
   users,
 } from "../../../src/db/schema";
+import type { ActivityPage } from "../../../src/data/types";
 import { pickInviteUser } from "../invite-picker";
 import { installActivityRecorderFault, type ActivityRecorderFault } from "../activity-integration-fixture";
 import { withE2EDb, type E2EDb } from "../e2e-db";
@@ -1416,3 +1417,25 @@ Then("the filtered Activity shows {string} under my original username", async ({
 Then("the filtered Activity shows {string} under my latest username", async ({ scenario }, actions: string) => {
   await expectFilteredActions(scenario, scenario.getValue<string>("renamedUsername")!, actions);
 });
+
+Then(
+  "the admin Activity API lists one {string} event for me without secrets",
+  async ({ page, scenario }, type: string) => {
+    const user = await scenario.ensureCurrentUser();
+    const origin = new URL(page.url()).origin;
+    // Recording runs after the response, so poll the read until the event lands.
+    const read = async () => {
+      const response = await page.request.get("/api/v1/admin/activity", {
+        headers: { "x-arrivo-client": "web", origin },
+        params: { actorId: user.id, type },
+      });
+      expect(response.status()).toBe(200);
+      return (await response.json()) as ActivityPage;
+    };
+    await expect.poll(async () => (await read()).events.length, { timeout: 15_000 }).toBe(1);
+    const [event] = (await read()).events;
+    expect(event.type).toBe(type);
+    expect(event.actorUsername).toBe(user.username);
+    expect(Object.keys(event).sort()).toEqual(["actorUsername", "id", "occurredAt", "type"]);
+  }
+);

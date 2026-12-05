@@ -292,7 +292,11 @@ export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
     await assertMfaPolicyReadable(transaction, actor.userId);
     const [user] = await transaction
-      .select({ mfaEnabledAt: users.mfaEnabledAt, totpPendingSecret: users.totpPendingSecret })
+      .select({
+        username: users.username,
+        mfaEnabledAt: users.mfaEnabledAt,
+        totpPendingSecret: users.totpPendingSecret,
+      })
       .from(users)
       .where(eq(users.id, actor.userId));
     if (!user) throw revokedSession();
@@ -315,10 +319,18 @@ export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<
       .where(eq(users.id, actor.userId));
     await invalidateResetLinks(transaction, actor.userId);
     await transaction.execute(sql`delete from ${trustedDevices} where ${trustedDevices.userId} = ${actor.userId}`);
-    return { status: "enabled" as const, recoveryCodes: await replaceRecoveryCodes(transaction, actor.userId) };
+    return {
+      status: "enabled" as const,
+      username: user.username,
+      recoveryCodes: await replaceRecoveryCodes(transaction, actor.userId),
+    };
   });
   if (outcome.status === "wrong-code") throw fieldRefusal("code", WRONG_CODE);
   await clearAttempts(throttleTargets);
+  recordActivity({
+    type: ActivityEventType.MfaEnrollmentConfirmed,
+    actor: { id: actor.userId, username: outcome.username },
+  });
   const ended = await endApiSession(`/sign-in?notice=${SignInNotice.MfaEnabled}`);
   return { ...ended, recoveryCodes: outcome.recoveryCodes };
 }
@@ -337,9 +349,10 @@ async function checkPasswordAndCode(
   userId: string,
   { password, code }: SecondFactorInput,
   beforeVerify: () => Promise<void>
-): Promise<"ok" | "wrong"> {
+): Promise<{ username: string } | null> {
   const [user] = await transaction
     .select({
+      username: users.username,
       passwordHash: users.passwordHash,
       totpSecret: users.totpSecret,
       totpLastStep: users.totpLastStep,
@@ -358,7 +371,7 @@ async function checkPasswordAndCode(
       Date.now(),
       transaction
     ));
-  return codeOk ? "ok" : "wrong";
+  return codeOk ? { username: user.username } : null;
 }
 
 /**
@@ -371,6 +384,7 @@ async function withSecondFactor<Result>(
   actor: Actor,
   input: SecondFactorInput,
   disabling: boolean,
+  event: typeof ActivityEventType.RecoveryCodesRegenerated | typeof ActivityEventType.MfaTurnedOff,
   change: (transaction: DbTransaction) => Promise<Result>
 ): Promise<Result> {
   const throttleTargets = [accountTarget("mfa", actor.userId)];
@@ -394,24 +408,27 @@ async function withSecondFactor<Result>(
       if (required) throw new ConflictError(MFA_REQUIRED);
     }
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
-    if (
-      (await checkPasswordAndCode(transaction, actor.userId, input, () =>
-        reserveCredentialAttempt(throttleTargets, transaction)
-      )) === "wrong"
-    )
-      return { status: "wrong" as const };
+    const verified = await checkPasswordAndCode(transaction, actor.userId, input, () =>
+      reserveCredentialAttempt(throttleTargets, transaction)
+    );
+    if (!verified) return { status: "wrong" as const };
     await invalidateResetLinks(transaction, actor.userId);
-    return { status: "ok" as const, result: await change(transaction) };
+    return { status: "ok" as const, username: verified.username, result: await change(transaction) };
   });
   if (outcome.status === "wrong") throw fieldRefusal("code", WRONG_PASSWORD_OR_CODE);
   await clearAttempts(throttleTargets);
+  recordActivity({ type: event, actor: { id: actor.userId, username: outcome.username } });
   return outcome.result;
 }
 
 /** Replaces the caller's recovery codes after both factors. The old codes die, the session stays, no version bump. */
 export async function regenerateRecoveryCodes(actor: Actor, input: SecondFactorInput): Promise<RecoveryCodesIssued> {
-  const recoveryCodes = await withSecondFactor(actor, input, false, (transaction) =>
-    replaceRecoveryCodes(transaction, actor.userId)
+  const recoveryCodes = await withSecondFactor(
+    actor,
+    input,
+    false,
+    ActivityEventType.RecoveryCodesRegenerated,
+    (transaction) => replaceRecoveryCodes(transaction, actor.userId)
   );
   return { recoveryCodes };
 }
@@ -421,7 +438,7 @@ export async function regenerateRecoveryCodes(actor: Actor, input: SecondFactorI
  * browsers and bumps the session version, which signs out every session; this one ends with the redirect.
  */
 export async function disableMfa(actor: Actor, input: SecondFactorInput): Promise<SessionEnded> {
-  await withSecondFactor(actor, input, true, async (transaction) => {
+  await withSecondFactor(actor, input, true, ActivityEventType.MfaTurnedOff, async (transaction) => {
     await transaction
       .update(users)
       .set({
