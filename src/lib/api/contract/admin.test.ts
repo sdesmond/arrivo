@@ -1,6 +1,8 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import {
+  addAdminUser,
+  checkUsernameAvailability,
   deleteAdminAccount,
   getActivity,
   getActivityRetention,
@@ -132,4 +134,24 @@ describe("activity endpoints", () => {
   ])("rejects invalid retention input %j", (body) =>
     expect(putActivityRetention.body.safeParse(body).success).toBe(false)
   );
+});
+
+describe("checkUsernameAvailability", () => {
+  it("is a GET on the availability path taking a non-empty username", () => {
+    expect(checkUsernameAvailability).toMatchObject({ method: "GET", path: "/api/v1/admin/users/availability" });
+    expect(checkUsernameAvailability.body.parse({ username: " Alex.Q " })).toEqual({ username: " Alex.Q " });
+    expect(() => checkUsernameAvailability.body.parse({})).toThrow();
+    expect(() => checkUsernameAvailability.body.parse({ username: "" })).toThrow();
+    expect(() => checkUsernameAvailability.body.parse({ username: "a", extra: 1 })).toThrow();
+  });
+});
+
+describe("addAdminUser", () => {
+  it("is a POST on the users path taking only a username string", () => {
+    expect(addAdminUser).toMatchObject({ method: "POST", path: "/api/v1/admin/users" });
+    expect(addAdminUser.body.parse({ username: "alex.q" })).toEqual({ username: "alex.q" });
+    expect(() => addAdminUser.body.parse({})).toThrow();
+    expect(() => addAdminUser.body.parse({ username: 5 })).toThrow();
+    expect(() => addAdminUser.body.parse({ username: "a", extra: 1 })).toThrow();
+  });
 });
