@@ -209,6 +209,13 @@ Feature: App activity
     When I open Activity for the seeded account from "12:00" to "11:00"
     Then Activity explains the date range is invalid and lists nothing
 
+  Scenario: A legacy deep link with a malformed cursor refreshes the first page
+    Given I am signed in as an app "admin"
+    And 3 Activity rows exist for one seeded account
+    When I open Activity with a malformed cursor and a date-only filter for the seeded account
+    And I refresh the Activity list
+    Then Activity lists all rows for the seeded account and the link has a normalized date and no cursor
+
   Scenario: An ongoing batch shows its range and stays ordered after a refresh
     Given I am signed in as an app "admin"
     And an ongoing and a finished batched Activity edit for one seeded account

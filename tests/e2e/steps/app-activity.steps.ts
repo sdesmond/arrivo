@@ -717,6 +717,26 @@ async function openActivity(page: Page, params: Record<string, string>) {
   await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
 }
 
+When(
+  "I open Activity with a malformed cursor and a date-only filter for the seeded account",
+  async ({ page, scenario }) => {
+    const { actor, minute } = seedOf(scenario);
+    await openActivity(page, { actor: actor.id, from: minute.toISOString().slice(0, 10), cursor: "broken-cursor" });
+  }
+);
+
+Then(
+  "Activity lists all rows for the seeded account and the link has a normalized date and no cursor",
+  async ({ page, scenario }) => {
+    const { actor, minute, listedTripIds } = seedOf(scenario);
+    expect(await tripIdsOnPage(page)).toEqual(listedTripIds);
+    const { searchParams } = new URL(page.url());
+    expect(searchParams.get("actor")).toBe(actor.id);
+    expect(searchParams.get("from")).toBe(`${minute.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    expect(searchParams.has("cursor")).toBe(false);
+  }
+);
+
 async function chooseOption(page: Page, combobox: string, option: string) {
   await page.getByRole("combobox", { name: combobox }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -916,17 +936,22 @@ Then("the ongoing seeded row is listed above the finished one", async ({ page, s
   expect(ids).toEqual([named.ongoing, named.finished]);
 });
 
+const ACTIVITY_API_PATH = "/api/v1/admin/activity";
+const activityApiUrl = (url: URL) => url.pathname === ACTIVITY_API_PATH;
+
 When("I refresh the Activity list", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = waitForApiResponse(page, { method: "GET", path: ACTIVITY_API_PATH });
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await response;
   await waitForActivityIdle(page);
 });
 
 When("I click Refresh and await the response", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "GET" && activityApiUrl(new URL(candidate.url()))
+  );
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await response;
+  expect((await response).status()).toBe(403);
 });
 
 // Identity: a rename keeps one stable actor option; deletion and unknown identities are never fabricated.
@@ -1052,13 +1077,11 @@ Given("{int} Activity rows exist for one seeded account", async ({ scenario }, c
 });
 
 When("Activity read requests start failing", async ({ page }) => {
-  await page.route("**/admin/activity**", (route) =>
-    route.request().method() === "POST" ? route.abort() : route.continue()
-  );
+  await page.route(activityApiUrl, (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
 });
 
 When("Activity read requests recover", async ({ page }) => {
-  await page.unroute("**/admin/activity**");
+  await page.unroute(activityApiUrl);
 });
 
 When("I click Refresh without waiting for the response", async ({ page }) => {
@@ -1074,7 +1097,7 @@ Then("Activity keeps the earlier rows with a stale notice and Retry", async ({ p
 });
 
 When("I click Retry", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = waitForApiResponse(page, { method: "GET", path: ACTIVITY_API_PATH });
   await page.getByRole("button", { name: "Retry" }).click();
   await response;
   await waitForActivityIdle(page);

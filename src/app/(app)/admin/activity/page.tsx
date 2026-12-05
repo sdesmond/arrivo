@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { requireAdmin } from "@/lib/auth-helpers";
 import { db } from "@/db";
 import { ActivityEventType, type ActivityQuery, type ActivityRetentionReadResult } from "@/data/types";
-import { readActivityPage } from "@/lib/activity-queries";
+import { decodeActivityCursor, encodeActivityCursor, readActivityPage } from "@/lib/activity-queries";
 import { AppActivityViewer } from "@/components/arrivo/app-activity-viewer";
 import { ActivityRetentionSettings } from "@/components/arrivo/activity-retention-settings";
 import { readActivityRetention } from "@/lib/activity-retention";
@@ -14,16 +14,27 @@ function first(value: string | string[] | undefined): string | undefined {
   return text ? text : undefined;
 }
 
-// URL input is untrusted: unknown actions are dropped here, and the read service validates the rest.
+function normalizeInstant(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const instant = new Date(value);
+  // Keep unreadable values so the initial page can still report the invalid range.
+  return Number.isNaN(instant.getTime()) ? value : instant.toISOString();
+}
+
+// Normalize values the Activity store already tolerates so a browser refresh can reuse the deep link's filters.
 function parseQuery(params: SearchParams): ActivityQuery {
+  const actorId = first(params.actor);
   const type = first(params.type);
   const known = type && (Object.values(ActivityEventType) as string[]).includes(type);
+  const from = normalizeInstant(first(params.from));
+  const to = normalizeInstant(first(params.to));
+  const cursor = decodeActivityCursor(first(params.cursor));
   return {
-    ...(first(params.actor) ? { actorId: first(params.actor) } : {}),
+    ...(actorId ? { actorId } : {}),
     ...(known ? { type: type as ActivityEventType } : {}),
-    ...(first(params.from) ? { from: first(params.from) } : {}),
-    ...(first(params.to) ? { to: first(params.to) } : {}),
-    ...(first(params.cursor) ? { cursor: first(params.cursor) } : {}),
+    ...(from ? { from } : {}),
+    ...(to ? { to } : {}),
+    ...(cursor ? { cursor: encodeActivityCursor(cursor.endedAt, cursor.id) } : {}),
   };
 }
 

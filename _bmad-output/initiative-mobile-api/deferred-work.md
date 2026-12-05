@@ -653,3 +653,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-delete-an-account-as-admin-through-the-api-plan.md`
   summary: Add HTTP-level E2E for admin deletion of another user, pending accounts, last-admin 409 and 503 paths; document 401/429 and retry-after-lost-response guidance for the admin deletion endpoints.
   evidence: Review found new api-admin scenarios only cover self-deletion, stale and non-admin; the rest is covered by mocked route tests only, and docs omit shared failures and lost-response retry ambiguity.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-read-activity-and-set-retention-through-the-api-plan.md`
+  summary: Recheck the authenticated session version after acquiring the retention policy write lock.
+  evidence: The existing retention store rechecks role and password presence under lock, so a session revoked after initial authentication can still have a write in progress while its account remains an admin.

@@ -2,7 +2,8 @@
 
 import { useRef, useState } from "react";
 import { ACTIVITY_RETENTION_DAYS, type ActivityRetentionDays, type ActivityRetentionReadResult } from "@/data/types";
-import { saveActivityRetentionPolicy, refreshActivityRetention } from "@/app/(app)/admin/activity/actions";
+import { api, ApiClientError } from "@/lib/api/client";
+import { getActivityRetention, putActivityRetention } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup } from "@/components/ui/select";
 import {
@@ -31,36 +32,33 @@ export function ActivityRetentionSettings({ initial }: ActivityRetentionSettings
 
   async function refresh() {
     try {
-      const result = await refreshActivityRetention();
-      setInspection(result);
-      if (result.status === "ok") setSaved(result.days);
+      const inspection = await api(getActivityRetention, { params: {}, body: {} });
+      setInspection({ status: "ok", ...inspection });
+      setSaved(inspection.days);
     } catch {
       setInspection({ status: "unavailable" });
     }
   }
 
   async function save() {
+    if (saved === null) return;
     setConfirm(false);
     setPending(true);
     setError("");
     try {
-      const result = await saveActivityRetentionPolicy(selection, saved);
-      if (result.status === "ok") {
-        setSaved(result.days);
-        // Inspection is no longer current for this policy; a save never proves deletion finished.
-        setInspection({ status: "unavailable" });
-      } else {
-        setError(
-          result.status === "stale"
-            ? "Policy changed elsewhere. Review saved retention and confirm again."
-            : result.status === "forbidden"
-              ? "Admin access is required to save retention."
-              : "Could not save retention. Try again."
-        );
-        await refresh();
-      }
-    } catch {
-      setError("Could not save retention. Try again.");
+      const { days } = await api(putActivityRetention, { params: {}, body: { days: selection, expectedDays: saved } });
+      setSaved(days);
+      // Inspection is no longer current for this policy; a save never proves deletion finished.
+      setInspection({ status: "unavailable" });
+    } catch (error) {
+      const failure = error instanceof ApiClientError ? error : undefined;
+      setError(
+        failure?.status === 409 && failure.stale
+          ? "Policy changed elsewhere. Review saved retention and confirm again."
+          : failure?.status === 403
+            ? "Admin access is required to save retention."
+            : "Could not save retention. Try again."
+      );
       await refresh();
     } finally {
       setPending(false);
