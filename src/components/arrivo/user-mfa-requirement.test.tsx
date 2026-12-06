@@ -2,23 +2,39 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 const save = vi.hoisted(() => vi.fn());
-vi.mock("@/app/(app)/admin/users/actions", () => ({ saveUserMfaRequirement: save }));
+// `save` answers `{ required }`, or `{ stale: true }` for the API's stale refusal.
+vi.mock("@/lib/api/client", async (original) => {
+  const actual = await original<typeof import("@/lib/api/client")>();
+  return {
+    ...actual,
+    api: async (endpoint: unknown, input: unknown) => {
+      const result = await save(endpoint, input);
+      if (result.stale)
+        throw new actual.ApiClientError(409, "conflict", "stale", undefined, undefined, undefined, undefined, true);
+      return result;
+    },
+  };
+});
+import { saveUserMfaRequirement } from "@/lib/api/contract/admin";
 import { UserMfaRequirement } from "./user-mfa-requirement";
 describe("UserMfaRequirement", () => {
   beforeEach(() => save.mockReset());
   it("saves expected value and shows no save status", async () => {
-    save.mockResolvedValue({ status: "ok", required: true });
+    save.mockResolvedValue({ required: true });
     render(<UserMfaRequirement userId="user" instanceRequired={false} required={false} />);
     await userEvent.click(screen.getByRole("switch"));
-    expect(save).toHaveBeenCalledWith("user", true, false);
+    expect(save).toHaveBeenCalledWith(saveUserMfaRequirement, {
+      params: { id: "user" },
+      body: { required: true, expected: false },
+    });
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
   it("preserves value and explains refused saves", async () => {
-    save.mockResolvedValue({ status: "stale" });
+    save.mockResolvedValue({ stale: true });
     render(<UserMfaRequirement userId="user" instanceRequired={false} required={false} />);
     await userEvent.click(screen.getByRole("switch"));
     expect(screen.getByRole("switch")).not.toBeChecked();
-    expect(screen.getByRole("alert")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Policy changed");
   });
 });
 

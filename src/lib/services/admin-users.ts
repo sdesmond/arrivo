@@ -5,9 +5,11 @@ import {
   ActivityEventType,
   AddUserFailure,
   AdminDeletionFailure,
+  RoleChangeFailure,
   type Actor,
   type AdminDeletionPreview,
   type SessionEnded,
+  type UserRole,
 } from "@/data/types";
 import { addUser } from "@/lib/account-creation";
 import { recordActivity } from "@/lib/activity";
@@ -19,6 +21,8 @@ import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin, type AdminActor } 
 import { runAccountDeletionEffects } from "@/lib/account-deletion-effects";
 import { AdminForbiddenError, AdminUnavailableError, ApiError } from "@/lib/api/errors";
 import { endApiSession } from "@/lib/api/session";
+import { changeUserRole } from "@/lib/account-role-changes";
+import { saveMfaPolicyAsAdmin } from "@/lib/services/admin-security";
 import { ConflictError } from "@/lib/services/conflict-error";
 
 const USERS_PATH = "/admin/users";
@@ -137,4 +141,49 @@ export async function addAdminUser(
     setupUrl: `${origin}/account-setup/open?token=${encodeURIComponent(outcome.token)}`,
     expiresAt: outcome.expiresAt,
   };
+}
+
+/**
+ * Sets a user's role. The store rechecks admin authority under locks. Only a committed change is history: a no-op to the
+ * same role records nothing. `role` comes off the wire, so the store validates it.
+ */
+export async function changeAdminUserRole(
+  actor: Actor,
+  targetUserId: string,
+  role: string
+): Promise<{ userId: string; role: UserRole; changed: boolean }> {
+  const outcome = await changeUserRole(db, actor.userId, { targetUserId, role: role as UserRole });
+  if (!outcome.ok) {
+    switch (outcome.reason) {
+      case RoleChangeFailure.Forbidden:
+        throw new AdminForbiddenError();
+      case RoleChangeFailure.NotFound:
+        throw new ApiError({ status: 404, code: "not_found", message: "That user no longer exists." });
+      case RoleChangeFailure.LastAdmin:
+        throw new ConflictError("Make another user an admin first.");
+      case RoleChangeFailure.UnfinishedAccount:
+        throw new ConflictError("That account hasn't finished setting up, so it can't be made an admin.");
+      case RoleChangeFailure.InvalidRole: {
+        const message = "Choose a valid role.";
+        throw new ValidationFailedError(message, { role: [message] });
+      }
+      case RoleChangeFailure.AppUnavailable:
+      case RoleChangeFailure.Retry:
+        throw new AdminUnavailableError(outcome.reason);
+    }
+  }
+  revalidatePath(USERS_PATH);
+  if (outcome.changed) {
+    recordActivity({ type: ActivityEventType.RoleChanged, actor: outcome.actor, target: outcome.target });
+  }
+  return { userId: outcome.userId, role: outcome.role, changed: outcome.changed };
+}
+
+/** Sets one user's two-factor requirement; the policy service rechecks authority, handles stale saves and revalidates. */
+export async function saveAdminUserMfaRequirement(
+  actor: Actor,
+  targetUserId: string,
+  input: { required: boolean; expected: boolean }
+): Promise<{ required: boolean }> {
+  return saveMfaPolicyAsAdmin(actor, { ...input, targetUserId });
 }
