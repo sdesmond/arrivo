@@ -239,7 +239,7 @@ describe("addAdminUser", () => {
 
   it("creates the account, refreshes Users, records two events and returns the link once", async () => {
     const result = await addAdminUser(actor, " Alex.Q ");
-    expect(mocks.addUser).toHaveBeenCalledExactlyOnceWith(db, "admin-1", { username: " Alex.Q " });
+    expect(mocks.addUser).toHaveBeenCalledExactlyOnceWith(db, adminActor, { username: " Alex.Q " });
     expect(result).toEqual({
       userId: "new-1",
       username: "alex.q",
@@ -315,7 +315,7 @@ describe("changeAdminUserRole", () => {
       role: "admin",
       changed: true,
     });
-    expect(mocks.changeUserRole).toHaveBeenCalledExactlyOnceWith(db, "admin-1", {
+    expect(mocks.changeUserRole).toHaveBeenCalledExactlyOnceWith(db, adminActor, {
       targetUserId: "user-2",
       role: "admin",
     });
@@ -471,7 +471,7 @@ describe.each([
   });
 });
 
-it("passes the actor session version to the reset store and not to regeneration", async () => {
+it("passes the actor with its session version to the reset and regeneration stores", async () => {
   vi.stubEnv("NEXTAUTH_URL", "https://arrivo.example");
   const issued = {
     ok: true,
@@ -486,7 +486,7 @@ it("passes the actor session version to the reset store and not to regeneration"
   await issueAdminPasswordReset(actor, "user-2");
   await regenerateAdminSetupLink(actor, "user-2");
   expect(mocks.issuePasswordReset).toHaveBeenCalledExactlyOnceWith(db, "admin-1", "user-2", 3);
-  expect(mocks.regenerateSetupLink).toHaveBeenCalledExactlyOnceWith(db, "admin-1", "user-2");
+  expect(mocks.regenerateSetupLink).toHaveBeenCalledExactlyOnceWith(db, adminActor, "user-2");
   vi.unstubAllEnvs();
 });
 
@@ -517,5 +517,162 @@ describe("checkAdminSetupLinkTarget", () => {
   it("answers a missing account as a state, not an error", async () => {
     mocks.listAppUsers.mockResolvedValue([]);
     await expect(checkAdminSetupLinkTarget("user-9")).resolves.toEqual({ userId: "user-9", state: "missing" });
+  });
+});
+
+describe("a failing revalidatePath", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXTAUTH_URL", "https://arrivo.example");
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.revalidatePath.mockImplementation(() => {
+      throw new Error("cache unavailable");
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+    mocks.revalidatePath.mockReset();
+  });
+
+  const identities = { actor: { id: "admin-1", username: "ada" }, target: { id: "user-2", username: "sam" } };
+  const cases = [
+    {
+      name: "adding a user",
+      arrange: () =>
+        mocks.addUser.mockResolvedValue({
+          ok: true,
+          userId: "user-2",
+          username: "sam",
+          token: "t",
+          expiresAt: "x",
+          actor: identities.actor,
+        }),
+      run: () => addAdminUser(actor, "sam"),
+      expected: {
+        userId: "user-2",
+        username: "sam",
+        setupUrl: "https://arrivo.example/account-setup/open?token=t",
+        expiresAt: "x",
+      },
+    },
+    {
+      name: "changing a role",
+      arrange: () =>
+        mocks.changeUserRole.mockResolvedValue({
+          ok: true,
+          userId: "user-2",
+          role: "admin",
+          changed: true,
+          ...identities,
+        }),
+      run: () => changeAdminUserRole(actor, "user-2", "admin"),
+      expected: { userId: "user-2", role: "admin", changed: true },
+    },
+    {
+      name: "regenerating a setup link",
+      arrange: () =>
+        mocks.regenerateSetupLink.mockResolvedValue({
+          ok: true,
+          userId: "user-2",
+          username: "sam",
+          token: "t",
+          expiresAt: "x",
+          actor: identities.actor,
+        }),
+      run: () => regenerateAdminSetupLink(actor, "user-2"),
+      expected: {
+        userId: "user-2",
+        username: "sam",
+        setupUrl: "https://arrivo.example/account-setup/open?token=t",
+        expiresAt: "x",
+      },
+    },
+    {
+      name: "deleting an account",
+      arrange: () => mocks.deleteAccountAsAdmin.mockResolvedValue(deleted(true)),
+      run: () => deleteAdminAccount(actor, "user-2", "fp-1"),
+      expected: { userId: "user-2", username: "sam" },
+    },
+  ];
+
+  it.each(cases)("still answers the committed result after $name", async ({ arrange, run, expected }) => {
+    arrange();
+    await expect(run()).resolves.toEqual(expected);
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/users");
+    expect(console.warn).toHaveBeenCalledOnce();
+  });
+
+  it("records the activity of a committed change even though the refresh failed", async () => {
+    mocks.changeUserRole.mockResolvedValue({
+      ok: true,
+      userId: "user-2",
+      role: "admin",
+      changed: true,
+      ...identities,
+    });
+    await changeAdminUserRole(actor, "user-2", "admin");
+    expect(mocks.recordActivity).toHaveBeenCalledExactlyOnceWith({
+      type: ActivityEventType.RoleChanged,
+      ...identities,
+    });
+  });
+
+  it.each([
+    [AdminDeletionFailure.Changed, { status: 409, code: "conflict", stale: true }],
+    [AdminDeletionFailure.Forbidden, { name: "AdminForbiddenError" }],
+  ])("still answers the mapped refusal for %s", async (reason, expected) => {
+    mocks.previewAccountDeletionAsAdmin.mockResolvedValue({ ok: false, reason });
+    const error = await previewAdminAccountDeletion(actor, "user-2").catch((caught) => caught);
+    expect(error).toMatchObject(expected);
+    expect(console.warn).toHaveBeenCalledOnce();
+  });
+});
+
+describe("an activity recorder that cannot schedule its write", () => {
+  beforeEach(() => {
+    vi.stubEnv("NEXTAUTH_URL", "https://arrivo.example");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.restoreAllMocks();
+  });
+
+  // The real recorder calls `after()`, which throws outside a request; it must log that and never fail the caller.
+  async function useRealRecorder() {
+    const real = await vi.importActual<typeof import("@/lib/activity")>("@/lib/activity");
+    mocks.recordActivity.mockImplementation(real.recordActivity);
+  }
+  const identities = { actor: { id: "admin-1", username: "ada" }, target: { id: "user-2", username: "sam" } };
+
+  it("does not undo an added user", async () => {
+    await useRealRecorder();
+    mocks.addUser.mockResolvedValue({
+      ok: true,
+      userId: "user-2",
+      username: "sam",
+      token: "t",
+      expiresAt: "x",
+      actor: identities.actor,
+    });
+    await expect(addAdminUser(actor, "sam")).resolves.toMatchObject({ userId: "user-2" });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("[activity] schedule failed"));
+  });
+
+  it("does not undo a role change", async () => {
+    await useRealRecorder();
+    mocks.changeUserRole.mockResolvedValue({
+      ok: true,
+      userId: "user-2",
+      role: "admin",
+      changed: true,
+      ...identities,
+    });
+    await expect(changeAdminUserRole(actor, "user-2", "admin")).resolves.toEqual({
+      userId: "user-2",
+      role: "admin",
+      changed: true,
+    });
+    expect(console.error).toHaveBeenCalledWith(expect.stringContaining("[activity] schedule failed"));
   });
 });

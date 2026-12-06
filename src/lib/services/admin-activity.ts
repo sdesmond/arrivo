@@ -14,6 +14,7 @@ import { scheduleActivityMaintenance } from "@/lib/activity-maintenance";
 import { decodeActivityCursor, encodeActivityCursor, readActivityPage } from "@/lib/activity-queries";
 import { readActivityRetention, saveActivityRetention } from "@/lib/activity-retention";
 import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
+import { RequestDeadlineError } from "./request-deadline-error";
 import { ValidationFailedError } from "./validation-failed-error";
 
 function activityUnavailable(): ApiError {
@@ -65,8 +66,14 @@ export async function saveActivityRetentionAsAdmin(
 ): Promise<{ days: ActivityRetentionDays }> {
   let result;
   try {
-    result = await saveActivityRetention(db, actor.userId, days, expectedDays);
-  } catch {
+    result = await saveActivityRetention(
+      db,
+      { id: actor.userId, sessionVersion: actor.sessionVersion },
+      days,
+      expectedDays
+    );
+  } catch (error) {
+    if (error instanceof RequestDeadlineError) throw error;
     throw activityUnavailable();
   }
   switch (result.status) {

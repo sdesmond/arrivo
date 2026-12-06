@@ -19,6 +19,7 @@ vi.mock("@/lib/mfa-policy", () => ({ saveMfaPolicy: mocks.saveMfaPolicy }));
 import { db } from "@/db";
 import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
 import { ValidationFailedError } from "./validation-failed-error";
+import { RequestDeadlineError } from "./request-deadline-error";
 import { readPasswordPolicyAsAdmin, saveMfaPolicyAsAdmin, savePasswordPolicyAsAdmin } from "./admin-security";
 
 const actor = { userId: "admin-1", sessionVersion: 3 };
@@ -65,7 +66,12 @@ describe("savePasswordPolicyAsAdmin", () => {
   it("saves, revalidates the Security tab and returns the saved rules", async () => {
     mocks.savePasswordPolicy.mockResolvedValue({ status: "ok", policy });
     await expect(savePasswordPolicyAsAdmin(actor, { policy, expected: policy })).resolves.toEqual(policy);
-    expect(mocks.savePasswordPolicy).toHaveBeenCalledExactlyOnceWith(db, "admin-1", policy, policy);
+    expect(mocks.savePasswordPolicy).toHaveBeenCalledExactlyOnceWith(
+      db,
+      { id: "admin-1", sessionVersion: 3 },
+      policy,
+      policy
+    );
     expect(mocks.revalidatePath).toHaveBeenCalledExactlyOnceWith("/admin/security");
   });
 
@@ -205,5 +211,24 @@ describe("saveMfaPolicyAsAdmin", () => {
       status: 503,
       code: "key_unavailable",
     });
+  });
+});
+
+describe("a request deadline during a save", () => {
+  it.each([
+    [
+      "the password rules",
+      () => mocks.savePasswordPolicy,
+      () => savePasswordPolicyAsAdmin(actor, { policy, expected: policy }),
+    ],
+    [
+      "the two-factor policy",
+      () => mocks.saveMfaPolicy,
+      () => saveMfaPolicyAsAdmin(actor, { required: true, expected: false }),
+    ],
+  ])("reaches the caller for %s instead of reading as unavailable", async (_name, store, run) => {
+    store().mockRejectedValue(new RequestDeadlineError());
+    expect(await failureOf(run)).toBeInstanceOf(RequestDeadlineError);
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 });

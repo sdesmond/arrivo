@@ -31,6 +31,18 @@ import { ConflictError } from "@/lib/services/conflict-error";
 
 const USERS_PATH = "/admin/users";
 
+/**
+ * Refreshes the Users list after a commit. A cache failure is logged and swallowed: it must never turn a committed
+ * write into a 500, or replace the answer a refusal maps to. The next request reads current rows anyway.
+ */
+function revalidateUsers(): void {
+  try {
+    revalidatePath(USERS_PATH);
+  } catch (error) {
+    console.warn("Could not refresh the Users list after an admin change", error);
+  }
+}
+
 function adminActor(actor: Actor): AdminActor {
   return actor.sessionVersion === undefined
     ? { id: actor.userId }
@@ -44,7 +56,7 @@ function adminActor(actor: Actor): AdminActor {
  */
 export function adminFailure(reason: AdminDeletionFailure, holdsNewerPreview = false): Error {
   if (!holdsNewerPreview && reason !== AdminDeletionFailure.AppUnavailable && reason !== AdminDeletionFailure.Retry) {
-    revalidatePath(USERS_PATH);
+    revalidateUsers();
   }
   switch (reason) {
     case AdminDeletionFailure.Forbidden:
@@ -85,7 +97,7 @@ export async function deleteAdminAccount(
 ): Promise<{ userId: string; username: string } | SessionEnded> {
   const outcome = await deleteAccountAsAdmin(db, adminActor(actor), targetUserId, fingerprint);
   if (!outcome.ok) throw adminFailure(outcome.reason, Boolean(outcome.preview));
-  revalidatePath(USERS_PATH);
+  revalidateUsers();
   const { account } = outcome.summary;
   // Identities only: what happened to the account's trips stays out of Activity.
   try {
@@ -119,7 +131,7 @@ export async function addAdminUser(
   username: string
 ): Promise<{ userId: string; username: string; setupUrl: string; expiresAt: string }> {
   const origin = requireLinkOrigin();
-  const outcome = await addUser(db, actor.userId, { username });
+  const outcome = await addUser(db, adminActor(actor), { username });
   if (!outcome.ok) {
     switch (outcome.reason) {
       case AddUserFailure.InvalidUsername: {
@@ -135,7 +147,7 @@ export async function addAdminUser(
         throw new AdminUnavailableError(outcome.reason);
     }
   }
-  revalidatePath(USERS_PATH);
+  revalidateUsers();
   const target = { id: outcome.userId, username: outcome.username };
   recordActivity({ type: ActivityEventType.AccountCreated, actor: outcome.actor, target });
   recordActivity({ type: ActivityEventType.SetupLinkGenerated, actor: outcome.actor, target });
@@ -156,7 +168,7 @@ export async function changeAdminUserRole(
   targetUserId: string,
   role: string
 ): Promise<{ userId: string; role: UserRole; changed: boolean }> {
-  const outcome = await changeUserRole(db, actor.userId, { targetUserId, role: role as UserRole });
+  const outcome = await changeUserRole(db, adminActor(actor), { targetUserId, role: role as UserRole });
   if (!outcome.ok) {
     switch (outcome.reason) {
       case RoleChangeFailure.Forbidden:
@@ -176,7 +188,7 @@ export async function changeAdminUserRole(
         throw new AdminUnavailableError(outcome.reason);
     }
   }
-  revalidatePath(USERS_PATH);
+  revalidateUsers();
   if (outcome.changed) {
     recordActivity({ type: ActivityEventType.RoleChanged, actor: outcome.actor, target: outcome.target });
   }
@@ -236,9 +248,9 @@ export async function regenerateAdminSetupLink(
   targetUserId: string
 ): Promise<{ userId: string; username: string; setupUrl: string; expiresAt: string }> {
   const origin = requireLinkOrigin();
-  const outcome = await regenerateSetupLink(db, actor.userId, targetUserId);
+  const outcome = await regenerateSetupLink(db, adminActor(actor), targetUserId);
   if (!outcome.ok) throw issuanceFailure(outcome.reason);
-  revalidatePath(USERS_PATH);
+  revalidateUsers();
   recordActivity({
     type: ActivityEventType.SetupLinkRegenerated,
     actor: outcome.actor,
