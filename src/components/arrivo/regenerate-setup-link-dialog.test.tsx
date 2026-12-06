@@ -10,13 +10,15 @@ const { generate, check, notify, copied, copyFailed } = vi.hoisted(() => ({
   copyFailed: vi.fn(),
 }));
 vi.mock("sonner", () => ({ toast: { info: notify, success: copied, error: copyFailed } }));
-vi.mock("@/app/(app)/admin/users/actions", () => ({
-  regenerateSetupLinkAction: generate,
-  checkSetupLinkTargetAction: check,
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: (endpoint: { method: string }, input: { params: { id: string } }) =>
+    endpoint.method === "GET" ? check(input.params.id) : generate(input.params.id),
 }));
+import { ApiClientError } from "@/lib/api/client";
 import { RegenerateSetupLinkDialog } from "./regenerate-setup-link-dialog";
+const refusal = (status: number, code: string, message = "Refused.") => new ApiClientError(status, code, message);
 const success = {
-  ok: true,
   userId: "target",
   username: "pending",
   setupUrl: "https://arrivo.example/account-setup/open?token=sample",
@@ -24,9 +26,10 @@ const success = {
 };
 describe("RegenerateSetupLinkDialog", () => {
   const refresh = vi.fn();
+  const push = vi.fn();
   beforeEach(() => {
     vi.resetAllMocks();
-    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh });
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh, push });
     generate.mockResolvedValue(success);
   });
   afterEach(() => {
@@ -129,20 +132,49 @@ describe("RegenerateSetupLinkDialog", () => {
     expect(screen.queryByRole("button", { name: "Generate replacement link" })).not.toBeInTheDocument();
     expect(notify).toHaveBeenCalledWith("Account changed. Users has been refreshed.");
   });
-  it.each(["forbidden", "changed-state", "app-unavailable", "retry", "origin-unavailable"])(
-    "shows safe %s refusal",
-    async (reason) => {
-      generate.mockResolvedValue({
-        ok: false,
-        reason,
-        message: reason === "origin-unavailable" ? "Configure NEXTAUTH_URL." : undefined,
-      });
-      await submit();
-      expect(await screen.findByRole("alert")).not.toBeEmptyDOMElement();
-      if (reason === "changed-state" || reason === "forbidden") {
-        expect(refresh).toHaveBeenCalledOnce();
-        expect(notify).toHaveBeenCalled();
-      }
-    }
-  );
+  it.each([
+    [refusal(409, "conflict"), "Account changed. Users has been refreshed; no further link can be generated here."],
+    [refusal(403, "forbidden"), "Admin access changed. Users has been refreshed."],
+  ])("locks the dialog on the refusal %#, refreshes Users and notifies", async (error, message) => {
+    generate.mockRejectedValue(error);
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent(message);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(notify).toHaveBeenCalledOnce();
+    expect(check).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Generate new link" })).not.toBeInTheDocument();
+  });
+  it("shows the server message for an unavailable origin and stays ready", async () => {
+    generate.mockRejectedValue(refusal(503, "origin_unavailable", "Configure NEXTAUTH_URL."));
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Configure NEXTAUTH_URL.");
+    expect(screen.getByRole("button", { name: "Generate new link" })).toBeEnabled();
+  });
+  it.each(["app_unavailable", "retry_later"])("shows a retry message for %s and stays ready", async (code) => {
+    generate.mockRejectedValue(refusal(503, code));
+    await submit();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't generate a link. Try again.");
+    expect(screen.getByRole("button", { name: "Generate new link" })).toBeEnabled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+  it("checks the account after an unexpected server failure", async () => {
+    generate.mockRejectedValue(refusal(500, "internal_error"));
+    check.mockResolvedValue({ state: "unfinished", userId: "target" });
+    await submit();
+    expect(await screen.findByRole("button", { name: "Generate replacement link" })).toBeEnabled();
+    expect(check).toHaveBeenCalledWith("target");
+  });
+  it("sends a lost session to sign-in without checking the account", async () => {
+    generate.mockRejectedValue(refusal(401, "unauthenticated"));
+    await submit();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/sign-in"));
+    expect(check).not.toHaveBeenCalled();
+  });
+  it("sends a session lost during the account check to sign-in and stays uncertain", async () => {
+    generate.mockRejectedValue(new Error("lost"));
+    check.mockRejectedValue(refusal(401, "unauthenticated"));
+    await submit();
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/sign-in"));
+    expect(await screen.findByRole("button", { name: "Check again" })).toBeVisible();
+  });
 });

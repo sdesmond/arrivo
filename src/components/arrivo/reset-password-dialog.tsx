@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
-import { unstable_rethrow, useRouter } from "next/navigation";
-import { checkSetupLinkTargetAction, issuePasswordResetAction } from "@/app/(app)/admin/users/actions";
-import type { PasswordResetLinkResult } from "@/data/types";
+import { useRouter } from "next/navigation";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
+import { api, ApiClientError } from "@/lib/api/client";
+import { getSetupLinkTarget, issuePasswordReset } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -15,6 +16,10 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { SetupLinkResult } from "./setup-link-result";
+
+const CHANGED_MESSAGE = "Could not generate a link. Refresh Users and try again.";
+
+type ResetLink = { userId: string; username: string; resetUrl: string; expiresAt: string };
 
 interface ResetPasswordDialogProps {
   userId: string;
@@ -29,7 +34,7 @@ export function ResetPasswordDialog({ userId, username }: ResetPasswordDialogPro
   );
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [result, setResult] = useState<Extract<PasswordResetLinkResult, { ok: true }> | null>(null);
+  const [result, setResult] = useState<ResetLink | null>(null);
   const [phase, setPhase] = useState<"ready" | "uncertain" | "changed">("ready");
   const [error, setError] = useState<string>();
   const [pending, startTransition] = useTransition();
@@ -47,25 +52,42 @@ export function ResetPasswordDialog({ userId, username }: ResetPasswordDialogPro
     if (pending || phase !== "ready") return;
     startTransition(async () => {
       try {
-        const outcome = await issuePasswordResetAction(userId);
-        if (outcome.ok) setResult(outcome);
-        else {
-          setError(outcome.message ?? "Could not generate a link. Refresh Users and try again.");
-          if (outcome.reason === "changed-state" || outcome.reason === "forbidden") {
-            setPhase("changed");
-            router.refresh();
-          }
-        }
+        setResult(await api(issuePasswordReset, { params: { id: userId }, body: {} }));
       } catch (failure) {
-        unstable_rethrow(failure);
-        setPhase("uncertain");
+        const signInPath = authRedirectPath(failure);
+        if (signInPath) {
+          router.push(signInPath);
+          return;
+        }
+        if (
+          failure instanceof ApiClientError &&
+          (failure.status === 409 || (failure.status === 403 && failure.code === "forbidden"))
+        ) {
+          setError(CHANGED_MESSAGE);
+          setPhase("changed");
+          router.refresh();
+        } else if (
+          failure instanceof ApiClientError &&
+          failure.status === 503 &&
+          failure.code === "origin_unavailable"
+        ) {
+          setError(failure.message);
+        } else if (
+          failure instanceof ApiClientError &&
+          failure.status === 503 &&
+          (failure.code === "app_unavailable" || failure.code === "retry_later")
+        ) {
+          setError(CHANGED_MESSAGE);
+        } else {
+          setPhase("uncertain");
+        }
       }
     });
   }
   function check() {
     startTransition(async () => {
       try {
-        const state = await checkSetupLinkTargetAction(userId);
+        const state = await api(getSetupLinkTarget, { params: { id: userId }, body: {} });
         setPhase(state.state === "completed" ? "ready" : "changed");
         setError(
           state.state === "completed"
@@ -74,8 +96,9 @@ export function ResetPasswordDialog({ userId, username }: ResetPasswordDialogPro
         );
         router.refresh();
       } catch (failure) {
-        unstable_rethrow(failure);
-        setPhase("uncertain");
+        const signInPath = authRedirectPath(failure);
+        if (signInPath) router.push(signInPath);
+        else setPhase("uncertain");
       }
     });
   }
