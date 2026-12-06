@@ -82,7 +82,14 @@ describe("issuePasswordReset", () => {
   it("uses one transaction, app then sorted users, existing ID and reset issuer clock", async () => {
     const scope = fake();
     const clock = () => new Date("2026-10-28T12:00:00Z");
-    expect(await issuePasswordReset(scope.database, ADMIN.toUpperCase(), TARGET.toUpperCase(), 2, clock)).toEqual({
+    expect(
+      await issuePasswordReset(
+        scope.database,
+        { id: ADMIN.toUpperCase(), sessionVersion: 2 },
+        TARGET.toUpperCase(),
+        clock
+      )
+    ).toEqual({
       ok: true,
       userId: TARGET,
       username: "pending",
@@ -109,7 +116,10 @@ describe("issuePasswordReset", () => {
     [{ completed: false }, "changed-state"],
     [{ noApp: true }, "app-unavailable"],
   ])("refuses current locked state %j", async (options, reason) => {
-    expect(await issuePasswordReset(fake(options).database, ADMIN, TARGET, 2)).toEqual({ ok: false, reason });
+    expect(await issuePasswordReset(fake(options).database, { id: ADMIN, sessionVersion: 2 }, TARGET)).toEqual({
+      ok: false,
+      reason,
+    });
     expect(issue).not.toHaveBeenCalled();
   });
   it.each([
@@ -118,22 +128,38 @@ describe("issuePasswordReset", () => {
     [ADMIN, ADMIN, "changed-state"],
   ])("rejects invalid IDs before transaction", async (actor, target, reason) => {
     const scope = fake();
-    expect(await issuePasswordReset(scope.database, actor, target, 2)).toEqual({ ok: false, reason });
+    expect(await issuePasswordReset(scope.database, { id: actor, sessionVersion: 2 }, target)).toEqual({
+      ok: false,
+      reason,
+    });
     expect(scope.transaction).not.toHaveBeenCalled();
   });
   it("rejects an admin session revoked before issuance obtains its locks", async () => {
-    expect(await issuePasswordReset(fake().database, ADMIN, TARGET, 1)).toEqual({ ok: false, reason: "forbidden" });
+    expect(await issuePasswordReset(fake().database, { id: ADMIN, sessionVersion: 1 }, TARGET)).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    expect(issue).not.toHaveBeenCalled();
+  });
+  it("refuses a caller without a session version, as the sibling admin stores do", async () => {
+    expect(await issuePasswordReset(fake().database, { id: ADMIN }, TARGET)).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
     expect(issue).not.toHaveBeenCalled();
   });
   it.each(["40P01", "40001"])("maps nested SQLSTATE %s after rollback", async (code) => {
     const scope = fake({ error: new Error("query", { cause: { code } }) });
-    expect(await issuePasswordReset(scope.database, ADMIN, TARGET, 2)).toEqual({ ok: false, reason: "retry" });
+    expect(await issuePasswordReset(scope.database, { id: ADMIN, sessionVersion: 2 }, TARGET)).toEqual({
+      ok: false,
+      reason: "retry",
+    });
     expect(scope.rolledBack()).toBe(true);
   });
   it.each(["forbidden", "app-unavailable", "retry", "invalid"])("rolls back issuer refusal %s", async (reason) => {
     issue.mockResolvedValue({ ok: false, reason });
     const scope = fake();
-    expect(await issuePasswordReset(scope.database, ADMIN, TARGET, 2)).toEqual({
+    expect(await issuePasswordReset(scope.database, { id: ADMIN, sessionVersion: 2 }, TARGET)).toEqual({
       ok: false,
       reason: reason === "invalid" ? "changed-state" : reason,
     });
@@ -142,12 +168,14 @@ describe("issuePasswordReset", () => {
   it("propagates unexpected failure after rollback", async () => {
     issue.mockRejectedValue(new Error("write failed"));
     const scope = fake();
-    await expect(issuePasswordReset(scope.database, ADMIN, TARGET, 2)).rejects.toThrow("write failed");
+    await expect(issuePasswordReset(scope.database, { id: ADMIN, sessionVersion: 2 }, TARGET)).rejects.toThrow(
+      "write failed"
+    );
     expect(scope.rolledBack()).toBe(true);
   });
   it("defaults authorization expiry to real security time", async () => {
     const before = Date.now();
-    await issuePasswordReset(fake().database, ADMIN, TARGET, 2);
+    await issuePasswordReset(fake().database, { id: ADMIN, sessionVersion: 2 }, TARGET);
     const securityNow = (issue.mock.calls[0][3] as () => Date)();
     expect(securityNow.getTime()).toBeGreaterThanOrEqual(before);
     expect(securityNow.getTime()).toBeLessThanOrEqual(Date.now());
@@ -155,14 +183,16 @@ describe("issuePasswordReset", () => {
   it("rolls back without taking a lock when the request deadline has already passed", async () => {
     const scope = fake();
     await expect(
-      runWithRequestDeadline(0, () => issuePasswordReset(scope.database, ADMIN, TARGET, 2))
+      runWithRequestDeadline(0, () => issuePasswordReset(scope.database, { id: ADMIN, sessionVersion: 2 }, TARGET))
     ).rejects.toBeInstanceOf(RequestDeadlineError);
     expect(scope.queries).toEqual([]);
     expect(scope.rolledBack()).toBe(true);
   });
   it("caps each statement at the time left before the first lock", async () => {
     const scope = fake();
-    await runWithRequestDeadline(60_000, () => issuePasswordReset(scope.database, ADMIN, TARGET, 2));
+    await runWithRequestDeadline(60_000, () =>
+      issuePasswordReset(scope.database, { id: ADMIN, sessionVersion: 2 }, TARGET)
+    );
     expect(scope.queries[0]).toContain("statement_timeout");
     expect(scope.queries[1]).toContain("app_state");
   });

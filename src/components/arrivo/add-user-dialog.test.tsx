@@ -82,7 +82,20 @@ describe("AddUserDialog", () => {
   });
   it.each([
     ["a taken username", refusal(409, "conflict"), "That username is already taken.", 0],
-    ["an invalid username", refusal(422, "validation_failed"), "Enter a valid username.", 0],
+    [
+      "an invalid username with the server's reason",
+      new ApiClientError(422, "validation_failed", "Check the submitted fields.", {
+        username: ["Usernames can't start with a dot."],
+      }),
+      "Usernames can't start with a dot.",
+      0,
+    ],
+    [
+      "an invalid username without a field reason",
+      new ApiClientError(422, "validation_failed", "Check the submitted fields.", { body: ["Bad JSON."] }),
+      "Enter a valid username.",
+      0,
+    ],
     [
       "a missing link origin",
       refusal(503, "origin_unavailable", "Configure NEXTAUTH_URL."),

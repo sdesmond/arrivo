@@ -485,7 +485,7 @@ it("passes the actor with its session version to the reset and regeneration stor
   mocks.regenerateSetupLink.mockResolvedValue(issued);
   await issueAdminPasswordReset(actor, "user-2");
   await regenerateAdminSetupLink(actor, "user-2");
-  expect(mocks.issuePasswordReset).toHaveBeenCalledExactlyOnceWith(db, "admin-1", "user-2", 3);
+  expect(mocks.issuePasswordReset).toHaveBeenCalledExactlyOnceWith(db, adminActor, "user-2");
   expect(mocks.regenerateSetupLink).toHaveBeenCalledExactlyOnceWith(db, adminActor, "user-2");
   vi.unstubAllEnvs();
 });
@@ -512,6 +512,12 @@ describe("checkAdminSetupLinkTarget", () => {
       { id: "user-2", setupComplete: true, setupExpiresAt: "2026-12-06T00:00:00.000Z" },
     ]);
     await expect(checkAdminSetupLinkTarget("user-2")).resolves.toEqual({ userId: "user-2", state: "completed" });
+  });
+
+  it("finds an existing account from an uppercase id, which the contract accepts", async () => {
+    const id = "00000000-0000-4000-8000-00000000000b";
+    mocks.listAppUsers.mockResolvedValue([{ id, setupComplete: false }]);
+    await expect(checkAdminSetupLinkTarget(id.toUpperCase())).resolves.toEqual({ userId: id, state: "unfinished" });
   });
 
   it("answers a missing account as a state, not an error", async () => {

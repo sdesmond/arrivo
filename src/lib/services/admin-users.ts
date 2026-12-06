@@ -227,7 +227,7 @@ export async function issueAdminPasswordReset(
   targetUserId: string
 ): Promise<{ userId: string; username: string; resetUrl: string; expiresAt: string }> {
   const origin = requireLinkOrigin();
-  const outcome = await issuePasswordReset(db, actor.userId, targetUserId, actor.sessionVersion);
+  const outcome = await issuePasswordReset(db, adminActor(actor), targetUserId);
   if (!outcome.ok) throw issuanceFailure(outcome.reason);
   recordActivity({
     type: ActivityEventType.PasswordResetLinkGenerated,
@@ -266,9 +266,11 @@ export async function regenerateAdminSetupLink(
 
 /** Whether the target still needs setup, for a client that lost an issuance response. A missing target is a state. */
 export async function checkAdminSetupLinkTarget(targetUserId: string): Promise<SetupLinkTargetState> {
-  const target = (await listAppUsers()).find((user) => user.id === targetUserId);
+  // The contract accepts an uppercase UUID; stored ids are lowercase.
+  const targetId = targetUserId.toLowerCase();
+  const target = (await listAppUsers()).find((user) => user.id === targetId);
   return {
-    userId: targetUserId,
+    userId: targetId,
     state: !target ? "missing" : target.setupComplete ? "completed" : "unfinished",
     ...(!target?.setupComplete && target?.setupExpiresAt ? { setupExpiresAt: target.setupExpiresAt } : {}),
   };

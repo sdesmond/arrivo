@@ -47,7 +47,8 @@ function refreshesUsers(error: unknown): boolean {
 function refusalMessage(error: unknown): string | undefined {
   if (!(error instanceof ApiClientError)) return undefined;
   if (error.status === 409 && error.code === "conflict") return "That username is already taken.";
-  if (error.status === 422 && error.code === "validation_failed") return "Enter a valid username.";
+  if (error.status === 422 && error.code === "validation_failed")
+    return error.fields?.username?.[0] ?? "Enter a valid username.";
   if (error.status === 503 && error.code === "origin_unavailable") return error.message;
   return refreshesUsers(error) ? GENERIC_MESSAGE : undefined;
 }
