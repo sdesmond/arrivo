@@ -61,6 +61,7 @@ A failure is always this envelope:
 | 503    | `origin_unavailable`          | No trusted address is configured for setup links (`NEXTAUTH_URL` or `AUTH_URL`); nothing was written.                                                                                         |
 | 503    | `app_unavailable`             | An admin operation could not start because Arrivo is not set up yet; nothing was changed.                                                                                                     |
 | 503    | `retry_later`                 | An admin operation found Arrivo busy; nothing was changed. Retry shortly.                                                                                                                     |
+| 503    | `activity_unavailable`        | The Activity history or its retention could not be read or saved (an admin Activity read, or a retention read or save); nothing was changed. Retry shortly.                                   |
 | 503    | `key_unavailable`             | Requiring two-factor authentication needs `DATA_ENCRYPTION_KEY` on the server; nothing was changed.                                                                                           |
 | 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read or saved (enrollment, or an admin policy save); nothing was changed. Retry shortly.                                                                   |
 | 503    | `password_policy_unavailable` | The password rules could not be read or saved (judging a new password, or an admin read or save); nothing was changed. Retry shortly.                                                         |
@@ -1356,6 +1357,7 @@ Sets one user's two-factor requirement. The strict JSON body is `{ required, exp
 
 Previews deleting an account, pending or completed, without changing anything. Returns `{ userId, username, setupComplete, transferredTripCount, deletedTripCount, fingerprint }`: counts only, never trip or successor identities. `fingerprint` is an opaque keyed digest of the exact outcomes; send it to [`POST /api/v1/admin/users/:id/delete`](#post-apiv1adminusersiddelete) to prove the review.
 
+- 401 `unauthenticated` when the session ended; sign in again.
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
 - 409 `conflict` with `error.stale: true` when the target no longer exists; there is no 404. A 409 without `stale` means the target is the last finished admin.
 - 422 `validation_failed` for an `id` that is not a UUID.
@@ -1369,10 +1371,14 @@ Deletes the account the admin reviewed, transferring or deleting its trips as th
 
 An admin deleting their own account gets `{ "signedOut": true, "redirectTo": "/sign-in" }` and the session cookie is expired, so the next call is 401.
 
+- 401 `unauthenticated` when the session ended; nothing was deleted.
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
 - 409 `conflict` with `error.stale: true` when the outcomes moved since the preview or the target no longer exists. Nothing was deleted; read the preview again and confirm the new outcome. A 409 without `stale` means the target is the last finished admin.
 - 422 `validation_failed` for a malformed body or `id`.
-- 503 `app_unavailable` or `retry_later`; nothing was changed.
+- 429 `rate_limited`; wait the `Retry-After` seconds. Nothing was deleted.
+- 503 `app_unavailable` or `retry_later`; nothing was changed. 503 `deadline_exceeded` rolled back, so retrying is safe.
+
+A lost response cannot be replayed: the retried delete gets 409 `stale` once the account is gone. Read the preview again; a 409 `stale` there (the target no longer exists) means the delete succeeded.
 
 ### GET /api/v1/admin/users/:id/setup-link
 
