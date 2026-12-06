@@ -5,6 +5,8 @@ import { AdminDeletionFailure, CollaboratorRole, UserRole } from "@/data/types";
 import type { AdminDeletionPreview } from "@/data/types";
 import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "./account-deletion-admin";
 import { deleteOwnAccount, pickSuccessor } from "./account-deletion";
+import { runWithRequestDeadline } from "@/lib/request-deadline";
+import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
 import {
   ME,
   SOLO_TRIP,
@@ -300,6 +302,42 @@ describe("deleteAccountAsAdmin", () => {
     expect(events.indexOf("lock:app")).toBe(0);
     expect(events.indexOf("lock:user")).toBeLessThan(events.indexOf("lock:trip"));
     expect(events.lastIndexOf("lock:trip")).toBeLessThan(firstWrite);
+  });
+
+  it("throws the deadline without taking a lock when the request deadline has already passed", async () => {
+    const fixture = adminFixture();
+    const { fingerprint } = await previewOf(fixture);
+    const { database, events, writes } = createDatabase(fixture);
+
+    await expect(
+      runWithRequestDeadline(0, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, fingerprint))
+    ).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(events).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it("caps each statement at the time left before the first lock", async () => {
+    const fixture = adminFixture();
+    const { fingerprint } = await previewOf(fixture);
+    const { database, events } = createDatabase(fixture);
+
+    await expect(
+      runWithRequestDeadline(60_000, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, fingerprint))
+    ).resolves.toMatchObject({ ok: true });
+    expect(events.slice(0, 2)).toEqual(["guard", "lock:app"]);
+  });
+
+  it("answers the deadline, not a retry, when a lock wait outlasts it, and makes no further attempt", async () => {
+    const fixture = adminFixture({
+      tripLockError: new Error("Statement canceled.", { cause: { code: "57014" } }),
+    });
+    const { database, writes, transactionCount } = createDatabase(fixture);
+
+    await expect(
+      runWithRequestDeadline(1_000, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, "fingerprint"))
+    ).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(transactionCount()).toBe(1);
+    expect(writes).toEqual([]);
   });
 
   it("transfers to the successor as sole creator and manager, then removes the account", async () => {

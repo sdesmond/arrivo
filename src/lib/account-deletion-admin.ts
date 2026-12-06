@@ -25,6 +25,7 @@ import {
   type AccountRemoval,
   type OwnedTrip,
 } from "@/lib/account-deletion";
+import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/server-action-locks";
 import type { DbTransaction } from "@/lib/server-action-locks";
 
@@ -207,16 +208,19 @@ async function runAdminDeletion(
 
   try {
     for (let attempt = 0; attempt < MAX_LOCK_ATTEMPTS; attempt++) {
-      const run = await database.transaction(async (transaction): Promise<AdminDeletionRun | undefined> => {
-        const resolved = await lockAndResolve(transaction, actorId, actorSessionVersion, targetId);
-        if (resolved.kind === "widened") return undefined;
-        if (resolved.kind === "refused") return { ok: false, reason: resolved.reason };
-        if (fingerprint === undefined || !fingerprintMatches(resolved.preview.fingerprint, fingerprint)) {
-          return { ok: true, preview: resolved.preview };
-        }
-        const summary = await removeAccount(transaction, resolved.removal);
-        return { ok: true, preview: resolved.preview, deleted: { summary, actor: resolved.actor } };
-      });
+      // Each attempt is its own transaction, so each caps its statements at the time left; a spent budget ends the loop.
+      const run = await database.transaction((transaction) =>
+        guardTransactionDeadline(transaction, async (): Promise<AdminDeletionRun | undefined> => {
+          const resolved = await lockAndResolve(transaction, actorId, actorSessionVersion, targetId);
+          if (resolved.kind === "widened") return undefined;
+          if (resolved.kind === "refused") return { ok: false, reason: resolved.reason };
+          if (fingerprint === undefined || !fingerprintMatches(resolved.preview.fingerprint, fingerprint)) {
+            return { ok: true, preview: resolved.preview };
+          }
+          const summary = await removeAccount(transaction, resolved.removal);
+          return { ok: true, preview: resolved.preview, deleted: { summary, actor: resolved.actor } };
+        })
+      );
       if (run) return run;
     }
     return { ok: false, reason: AdminDeletionFailure.Retry };
