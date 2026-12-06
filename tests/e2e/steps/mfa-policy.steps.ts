@@ -3,7 +3,6 @@ import { Secret, TOTP } from "otpauth";
 import { Given, When, Then, type PolicyAppRegistry } from "../fixtures";
 import { cloneSecurityPolicyUserMother, type SecurityPolicyUser } from "../security-policy-fixture";
 import { waitForApiResponse } from "../api-response";
-import { waitForServerActionResponse } from "../server-action";
 
 const secrets = new WeakMap<PolicyAppRegistry, string>();
 const recoveryCodes = new WeakMap<PolicyAppRegistry, string>();
@@ -108,10 +107,11 @@ async function toggle(registry: PolicyAppRegistry, instance: boolean, enabled: b
       privateRequests.set(registry, { url: request.url(), body: request.postData() ?? "" });
   };
   page.on("request", capture);
-  // The instance switch saves through the API; the per-user switch is still a server action on the Users page.
-  const response = instance
-    ? waitForApiResponse(page, { method: "PUT", path: INSTANCE_POLICY_PATH, timeoutMs: 120_000 })
-    : waitForServerActionResponse(page, { pathIncludes: path, timeoutMs: 120_000 });
+  const response = waitForApiResponse(page, {
+    method: "PUT",
+    path: instance ? INSTANCE_POLICY_PATH : `/api/v1/admin/users/${account(registry).id}/mfa-requirement`,
+    timeoutMs: 120_000,
+  });
   await control.click();
   await response;
   page.off("request", capture);

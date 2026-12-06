@@ -212,6 +212,9 @@ export const FEATURE_MAP = [
     "src/app/api/v1/admin/security/**",
     "src/lib/api/contract/admin.ts",
     "src/lib/services/admin-security.ts",
+    // The per-user switch saves through the admin users API.
+    "src/lib/services/admin-users.ts",
+    "src/app/api/v1/admin/users/**",
     "src/components/arrivo/mfa-policy-settings.tsx",
     "src/components/arrivo/user-mfa-requirement.tsx",
     "src/components/arrivo/app-users-list.tsx",
@@ -483,6 +486,10 @@ export const FEATURE_MAP = [
     "src/lib/app-users.ts",
     "src/lib/activity-labels.ts",
     "src/app/(app)/admin/users/**",
+    // The dialog saves through the admin API.
+    "src/lib/services/admin-users.ts",
+    "src/app/api/v1/admin/users/**",
+    "src/lib/api/contract/admin.ts",
   ]),
   entry("app-activity", [
     "src/lib/services/admin-activity.ts",

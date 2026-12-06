@@ -5,6 +5,7 @@ import { users } from "../../../src/db/schema";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Given, Then, When } from "../fixtures";
+import type { ScenarioUserRecord } from "../scenario-fixture";
 import { aheadSeedMinute, seedActivityEvents, seedActor } from "../activity-seed";
 
 const responses = new WeakMap<Page, APIResponse[]>();
@@ -501,4 +502,73 @@ Then("the admin API reports the username unavailable", async ({ page }) => {
   const response = latest(page);
   expect(response.status()).toBe(200);
   expect(await response.json()).toEqual({ available: false });
+});
+
+const MEMBER_KEY = "api-admin:otherMember";
+const UNKNOWN_USER_ID = "0b0f6e0e-3a5d-4c1c-9f6e-0a1b2c3d4e5f";
+
+Given("another completed member exists for the admin API", async ({ scenario }) => {
+  const { user } = await scenario.materialize({ user: { overrides: { user: { role: "member" } }, setCurrent: false } });
+  if (!user) throw new Error("Failed to create member.");
+  scenario.setValue(MEMBER_KEY, user);
+});
+
+async function putUser(page: Page, id: string, suffix: string, data: unknown) {
+  responses
+    .get(page)!
+    .push(await (await apiClient(page)).put(`${USERS_PATH}/${id}/${suffix}`, { headers: jsonHeaders(page), data }));
+}
+
+const otherMember = (scenario: { getValue<T>(key: string): T | undefined }) =>
+  scenario.getValue<ScenarioUserRecord>(MEMBER_KEY)!;
+
+When("I set the role of the other member to {string} through the admin API", async ({ page, scenario }, role: string) =>
+  putUser(page, otherMember(scenario).id, "role", { role })
+);
+
+When("I set the role of the added user to {string} through the admin API", async ({ page, scenario }, role: string) => {
+  const [record] = await addedAccounts(addedUsername(scenario));
+  await putUser(page, record.id, "role", { role });
+});
+
+When("I set the role of an unknown user to {string} through the admin API", async ({ page }, role: string) =>
+  putUser(page, UNKNOWN_USER_ID, "role", { role })
+);
+
+When(
+  "I require MFA for the other member expecting {string} through the admin API",
+  async ({ page, scenario }, expected: string) =>
+    putUser(page, otherMember(scenario).id, "mfa-requirement", { required: true, expected: expected === "true" })
+);
+
+When("I require MFA for an unknown user expecting {string} through the admin API", async ({ page }, expected: string) =>
+  putUser(page, UNKNOWN_USER_ID, "mfa-requirement", { required: true, expected: expected === "true" })
+);
+
+Then("the admin API answered 200 with the role {string} changed", async ({ page }, role: string) => {
+  const response = latest(page);
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ role, changed: true });
+});
+
+Then("the admin API answered 200 with the role {string} unchanged", async ({ page }, role: string) => {
+  const response = latest(page);
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toMatchObject({ role, changed: false });
+});
+
+Then("the other member is stored with the role {string}", async ({ scenario }, role: string) => {
+  const [record] = await withE2EDb((database) =>
+    database
+      .select({ role: users.role })
+      .from(users)
+      .where(eq(users.id, otherMember(scenario).id))
+  );
+  expect(record.role).toBe(role);
+});
+
+Then("the admin API answered 200 with MFA requirement {string}", async ({ page }, state: string) => {
+  const response = latest(page);
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual({ required: state === "on" });
 });

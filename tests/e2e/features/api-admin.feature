@@ -138,3 +138,46 @@ Feature: Admin API
     Then the admin API answered 403 with code "forbidden"
     And the admin API error names no required role
     And no account exists for the added user
+
+  Scenario: An admin promotes a member and a repeat is a no-op
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    When I set the role of the other member to "admin" through the admin API
+    Then the admin API answered 200 with the role "admin" changed
+    And the other member is stored with the role "admin"
+    When I set the role of the other member to "admin" through the admin API
+    Then the admin API answered 200 with the role "admin" unchanged
+
+  Scenario: Promoting an unfinished account is a conflict
+    Given I am signed in as an admin for the admin API
+    When I add a fresh user through the admin API
+    And I set the role of the added user to "admin" through the admin API
+    Then the admin API answered 409 with code "conflict"
+
+  Scenario: An unknown user is 404 and an invalid role is 422
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    When I set the role of an unknown user to "admin" through the admin API
+    Then the admin API answered 404 with code "not_found"
+    When I set the role of the other member to "owner" through the admin API
+    Then the admin API answered 422 with code "validation_failed"
+    And the admin API error names the "role" field
+    And the other member is stored with the role "member"
+
+  Scenario: An admin sets a user's MFA requirement and a stale expectation is a conflict
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    When I require MFA for the other member expecting "false" through the admin API
+    Then the admin API answered 200 with MFA requirement "on"
+    When I require MFA for the other member expecting "false" through the admin API
+    Then the admin API answered 409 with code "conflict"
+    And the admin API error is stale
+
+  Scenario: A non-admin is forbidden from changing a role or an MFA requirement
+    Given I am signed in as a non-admin for the admin API
+    When I set the role of an unknown user to "admin" through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    And the admin API error names no required role
+    When I require MFA for an unknown user expecting "false" through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    And the admin API error names no required role
