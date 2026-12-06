@@ -111,10 +111,15 @@ Then("the admin API account still exists", async ({ scenario }) => {
 });
 
 // Deleting someone else: the target is the other completed member or the account the scenario just added.
+const TARGET_ID_KEY = "api-admin:deletionTargetId";
 async function targetId(scenario: ScenarioFixtureContext, which: string) {
-  if (which === "the other member") return otherMember(scenario).id;
-  const [record] = await addedAccounts(addedUsername(scenario));
-  return record.id;
+  // The id is remembered at preview time: after the delete the account no longer resolves by name.
+  const known = scenario.getValue<string>(`${TARGET_ID_KEY}:${which}`);
+  if (known) return known;
+  const id =
+    which === "the other member" ? otherMember(scenario).id : (await addedAccounts(addedUsername(scenario)))[0].id;
+  scenario.setValue(`${TARGET_ID_KEY}:${which}`, id);
+  return id;
 }
 
 When("I preview deleting {string} through the admin API", async ({ page, scenario }, which: string) => {

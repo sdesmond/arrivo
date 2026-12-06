@@ -165,6 +165,6 @@ Oversized-file candidates (the disposition is filled in when the plan is built):
 - `npx vitest run src/lib/password-policy-store.test.ts src/lib/activity-retention.test.ts src/lib/account-creation.test.ts src/lib/account-role-changes.test.ts src/lib/setup-link-regeneration.test.ts src/lib/mfa-policy.test.ts src/lib/password-reset-issuance.test.ts src/lib/account-deletion*.test.ts src/lib/services/admin-*.test.ts src/components/arrivo/{activity-retention-settings,refreshable-metric,password-policy-settings,app-activity-viewer,change-role-dialog}.test.tsx scripts/feature-map.test.mjs` -- expected: pass
 - `npm run test:e2e:affected` -- expected: pass (api-admin, the new api-<domain> features, and the account-security and admin UI features the moved sources map to)
 
-**Pending:** the split commit's tests pass before the behavior commits; the L568 flake reruns.
+**Pending:** none. The L568 flake recurred under full-suite load (regenerate-setup-link-dialog asserted enabled before pending cleared); fixed in the test with `waitFor`, so L568 is completed, not just rerun.
 
-**Build-validator result:** not run yet.
+**Build-validator result:** LINT PASS; TSC PASS; BUILD PASS; COVERAGE PASS (580 files, 9335 tests; lines 98.54%, functions 98.01%, branches 95.05%); E2E PASS, run by tag because `test:e2e:affected` saw a clean tree and only the last test-only commit (NONE): `@feat:` admin features, 167 of 168 passed, the one failure (the new pending-user deletion scenario read the id after the account was gone) was fixed and `@feat:api-admin` reran 29 of 29.
