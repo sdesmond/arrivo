@@ -54,6 +54,20 @@ function guarded<Result>(work: (transaction: DbTransaction) => Promise<Result>):
   return db.transaction((transaction) => guardTransactionDeadline(transaction, () => work(transaction)));
 }
 
+function revokedSession(): ApiError {
+  return new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
+}
+
+function mfaPolicyUnavailable(): ApiError {
+  return new ApiError({ status: 503, code: "mfa_policy_unavailable", message: "Two-factor policy is unavailable." });
+}
+
+/** Refuses before any credential work when the failure budget for these targets is already spent. */
+async function refuseIfLockedOut(targets: ThrottleTarget[]): Promise<void> {
+  const throttle = await checkThrottle(targets);
+  if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
+}
+
 /**
  * Bumps the account's session version, which invalidates every token issued before, then ends this session. A
  * session revoked after authentication fails the lock and is refused without a second bump.
@@ -64,7 +78,7 @@ export async function signOutEverywhere(actor: Actor): Promise<SessionEnded> {
     await bumpSessionVersion(actor.userId, transaction);
     return true;
   });
-  if (!current) throw new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
+  if (!current) throw revokedSession();
   return endApiSession(`/sign-in?notice=${SignInNotice.SignedOutEverywhere}`);
 }
 
@@ -78,7 +92,7 @@ export async function removeTrustedDevice(actor: Actor, deviceId: string): Promi
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) return null;
     return forgetTrustedDevice(actor.userId, deviceId, cookieJar.get(DEVICE_COOKIE)?.value, transaction);
   });
-  if (!outcome) throw new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
+  if (!outcome) throw revokedSession();
   if (!outcome.wasCurrent) return null;
   cookieJar.delete(DEVICE_COOKIE);
   return endApiSession("/sign-in");
@@ -120,8 +134,7 @@ export async function deleteAccount(
   { password, choices }: { password: string; choices: TripDeletionChoice[] }
 ): Promise<SessionEnded> {
   const throttleTargets = [accountTarget("delete", actor.userId)];
-  const throttle = await checkThrottle(throttleTargets);
-  if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
+  await refuseIfLockedOut(throttleTargets);
 
   const [user] = await db
     .select({ passwordHash: users.passwordHash, sessionVersion: users.sessionVersion })
@@ -170,8 +183,7 @@ export async function changePassword(
   { currentPassword, newPassword }: { currentPassword: string; newPassword: string }
 ): Promise<SessionEnded> {
   const throttleTargets = [accountTarget("pwchange", actor.userId)];
-  const throttle = await checkThrottle(throttleTargets);
-  if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
+  await refuseIfLockedOut(throttleTargets);
 
   let policy: PasswordPolicy;
   try {
@@ -205,13 +217,10 @@ export async function changePassword(
       .returning({ username: users.username });
     if (!updated) throw new Error("Account disappeared during password change.");
     await transaction.execute(sql`delete from ${trustedDevices} where ${trustedDevices.userId} = ${actor.userId}`);
-    await transaction.execute(sql`update ${credentialAuthorizations} set invalidated_at = now()
-      where ${credentialAuthorizations.userId} = ${actor.userId} and ${credentialAuthorizations.purpose} in ('reset', 'recovery')
-      and ${credentialAuthorizations.consumedAt} is null and ${credentialAuthorizations.invalidatedAt} is null`);
+    await invalidateResetLinks(transaction, actor.userId);
     return { status: "changed" as const, username: updated.username };
   });
-  if (outcome.status === "revoked")
-    throw new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
+  if (outcome.status === "revoked") throw revokedSession();
   if (outcome.status === "no-password") throw fieldRefusal("currentPassword", NO_PASSWORD_SET);
   if (outcome.status === "wrong-password") throw fieldRefusal("currentPassword", WRONG_CURRENT_PASSWORD);
   await clearAttempts(throttleTargets);
@@ -229,10 +238,6 @@ const ALREADY_ON = "Two-factor authentication is already on.";
 const WRONG_CODE = "That code didn't work. Check your authenticator app and try again.";
 const RESTART_SETUP = "Start two-factor setup again.";
 
-function revokedSession(): ApiError {
-  return new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." });
-}
-
 async function assertMfaPolicyReadable(
   transaction: Parameters<typeof readMfaPolicy>[0],
   userId: string
@@ -240,7 +245,7 @@ async function assertMfaPolicyReadable(
   try {
     await readMfaPolicy(transaction, userId);
   } catch {
-    throw new ApiError({ status: 503, code: "mfa_policy_unavailable", message: "Two-factor policy is unavailable." });
+    throw mfaPolicyUnavailable();
   }
 }
 
@@ -285,8 +290,7 @@ export async function startMfaEnrollment(actor: Actor): Promise<MfaEnrollmentSta
 export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<MfaEnrollmentConfirmed> {
   if (!isFieldEncryptionConfigured()) throw new ConflictError(NEEDS_KEY);
   const throttleTargets = [accountTarget("mfa", actor.userId)];
-  const throttle = await checkThrottle(throttleTargets);
-  if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
+  await refuseIfLockedOut(throttleTargets);
 
   const outcome = await guarded(async (transaction) => {
     if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
@@ -388,8 +392,7 @@ async function withSecondFactor<Result>(
   change: (transaction: DbTransaction) => Promise<Result>
 ): Promise<Result> {
   const throttleTargets = [accountTarget("mfa", actor.userId)];
-  const throttle = await checkThrottle(throttleTargets);
-  if (throttle.locked) throw new LockedOutError(lockoutMessage(throttle.retryAfterSeconds), throttle.retryAfterSeconds);
+  await refuseIfLockedOut(throttleTargets);
 
   const outcome = await guarded(async (transaction) => {
     if (disabling) {
@@ -399,11 +402,7 @@ async function withSecondFactor<Result>(
       try {
         required = (await readMfaPolicy(transaction, actor.userId)).required;
       } catch {
-        throw new ApiError({
-          status: 503,
-          code: "mfa_policy_unavailable",
-          message: "Two-factor policy is unavailable.",
-        });
+        throw mfaPolicyUnavailable();
       }
       if (required) throw new ConflictError(MFA_REQUIRED);
     }
