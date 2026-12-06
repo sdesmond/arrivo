@@ -6,7 +6,7 @@ import {
   type ActivityRetentionDays,
   type ActivityRetentionInspection,
 } from "@/data/types";
-import type { AdminDeletionPreview, PasswordPolicy, SessionEnded, UserRole } from "@/data/types";
+import type { AdminDeletionPreview, PasswordPolicy, SessionEnded, SetupLinkTargetState, UserRole } from "@/data/types";
 import type { Metric } from "@/lib/overview-metric";
 import { defineEndpoint } from "../endpoint";
 
@@ -76,6 +76,46 @@ export const addAdminUser = defineEndpoint<{ userId: string; username: string; s
     body: z.strictObject({ username: z.string() }),
   }
 );
+
+/**
+ * Issues a one-time password-reset link for a completed account other than the caller's. Refuses `Idempotency-Key`: the
+ * response carries a secret link that must never be stored for replay. An unknown, pending or own target is a stale 409.
+ */
+export const issuePasswordReset = defineEndpoint<{
+  userId: string;
+  username: string;
+  resetUrl: string;
+  expiresAt: string;
+}>()({
+  method: "POST",
+  path: "/api/v1/admin/users/:id/password-reset",
+  params: z.object({ id: z.uuid() }),
+  body: z.strictObject({}),
+});
+
+/**
+ * Replaces a pending account's setup link and answers the new one once. Refuses `Idempotency-Key`: the response carries
+ * a secret link. A completed or unknown target is a stale 409.
+ */
+export const regenerateSetupLink = defineEndpoint<{
+  userId: string;
+  username: string;
+  setupUrl: string;
+  expiresAt: string;
+}>()({
+  method: "POST",
+  path: "/api/v1/admin/users/:id/setup-link",
+  params: z.object({ id: z.uuid() }),
+  body: z.strictObject({}),
+});
+
+/** Whether the account still needs setup. `missing` is a 200 state, never a 404. Read-only; issues nothing. */
+export const getSetupLinkTarget = defineEndpoint<SetupLinkTargetState>()({
+  method: "GET",
+  path: "/api/v1/admin/users/:id/setup-link",
+  params: z.object({ id: z.uuid() }),
+  body: z.strictObject({}),
+});
 
 /**
  * Sets a user's role. `role` is any string so an unknown one is a 422 from the store, not a shape error. A repeat of a
