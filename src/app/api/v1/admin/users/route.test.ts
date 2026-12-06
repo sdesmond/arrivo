@@ -71,7 +71,11 @@ it("adds the account and answers the one-time setup link with two events", async
     setupUrl: "https://arrivo.example/account-setup/open?token=secret-token",
     expiresAt: added.expiresAt,
   });
-  expect(mocks.addUser).toHaveBeenCalledWith(expect.anything(), "admin", { username: "Alex.Q" });
+  expect(mocks.addUser).toHaveBeenCalledWith(
+    expect.anything(),
+    { id: "admin", sessionVersion: 1 },
+    { username: "Alex.Q" }
+  );
   expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/users");
   expect(mocks.recordActivity).toHaveBeenCalledTimes(2);
 });

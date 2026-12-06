@@ -5,6 +5,8 @@ import type { SQL } from "drizzle-orm";
 const { issue } = vi.hoisted(() => ({ issue: vi.fn() }));
 vi.mock("@/lib/credential-authorizations", () => ({ issueCredentialAuthorizationInTransaction: issue }));
 import { issuePasswordReset, type CredentialAuthorizationDatabase } from "./password-reset-issuance";
+import { runWithRequestDeadline } from "./request-deadline";
+import { RequestDeadlineError } from "./services/request-deadline-error";
 
 const ADMIN = "00000000-0000-4000-8000-00000000000a";
 const TARGET = "00000000-0000-4000-8000-00000000000b";
@@ -149,5 +151,19 @@ describe("issuePasswordReset", () => {
     const securityNow = (issue.mock.calls[0][3] as () => Date)();
     expect(securityNow.getTime()).toBeGreaterThanOrEqual(before);
     expect(securityNow.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+  it("rolls back without taking a lock when the request deadline has already passed", async () => {
+    const scope = fake();
+    await expect(
+      runWithRequestDeadline(0, () => issuePasswordReset(scope.database, ADMIN, TARGET, 2))
+    ).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(scope.queries).toEqual([]);
+    expect(scope.rolledBack()).toBe(true);
+  });
+  it("caps each statement at the time left before the first lock", async () => {
+    const scope = fake();
+    await runWithRequestDeadline(60_000, () => issuePasswordReset(scope.database, ADMIN, TARGET, 2));
+    expect(scope.queries[0]).toContain("statement_timeout");
+    expect(scope.queries[1]).toContain("app_state");
   });
 });

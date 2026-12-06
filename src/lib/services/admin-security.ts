@@ -5,6 +5,7 @@ import type { Actor, PasswordPolicy } from "@/data/types";
 import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
 import { saveMfaPolicy } from "@/lib/mfa-policy";
 import { readPasswordPolicyForAdmin, savePasswordPolicy } from "@/lib/password-policy-store";
+import { RequestDeadlineError } from "./request-deadline-error";
 import { ValidationFailedError } from "./validation-failed-error";
 
 const SECURITY_PATH = "/admin/security";
@@ -61,8 +62,14 @@ export async function savePasswordPolicyAsAdmin(
 ): Promise<PasswordPolicy> {
   let result;
   try {
-    result = await savePasswordPolicy(db, actor.userId, input.policy, input.expected);
-  } catch {
+    result = await savePasswordPolicy(
+      db,
+      { id: actor.userId, sessionVersion: actor.sessionVersion },
+      input.policy,
+      input.expected
+    );
+  } catch (error) {
+    if (error instanceof RequestDeadlineError) throw error;
     throw passwordPolicyUnavailable();
   }
   switch (result.status) {
@@ -95,7 +102,8 @@ export async function saveMfaPolicyAsAdmin(
       input.expected,
       input.targetUserId
     );
-  } catch {
+  } catch (error) {
+    if (error instanceof RequestDeadlineError) throw error;
     throw mfaPolicyUnavailable();
   }
   switch (result.status) {

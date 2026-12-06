@@ -31,6 +31,26 @@ Feature: Admin API
     And a follow-up admin API call is unauthenticated
     And the admin API account is gone
 
+  Scenario: An admin deleting another completed user removes only that account
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    When I preview deleting "the other member" through the admin API
+    Then the admin API answered 200 with a deletion preview
+    When I delete "the other member" through the admin API with the previewed fingerprint
+    Then the admin API answered 200 with the deleted identity of "the other member"
+    And the admin API account of "the other member" is gone
+    And the admin API still has the signed-in admin
+
+  Scenario: An admin deleting a pending user removes the unfinished account
+    Given I am signed in as an admin for the admin API
+    When I add a fresh user through the admin API
+    And I preview deleting "the added user" through the admin API
+    Then the admin API answered 200 with an unfinished deletion preview
+    When I delete "the added user" through the admin API with the previewed fingerprint
+    Then the admin API answered 200 with the deleted identity of "the added user"
+    And the admin API account of "the added user" is gone
+    And the admin API still has the signed-in admin
+
   Scenario: A stale fingerprint is a stale conflict and deletes nothing
     Given I am signed in as an admin for the admin API
     When I delete my own account through the admin API with the fingerprint "stale-fingerprint"

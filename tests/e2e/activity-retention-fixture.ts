@@ -187,10 +187,12 @@ export async function createActivityRetentionFixture() {
       return;
     }
     if (testCase === "stale policy and rollback") {
-      expect(await saveActivityRetention(database, actorId, 30, 180)).toEqual({ status: "stale" });
+      expect(await saveActivityRetention(database, { id: actorId, sessionVersion: 0 }, 30, 180)).toEqual({
+        status: "stale",
+      });
       await client`create function reject_policy() returns trigger language plpgsql as 'begin raise exception ''refuse''; end'`;
       await client`create trigger reject_policy before update on app_state for each row execute function reject_policy()`;
-      await expect(saveActivityRetention(database, actorId, 30, 90)).rejects.toThrow();
+      await expect(saveActivityRetention(database, { id: actorId, sessionVersion: 0 }, 30, 90)).rejects.toThrow();
       expect(await readActivityRetention(database, actorId)).toMatchObject({ status: "ok", days: 90 });
       return;
     }

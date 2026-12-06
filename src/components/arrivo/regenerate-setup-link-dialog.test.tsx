@@ -148,20 +148,20 @@ describe("RegenerateSetupLinkDialog", () => {
     generate.mockRejectedValue(refusal(503, "origin_unavailable", "Configure NEXTAUTH_URL."));
     await submit();
     expect(await screen.findByRole("alert")).toHaveTextContent("Configure NEXTAUTH_URL.");
-    expect(screen.getByRole("button", { name: "Generate new link" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate new link" })).toBeEnabled());
   });
   it.each(["app_unavailable", "retry_later"])("shows a retry message for %s and stays ready", async (code) => {
     generate.mockRejectedValue(refusal(503, code));
     await submit();
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't generate a link. Try again.");
-    expect(screen.getByRole("button", { name: "Generate new link" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate new link" })).toBeEnabled());
     expect(refresh).not.toHaveBeenCalled();
   });
   it("checks the account after an unexpected server failure", async () => {
     generate.mockRejectedValue(refusal(500, "internal_error"));
     check.mockResolvedValue({ state: "unfinished", userId: "target" });
     await submit();
-    expect(await screen.findByRole("button", { name: "Generate replacement link" })).toBeEnabled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Generate replacement link" })).toBeEnabled());
     expect(check).toHaveBeenCalledWith("target");
   });
   it("sends a lost session to sign-in without checking the account", async () => {

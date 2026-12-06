@@ -25,9 +25,10 @@ vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 
 import { encodeActivityCursor } from "@/lib/activity-queries";
 import { errorResponse } from "@/lib/api/errors";
+import { RequestDeadlineError } from "./request-deadline-error";
 import { readActivityAsAdmin, readActivityRetentionAsAdmin, saveActivityRetentionAsAdmin } from "./admin-activity";
 
-const actor = { userId: "admin" };
+const actor = { userId: "admin", sessionVersion: 3 };
 const identity = { id: "admin", username: "alice" };
 const input = { days: 30 as const, expectedDays: 90 as const };
 const checkedAt = "2026-10-26T12:00:00.000Z";
@@ -86,7 +87,7 @@ it.each([true, false])("schedules maintenance on successful save when changed is
     throw new Error("cache");
   });
   await expect(saveActivityRetentionAsAdmin(actor, { ...input, days })).resolves.toEqual({ days });
-  expect(mocks.save).toHaveBeenCalledWith(mocks.db, actor.userId, days, 90);
+  expect(mocks.save).toHaveBeenCalledWith(mocks.db, { id: "admin", sessionVersion: 3 }, days, 90);
   expect(mocks.schedule).toHaveBeenCalledOnce();
   expect(mocks.revalidate).toHaveBeenCalledWith("/admin/activity");
   if (changed) {
@@ -109,4 +110,11 @@ it.each([
   expect(mocks.record).not.toHaveBeenCalled();
   expect(mocks.schedule).not.toHaveBeenCalled();
   expect(mocks.revalidate).not.toHaveBeenCalled();
+});
+
+it("lets a request deadline through instead of reporting the activity log unavailable", async () => {
+  mocks.save.mockRejectedValue(new RequestDeadlineError());
+  await expect(saveActivityRetentionAsAdmin(actor, input)).rejects.toBeInstanceOf(RequestDeadlineError);
+  expect(mocks.record).not.toHaveBeenCalled();
+  expect(mocks.schedule).not.toHaveBeenCalled();
 });

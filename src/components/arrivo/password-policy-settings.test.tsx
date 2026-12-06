@@ -386,4 +386,15 @@ describe("PasswordPolicySettings", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not save password rules");
     expect(router.push).not.toHaveBeenCalled();
   });
+
+  it("sends a signed-out re-read after a stale save to sign-in instead of asking for a reload", async () => {
+    const user = userEvent.setup();
+    savePasswordPolicySettings.mockResolvedValue({ status: "stale" });
+    refreshPasswordPolicy.mockResolvedValue({ status: "signed-out" });
+    render(<PasswordPolicySettings initial={initial} />);
+    await setCount(user, "Minimum length", "9");
+    await user.click(screen.getByRole("button", { name: "Save password rules" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/sign-in"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
 });

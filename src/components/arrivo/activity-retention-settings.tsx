@@ -1,7 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ACTIVITY_RETENTION_DAYS, type ActivityRetentionDays, type ActivityRetentionReadResult } from "@/data/types";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
 import { api, ApiClientError } from "@/lib/api/client";
 import { getActivityRetention, putActivityRetention } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
@@ -21,6 +23,7 @@ export interface ActivityRetentionSettingsProps {
 }
 
 export function ActivityRetentionSettings({ initial }: ActivityRetentionSettingsProps) {
+  const router = useRouter();
   const [saved, setSaved] = useState<ActivityRetentionDays | null>(initial.status === "ok" ? initial.days : null);
   const [selection, setSelection] = useState<ActivityRetentionDays>(initial.status === "ok" ? initial.days : 90);
   const [inspection, setInspection] = useState<ActivityRetentionReadResult>(initial);
@@ -35,7 +38,12 @@ export function ActivityRetentionSettings({ initial }: ActivityRetentionSettings
       const inspection = await api(getActivityRetention, { params: {}, body: {} });
       setInspection({ status: "ok", ...inspection });
       setSaved(inspection.days);
-    } catch {
+    } catch (error) {
+      const signInPath = authRedirectPath(error);
+      if (signInPath) {
+        router.push(signInPath);
+        return;
+      }
       setInspection({ status: "unavailable" });
     }
   }
@@ -51,11 +59,16 @@ export function ActivityRetentionSettings({ initial }: ActivityRetentionSettings
       // Inspection is no longer current for this policy; a save never proves deletion finished.
       setInspection({ status: "unavailable" });
     } catch (error) {
+      const signInPath = authRedirectPath(error);
+      if (signInPath) {
+        router.push(signInPath);
+        return;
+      }
       const failure = error instanceof ApiClientError ? error : undefined;
       setError(
-        failure?.status === 409 && failure.stale
+        failure?.code === "conflict" && failure.stale
           ? "Policy changed elsewhere. Review saved retention and confirm again."
-          : failure?.status === 403
+          : failure?.code === "forbidden"
             ? "Admin access is required to save retention."
             : "Could not save retention. Try again."
       );

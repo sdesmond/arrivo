@@ -8,7 +8,7 @@ import {
 } from "../../../src/lib/credential-authorizations";
 import { After, Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
 import {
   createCredentialAuthorizationFixture,
@@ -65,7 +65,10 @@ When("I open the delete review for the account in Users", async ({ page, scenari
 When("I delete the unfinished account in Users", async ({ page, scenario }) => {
   await openDeleteReview(page, scenario);
   await expect(confirmButton(page)).toBeEnabled();
-  const response = waitForServerActionResponse(page, { pathIncludes: "/api/v1/admin/users/" });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/admin/users/${targetOf(scenario).id}/delete`,
+  });
   await confirmButton(page).click();
   await response;
 });

@@ -62,8 +62,8 @@ export function ChangeRoleDialog({
           return;
         }
         const apiFailure = error instanceof ApiClientError ? error : undefined;
-        setErrorMessage(apiFailure?.status === 409 ? apiFailure.message : "Couldn't save. Try again.");
-        if (apiFailure?.status === 404 || apiFailure?.status === 403) router.refresh();
+        setErrorMessage(apiFailure?.code === "conflict" ? apiFailure.message : "Couldn't save. Try again.");
+        if (apiFailure?.code === "not_found" || apiFailure?.code === "forbidden") router.refresh();
         return;
       }
       setOpen(false);

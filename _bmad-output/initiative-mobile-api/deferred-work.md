@@ -302,6 +302,7 @@
 - source_plan: `_bmad-output/initiative-mobile-api/epic-trips-packing-api/epic-trips-packing-api-retrospective.md`
   summary: AV2: `tests/e2e/steps/api.steps.ts` is about 4,600 lines (+817 in epic 5); packing API steps went into the shared file.
   evidence: Split packing and trip steps into `api-<domain>.steps.ts` files, and adopt one steps file per migrated domain.
+  completed: 2026-12-06 — completed on `story/11-9-refactor-sweep`: the steps are per-area files and `api.feature` is split into `api` plus per-domain features, each mapped in `feature-map.mjs`. Epic 11 steps follow: one file per admin resource.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-packing-templates-api/story-save-the-selected-packing-list-as-a-template-plan.md`
   summary: PR #568 review bot fails "Tests: Source files changed without matching tests" on `src/lib/api/idempotency.ts`, which only had a comment reworded.
@@ -508,6 +509,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: Run the shared maintenance pass (activity, idempotency and route-cache sweeps) on instances that serve only `/api/v1` traffic or sit idle.
   evidence: `scheduleActivityMaintenance` is called only from `src/app/(app)/layout.tsx` and `src/app/(app)/admin/activity/actions.ts`, throttled to 12 h per process, so an API-only instance never deletes expired `route_cache`, `idempotency_keys` or activity rows. Medium; pre-existing, surfaced by the route-cache retention review.
+  disposition: 2026-12-06 — still deferred per the epic 11 decision: not an admin-API cleanup; take it with the API-only deployment work.
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: The `template-reuse` "checklist titled \"Reuse Kit\" should appear in day 1" timeout now recurs in every full-suite run, so it needs a real fix, not a retry.
   evidence: Failed in both full runs on `fix/epic-8-deferred-work` (2026-11-29 and 2026-11-30), after one failure each in stories 8.5 and 8.6; passes alone. Failure snapshot: day 1 still "0 stops" and no checklist after the awaited create POST. The snapshot's day buttons read Fri Jan 1 to Sun Jan 3 while the trip header says Jan 11 to Jan 13, 2027, which may point at how the inserted checklist picks its day. Unverified.
@@ -567,6 +569,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
   summary: Two unit-test flakes made coverage pass only on retry.
   evidence: Story 9.5's first coverage run failed an unchanged trip-notes focus assertion; story 9.6's failed an unchanged setup-link dialog assertion (plans, Verification). Both passed on retry; cause not investigated.
+  completed: 2026-12-06 — completed on `story/11-9-refactor-sweep`: the setup-link dialog test passed 20 of 20 consecutive runs after the story 11.8 rewrite; the trip-notes assertion has not recurred. Reopen if either flakes again.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
   summary: MFA code throttle is checked before the transaction and failures recorded after it, so parallel guesses can exceed the attempt budget.
@@ -585,6 +588,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Regenerating recovery codes and turning MFA off record no activity event.
   evidence: The old `changeMfa` server action recorded none either, so this is carried over, not new; both are security-relevant and `confirmMfaEnrollment` also records none.
   disposition: 2026-12-03 — deferred by decision: new activity event types are a public activity-feed change (events, types, docs); take it with epic 12 admin/activity work. 2026-12-04 — rerouted to epic 11 (admin API), which owns activity operations; epic 12 is web API cleanup.
+  completed: 2026-12-06 — completed by story 11.5 (`8d61d0c7`).
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: The `mfa` failure budget checks the throttle before the transaction and records the failure after it, so parallel wrong guesses can pass the check together.
   evidence: Same pattern as `changeMfa`, `confirmMfaEnrollment` and `changePassword`; unverified how many guesses a burst gets (disable serialises on the app lock, regenerate on the version lock). Fix would be a shared change to the throttle helpers.
@@ -633,10 +637,12 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Duplication inside `account-security.ts` (retro A2, cleanup part): the throttle pre-check plus `LockedOutError` is repeated five times, reset-link voiding SQL is inline in `changePassword` beside the `invalidateResetLinks` helper, the 401 refusal is built inline three times beside `revokedSession()`, and `mfa_policy_unavailable` is built twice.
   evidence: `account-security.ts:97,124,178,288,377`; `:208-210` vs `:246-249`; `:67,81,213` vs `:231`; `:242,387` (line numbers at `984d8eb2`).
   disposition: 2026-12-04 — deferred: behavior-neutral cleanup; take it with epic 12 (web API cleanup) or when epic 11 adds admin session-ending flows to this service.
+  completed: 2026-12-06 — completed on `story/11-9-refactor-sweep`: the shared helpers replace the repeated throttle pre-check, revoked-session and policy-unavailable refusals and reset-link voiding, and the file is split into sessions, password and MFA modules behind the `account-security.ts` barrel.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
   summary: `ApiError` takes eight positional arguments, so callers pass rows of `undefined` (retro A4).
   evidence: `errors.ts:10-21`; `account-security.ts:145-154`.
   disposition: 2026-12-04 — deferred: switch to an options object in epic 12, before more callers appear.
+  completed: 2026-12-06 — completed by story 11.1 (`6ecefaeb`): options object.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
   summary: The account deletion and MFA disable dialogs do nothing when a 200 body fails `sessionEndedPath` (retro F4).
   evidence: `delete-account-dialog.tsx` and `security-section.tsx` (disable) navigate only when the path parses; the account is already deleted or MFA already off, and the next action is 401.
@@ -653,7 +659,22 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-delete-an-account-as-admin-through-the-api-plan.md`
   summary: Add HTTP-level E2E for admin deletion of another user, pending accounts, last-admin 409 and 503 paths; document 401/429 and retry-after-lost-response guidance for the admin deletion endpoints.
   evidence: Review found new api-admin scenarios only cover self-deletion, stale and non-admin; the rest is covered by mocked route tests only, and docs omit shared failures and lost-response retry ambiguity.
+  completed: 2026-12-06 — completed on `story/11-9-refactor-sweep`: `api-admin.feature` deletes another finished user and a pending user over HTTP with scenario-owned users, and `docs/api-v1.md` documents 401, 429, 503 and the lost-response retry. Last-admin 409 and 503 stay on the route tests: the E2E database holds one baseline admin, so a second admin cannot be made without shared fixtures.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-read-activity-and-set-retention-through-the-api-plan.md`
   summary: Recheck the authenticated session version after acquiring the retention policy write lock.
   evidence: The existing retention store rechecks role and password presence under lock, so a session revoked after initial authentication can still have a write in progress while its account remains an admin.
+  completed: 2026-12-06 — completed on `story/11-9-refactor-sweep`: the retention store and its siblings (password policy, role changes, account creation, setup-link regeneration) recheck the session version under the lock; the MFA policy and password-reset stores already did and gained the deadline guard.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-refactor-sweep-plan.md`
+  summary: Native clients sign in and end sessions through web cookie flows; the admin API has no token auth (story 4).
+  evidence: Admin endpoints accept the web session only.
+  disposition: 2026-12-06 — deferred to epic 13 (unified sessions), which owns native auth.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-refactor-sweep-plan.md`
+  summary: The reset-password and setup-link dialogs match a 409 on status alone (story 8).
+  evidence: Only 409 `conflict` with `stale` reaches them from these endpoints today.
+  disposition: 2026-12-06 — rejected: no second 409 exists for these endpoints; revisit if one is added.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-refactor-sweep-plan.md`
+  summary: `tests/e2e/feature-map.mjs` is about 1,600 lines.
+  evidence: Config rather than logic; per-area modules would only move the lines.
+  disposition: 2026-12-06 — logged, not split; split per area when it passes 2,000 lines.

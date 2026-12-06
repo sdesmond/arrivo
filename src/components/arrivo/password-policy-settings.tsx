@@ -67,14 +67,20 @@ export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps)
     if (field) setTimeout(() => fieldRefs.current[field]?.focus(), 0);
   }
 
-  async function refresh(): Promise<boolean> {
+  /** Reads the saved rules again. `"signed-out"` means the page is already on its way to sign-in. */
+  async function refresh(): Promise<"read" | "failed" | "signed-out"> {
     try {
       const policy = await api(getPasswordPolicy, { params: {}, body: {} });
       setSaved(policy);
       setDraft(toDraft(policy));
-      return true;
-    } catch {
-      return false;
+      return "read";
+    } catch (error) {
+      const authPath = authRedirectPath(error);
+      if (authPath) {
+        router.push(authPath);
+        return "signed-out";
+      }
+      return "failed";
     }
   }
 
@@ -101,7 +107,10 @@ export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps)
       } else if (error instanceof ApiClientError && error.status === 409 && error.stale) {
         // A stale save never goes through on its own: show what is saved now and require another deliberate save.
         const refreshed = await refresh();
-        fail(refreshed ? STALE_MESSAGE : "Password rules changed elsewhere. Reload this page, then try again.");
+        if (refreshed === "signed-out") return;
+        fail(
+          refreshed === "read" ? STALE_MESSAGE : "Password rules changed elsewhere. Reload this page, then try again."
+        );
       } else if (error instanceof ApiClientError && error.status === 403 && error.code === "forbidden") {
         fail("Admin access is required to save password rules.");
       } else if (error instanceof ApiClientError && error.status === 422) {

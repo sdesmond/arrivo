@@ -4,6 +4,7 @@ import type { db } from "@/db";
 import type { MfaPolicy, MfaPolicySaveResult } from "@/data/types";
 import { lockAppAndUsersForUpdate } from "./account-lifecycle-locks";
 import { isFieldEncryptionConfigured } from "./field-encryption";
+import { guardTransactionDeadline } from "./request-deadline";
 
 type PolicyDatabase = Pick<typeof db, "execute" | "transaction">;
 
@@ -48,50 +49,52 @@ export async function saveMfaPolicy(
   )
     return { status: "invalid" };
   if (required && !isFieldEncryptionConfigured()) return { status: "key-unavailable" };
-  return database.transaction(async (transaction): Promise<MfaPolicySaveResult> => {
-    const resetIndividuals = targetUserId === undefined && required === false && expected === true;
-    let userIds = targetUserId ? [actor.id, targetUserId] : [actor.id];
-    if (resetIndividuals) {
-      const singleton = await lockAppAndUsersForUpdate(transaction, []);
-      if (!singleton.appLocked) return { status: "forbidden" };
-      const accounts = await transaction.execute(sql`select id from users order by id`);
-      userIds = accounts.map((account) => String(account.id).toLowerCase()).sort();
-    }
-    const scope = await lockAppAndUsersForUpdate(transaction, userIds);
-    if (
-      !scope.appLocked ||
-      userIds.some((userId) => !scope.lockedUserIds.has(userId.toLowerCase())) ||
-      !scope.lockedUserIds.has(actor.id.toLowerCase()) ||
-      (targetUserId && !scope.lockedUserIds.has(targetUserId.toLowerCase()))
-    )
-      return { status: "forbidden" };
-    const currentColumn = targetUserId
-      ? sql`(select mfa_required from users where id = ${targetUserId})`
-      : sql`state.mfa_required`;
-    const rows = await transaction.execute(sql`
+  return database.transaction((transaction) =>
+    guardTransactionDeadline(transaction, async (): Promise<MfaPolicySaveResult> => {
+      const resetIndividuals = targetUserId === undefined && required === false && expected === true;
+      let userIds = targetUserId ? [actor.id, targetUserId] : [actor.id];
+      if (resetIndividuals) {
+        const singleton = await lockAppAndUsersForUpdate(transaction, []);
+        if (!singleton.appLocked) return { status: "forbidden" };
+        const accounts = await transaction.execute(sql`select id from users order by id`);
+        userIds = accounts.map((account) => String(account.id).toLowerCase()).sort();
+      }
+      const scope = await lockAppAndUsersForUpdate(transaction, userIds);
+      if (
+        !scope.appLocked ||
+        userIds.some((userId) => !scope.lockedUserIds.has(userId.toLowerCase())) ||
+        !scope.lockedUserIds.has(actor.id.toLowerCase()) ||
+        (targetUserId && !scope.lockedUserIds.has(targetUserId.toLowerCase()))
+      )
+        return { status: "forbidden" };
+      const currentColumn = targetUserId
+        ? sql`(select mfa_required from users where id = ${targetUserId})`
+        : sql`state.mfa_required`;
+      const rows = await transaction.execute(sql`
       select users.role, users.password_hash as "passwordHash", users.session_version as "sessionVersion",
         ${currentColumn} as current from users cross join app_state state
       where users.id = ${actor.id} and state.id = true
     `);
-    const current = rows[0];
-    if (
-      !current ||
-      current.role !== "admin" ||
-      !current.passwordHash ||
-      actor.sessionVersion === undefined ||
-      current.sessionVersion !== actor.sessionVersion
-    )
-      return { status: "forbidden" };
-    if (current.current !== expected) return { status: "stale" };
-    if (required !== expected) {
-      if (targetUserId)
-        await transaction.execute(sql`update users set mfa_required = ${required} where id = ${targetUserId}`);
-      else {
-        await transaction.execute(sql`update app_state set mfa_required = ${required} where id = true`);
-        if (resetIndividuals)
-          await transaction.execute(sql`update users set mfa_required = false where mfa_required = true`);
+      const current = rows[0];
+      if (
+        !current ||
+        current.role !== "admin" ||
+        !current.passwordHash ||
+        actor.sessionVersion === undefined ||
+        current.sessionVersion !== actor.sessionVersion
+      )
+        return { status: "forbidden" };
+      if (current.current !== expected) return { status: "stale" };
+      if (required !== expected) {
+        if (targetUserId)
+          await transaction.execute(sql`update users set mfa_required = ${required} where id = ${targetUserId}`);
+        else {
+          await transaction.execute(sql`update app_state set mfa_required = ${required} where id = true`);
+          if (resetIndividuals)
+            await transaction.execute(sql`update users set mfa_required = false where mfa_required = true`);
+        }
       }
-    }
-    return { status: "ok", required };
-  });
+      return { status: "ok", required };
+    })
+  );
 }

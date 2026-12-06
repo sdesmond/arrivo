@@ -8,6 +8,7 @@ import type {
 } from "@/data/types";
 import { lockAppAndUsersForUpdate } from "./account-lifecycle-locks";
 import { validatePasswordPolicy } from "./password-policy";
+import { guardTransactionDeadline } from "./request-deadline";
 
 export type PasswordPolicyDatabase = Pick<typeof db, "execute" | "transaction">;
 
@@ -77,11 +78,12 @@ function samePolicy(left: PasswordPolicy, right: PasswordPolicy): boolean {
 
 /**
  * Compare-and-save under the app and actor locks. Both policies are validated before any lock: a malformed save
- * changes nothing. Returning from the transaction means the commit succeeded.
+ * changes nothing. The actor's session version is rechecked under the locks, and the transaction commits only before
+ * the request deadline. Returning from the transaction means the commit succeeded.
  */
 export async function savePasswordPolicy(
   database: PasswordPolicyDatabase,
-  actorId: string,
+  caller: { id: string; sessionVersion?: number },
   policy: unknown,
   expected: unknown
 ): Promise<PasswordPolicyCommitResult> {
@@ -89,28 +91,38 @@ export async function savePasswordPolicy(
   if (!next.ok) return { status: "invalid", error: next.error, field: next.field };
   const previous = validatePasswordPolicy(expected);
   if (!previous.ok) return { status: "invalid", error: "The saved rules this change was based on are malformed." };
-  return database.transaction(async (transaction): Promise<PasswordPolicyCommitResult> => {
-    const scope = await lockAppAndUsersForUpdate(transaction, [actorId]);
-    if (!scope.appLocked || !scope.lockedUserIds.has(actorId.toLowerCase())) return { status: "forbidden" };
-    const rows = await transaction.execute(sql`
-      select users.role, users.password_hash as "passwordHash", ${POLICY_COLUMNS}
-      from users cross join app_state state where users.id = ${actorId} and state.id = true
+  return database.transaction((transaction) =>
+    guardTransactionDeadline(transaction, async (): Promise<PasswordPolicyCommitResult> => {
+      const scope = await lockAppAndUsersForUpdate(transaction, [caller.id]);
+      if (!scope.appLocked || !scope.lockedUserIds.has(caller.id.toLowerCase())) return { status: "forbidden" };
+      const rows = await transaction.execute(sql`
+      select users.role, users.password_hash as "passwordHash", users.session_version as "sessionVersion",
+        ${POLICY_COLUMNS}
+      from users cross join app_state state where users.id = ${caller.id} and state.id = true
     `);
-    const actor = rows[0];
-    if (!actor || actor.role !== "admin" || actor.passwordHash === null) return { status: "forbidden" };
-    // A row that fails validation can never equal what the admin saw, so it reads as stale and gets refreshed.
-    const current = storedPolicy(actor);
-    if (!current || !samePolicy(current, previous.policy)) return { status: "stale" };
-    const changed = !samePolicy(current, next.policy);
-    if (changed) {
-      await transaction.execute(sql`
+      const actor = rows[0];
+      if (
+        !actor ||
+        actor.role !== "admin" ||
+        actor.passwordHash === null ||
+        caller.sessionVersion === undefined ||
+        actor.sessionVersion !== caller.sessionVersion
+      )
+        return { status: "forbidden" };
+      // A row that fails validation can never equal what the admin saw, so it reads as stale and gets refreshed.
+      const current = storedPolicy(actor);
+      if (!current || !samePolicy(current, previous.policy)) return { status: "stale" };
+      const changed = !samePolicy(current, next.policy);
+      if (changed) {
+        await transaction.execute(sql`
         update app_state set
           password_min_length = ${next.policy.minLength}, password_max_length = ${next.policy.maxLength},
           password_min_uppercase = ${next.policy.minUppercase}, password_min_numbers = ${next.policy.minNumbers},
           password_min_special = ${next.policy.minSpecial}
         where id = true
       `);
-    }
-    return { status: "ok", policy: next.policy, changed };
-  });
+      }
+      return { status: "ok", policy: next.policy, changed };
+    })
+  );
 }

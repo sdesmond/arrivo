@@ -54,7 +54,7 @@ describe("feature-map consistency", async () => {
   });
 
   it("maps template lifecycle runtime to API scenarios", () => {
-    const feature = FEATURE_MAP.find((candidate) => candidate.tag === "@feat:api");
+    const feature = FEATURE_MAP.find((candidate) => candidate.tag === "@feat:api-packing");
     for (const path of [
       "src/lib/services/packing-templates.ts",
       "src/lib/api/contract/packing-templates.ts",
@@ -78,7 +78,7 @@ describe("feature-map consistency", async () => {
       const tags = FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map(
         (feature) => feature.tag
       );
-      expect(tags).toContain("@feat:api");
+      expect(tags).toContain("@feat:api-checklists");
       expect(tags).toContain("@feat:day-planning");
       expect(tags).toContain("@feat:trip-live-refresh");
     }
@@ -93,7 +93,9 @@ describe("feature-map consistency", async () => {
       const tags = FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map(
         (feature) => feature.tag
       );
-      expect(tags).toEqual(expect.arrayContaining(["@feat:api", "@feat:day-planning", "@feat:trip-live-refresh"]));
+      expect(tags).toEqual(
+        expect.arrayContaining(["@feat:api-checklists", "@feat:day-planning", "@feat:trip-live-refresh"])
+      );
     }
     const dayPlanning = FEATURE_MAP.find((candidate) => candidate.tag === "@feat:day-planning");
     for (const path of [
@@ -113,7 +115,7 @@ describe("feature-map consistency", async () => {
       expect(mapChangedFilesToTags([path], { FEATURE_MAP, SHARED_GLOBS, IGNORE_GLOBS })).toEqual({
         mode: "tags",
         tags: expect.arrayContaining([
-          "@feat:api",
+          "@feat:api-sharing",
           "@feat:app-activity",
           "@feat:pending-invitations",
           "@feat:trip-sharing",
@@ -251,8 +253,10 @@ describe("feature-map consistency", async () => {
     expect(tags).toEqual([
       "@feat:admin-account-deletion",
       "@feat:admin-overview",
-      "@feat:api",
+      "@feat:api-days-events",
+      "@feat:api-documents-covers",
       "@feat:api-profile",
+      "@feat:api-trips",
       "@feat:documents",
       "@feat:event-docs",
       "@feat:integrated-recovery-and-deletion",
