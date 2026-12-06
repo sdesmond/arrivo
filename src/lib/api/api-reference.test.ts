@@ -71,6 +71,15 @@ function documentedSections(): Map<string, string> {
 }
 
 describe("docs/api-v1.md", () => {
+  // Three admin stories broke the file's encoding (U+FFFD, lone 0xB7 bytes); an invalid byte decodes to U+FFFD here.
+  it("is valid UTF-8 with no replacement characters", () => {
+    const damaged = [...reference.matchAll(/�/g)].map((match) => {
+      const line = reference.slice(0, match.index).split("\n").length;
+      return `line ${line}`;
+    });
+    expect(damaged).toEqual([]);
+  });
+
   const routes = routeEntries();
   const sections = documentedSections();
 

@@ -23,7 +23,7 @@ Date: 2026-11-16. Status: accepted.
 Aborting `fetch` does not stop the server, so a write the client timed out on could commit later and land after the write that followed it. `apiRoute` runs each request under a deadline (`src/lib/request-deadline.ts`) set ahead of the client's timeout: 20 seconds for JSON (`REQUEST_TIMEOUT_MS` 30 s minus a 10 s margin) and 90 seconds for multipart (120 s minus 30 s, since Next can buffer an upload body before the handler starts). `runTripWrite` guards its transaction: it caps each statement, lock waits included, at the time left, and rolls back work that finishes past the deadline. Either way the answer is 503 `deadline_exceeded`, and nothing is committed.
 
 - **Clock.** `performance.now()` from the handler's start, not `getNow()`, so the dev date picker cannot move it. Time spent before the handler (network, queueing) is not counted, which is why the margin exists; it bounds the race rather than closing it.
-- **Scope.** API writes through `runTripWrite`, which is every v1 write today. Server actions run without a deadline.
+- **Scope.** API writes through `runTripWrite`, or through a service or store that calls `guardTransactionDeadline` on its own transaction (profile, packing templates, sharing, account security, and every admin store). Server actions run without a deadline.
 - **Later.** Ordering a client's own writes past this needs version checks (`If-Match`) or a per-resource sequence; that is a mobile-phase decision, together with last-write-wins versus conflict detection for collaborators' edits.
 
 ## Multipart uploads
