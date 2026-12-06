@@ -591,6 +591,7 @@ export const FEATURE_MAP = [
       "api-admin-activity",
       "api-admin-users",
       "api-admin-links",
+      "api-admin-verify",
     ]
   ),
   entry("app-users", [
