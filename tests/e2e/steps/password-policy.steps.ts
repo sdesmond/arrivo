@@ -201,7 +201,10 @@ const directResults = new WeakMap<PolicyAppRegistry, unknown>();
 async function directSave(policyApp: PolicyAppRegistry, role: string, policy: unknown) {
   const database = policyApp.app.database as unknown as PasswordPolicyDatabase;
   const expected = await policyApp.app.readPolicy();
-  directResults.set(policyApp, await savePasswordPolicy(database, user(policyApp, role).id, policy, expected));
+  const { id } = user(policyApp, role);
+  const [{ session_version: sessionVersion }] = await policyApp.app
+    .client`select session_version from users where id = ${id}`;
+  directResults.set(policyApp, await savePasswordPolicy(database, { id, sessionVersion }, policy, expected));
 }
 
 When("the policy {word} tries to save valid password rules directly", async ({ policyApp }, role: string) => {

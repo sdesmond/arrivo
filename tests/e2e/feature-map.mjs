@@ -574,6 +574,13 @@ export const FEATURE_MAP = [
       "src/lib/link-origin.ts",
       "src/lib/services/admin-overview.ts",
       "src/lib/services/admin-security.ts",
+      // Stores the admin routes write through; each rechecks the caller's session version and guards the deadline.
+      "src/lib/password-policy-store.ts",
+      "src/lib/mfa-policy.ts",
+      "src/lib/account-creation.ts",
+      "src/lib/account-role-changes.ts",
+      "src/lib/setup-link-regeneration.ts",
+      "src/lib/password-reset-issuance.ts",
       "tests/e2e/anonymous-api.ts",
       "tests/e2e/api-admin-support.ts",
     ],

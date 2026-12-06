@@ -174,3 +174,11 @@ export async function createRoleServiceFixture(): Promise<RoleServiceFixture> {
     close,
   };
 }
+
+/** The admin as the stores take them: the ID plus the session version they authenticated with. */
+export async function actorOf(
+  fixture: Pick<RoleServiceFixture, "userId" | "sessionVersion">,
+  key: string
+): Promise<{ id: string; sessionVersion: number }> {
+  return { id: fixture.userId(key), sessionVersion: await fixture.sessionVersion(key) };
+}

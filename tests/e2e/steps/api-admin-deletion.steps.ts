@@ -4,7 +4,16 @@ import { users } from "../../../src/db/schema";
 import { apiClient } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Then, When } from "../fixtures";
-import { jsonHeaders, latest, responses } from "../api-admin-support";
+import type { ScenarioFixtureContext } from "../scenario-fixture";
+import {
+  addedAccounts,
+  addedUsername,
+  jsonHeaders,
+  latest,
+  otherMember,
+  responses,
+  USERS_PATH,
+} from "../api-admin-support";
 
 const PREVIEW_KEY = "api-admin:fingerprint";
 
@@ -51,6 +60,14 @@ Then("the admin API answered 200 with a deletion preview", async ({ page }) => {
   expect(body).not.toHaveProperty("trips");
 });
 
+Then("the admin API answered 200 with an unfinished deletion preview", async ({ page }) => {
+  const response = latest(page);
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body).toMatchObject({ setupComplete: false });
+  expect(typeof body.fingerprint).toBe("string");
+});
+
 Then("the admin API answered 200 with a sign-out redirect", async ({ page }) => {
   const response = latest(page);
   expect(response.status()).toBe(200);
@@ -89,6 +106,57 @@ Then("the admin API account is gone", async ({ scenario }) => {
 });
 
 Then("the admin API account still exists", async ({ scenario }) => {
+  const { id } = await scenario.ensureCurrentUser();
+  expect(await accountsFor(id)).toEqual([{ id }]);
+});
+
+// Deleting someone else: the target is the other completed member or the account the scenario just added.
+async function targetId(scenario: ScenarioFixtureContext, which: string) {
+  if (which === "the other member") return otherMember(scenario).id;
+  const [record] = await addedAccounts(addedUsername(scenario));
+  return record.id;
+}
+
+When("I preview deleting {string} through the admin API", async ({ page, scenario }, which: string) => {
+  const id = await targetId(scenario, which);
+  const response = await (
+    await apiClient(page)
+  ).get(`${USERS_PATH}/${id}/deletion`, {
+    headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+  });
+  responses.get(page)!.push(response);
+  if (response.ok()) scenario.setValue(PREVIEW_KEY, (await response.json()).fingerprint);
+});
+
+When(
+  "I delete {string} through the admin API with the previewed fingerprint",
+  async ({ page, scenario }, which: string) => {
+    const id = await targetId(scenario, which);
+    responses.get(page)!.push(
+      await (
+        await apiClient(page)
+      ).post(`${USERS_PATH}/${id}/delete`, {
+        headers: jsonHeaders(page),
+        data: { fingerprint: scenario.getValue<string>(PREVIEW_KEY)! },
+      })
+    );
+  }
+);
+
+Then("the admin API answered 200 with the deleted identity of {string}", async ({ page, scenario }, which: string) => {
+  const response = latest(page);
+  expect(response.status()).toBe(200);
+  const body = await response.json();
+  expect(body.userId).toBe(await targetId(scenario, which));
+  expect(typeof body.username).toBe("string");
+  expect(body).not.toHaveProperty("signedOut");
+});
+
+Then("the admin API account of {string} is gone", async ({ scenario }, which: string) => {
+  expect(await accountsFor(await targetId(scenario, which))).toEqual([]);
+});
+
+Then("the admin API still has the signed-in admin", async ({ scenario }) => {
   const { id } = await scenario.ensureCurrentUser();
   expect(await accountsFor(id)).toEqual([{ id }]);
 });

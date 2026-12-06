@@ -17,7 +17,7 @@ import {
   createCredentialAuthorizationFixture,
   type CredentialAuthorizationFixture,
 } from "../credential-authorization-fixture";
-import { createLockGate } from "../role-service-fixture";
+import { createLockGate, actorOf } from "../role-service-fixture";
 import { openCredentialLink, recipientContext } from "../onboarding-browser";
 import { reloadPage } from "../page-reload";
 
@@ -270,7 +270,12 @@ Then("regeneration waiting behind completion refuses the completed account", asy
   let waiting: ReturnType<typeof regenerateSetupLink> | undefined;
   try {
     await gate.reached;
-    waiting = regenerateSetupLink(fixture.database(), fixture.userId("admin"), fixture.userId("pending"), clock);
+    waiting = regenerateSetupLink(
+      fixture.database(),
+      await actorOf(fixture, "admin"),
+      fixture.userId("pending"),
+      clock
+    );
     await fixture.waitForBlockedTransaction();
   } finally {
     gate.release();
@@ -281,14 +286,19 @@ Then("regeneration waiting behind completion refuses the completed account", asy
 Then("regeneration waiting behind admin demotion is forbidden", async ({ scenario }) => {
   const fixture = fixtureOf(scenario);
   const gate = createLockGate();
-  const demotion = changeUserRole(fixture.database(gate), fixture.userId("other"), {
+  const demotion = changeUserRole(fixture.database(gate), await actorOf(fixture, "other"), {
     targetUserId: fixture.userId("admin"),
     role: "member",
   });
   let waiting: ReturnType<typeof regenerateSetupLink> | undefined;
   try {
     await gate.reached;
-    waiting = regenerateSetupLink(fixture.database(), fixture.userId("admin"), fixture.userId("pending"), clock);
+    waiting = regenerateSetupLink(
+      fixture.database(),
+      await actorOf(fixture, "admin"),
+      fixture.userId("pending"),
+      clock
+    );
     await fixture.waitForBlockedTransaction();
   } finally {
     gate.release();
@@ -320,9 +330,9 @@ Then("an authorization insert failure rolls back regeneration invalidation", asy
         )
       ),
   } as SetupLinkRegenerationDatabase;
-  await expect(regenerateSetupLink(failing, fixture.userId("admin"), fixture.userId("pending"), clock)).rejects.toThrow(
-    "replacement insert failed"
-  );
+  await expect(
+    regenerateSetupLink(failing, await actorOf(fixture, "admin"), fixture.userId("pending"), clock)
+  ).rejects.toThrow("replacement insert failed");
   expect(
     (await validateCredentialAuthorization(fixture.database(), { token: original.token, purpose: "setup" }, clock)).ok
   ).toBe(true);

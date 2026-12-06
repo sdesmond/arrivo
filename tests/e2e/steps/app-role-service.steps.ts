@@ -14,6 +14,7 @@ import {
   createRoleServiceFixture,
   type RoleServiceFixture,
   type RoleServiceUserSpec,
+  actorOf,
 } from "../role-service-fixture";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
 
@@ -74,7 +75,7 @@ Given("an isolated app with a completed admin and an unfinished member", async (
 
 async function change(scenario: Scenario, actor: string, target: string, role: UserRole) {
   const fixture = fixtureOf(scenario);
-  const result = await changeUserRole(fixture.database(), fixture.userId(actor), {
+  const result = await changeUserRole(fixture.database(), await actorOf(fixture, actor), {
     targetUserId: fixture.userId(target),
     role,
   });
@@ -100,8 +101,8 @@ When("the admin changes the unfinished member's role to admin", async ({ scenari
 When("both admins demote themselves at the same time", async ({ scenario }) => {
   const fixture = fixtureOf(scenario);
   const gate = createLockGate();
-  const demote = (key: string, withGate?: typeof gate) =>
-    changeUserRole(fixture.database(withGate), fixture.userId(key), {
+  const demote = async (key: string, withGate?: typeof gate) =>
+    changeUserRole(fixture.database(withGate), await actorOf(fixture, key), {
       targetUserId: fixture.userId(key),
       role: UserRole.Member,
     });
@@ -125,12 +126,12 @@ When(
     const fixture = fixtureOf(scenario);
     const gate = createLockGate();
 
-    const demotion = changeUserRole(fixture.database(gate), fixture.userId("first"), {
+    const demotion = changeUserRole(fixture.database(gate), await actorOf(fixture, "first"), {
       targetUserId: fixture.userId("second"),
       role: UserRole.Member,
     });
     await gate.reached;
-    const promotion = changeUserRole(fixture.database(), fixture.userId("second"), {
+    const promotion = changeUserRole(fixture.database(), await actorOf(fixture, "second"), {
       targetUserId: fixture.userId("member"),
       role: UserRole.Admin,
     });
@@ -263,7 +264,7 @@ When(
       await fixture.sessionVersion("first")
     );
     await gate.reached;
-    const demotion = changeUserRole(fixture.database(), fixture.userId("second"), {
+    const demotion = changeUserRole(fixture.database(), await actorOf(fixture, "second"), {
       targetUserId: fixture.userId("second"),
       role: UserRole.Member,
     });
