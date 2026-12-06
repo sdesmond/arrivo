@@ -65,10 +65,14 @@ it("promotes a member, records one event and answers the result only", async () 
   const response = await put({ role: "admin" });
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ userId: targetId, role: "admin", changed: true });
-  expect(mocks.changeUserRole).toHaveBeenCalledWith(expect.anything(), "admin", {
-    targetUserId: targetId,
-    role: "admin",
-  });
+  expect(mocks.changeUserRole).toHaveBeenCalledWith(
+    expect.anything(),
+    { id: "admin", sessionVersion: 1 },
+    {
+      targetUserId: targetId,
+      role: "admin",
+    }
+  );
   expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/users");
   expect(mocks.recordActivity).toHaveBeenCalledOnce();
 });

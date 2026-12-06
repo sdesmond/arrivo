@@ -64,7 +64,7 @@ it("saves the rules and revalidates the Security tab", async () => {
   const response = await put({ policy, expected: policy });
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual(policy);
-  expect(mocks.save).toHaveBeenCalledWith(expect.anything(), "admin", policy, policy);
+  expect(mocks.save).toHaveBeenCalledWith(expect.anything(), { id: "admin", sessionVersion: 1 }, policy, policy);
   expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/security");
 });
 
