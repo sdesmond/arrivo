@@ -3,16 +3,17 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as navigation from "next/navigation";
 import { TooltipProvider } from "@/components/ui/tooltip";
-const { changeUserRoleAction, api, success } = vi.hoisted(() => ({
-  changeUserRoleAction: vi.fn(),
+const { api, success } = vi.hoisted(() => ({
   api: vi.fn(),
   success: vi.fn(),
 }));
-vi.mock("@/app/(app)/admin/users/actions", () => ({ changeUserRoleAction }));
 vi.mock("@/lib/api/client", async (original) => ({ ...(await original<typeof import("@/lib/api/client")>()), api }));
 vi.mock("sonner", () => ({ toast: { success } }));
 import { AppUsersList } from "./app-users-list";
-import type { ChangeUserRoleResult, AppUserSummary } from "@/data/types";
+import type { AppUserSummary } from "@/data/types";
+import { changeUserRole } from "@/lib/api/contract/admin";
+
+type RoleResult = { userId: string; role: "admin" | "member"; changed: boolean };
 const member: AppUserSummary = {
   mfaRequired: false,
   instanceMfaRequired: false,
@@ -143,7 +144,7 @@ describe("AppUsersList", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     expect(select).toHaveTextContent("Member");
     await waitFor(() => expect(select).toHaveFocus());
-    expect(changeUserRoleAction).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
   it("labels the role select and places it before the Reset password action", () => {
     show([member]);
@@ -197,9 +198,9 @@ describe("AppUsersList", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
   it("waits for confirmed success and blocks duplicate submits", async () => {
-    let finish!: (result: ChangeUserRoleResult) => void;
-    changeUserRoleAction.mockReturnValue(
-      new Promise<ChangeUserRoleResult>((resolve) => {
+    let finish!: (result: RoleResult) => void;
+    api.mockReturnValue(
+      new Promise<RoleResult>((resolve) => {
         finish = resolve;
       })
     );
@@ -215,16 +216,15 @@ describe("AppUsersList", () => {
     expect(success).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
     await act(async () => {
-      finish({ ok: true, userId: member.id, role: "admin", changed: true });
+      finish({ userId: member.id, role: "admin", changed: true });
     });
-    expect(changeUserRoleAction).toHaveBeenCalledOnce();
+    expect(api).toHaveBeenCalledOnce();
     expect(refresh).toHaveBeenCalledOnce();
   });
   it.each(["member", "self", "other-admin"])("confirms role for %s then refreshes or navigates", async (id) => {
     const role = id === "member" ? "member" : "admin";
     const action = role === "admin" ? "Remove admin" : "Make admin";
-    changeUserRoleAction.mockResolvedValue({
-      ok: true,
+    api.mockResolvedValue({
       userId: id,
       role: role === "admin" ? "member" : "admin",
       changed: true,
@@ -238,7 +238,10 @@ describe("AppUsersList", () => {
     await waitFor(() => expect(id === "self" ? push : refresh).toHaveBeenCalled());
     // The control already shows the new role, so no "Role updated" toast.
     expect(success).not.toHaveBeenCalled();
-    expect(changeUserRoleAction).toHaveBeenCalledWith(id, role === "admin" ? "member" : "admin");
+    expect(api).toHaveBeenCalledWith(changeUserRole, {
+      params: { id },
+      body: { role: role === "admin" ? "member" : "admin" },
+    });
     if (id === "self") expect(push).toHaveBeenCalledWith("/profile");
     else {
       expect(refresh).toHaveBeenCalled();

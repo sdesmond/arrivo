@@ -103,14 +103,16 @@ export function MfaRequirementControl({
   );
 }
 
-/** Answers the control in the statuses it already understands; a failure the API names is mapped, anything else is unavailable. */
-async function saveInstancePolicy(
-  required: boolean,
-  expected: boolean,
+/**
+ * Runs a requirement save and answers the control in the statuses it already understands; a failure the API names is
+ * mapped, anything else is unavailable. Shared by the instance policy and the per-user switch.
+ */
+export async function saveRequirement(
+  request: () => Promise<{ required: boolean }>,
   signIn: (path: string) => void
 ): Promise<MfaPolicySaveResult> {
   try {
-    const result = await api(saveMfaPolicy, { params: {}, body: { required, expected } });
+    const result = await request();
     return { status: "ok", required: result.required };
   } catch (error) {
     if (!(error instanceof ApiClientError)) throw error;
@@ -142,7 +144,12 @@ export function MfaPolicySettings({ required }: MfaPolicySettingsProps) {
         required={required ?? false}
         unavailable={required === undefined}
         label="Require two-factor authentication for everyone"
-        onSave={(next, expected) => saveInstancePolicy(next, expected, (path) => router.push(path))}
+        onSave={(next, expected) =>
+          saveRequirement(
+            () => api(saveMfaPolicy, { params: {}, body: { required: next, expected } }),
+            (path) => router.push(path)
+          )
+        }
       />
     </div>
   );

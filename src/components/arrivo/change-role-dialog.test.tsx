@@ -1,13 +1,12 @@
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
-import { Component, type ReactNode } from "react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as navigation from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { RoleChangeFailure } from "@/data/types";
-import type { ChangeUserRoleResult } from "@/data/types";
-const { changeUserRoleAction } = vi.hoisted(() => ({ changeUserRoleAction: vi.fn() }));
-vi.mock("@/app/(app)/admin/users/actions", () => ({ changeUserRoleAction }));
+const { api } = vi.hoisted(() => ({ api: vi.fn() }));
+vi.mock("@/lib/api/client", async (original) => ({ ...(await original<typeof import("@/lib/api/client")>()), api }));
+import { ApiClientError } from "@/lib/api/client";
+import { changeUserRole } from "@/lib/api/contract/admin";
 import { ChangeRoleDialog } from "./change-role-dialog";
 const account = {
   id: "target",
@@ -16,20 +15,15 @@ const account = {
   setupComplete: true,
   isLastCompletedAdmin: false,
 };
-class FrameworkErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  state = { error: null as Error | null };
-  static getDerivedStateFromError(error: Error) {
-    return { error };
-  }
-  render() {
-    return this.state.error ? <p role="status">{this.state.error.message}</p> : this.props.children;
-  }
+function failure(status: number, code: string, message = "Server said no.") {
+  return new ApiClientError(status, code, message);
 }
 describe("ChangeRoleDialog", () => {
   const refresh = vi.fn();
+  const push = vi.fn();
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh });
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), refresh, push });
   });
   afterEach(() => {
     cleanup();
@@ -37,18 +31,16 @@ describe("ChangeRoleDialog", () => {
   });
   function show() {
     render(
-      <FrameworkErrorBoundary>
-        <ChangeRoleDialog user={account} onSuccess={vi.fn()}>
-          <Button>Remove admin: amy</Button>
-        </ChangeRoleDialog>
-      </FrameworkErrorBoundary>
+      <ChangeRoleDialog user={account} onSuccess={vi.fn()}>
+        <Button>Remove admin: amy</Button>
+      </ChangeRoleDialog>
     );
   }
   it("keeps pending confirmation open through Escape and backdrop until failure is visible", async () => {
-    let finish!: (result: ChangeUserRoleResult) => void;
-    changeUserRoleAction.mockReturnValue(
-      new Promise<ChangeUserRoleResult>((resolve) => {
-        finish = resolve;
+    let finish!: (error: Error) => void;
+    api.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        finish = reject;
       })
     );
     show();
@@ -60,40 +52,41 @@ describe("ChangeRoleDialog", () => {
     await user.click(document.querySelector('[data-slot="dialog-overlay"]')!);
     expect(screen.getByRole("dialog")).toBeVisible();
     await act(async () => {
-      finish({ ok: false, reason: RoleChangeFailure.Retry });
+      finish(failure(503, "retry_later"));
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save. Try again.");
   });
-  it("shows safe inline failure when the request rejects", async () => {
-    const error = new Error("private network details");
-    changeUserRoleAction.mockRejectedValue(error);
+  it("sends the role change through the API for the user", async () => {
+    api.mockResolvedValue({ userId: "target", role: "member", changed: true });
+    show();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Remove admin: amy" }));
+    await user.click(screen.getByRole("button", { name: "Remove admin" }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(changeUserRole, { params: { id: "target" }, body: { role: "member" } })
+    );
+  });
+  it("shows safe copy for an error that is not an API failure", async () => {
+    api.mockRejectedValue(new TypeError("boom"));
     show();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Remove admin: amy" }));
     await user.click(screen.getByRole("button", { name: "Remove admin" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't save. Try again.");
-    expect(navigation.unstable_rethrow).toHaveBeenCalledWith(error);
-    expect(screen.getByRole("dialog")).toBeVisible();
-    expect(screen.queryByText(error.message)).not.toBeInTheDocument();
+    expect(screen.queryByText("boom")).not.toBeInTheDocument();
   });
-  it.each(["NEXT_HTTP_ERROR_FALLBACK;404", "NEXT_REDIRECT;push;/profile;307;"])(
-    "propagates framework signal %s",
-    async (digest) => {
-      const error = Object.assign(new Error(digest), { digest });
-      vi.mocked(navigation.unstable_rethrow).mockImplementationOnce((caught) => {
-        throw caught;
-      });
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      changeUserRoleAction.mockRejectedValue(error);
-      show();
-      const user = userEvent.setup();
-      await user.click(screen.getByRole("button", { name: "Remove admin: amy" }));
-      await user.click(screen.getByRole("button", { name: "Remove admin" }));
-      expect(await screen.findByRole("status")).toHaveTextContent(digest);
-      expect(navigation.unstable_rethrow).toHaveBeenCalledWith(error);
-      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    }
-  );
+  it.each([
+    ["unauthenticated", "/sign-in"],
+    ["mfa_enrollment_required", "/mfa-enrollment"],
+  ])("sends %s to %s without an error", async (code, path) => {
+    api.mockRejectedValue(failure(401, code));
+    show();
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Remove admin: amy" }));
+    await user.click(screen.getByRole("button", { name: "Remove admin" }));
+    await waitFor(() => expect(push).toHaveBeenCalledWith(path));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
   it("focuses Cancel on demotion and restores trigger focus on Escape and Cancel", async () => {
     show();
     const user = userEvent.setup();
@@ -106,12 +99,12 @@ describe("ChangeRoleDialog", () => {
     await user.click(trigger);
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => expect(trigger).toHaveFocus());
-    expect(changeUserRoleAction).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
   it("opens without a trigger when controlled, reports close on Cancel, and returns focus to the given target", async () => {
     const onOpenChange = vi.fn();
     const onSuccess = vi.fn();
-    changeUserRoleAction.mockResolvedValue({ ok: true, userId: "target", role: "member", changed: true });
+    api.mockResolvedValue({ userId: "target", role: "member", changed: true });
     const target = document.createElement("button");
     document.body.appendChild(target);
     const view = render(
@@ -136,7 +129,7 @@ describe("ChangeRoleDialog", () => {
     const user = userEvent.setup();
     await user.click(await screen.findByRole("button", { name: "Cancel" }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(changeUserRoleAction).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
     view.rerender(
       <ChangeRoleDialog
         user={account}
@@ -153,16 +146,20 @@ describe("ChangeRoleDialog", () => {
     expect(onOpenChange).toHaveBeenLastCalledWith(false);
     target.remove();
   });
-  it.each(Object.values(RoleChangeFailure))("keeps dialog open for %s with safe copy", async (reason) => {
-    changeUserRoleAction.mockResolvedValue({ ok: false, reason });
+  it.each([
+    [409, "conflict", "Make another user an admin first.", "Make another user an admin first.", 0],
+    [422, "validation_failed", "Choose a valid role.", "Couldn't save. Try again.", 0],
+    [404, "not_found", "That user no longer exists.", "Couldn't save. Try again.", 1],
+    [403, "forbidden", "No.", "Couldn't save. Try again.", 1],
+    [503, "retry_later", "Busy.", "Couldn't save. Try again.", 0],
+  ])("keeps dialog open for %i %s with safe copy", async (status, code, message, shown, refreshes) => {
+    api.mockRejectedValue(failure(status, code, message));
     show();
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Remove admin: amy" }));
     await user.click(screen.getByRole("button", { name: "Remove admin" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      reason === "last-admin" ? "Make another user an admin first." : "Couldn't save. Try again."
-    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(shown);
     expect(screen.getByRole("dialog")).toBeVisible();
-    expect(refresh).toHaveBeenCalledTimes(reason === "not-found" || reason === "forbidden" ? 1 : 0);
+    expect(refresh).toHaveBeenCalledTimes(refreshes);
   });
 });
