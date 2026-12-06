@@ -6,7 +6,7 @@ import {
   type ActivityRetentionDays,
   type ActivityRetentionInspection,
 } from "@/data/types";
-import type { AdminDeletionPreview, PasswordPolicy, SessionEnded } from "@/data/types";
+import type { AdminDeletionPreview, PasswordPolicy, SessionEnded, UserRole } from "@/data/types";
 import type { Metric } from "@/lib/overview-metric";
 import { defineEndpoint } from "../endpoint";
 
@@ -76,6 +76,25 @@ export const addAdminUser = defineEndpoint<{ userId: string; username: string; s
     body: z.strictObject({ username: z.string() }),
   }
 );
+
+/**
+ * Sets a user's role. `role` is any string so an unknown one is a 422 from the store, not a shape error. A repeat of a
+ * committed change answers `changed: false`. Demoting the only finished admin or promoting an unfinished account is a 409.
+ */
+export const changeUserRole = defineEndpoint<{ userId: string; role: UserRole; changed: boolean }>()({
+  method: "PUT",
+  path: "/api/v1/admin/users/:id/role",
+  params: z.object({ id: z.uuid() }),
+  body: z.strictObject({ role: z.string() }),
+});
+
+/** Sets one user's two-factor requirement. `expected` is the value the client last saw; a mismatch is a stale 409. */
+export const saveUserMfaRequirement = defineEndpoint<{ required: boolean }>()({
+  method: "PUT",
+  path: "/api/v1/admin/users/:id/mfa-requirement",
+  params: z.object({ id: z.uuid() }),
+  body: z.strictObject({ required: z.boolean(), expected: z.boolean() }),
+});
 
 /** The saved password rules, for a client refreshing after a stale save. */
 export const getPasswordPolicy = defineEndpoint<PasswordPolicy>()({

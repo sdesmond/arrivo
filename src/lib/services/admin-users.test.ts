@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ActivityEventType, AddUserFailure, AdminDeletionFailure, type AdminDeletionPreview } from "@/data/types";
+import {
+  ActivityEventType,
+  AddUserFailure,
+  AdminDeletionFailure,
+  RoleChangeFailure,
+  type AdminDeletionPreview,
+} from "@/data/types";
 
 const mocks = vi.hoisted(() => ({
   previewAccountDeletionAsAdmin: vi.fn(),
@@ -11,6 +17,8 @@ const mocks = vi.hoisted(() => ({
   addUser: vi.fn(),
   listAppUsers: vi.fn(),
   recordActivity: vi.fn(),
+  changeUserRole: vi.fn(),
+  saveMfaPolicyAsAdmin: vi.fn(),
 }));
 vi.mock("@/db", () => ({ db: { id: "db" } }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -22,13 +30,22 @@ vi.mock("@/lib/account-deletion-effects", () => ({ runAccountDeletionEffects: mo
 vi.mock("@/lib/account-creation", () => ({ addUser: mocks.addUser }));
 vi.mock("@/lib/app-users", () => ({ listAppUsers: mocks.listAppUsers }));
 vi.mock("@/lib/activity", () => ({ recordActivity: mocks.recordActivity }));
+vi.mock("@/lib/account-role-changes", () => ({ changeUserRole: mocks.changeUserRole }));
+vi.mock("@/lib/services/admin-security", () => ({ saveMfaPolicyAsAdmin: mocks.saveMfaPolicyAsAdmin }));
 vi.mock("@/lib/api/session", () => ({ endApiSession: mocks.endApiSession }));
 
 import { db } from "@/db";
 import { AdminForbiddenError, AdminUnavailableError, ApiError, OriginUnavailableError } from "@/lib/api/errors";
 import { ValidationFailedError } from "./validation-failed-error";
 import { ConflictError } from "./conflict-error";
-import { addAdminUser, checkUsernameAvailable, deleteAdminAccount, previewAdminAccountDeletion } from "./admin-users";
+import {
+  addAdminUser,
+  changeAdminUserRole,
+  checkUsernameAvailable,
+  deleteAdminAccount,
+  previewAdminAccountDeletion,
+  saveAdminUserMfaRequirement,
+} from "./admin-users";
 
 const actor = { userId: "admin-1", sessionVersion: 3 };
 const adminActor = { id: "admin-1", sessionVersion: 3 };
@@ -271,5 +288,98 @@ describe("addAdminUser", () => {
   it.each([AddUserFailure.AppUnavailable, AddUserFailure.Retry])("maps %s to AdminUnavailableError", async (reason) => {
     mocks.addUser.mockResolvedValue({ ok: false, reason });
     await expect(addAdminUser(actor, "alex.q")).rejects.toMatchObject({ name: "AdminUnavailableError", reason });
+  });
+});
+
+describe("changeAdminUserRole", () => {
+  const changedOutcome = (changed: boolean) => ({
+    ok: true,
+    userId: "user-2",
+    role: "admin",
+    changed,
+    actor: { id: "admin-1", username: "ada" },
+    target: { id: "user-2", username: "sam" },
+  });
+
+  it("changes the role, revalidates and records one event", async () => {
+    mocks.changeUserRole.mockResolvedValue(changedOutcome(true));
+    await expect(changeAdminUserRole(actor, "user-2", "admin")).resolves.toEqual({
+      userId: "user-2",
+      role: "admin",
+      changed: true,
+    });
+    expect(mocks.changeUserRole).toHaveBeenCalledExactlyOnceWith(db, "admin-1", {
+      targetUserId: "user-2",
+      role: "admin",
+    });
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/admin/users");
+    expect(mocks.recordActivity).toHaveBeenCalledExactlyOnceWith({
+      type: ActivityEventType.RoleChanged,
+      actor: { id: "admin-1", username: "ada" },
+      target: { id: "user-2", username: "sam" },
+    });
+  });
+
+  it("records nothing for the same role", async () => {
+    mocks.changeUserRole.mockResolvedValue(changedOutcome(false));
+    await expect(changeAdminUserRole(actor, "user-2", "admin")).resolves.toMatchObject({ changed: false });
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it("maps a role the store refuses to a 422 keyed by role", async () => {
+    mocks.changeUserRole.mockResolvedValue({ ok: false, reason: RoleChangeFailure.InvalidRole });
+    const error = await changeAdminUserRole(actor, "user-2", "owner").catch((caught) => caught);
+    expect(error).toBeInstanceOf(ValidationFailedError);
+    expect(error.fields).toHaveProperty("role");
+  });
+
+  it("maps a missing user to 404 not_found", async () => {
+    mocks.changeUserRole.mockResolvedValue({ ok: false, reason: RoleChangeFailure.NotFound });
+    await expect(changeAdminUserRole(actor, "user-2", "admin")).rejects.toMatchObject({
+      status: 404,
+      code: "not_found",
+    });
+  });
+
+  it("maps the last admin to a conflict with the dialog message", async () => {
+    mocks.changeUserRole.mockResolvedValue({ ok: false, reason: RoleChangeFailure.LastAdmin });
+    const error = await changeAdminUserRole(actor, "user-2", "member").catch((caught) => caught);
+    expect(error).toBeInstanceOf(ConflictError);
+    expect(error.message).toBe("Make another user an admin first.");
+  });
+
+  it("maps an unfinished account to a conflict", async () => {
+    mocks.changeUserRole.mockResolvedValue({ ok: false, reason: RoleChangeFailure.UnfinishedAccount });
+    await expect(changeAdminUserRole(actor, "user-2", "admin")).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("maps a lost admin to forbidden", async () => {
+    mocks.changeUserRole.mockResolvedValue({ ok: false, reason: RoleChangeFailure.Forbidden });
+    await expect(changeAdminUserRole(actor, "user-2", "admin")).rejects.toBeInstanceOf(AdminForbiddenError);
+  });
+
+  it.each([RoleChangeFailure.AppUnavailable, RoleChangeFailure.Retry])(
+    "maps %s to AdminUnavailableError",
+    async (reason) => {
+      mocks.changeUserRole.mockResolvedValue({ ok: false, reason });
+      await expect(changeAdminUserRole(actor, "user-2", "admin")).rejects.toMatchObject({
+        name: "AdminUnavailableError",
+        reason,
+      });
+    }
+  );
+});
+
+describe("saveAdminUserMfaRequirement", () => {
+  it("delegates to the policy service with the target user", async () => {
+    mocks.saveMfaPolicyAsAdmin.mockResolvedValue({ required: true });
+    await expect(saveAdminUserMfaRequirement(actor, "user-2", { required: true, expected: false })).resolves.toEqual({
+      required: true,
+    });
+    expect(mocks.saveMfaPolicyAsAdmin).toHaveBeenCalledExactlyOnceWith(actor, {
+      required: true,
+      expected: false,
+      targetUserId: "user-2",
+    });
   });
 });

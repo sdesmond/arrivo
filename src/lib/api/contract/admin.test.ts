@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import {
   addAdminUser,
+  changeUserRole,
   checkUsernameAvailability,
   deleteAdminAccount,
   getActivity,
@@ -12,6 +13,7 @@ import {
   OVERVIEW_METRICS,
   previewAdminDeletion,
   saveMfaPolicy,
+  saveUserMfaRequirement,
   savePasswordPolicy,
 } from "./admin";
 
@@ -153,5 +155,29 @@ describe("addAdminUser", () => {
     expect(() => addAdminUser.body.parse({})).toThrow();
     expect(() => addAdminUser.body.parse({ username: 5 })).toThrow();
     expect(() => addAdminUser.body.parse({ username: "a", extra: 1 })).toThrow();
+  });
+});
+
+describe("changeUserRole", () => {
+  it("is a PUT on the role path with a uuid id and a strict role string", () => {
+    expect(changeUserRole).toMatchObject({ method: "PUT", path: "/api/v1/admin/users/:id/role" });
+    expect(changeUserRole.params.parse({ id: "0b0f6e0e-3a5d-4c1c-9f6e-0a1b2c3d4e5f" })).toBeTruthy();
+    expect(() => changeUserRole.params.parse({ id: "nope" })).toThrow();
+    expect(changeUserRole.body.parse({ role: "owner" })).toEqual({ role: "owner" });
+    expect(() => changeUserRole.body.parse({})).toThrow();
+    expect(() => changeUserRole.body.parse({ role: "admin", extra: 1 })).toThrow();
+  });
+});
+
+describe("saveUserMfaRequirement", () => {
+  it("is a PUT on the mfa-requirement path taking two booleans and nothing else", () => {
+    expect(saveUserMfaRequirement).toMatchObject({ method: "PUT", path: "/api/v1/admin/users/:id/mfa-requirement" });
+    expect(() => saveUserMfaRequirement.params.parse({ id: "nope" })).toThrow();
+    expect(saveUserMfaRequirement.body.parse({ required: true, expected: false })).toEqual({
+      required: true,
+      expected: false,
+    });
+    expect(() => saveUserMfaRequirement.body.parse({ required: "yes", expected: false })).toThrow();
+    expect(() => saveUserMfaRequirement.body.parse({ required: true, expected: false, extra: 1 })).toThrow();
   });
 });
