@@ -19,6 +19,8 @@ const mocks = vi.hoisted(() => ({
   recordActivity: vi.fn(),
   changeUserRole: vi.fn(),
   saveMfaPolicyAsAdmin: vi.fn(),
+  issuePasswordReset: vi.fn(),
+  regenerateSetupLink: vi.fn(),
 }));
 vi.mock("@/db", () => ({ db: { id: "db" } }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
@@ -31,6 +33,8 @@ vi.mock("@/lib/account-creation", () => ({ addUser: mocks.addUser }));
 vi.mock("@/lib/app-users", () => ({ listAppUsers: mocks.listAppUsers }));
 vi.mock("@/lib/activity", () => ({ recordActivity: mocks.recordActivity }));
 vi.mock("@/lib/account-role-changes", () => ({ changeUserRole: mocks.changeUserRole }));
+vi.mock("@/lib/password-reset-issuance", () => ({ issuePasswordReset: mocks.issuePasswordReset }));
+vi.mock("@/lib/setup-link-regeneration", () => ({ regenerateSetupLink: mocks.regenerateSetupLink }));
 vi.mock("@/lib/services/admin-security", () => ({ saveMfaPolicyAsAdmin: mocks.saveMfaPolicyAsAdmin }));
 vi.mock("@/lib/api/session", () => ({ endApiSession: mocks.endApiSession }));
 
@@ -41,9 +45,12 @@ import { ConflictError } from "./conflict-error";
 import {
   addAdminUser,
   changeAdminUserRole,
+  checkAdminSetupLinkTarget,
   checkUsernameAvailable,
   deleteAdminAccount,
+  issueAdminPasswordReset,
   previewAdminAccountDeletion,
+  regenerateAdminSetupLink,
   saveAdminUserMfaRequirement,
 } from "./admin-users";
 
@@ -381,5 +388,134 @@ describe("saveAdminUserMfaRequirement", () => {
       expected: false,
       targetUserId: "user-2",
     });
+  });
+});
+
+describe.each([
+  {
+    name: "issueAdminPasswordReset",
+    run: issueAdminPasswordReset,
+    store: mocks.issuePasswordReset,
+    event: ActivityEventType.PasswordResetLinkGenerated,
+    urlKey: "resetUrl",
+    path: "account-reset",
+    revalidates: false,
+  },
+  {
+    name: "regenerateAdminSetupLink",
+    run: regenerateAdminSetupLink,
+    store: mocks.regenerateSetupLink,
+    event: ActivityEventType.SetupLinkRegenerated,
+    urlKey: "setupUrl",
+    path: "account-setup",
+    revalidates: true,
+  },
+])("$name", ({ run, store, event, urlKey, path, revalidates }) => {
+  const issued = {
+    ok: true,
+    userId: "user-2",
+    username: "sam",
+    token: "secret token",
+    expiresAt: "2026-12-06T00:00:00.000Z",
+    actor: { id: "admin-1", username: "ada" },
+  };
+  beforeEach(() => {
+    vi.stubEnv("NEXTAUTH_URL", "https://arrivo.example");
+    store.mockResolvedValue(issued);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("issues the link, records one identity-only event and returns the link once", async () => {
+    const result = await run(actor, "user-2");
+    expect(result).toEqual({
+      userId: "user-2",
+      username: "sam",
+      [urlKey]: `https://arrivo.example/${path}/open?token=secret%20token`,
+      expiresAt: issued.expiresAt,
+    });
+    expect(mocks.recordActivity).toHaveBeenCalledExactlyOnceWith({
+      type: event,
+      actor: issued.actor,
+      target: { id: "user-2", username: "sam" },
+    });
+    expect(JSON.stringify(mocks.recordActivity.mock.calls)).not.toContain("secret");
+    if (revalidates) expect(mocks.revalidatePath).toHaveBeenCalledExactlyOnceWith("/admin/users");
+    else expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("refuses without a trusted origin before writing anything", async () => {
+    vi.stubEnv("NEXTAUTH_URL", "");
+    vi.stubEnv("AUTH_URL", "");
+    await expect(run(actor, "user-2")).rejects.toBeInstanceOf(OriginUnavailableError);
+    expect(store).not.toHaveBeenCalled();
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it("maps a changed state to a stale 409 and records nothing", async () => {
+    store.mockResolvedValue({ ok: false, reason: "changed-state" });
+    const error = await run(actor, "user-2").catch((caught) => caught);
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 409, code: "conflict", stale: true });
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it("maps a lost admin to forbidden", async () => {
+    store.mockResolvedValue({ ok: false, reason: "forbidden" });
+    await expect(run(actor, "user-2")).rejects.toBeInstanceOf(AdminForbiddenError);
+  });
+
+  it.each(["app-unavailable", "retry"])("maps %s to AdminUnavailableError", async (reason) => {
+    store.mockResolvedValue({ ok: false, reason });
+    await expect(run(actor, "user-2")).rejects.toMatchObject({ name: "AdminUnavailableError", reason });
+    expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+it("passes the actor session version to the reset store and not to regeneration", async () => {
+  vi.stubEnv("NEXTAUTH_URL", "https://arrivo.example");
+  const issued = {
+    ok: true,
+    userId: "u",
+    username: "s",
+    token: "t",
+    expiresAt: "x",
+    actor: { id: "a", username: "b" },
+  };
+  mocks.issuePasswordReset.mockResolvedValue(issued);
+  mocks.regenerateSetupLink.mockResolvedValue(issued);
+  await issueAdminPasswordReset(actor, "user-2");
+  await regenerateAdminSetupLink(actor, "user-2");
+  expect(mocks.issuePasswordReset).toHaveBeenCalledExactlyOnceWith(db, "admin-1", "user-2", 3);
+  expect(mocks.regenerateSetupLink).toHaveBeenCalledExactlyOnceWith(db, "admin-1", "user-2");
+  vi.unstubAllEnvs();
+});
+
+describe("checkAdminSetupLinkTarget", () => {
+  it("reads an unfinished account with its expiry", async () => {
+    mocks.listAppUsers.mockResolvedValue([
+      { id: "user-2", setupComplete: false, setupExpiresAt: "2026-12-06T00:00:00.000Z" },
+    ]);
+    await expect(checkAdminSetupLinkTarget("user-2")).resolves.toEqual({
+      userId: "user-2",
+      state: "unfinished",
+      setupExpiresAt: "2026-12-06T00:00:00.000Z",
+    });
+  });
+
+  it("reads an unfinished account without an expiry", async () => {
+    mocks.listAppUsers.mockResolvedValue([{ id: "user-2", setupComplete: false }]);
+    await expect(checkAdminSetupLinkTarget("user-2")).resolves.toEqual({ userId: "user-2", state: "unfinished" });
+  });
+
+  it("reads a completed account without an expiry", async () => {
+    mocks.listAppUsers.mockResolvedValue([
+      { id: "user-2", setupComplete: true, setupExpiresAt: "2026-12-06T00:00:00.000Z" },
+    ]);
+    await expect(checkAdminSetupLinkTarget("user-2")).resolves.toEqual({ userId: "user-2", state: "completed" });
+  });
+
+  it("answers a missing account as a state, not an error", async () => {
+    mocks.listAppUsers.mockResolvedValue([]);
+    await expect(checkAdminSetupLinkTarget("user-9")).resolves.toEqual({ userId: "user-9", state: "missing" });
   });
 });

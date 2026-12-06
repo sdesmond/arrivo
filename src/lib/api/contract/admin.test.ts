@@ -10,6 +10,9 @@ import {
   putActivityRetention,
   getOverviewMetric,
   getPasswordPolicy,
+  getSetupLinkTarget,
+  issuePasswordReset,
+  regenerateSetupLink,
   OVERVIEW_METRICS,
   previewAdminDeletion,
   saveMfaPolicy,
@@ -179,5 +182,20 @@ describe("saveUserMfaRequirement", () => {
     });
     expect(() => saveUserMfaRequirement.body.parse({ required: "yes", expected: false })).toThrow();
     expect(() => saveUserMfaRequirement.body.parse({ required: true, expected: false, extra: 1 })).toThrow();
+  });
+});
+
+describe("setup-link and password-reset endpoints", () => {
+  const id = "0b0f6e0e-3a5d-4c1c-9f6e-0a1b2c3d4e5f";
+  it.each([
+    [issuePasswordReset, "POST", "/api/v1/admin/users/:id/password-reset"],
+    [regenerateSetupLink, "POST", "/api/v1/admin/users/:id/setup-link"],
+    [getSetupLinkTarget, "GET", "/api/v1/admin/users/:id/setup-link"],
+  ] as const)("%# is a %s on %s with an empty body and a uuid id", (endpoint, method, path) => {
+    expect(endpoint).toMatchObject({ method, path });
+    expect(endpoint.body.parse({})).toEqual({});
+    expect(() => endpoint.body.parse({ extra: 1 })).toThrow();
+    expect(endpoint.params.parse({ id })).toEqual({ id });
+    expect(() => endpoint.params.parse({ id: "nope" })).toThrow();
   });
 });

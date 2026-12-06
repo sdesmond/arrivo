@@ -328,16 +328,10 @@ export const RegenerateSetupLinkFailure = {
   Retry: "retry",
 } as const;
 export type RegenerateSetupLinkFailure = (typeof RegenerateSetupLinkFailure)[keyof typeof RegenerateSetupLinkFailure];
-export type RegenerateSetupLinkResult =
-  | { ok: true; userId: string; username: string; setupUrl: string; expiresAt: string }
-  | { ok: false; reason: RegenerateSetupLinkFailure; message?: string };
 export type RegenerateSetupLinkOutcome =
   | { ok: true; userId: string; username: string; token: string; expiresAt: string; actor: ActivityIdentity }
   | { ok: false; reason: Exclude<RegenerateSetupLinkFailure, "origin-unavailable"> };
 export type PasswordResetIssuanceOutcome = RegenerateSetupLinkOutcome;
-export type PasswordResetLinkResult =
-  | { ok: true; userId: string; username: string; resetUrl: string; expiresAt: string }
-  | { ok: false; reason: RegenerateSetupLinkFailure; message?: string };
 export type PasswordResetActionState =
   { error: string; field: "password" | "confirmPassword"; policy?: PasswordPolicy } | undefined;
 export interface SetupLinkTargetState {

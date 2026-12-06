@@ -8,7 +8,9 @@ import {
   RoleChangeFailure,
   type Actor,
   type AdminDeletionPreview,
+  type RegenerateSetupLinkOutcome,
   type SessionEnded,
+  type SetupLinkTargetState,
   type UserRole,
 } from "@/data/types";
 import { addUser } from "@/lib/account-creation";
@@ -21,6 +23,8 @@ import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin, type AdminActor } 
 import { runAccountDeletionEffects } from "@/lib/account-deletion-effects";
 import { AdminForbiddenError, AdminUnavailableError, ApiError } from "@/lib/api/errors";
 import { endApiSession } from "@/lib/api/session";
+import { issuePasswordReset } from "@/lib/password-reset-issuance";
+import { regenerateSetupLink } from "@/lib/setup-link-regeneration";
 import { changeUserRole } from "@/lib/account-role-changes";
 import { saveMfaPolicyAsAdmin } from "@/lib/services/admin-security";
 import { ConflictError } from "@/lib/services/conflict-error";
@@ -186,4 +190,74 @@ export async function saveAdminUserMfaRequirement(
   input: { required: boolean; expected: boolean }
 ): Promise<{ required: boolean }> {
   return saveMfaPolicyAsAdmin(actor, { ...input, targetUserId });
+}
+
+/** Maps the store's issuance refusals onto the shared admin failures. */
+function issuanceFailure(reason: Extract<RegenerateSetupLinkOutcome, { ok: false }>["reason"]): Error {
+  switch (reason) {
+    case "forbidden":
+      return adminFailure(AdminDeletionFailure.Forbidden);
+    case "changed-state":
+      return adminFailure(AdminDeletionFailure.Changed);
+    case "app-unavailable":
+      return adminFailure(AdminDeletionFailure.AppUnavailable);
+    case "retry":
+      return adminFailure(AdminDeletionFailure.Retry);
+  }
+}
+
+/**
+ * Replaces a completed account's password-reset authorization and returns the one-time link. The trusted origin is
+ * required first, so nothing is written without it. Identities only reach Activity: the token and link never do.
+ */
+export async function issueAdminPasswordReset(
+  actor: Actor,
+  targetUserId: string
+): Promise<{ userId: string; username: string; resetUrl: string; expiresAt: string }> {
+  const origin = requireLinkOrigin();
+  const outcome = await issuePasswordReset(db, actor.userId, targetUserId, actor.sessionVersion);
+  if (!outcome.ok) throw issuanceFailure(outcome.reason);
+  recordActivity({
+    type: ActivityEventType.PasswordResetLinkGenerated,
+    actor: outcome.actor,
+    target: { id: outcome.userId, username: outcome.username },
+  });
+  return {
+    userId: outcome.userId,
+    username: outcome.username,
+    resetUrl: `${origin}/account-reset/open?token=${encodeURIComponent(outcome.token)}`,
+    expiresAt: outcome.expiresAt,
+  };
+}
+
+/** Replaces a pending account's setup link and returns the new one once. Same origin and Activity rules as a reset. */
+export async function regenerateAdminSetupLink(
+  actor: Actor,
+  targetUserId: string
+): Promise<{ userId: string; username: string; setupUrl: string; expiresAt: string }> {
+  const origin = requireLinkOrigin();
+  const outcome = await regenerateSetupLink(db, actor.userId, targetUserId);
+  if (!outcome.ok) throw issuanceFailure(outcome.reason);
+  revalidatePath(USERS_PATH);
+  recordActivity({
+    type: ActivityEventType.SetupLinkRegenerated,
+    actor: outcome.actor,
+    target: { id: outcome.userId, username: outcome.username },
+  });
+  return {
+    userId: outcome.userId,
+    username: outcome.username,
+    setupUrl: `${origin}/account-setup/open?token=${encodeURIComponent(outcome.token)}`,
+    expiresAt: outcome.expiresAt,
+  };
+}
+
+/** Whether the target still needs setup, for a client that lost an issuance response. A missing target is a state. */
+export async function checkAdminSetupLinkTarget(targetUserId: string): Promise<SetupLinkTargetState> {
+  const target = (await listAppUsers()).find((user) => user.id === targetUserId);
+  return {
+    userId: targetUserId,
+    state: !target ? "missing" : target.setupComplete ? "completed" : "unfinished",
+    ...(!target?.setupComplete && target?.setupExpiresAt ? { setupExpiresAt: target.setupExpiresAt } : {}),
+  };
 }

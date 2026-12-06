@@ -1374,6 +1374,37 @@ An admin deleting their own account gets `{ "signedOut": true, "redirectTo": "/s
 - 422 `validation_failed` for a malformed body or `id`.
 - 503 `app_unavailable` or `retry_later`; nothing was changed.
 
+### GET /api/v1/admin/users/:id/setup-link
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ userId, state, setupExpiresAt? }`
+
+Reads whether the account still needs setup, for a client that lost the response of an issuance. `state` is `unfinished` (with `setupExpiresAt`, when the link has an expiry), `completed` or `missing`. `missing` is a 200 state, never a 404. Writes nothing.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 422 `validation_failed` for an `id` that is not a UUID.
+
+### POST /api/v1/admin/users/:id/setup-link
+
+**Auth** admin · **`Idempotency-Key`** no (a keyed request is 400 `bad_request`) · **Success** `200` `{ userId, username, setupUrl, expiresAt }`
+
+Replaces a pending account's setup link; earlier links stop working. The strict JSON body is `{}`. `setupUrl` is shown once and never stored, logged or recorded in Activity, which gets identities only. A lost response cannot be replayed: read [`GET /api/v1/admin/users/:id/setup-link`](#get-apiv1adminusersidsetup-link), then regenerate deliberately.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 409 `conflict` with `error.stale: true` when the target is completed or no longer exists. Nothing was issued.
+- 422 `validation_failed` for a malformed body or `id`.
+- 503 `origin_unavailable` when no `NEXTAUTH_URL` (or `AUTH_URL`) is configured; nothing was written. 503 `app_unavailable` or `retry_later`; nothing was changed.
+
+### POST /api/v1/admin/users/:id/password-reset
+
+**Auth** admin · **`Idempotency-Key`** no (a keyed request is 400 `bad_request`) · **Success** `200` `{ userId, username, resetUrl, expiresAt }`
+
+Issues a one-hour password-reset link for a completed account other than the caller's, replacing any earlier authorization. The strict JSON body is `{}`. The password stays unchanged until the person completes the reset. `resetUrl` is shown once and never stored, logged or recorded in Activity, which gets identities only.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 409 `conflict` with `error.stale: true` when the target is the caller, is still pending or no longer exists. Nothing was issued.
+- 422 `validation_failed` for a malformed body or `id`.
+- 503 `origin_unavailable` when no `NEXTAUTH_URL` (or `AUTH_URL`) is configured; nothing was written. 503 `app_unavailable` or `retry_later`; nothing was changed.
+
 ### GET /api/v1/admin/security/password-policy
 
 **Auth** admin · **`Idempotency-Key`** no · **Success** `200` `PasswordPolicy`

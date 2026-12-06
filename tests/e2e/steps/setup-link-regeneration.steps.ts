@@ -12,7 +12,6 @@ import {
 import { changeUserRole } from "../../../src/lib/account-role-changes";
 import { After, Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
 import {
   createCredentialAuthorizationFixture,
@@ -21,6 +20,15 @@ import {
 import { createLockGate } from "../role-service-fixture";
 import { openCredentialLink, recipientContext } from "../onboarding-browser";
 import { reloadPage } from "../page-reload";
+
+/** Waits for the setup-link call whatever its status: a stale target answers 409 and the scenario asserts the UI. */
+function waitForSetupLinkCall(page: Page, method: "GET" | "POST", target: ScenarioUserRecord) {
+  const path = `/api/v1/admin/users/${target.id}/setup-link`;
+  return page.waitForResponse(
+    (candidate) => candidate.request().method() === method && new URL(candidate.url()).pathname === path,
+    { timeout: 10_000 }
+  );
+}
 
 interface RegenerationTarget extends ScenarioUserRecord {
   oldToken: string;
@@ -79,7 +87,7 @@ Then("the regeneration row shows {string}", async ({ page, scenario }, label: st
 });
 When("I generate the target's replacement setup link", async ({ page, scenario }) => {
   await page.getByRole("button", { name: `Generate new link: ${targetOf(scenario).username}`, exact: true }).click();
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForSetupLinkCall(page, "POST", targetOf(scenario));
   scenario.setValue("regenerationStartedAt", Date.now());
   await page.getByRole("dialog").getByRole("button", { name: "Generate new link", exact: true }).click();
   await response;
@@ -181,19 +189,25 @@ Then(
 );
 When("regeneration commits but its response and first state check are lost", async ({ page, scenario }) => {
   let posts = 0;
-  await page.route("**/admin/users", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    posts++;
-    if (posts === 1) {
-      await route.fetch();
-      await route.abort("failed");
-    } else if (posts === 2) await route.abort("failed");
-    else await route.continue();
+  let gets = 0;
+  await page.route("**/api/v1/admin/users/*/setup-link", async (route) => {
+    if (route.request().method() === "POST") {
+      posts++;
+      if (posts === 1) {
+        await route.fetch();
+        await route.abort("failed");
+      } else await route.continue();
+    } else {
+      gets++;
+      if (gets === 1) await route.abort("failed");
+      else await route.continue();
+    }
   });
   await page.getByRole("button", { name: `Generate new link: ${targetOf(scenario).username}`, exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Generate new link", exact: true }).click();
   await expect(page.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
-  expect(posts).toBe(2);
+  expect(posts).toBe(1);
+  expect(gets).toBe(1);
   expect(await currentAuthorizations(scenario)).toHaveLength(2);
 });
 Then("regeneration remains locked across close and reopen", async ({ page, scenario }) => {
@@ -202,8 +216,8 @@ Then("regeneration remains locked across close and reopen", async ({ page, scena
   await expect(page.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Generate new link", exact: true })).toHaveCount(0);
 });
-When("I check regeneration state again", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+When("I check regeneration state again", async ({ page, scenario }) => {
+  const response = waitForSetupLinkCall(page, "GET", targetOf(scenario));
   await page.getByRole("button", { name: "Check again", exact: true }).click();
   await response;
 });
@@ -211,12 +225,12 @@ Then("regeneration permits only deliberate replacement of the lost result", asyn
   await expect(page.getByRole("button", { name: "Generate replacement link", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(0);
   expect(await currentAuthorizations(scenario)).toHaveLength(2);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForSetupLinkCall(page, "POST", targetOf(scenario));
   await page.getByRole("button", { name: "Generate replacement link", exact: true }).click();
   await response;
   await expect(page.getByRole("heading", { name: "New setup link ready" })).toBeVisible();
   expect(await currentAuthorizations(scenario)).toHaveLength(3);
-  await page.unroute("**/admin/users");
+  await page.unroute("**/api/v1/admin/users/*/setup-link");
 });
 
 After(async ({ scenario }) => {
