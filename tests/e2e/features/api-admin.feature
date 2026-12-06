@@ -181,3 +181,56 @@ Feature: Admin API
     When I require MFA for an unknown user expecting "false" through the admin API
     Then the admin API answered 403 with code "forbidden"
     And the admin API error names no required role
+
+  Scenario: An admin issues a password reset for a member and for themself
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    When I issue a password reset for "the other member" through the admin API
+    Then the admin API answered 200 with a reset link for the other member
+    And the other member has one password reset event without a token
+    When I issue a password reset for "myself" through the admin API
+    Then the admin API answered 409 with code "conflict"
+    And the admin API error is stale
+
+  Scenario: An admin reads setup-link state for pending, completed and missing accounts
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    When I add a fresh user through the admin API
+    And I read the setup-link state of "the added user" through the admin API
+    Then the admin API answered 200 with setup-link state "unfinished"
+    When I read the setup-link state of "the other member" through the admin API
+    Then the admin API answered 200 with setup-link state "completed"
+    When I read the setup-link state of "an unknown user" through the admin API
+    Then the admin API answered 200 with setup-link state "missing"
+
+  Scenario: Regenerating a setup link works for a pending account and is stale for a completed one
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    When I add a fresh user through the admin API
+    And I regenerate the setup link for "the added user" through the admin API
+    Then the admin API answered 200 with a new setup link for the added user
+    When I regenerate the setup link for "the other member" through the admin API
+    Then the admin API answered 409 with code "conflict"
+    And the admin API error is stale
+    And the admin API issued no password reset for the other member
+
+  Scenario: Password reset and setup-link issuance refuse an Idempotency-Key
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    When I issue a password reset for "the other member" through the admin API with an Idempotency-Key
+    Then the admin API answered 400 with code "bad_request"
+    When I regenerate the setup link for "the other member" through the admin API with an Idempotency-Key
+    Then the admin API answered 400 with code "bad_request"
+    And the admin API issued no password reset for the other member
+
+  Scenario: A non-admin is forbidden from the setup-link and password-reset endpoints
+    Given I am signed in as a non-admin for the admin API
+    When I issue a password reset for "an unknown user" through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    And the admin API error names no required role
+    When I regenerate the setup link for "an unknown user" through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    And the admin API error names no required role
+    When I read the setup-link state of "an unknown user" through the admin API
+    Then the admin API answered 403 with code "forbidden"
+    And the admin API error names no required role

@@ -20,6 +20,7 @@ import { encryptField } from "../../../src/lib/field-encryption";
 import { Given, When, Then } from "../fixtures";
 import type { ScenarioUserRecord } from "../scenario-fixture";
 import { withE2EDb } from "../e2e-db";
+import { waitForApiResponse } from "../api-response";
 import { waitForServerActionResponse } from "../server-action";
 import { reloadPage } from "../page-reload";
 
@@ -120,7 +121,10 @@ Given("the other member has MFA enabled", async ({ scenario }) => {
 When("I generate a password reset link for the other member", async ({ page, scenario }) => {
   await page.getByRole("button", { name: `Reset password: ${member(scenario).username}` }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/admin/users/${member(scenario).id}/password-reset`,
+  });
   await page.getByRole("dialog").getByRole("button", { name: "Generate link" }).click();
   await response;
   const dialog = page.getByRole("dialog");
