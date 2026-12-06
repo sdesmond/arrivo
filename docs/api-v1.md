@@ -1327,6 +1327,29 @@ Creates a pending account and answers its setup link, the only copy: it is never
 - 503 `origin_unavailable` when neither `NEXTAUTH_URL` nor `AUTH_URL` is a usable http(s) address, so no link can be built; nothing was written.
 - 503 `app_unavailable` or `retry_later`; nothing was changed.
 
+### PUT /api/v1/admin/users/:id/role
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ userId, role, changed }`
+
+Sets a user's role. The strict JSON body is `{ role }`, a string that must be `admin` or `member`. `changed` is `false` when the user already held the role: nothing is written and no Activity is recorded, so a repeat of a committed change is safe. A committed change refreshes the Users list and records `role_changed`.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 404 `not_found` when the user does not exist.
+- 409 `conflict` when the target is the only finished admin ("Make another user an admin first.") or an account that has not finished setup is made an admin.
+- 422 `validation_failed` with `fields.role` for an unknown role, or for a malformed body or `id`.
+- 503 `app_unavailable` or `retry_later`; nothing was changed.
+
+### PUT /api/v1/admin/users/:id/mfa-requirement
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ required: boolean }`
+
+Sets one user's two-factor requirement. The strict JSON body is `{ required, expected }`, both booleans: `expected` is the value the client last saw for that user. Returns the saved value. A retry of a save that committed answers 409 `stale`.
+
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access, or when the target user does not exist (there is no 404).
+- 409 `conflict` with `error.stale: true` when `expected` differs from the saved value.
+- 422 `validation_failed` for a malformed body or `id`.
+- 503 `mfa_policy_unavailable`; nothing was changed. 503 `key_unavailable` when `required` is `true` and the server has no `DATA_ENCRYPTION_KEY`.
+
 ### GET /api/v1/admin/users/:id/deletion
 
 **Auth** admin · **`Idempotency-Key`** no · **Success** `200` `AdminDeletionPreview`
