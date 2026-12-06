@@ -19,7 +19,7 @@ import { listAppUsers } from "@/lib/app-users";
 import { requireLinkOrigin } from "@/lib/link-origin";
 import { normalizeUsername } from "@/lib/username";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
-import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin, type AdminActor } from "@/lib/account-deletion";
+import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin, type AdminActor } from "@/lib/account-deletion-admin";
 import { runAccountDeletionEffects } from "@/lib/account-deletion-effects";
 import { AdminForbiddenError, AdminUnavailableError, ApiError } from "@/lib/api/errors";
 import { endApiSession } from "@/lib/api/session";

@@ -1,7 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { and, eq, sql } from "drizzle-orm";
 import { activityEvents, credentialAuthorizations, users } from "../../../src/db/schema";
-import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion";
+import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion-admin";
 import {
   consumeCredentialAuthorization,
   issueCredentialAuthorization,

@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/db", () => ({ db: { id: "db" } }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("@/lib/account-deletion", () => ({
+vi.mock("@/lib/account-deletion-admin", () => ({
   previewAccountDeletionAsAdmin: mocks.previewAccountDeletionAsAdmin,
   deleteAccountAsAdmin: mocks.deleteAccountAsAdmin,
 }));

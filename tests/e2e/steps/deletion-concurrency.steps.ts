@@ -12,7 +12,7 @@ import {
   type TripDeletionChoice,
 } from "../../../src/data/types";
 import { deleteOwnAccount } from "../../../src/lib/account-deletion";
-import type { AccountDeletionDatabase } from "../../../src/lib/account-deletion";
+import type { AccountDeletionDatabase } from "../../../src/lib/account-deletion-core";
 import { ContributorChangeGuardError, createTripWrite } from "../../../src/lib/membership-writes";
 import { After, Given, When, Then } from "../fixtures";
 import {

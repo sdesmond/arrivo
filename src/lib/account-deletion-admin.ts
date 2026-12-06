@@ -24,7 +24,7 @@ import {
   type AccountDeletionDatabase,
   type AccountRemoval,
   type OwnedTrip,
-} from "@/lib/account-deletion";
+} from "@/lib/account-deletion-core";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/server-action-locks";
 import type { DbTransaction } from "@/lib/server-action-locks";

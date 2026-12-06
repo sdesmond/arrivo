@@ -16,7 +16,7 @@ import {
   type AdminDeletionPreview,
   type AdminDeletionPreviewResult,
 } from "../../../src/data/types";
-import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion";
+import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion-admin";
 import { After, Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
 import { createAdminDeletionFixture, type AdminDeletionFixture } from "../admin-account-deletion-fixture";
