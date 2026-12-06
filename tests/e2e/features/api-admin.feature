@@ -254,3 +254,55 @@ Feature: Admin API
     When I read the setup-link state of "an unknown user" through the admin API
     Then the admin API answered 403 with code "forbidden"
     And the admin API error names no required role
+
+  Scenario: An admin completes the whole administration flow and it persists
+    Given I am signed in as an admin for the admin API
+    And another completed member exists for the admin API
+    And Activity retention starts at 90 days
+    When I read the "users" Overview metric through the admin API
+    Then the admin API answered 200 with an ok number metric
+    When I add a fresh user through the admin API
+    Then the admin API answered 200 with a setup link for the added user
+    When I set the role of the other member to "admin" through the admin API
+    Then the admin API answered 200 with the role "admin" changed
+    When I require MFA for the other member expecting "false" through the admin API
+    Then the admin API answered 200 with MFA requirement "on"
+    When I issue a password reset for "the other member" through the admin API
+    Then the admin API answered 200 with a reset link for the other member
+    When I regenerate the setup link for "the added user" through the admin API
+    Then the admin API answered 200 with a new setup link for the added user
+    When I record the password policy through the admin API
+    And I save a password policy one character longer through the admin API
+    Then the admin API answered 200 with the recorded minimum length plus one
+    When I restore the recorded password policy through the admin API
+    Then the admin API answered 200 with the recorded policy
+    When I save the MFA policy as "off" expecting "off" through the admin API
+    Then the admin API answered 200 with MFA policy "off"
+    When I read Activity through the admin API
+    Then the admin API answered 200 with an Activity page
+    When I save Activity retention of 180 days expecting 90 through the admin API
+    Then the admin API returns committed retention of 180 days
+    When I read Activity retention through the admin API
+    Then the admin API returns a retention inspection for 180 days
+    When I preview deleting my own account through the admin API
+    And I delete my own account through the admin API with the previewed fingerprint
+    Then the admin API answered 200 with a sign-out redirect
+    And the admin API response expires the session cookie
+    And a follow-up admin API call is unauthenticated
+    And reloading the page lands on the sign-in page
+    And the admin API account is gone
+    And the other member is stored with the role "admin"
+    And the other member is stored requiring MFA
+    And the added user is a pending account
+
+  Scenario: A member is refused by every admin endpoint the contract declares
+    Given I am signed in as a non-admin for the admin API
+    When I call every admin API endpoint from the contract
+    Then every admin API endpoint answered 403 "forbidden" without a required role
+    And the admin API calls changed nothing the member could reach
+
+  Scenario: Admin pages use no server action
+    Given I am signed in as an admin for the admin API
+    When I start watching for server action requests
+    And I open and refresh each admin page
+    Then no server action was posted to an admin page
