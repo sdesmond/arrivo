@@ -4,11 +4,14 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 const { issue } = vi.hoisted(() => ({ issue: vi.fn() }));
 vi.mock("@/lib/credential-authorizations", () => ({ issueCredentialAuthorizationInTransaction: issue }));
+import { runWithRequestDeadline } from "./request-deadline";
+import { RequestDeadlineError } from "./services/request-deadline-error";
 import { regenerateSetupLink, type SetupLinkRegenerationDatabase } from "./setup-link-regeneration";
 
 const ADMIN = "00000000-0000-4000-8000-00000000000a";
 const TARGET = "00000000-0000-4000-8000-00000000000b";
 const dialect = new PgDialect();
+const actorOf = (id: string, sessionVersion: number | undefined = 1) => ({ id, sessionVersion });
 function fake(
   options: {
     role?: string;
@@ -17,6 +20,7 @@ function fake(
     missing?: boolean;
     noActor?: boolean;
     noApp?: boolean;
+    actorSessionVersion?: number;
     error?: unknown;
   } = {}
 ) {
@@ -40,6 +44,7 @@ function fake(
               username: "admin",
               role: options.role ?? "admin",
               passwordHash: options.actorPassword === undefined ? "hash" : options.actorPassword,
+              sessionVersion: options.actorSessionVersion ?? 1,
             },
           ]
         : []),
@@ -72,7 +77,9 @@ describe("regenerateSetupLink", () => {
   it("uses one transaction, app then sorted users, existing ID and setup issuer clock", async () => {
     const scope = fake();
     const clock = () => new Date("2026-10-28T12:00:00Z");
-    expect(await regenerateSetupLink(scope.database, ADMIN.toUpperCase(), TARGET.toUpperCase(), clock)).toEqual({
+    expect(
+      await regenerateSetupLink(scope.database, actorOf(ADMIN.toUpperCase()), TARGET.toUpperCase(), clock)
+    ).toEqual({
       ok: true,
       userId: TARGET,
       username: "pending",
@@ -99,7 +106,7 @@ describe("regenerateSetupLink", () => {
     [{ completed: true }, "changed-state"],
     [{ noApp: true }, "app-unavailable"],
   ])("refuses current locked state %j", async (options, reason) => {
-    expect(await regenerateSetupLink(fake(options).database, ADMIN, TARGET)).toEqual({ ok: false, reason });
+    expect(await regenerateSetupLink(fake(options).database, actorOf(ADMIN), TARGET)).toEqual({ ok: false, reason });
     expect(issue).not.toHaveBeenCalled();
   });
   it.each([
@@ -107,18 +114,18 @@ describe("regenerateSetupLink", () => {
     [ADMIN, "invalid", "changed-state"],
   ])("rejects invalid IDs before transaction", async (actor, target, reason) => {
     const scope = fake();
-    expect(await regenerateSetupLink(scope.database, actor, target)).toEqual({ ok: false, reason });
+    expect(await regenerateSetupLink(scope.database, actorOf(actor), target)).toEqual({ ok: false, reason });
     expect(scope.transaction).not.toHaveBeenCalled();
   });
   it.each(["40P01", "40001"])("maps nested SQLSTATE %s after rollback", async (code) => {
     const scope = fake({ error: new Error("query", { cause: { code } }) });
-    expect(await regenerateSetupLink(scope.database, ADMIN, TARGET)).toEqual({ ok: false, reason: "retry" });
+    expect(await regenerateSetupLink(scope.database, actorOf(ADMIN), TARGET)).toEqual({ ok: false, reason: "retry" });
     expect(scope.rolledBack()).toBe(true);
   });
   it.each(["forbidden", "app-unavailable", "retry", "invalid"])("rolls back issuer refusal %s", async (reason) => {
     issue.mockResolvedValue({ ok: false, reason });
     const scope = fake();
-    expect(await regenerateSetupLink(scope.database, ADMIN, TARGET)).toEqual({
+    expect(await regenerateSetupLink(scope.database, actorOf(ADMIN), TARGET)).toEqual({
       ok: false,
       reason: reason === "invalid" ? "changed-state" : reason,
     });
@@ -127,14 +134,41 @@ describe("regenerateSetupLink", () => {
   it("propagates unexpected failure after rollback", async () => {
     issue.mockRejectedValue(new Error("write failed"));
     const scope = fake();
-    await expect(regenerateSetupLink(scope.database, ADMIN, TARGET)).rejects.toThrow("write failed");
+    await expect(regenerateSetupLink(scope.database, actorOf(ADMIN), TARGET)).rejects.toThrow("write failed");
     expect(scope.rolledBack()).toBe(true);
   });
   it("defaults authorization expiry to real security time", async () => {
     const before = Date.now();
-    await regenerateSetupLink(fake().database, ADMIN, TARGET);
+    await regenerateSetupLink(fake().database, actorOf(ADMIN), TARGET);
     const securityNow = (issue.mock.calls[0][3] as () => Date)();
     expect(securityNow.getTime()).toBeGreaterThanOrEqual(before);
     expect(securityNow.getTime()).toBeLessThanOrEqual(Date.now());
+  });
+
+  it.each([
+    ["a missing version", undefined, 1],
+    ["a version that was bumped", 1, 2],
+    ["a version that was reset", 0, 1],
+  ])("refuses an actor with %s under the lock and issues nothing", async (_label, sessionVersion, stored) => {
+    const scope = fake({ actorSessionVersion: stored });
+    expect(await regenerateSetupLink(scope.database, { id: ADMIN, sessionVersion }, TARGET)).toEqual({
+      ok: false,
+      reason: "forbidden",
+    });
+    expect(issue).not.toHaveBeenCalled();
+  });
+  it("rolls back without taking a lock when the request deadline has already passed", async () => {
+    const scope = fake();
+    await expect(
+      runWithRequestDeadline(0, () => regenerateSetupLink(scope.database, actorOf(ADMIN), TARGET))
+    ).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(scope.queries).toEqual([]);
+    expect(scope.rolledBack()).toBe(true);
+  });
+  it("caps each statement at the time left before the first lock", async () => {
+    const scope = fake();
+    await runWithRequestDeadline(60_000, () => regenerateSetupLink(scope.database, actorOf(ADMIN), TARGET));
+    expect(scope.queries[0]).toContain("statement_timeout");
+    expect(scope.queries[1]).toContain("app_state");
   });
 });
