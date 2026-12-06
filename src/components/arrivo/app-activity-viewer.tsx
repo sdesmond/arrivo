@@ -77,7 +77,7 @@ export function AppActivityViewer({ initialQuery, initialPage }: AppActivityView
       const signInPath = authRedirectPath(error);
       if (signInPath) {
         router.push(signInPath);
-      } else if (error instanceof ApiClientError && error.status === 403) {
+      } else if (error instanceof ApiClientError && error.status === 403 && error.code === "forbidden") {
         setView({ kind: "forbidden" });
         window.history.replaceState(null, "", window.location.pathname);
       } else {

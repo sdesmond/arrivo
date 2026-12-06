@@ -25,7 +25,9 @@ vi.mock("@/lib/api/client", async (original) => {
       if (result.status === "forbidden") throw refuse(403, "forbidden", "forbidden");
       if (result.status === "signed-out") throw refuse(401, "unauthenticated", "signed out");
       if (result.status === "enrollment") throw refuse(403, "mfa_enrollment_required", "enroll");
-      if (result.status === "csrf") throw refuse(403, "forbidden_origin", "origin");
+      // The real origin refusal shares the admin refusal's code (docs/api-v1.md); "other-403" is a code not sent today.
+      if (result.status === "csrf") throw refuse(403, "forbidden", "Request origin is not allowed.");
+      if (result.status === "other-403") throw refuse(403, "future_refusal", "other");
       if (result.status === "invalid")
         throw refuse(
           422,
@@ -377,9 +379,18 @@ describe("PasswordPolicySettings", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it("shows the generic failure, not an admin-access message, for another 403", async () => {
+  it("shows the admin-access message for the real origin refusal, since it shares the forbidden code", async () => {
     const user = userEvent.setup();
     savePasswordPolicySettings.mockResolvedValue({ status: "csrf" });
+    render(<PasswordPolicySettings initial={initial} />);
+    await setCount(user, "Minimum length", "9");
+    await user.click(screen.getByRole("button", { name: "Save password rules" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Admin access is required to save password rules.");
+  });
+
+  it("shows the generic failure, not an admin-access message, for a 403 with another code", async () => {
+    const user = userEvent.setup();
+    savePasswordPolicySettings.mockResolvedValue({ status: "other-403" });
     render(<PasswordPolicySettings initial={initial} />);
     await setCount(user, "Minimum length", "9");
     await user.click(screen.getByRole("button", { name: "Save password rules" }));

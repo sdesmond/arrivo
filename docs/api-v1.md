@@ -66,6 +66,8 @@ A failure is always this envelope:
 | 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read or saved (enrollment, or an admin policy save); nothing was changed. Retry shortly.                                                                   |
 | 503    | `password_policy_unavailable` | The password rules could not be read or saved (judging a new password, or an admin read or save); nothing was changed. Retry shortly.                                                         |
 
+The code alone does not tell the three `forbidden` cases apart. A trip refusal carries `requiredRole`, but an origin or content-type refusal and an admin refusal look the same. A same-origin client that sends `X-Arrivo-Client: web` and a supported `Content-Type` never gets the origin refusal, so for that client a `forbidden` without `requiredRole` from an admin endpoint means lost admin access. The web admin screens read it that way. A proxy that strips the header produces the same answer on every endpoint, not only admin ones.
+
 ### Roles
 
 Sharing reads and invitation creation require **manager**; insufficient member roles receive 403 with `"requiredRole": "manager"`. Other trip-scoped writes need the **editor** role or above (`viewer` < `editor` < `manager`). A caller who is not a member gets 404; a viewer gets 403 with `"requiredRole": "editor"`. Access is checked again inside the write's transaction, after the trip lock, so a role removed mid-request still refuses.

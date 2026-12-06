@@ -105,6 +105,15 @@ describe("AppActivityViewer", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("keeps rows and shows the load failure for a 403 with another code (a code not sent today)", async () => {
+    const user = userEvent.setup();
+    load.mockRejectedValue(new ApiClientError(403, "future_refusal", "private"));
+    render(<AppActivityViewer initialQuery={{}} initialPage={page()} />);
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    expect(await screen.findByRole("alert")).not.toHaveTextContent("You no longer have administrator access.");
+    expect(screen.getByText("alice", { selector: "td" })).toBeInTheDocument();
+  });
+
   it("reloads with the chosen filter, keeps it in the URL and keeps focus on the control", async () => {
     const user = userEvent.setup();
     load.mockResolvedValue(page({ events: [event("e2", "alice")] }));
