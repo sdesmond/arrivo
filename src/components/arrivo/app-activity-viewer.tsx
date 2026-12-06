@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
 import { api, ApiClientError } from "@/lib/api/client";
 import { getActivity } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
@@ -35,6 +37,7 @@ function withoutCursor(query: ActivityQuery): ActivityQuery {
 }
 
 export function AppActivityViewer({ initialQuery, initialPage }: AppActivityViewerProps) {
+  const router = useRouter();
   const timeZone = useBrowserTimeZone();
   const [view, setView] = useState<View>({ kind: "page", query: initialQuery, page: initialPage });
   const [requested, setRequested] = useState<ActivityQuery>(initialQuery);
@@ -71,7 +74,10 @@ export function AppActivityViewer({ initialQuery, initialPage }: AppActivityView
       window.history.replaceState(null, "", `${window.location.pathname}${toSearch(next)}`);
     } catch (error) {
       if (request !== latestRequest.current) return;
-      if (error instanceof ApiClientError && (error.status === 403 || error.status === 401)) {
+      const signInPath = authRedirectPath(error);
+      if (signInPath) {
+        router.push(signInPath);
+      } else if (error instanceof ApiClientError && error.status === 403) {
         setView({ kind: "forbidden" });
         window.history.replaceState(null, "", window.location.pathname);
       } else {

@@ -1,9 +1,11 @@
 "use client";
 
 import { useId, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { authRedirectPath } from "@/lib/api/auth-redirect";
 import { useBrowserLocale, useBrowserTimeZone } from "@/lib/browser-time-zone";
 import type { Metric } from "@/lib/overview-metric";
 
@@ -15,6 +17,7 @@ export interface RefreshableMetricProps<Value> {
 }
 
 export function RefreshableMetric<Value>({ label, initialMetric, refresh, children }: RefreshableMetricProps<Value>) {
+  const router = useRouter();
   const [metric, setMetric] = useState(initialMetric);
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(false);
@@ -40,8 +43,10 @@ export function RefreshableMetric<Value>({ label, initialMetric, refresh, childr
       } else {
         failRefresh(result);
       }
-    } catch {
-      failRefresh();
+    } catch (error) {
+      const signInPath = authRedirectPath(error);
+      if (signInPath) router.push(signInPath);
+      else failRefresh();
     } finally {
       inFlight.current = false;
       setPending(false);

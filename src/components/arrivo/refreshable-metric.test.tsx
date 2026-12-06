@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { ApiClientError } from "@/lib/api/client";
 import type { Metric } from "@/lib/overview-metric";
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 import { RefreshableMetric } from "./refreshable-metric";
 import { MetricRow } from "./metric-row";
 
@@ -103,5 +107,17 @@ describe("RefreshableMetric", () => {
     await act(async () => finish({ status: "ok", value: 5, checkedAt: later }));
     expect(button).toBeEnabled();
     expect(screen.getByText("5")).toBeInTheDocument();
+  });
+  it.each([
+    ["unauthenticated", 401, "/sign-in"],
+    ["mfa_enrollment_required", 403, "/mfa-enrollment"],
+  ])("sends a %s refresh to %s instead of marking the value stale", async (code, status, path) => {
+    router.push.mockClear();
+    const refresh = vi.fn().mockRejectedValue(new ApiClientError(status, code, "private"));
+    mount({ status: "ok", value: 4, checkedAt }, refresh);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Users" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(path));
+    expect(screen.queryByText(/stale/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Refresh Users" })).toBeInTheDocument();
   });
 });

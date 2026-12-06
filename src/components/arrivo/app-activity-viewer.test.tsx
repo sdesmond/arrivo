@@ -9,6 +9,9 @@ import { getActivity } from "@/lib/api/contract/admin";
 vi.mock("@/lib/api/client", { spy: true });
 const load = vi.mocked(api);
 
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
 import { AppActivityViewer } from "./app-activity-viewer";
 
 const ACTOR_ID = "22222222-2222-4222-8222-222222222222";
@@ -36,6 +39,7 @@ function deferred<T>() {
 describe("AppActivityViewer", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    router.push.mockClear();
     window.history.replaceState(null, "", "/admin/activity");
   });
 
@@ -89,9 +93,9 @@ describe("AppActivityViewer", () => {
     expect(screen.getByText("alice", { selector: "td" })).toBeInTheDocument();
   });
 
-  it.each([403, 401])("removes rows and filters when administrator access is lost (%s)", async (status) => {
+  it("removes rows and filters when administrator access is lost (403)", async () => {
     const user = userEvent.setup();
-    load.mockRejectedValue(new ApiClientError(status, status === 403 ? "forbidden" : "unauthenticated", "private"));
+    load.mockRejectedValue(new ApiClientError(403, "forbidden", "private"));
     render(<AppActivityViewer initialQuery={{ type: "sign_in" }} initialPage={page()} />);
     await user.click(screen.getByRole("button", { name: "Refresh" }));
     expect(await screen.findByRole("alert")).toHaveTextContent("You no longer have administrator access.");
@@ -217,5 +221,18 @@ describe("AppActivityViewer", () => {
     for (const name of ["Refresh", "Newest", "Older"]) {
       expect(screen.getByRole("button", { name }).className).toContain("h-11");
     }
+  });
+
+  it.each([
+    ["unauthenticated", 401, "/sign-in"],
+    ["mfa_enrollment_required", 403, "/mfa-enrollment"],
+  ])("sends a %s load to %s instead of the administrator-access message", async (code, status, path) => {
+    const user = userEvent.setup();
+    load.mockRejectedValue(new ApiClientError(status, code, "private"));
+    render(<AppActivityViewer initialQuery={{}} initialPage={page()} />);
+    await user.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(path));
+    expect(screen.queryByText("You no longer have administrator access.")).not.toBeInTheDocument();
+    expect(screen.getByText("alice", { selector: "td" })).toBeInTheDocument();
   });
 });

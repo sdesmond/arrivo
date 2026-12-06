@@ -151,6 +151,9 @@ describe("ChangeRoleDialog", () => {
     [422, "validation_failed", "Choose a valid role.", "Couldn't save. Try again.", 0],
     [404, "not_found", "That user no longer exists.", "Couldn't save. Try again.", 1],
     [403, "forbidden", "No.", "Couldn't save. Try again.", 1],
+    [403, "forbidden_origin", "Origin.", "Couldn't save. Try again.", 0],
+    [404, "route_missing", "Gone.", "Couldn't save. Try again.", 0],
+    [409, "retry_later", "Busy, retry.", "Couldn't save. Try again.", 0],
     [503, "retry_later", "Busy.", "Couldn't save. Try again.", 0],
   ])("keeps dialog open for %i %s with safe copy", async (status, code, message, shown, refreshes) => {
     api.mockRejectedValue(failure(status, code, message));
