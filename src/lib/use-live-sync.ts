@@ -41,7 +41,7 @@ interface SharedChannel {
 // ContributorRevocationModal, both on the default personal-channel URL) shares one underlying
 // EventSource instead of each opening its own. A page with several personal-channel consumers plus
 // an open trip channel can otherwise approach the browser's per-origin HTTP/1.1 connection cap with
-// just two open tabs, starving unrelated requests (navigations, server actions) of a socket.
+// just two open tabs, starving unrelated requests (navigations, API requests) of a socket.
 const channels = new Map<string, SharedChannel>();
 
 /**

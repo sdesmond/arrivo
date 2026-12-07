@@ -1,4 +1,4 @@
-// Single source of truth for input caps. Server actions validate against these and client forms read them
+// Single source of truth for input caps. The server validates against these and client forms read them
 // for `maxLength`, so the two halves can't drift. Pure module: safe to import from client components.
 
 import { PASSWORD_POLICY_BOUNDS } from "@/data/types";

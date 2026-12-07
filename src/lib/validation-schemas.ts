@@ -9,8 +9,8 @@ import {
   overLimitMessage,
 } from "@/lib/validation-limits";
 
-// Server-side input schemas for the trip, itinerary and reservation actions. `z.object` drops unknown keys, so a
-// crafted payload can't smuggle extra columns past an action. Client forms read the caps from validation-limits.
+// Server-side input schemas for the trip, itinerary and reservation writes. `z.object` drops unknown keys, so a
+// crafted payload can't smuggle extra columns into a write. Client forms read the caps from validation-limits.
 
 /** Parse `value` or throw an `Error` carrying the first issue's message. */
 export function parseInput<Output>(schema: z.ZodType<Output>, value: unknown): Output {
@@ -62,7 +62,7 @@ const tags = z
   .array(requiredText("Tag", FIELD_LIMITS.tag), { error: "Tags must be a list." })
   .max(FIELD_LIMITS.tagCount, `A trip can have at most ${FIELD_LIMITS.tagCount} tags.`);
 
-// Currency and transit mode keep their dedicated checks in the trip actions; here they only get type and size bounds.
+// Currency and transit mode keep their dedicated checks in the trip service; here they only get type and size bounds.
 const currencyField = z.string({ error: "Invalid budget currency." }).max(16, "Invalid budget currency.");
 const transitModeField = z.custom<TransitMode>((value) => typeof value === "string" && value.length <= 16, {
   error: "Invalid transit mode.",

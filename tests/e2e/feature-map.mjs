@@ -1282,7 +1282,7 @@ export const FEATURE_MAP = [
     "src/lib/session-version.ts",
     "src/lib/error-utils.ts",
     "src/lib/currencies.ts",
-    // Profile actions delete the user's stored files.
+    // Profile writes delete the user's stored files.
     ...STORAGE,
   ]),
   // `src/lib/revocation-ticket.ts` and `src/lib/use-bfcache-refresh.ts` are deliberately NOT listed:
@@ -1665,7 +1665,7 @@ export const SHARED_GLOBS = [
   // Data + shared library + auth/runtime wiring
   "src/db/**",
   "src/data/**",
-  // Only the lib modules every page or action runs through. The rest of `src/lib/**` is mapped to its
+  // Only the lib modules every page or request runs through. The rest of `src/lib/**` is mapped to its
   // features above (feature-map.test.mjs fails on any lib file left unclassified).
   "src/lib/auth-helpers.ts",
   "src/lib/trip-ownership.ts",
@@ -1682,7 +1682,7 @@ export const SHARED_GLOBS = [
   "src/lib/security-headers.ts",
   // Per-user budgets on the Mapbox/Unsplash proxies: location search, cover search, static tiles and routing.
   "src/lib/rate-limit.ts",
-  // Input caps and schemas behind the trip, itinerary and reservation actions and their forms.
+  // Input caps and schemas behind the trip, itinerary and reservation writes and their forms.
   "src/lib/validation-limits.ts",
   "src/lib/validation-schemas.ts",
   // Username rules back sign-in, sign-up, sharing, and every admin user flow.

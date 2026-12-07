@@ -28,9 +28,8 @@ export async function requireAdmin() {
   return user;
 }
 
-// Every Server Action MUST call this before any write, even if the query layer
-// also calls it. Defense-in-depth — actions can be invoked directly via the
-// wire format and must not trust caller context.
+// Trip check for the query layer behind pages and for the storage and live-sync routes outside /api/v1. Denied access
+// calls notFound(). /api/v1 services use requireTripRole (src/lib/services/trip-access.ts) instead.
 export async function assertTripAccess(
   tripId: string,
   userId: string,

@@ -1,6 +1,6 @@
 import "server-only";
 
-// Per-user request budgets for the routes and actions that spend the server's Mapbox/Unsplash quota or its CPU
+// Per-user request budgets for the requests that spend the server's Mapbox/Unsplash quota or its CPU
 // (avatar image decoding). Counts live in
 // process memory (fixed windows), so each server instance enforces its own budget: enough to stop one signed-in
 // account draining a shared API key, with no table to maintain. Real clock on purpose: the dev date picker must not
@@ -81,7 +81,7 @@ export class RateLimitError extends Error {
   }
 }
 
-/** For server actions: throws `RateLimitError` once `userId` has spent the bucket's budget. */
+/** Throws `RateLimitError` once `userId` has spent the bucket's budget. */
 export function assertWithinRateLimit(bucket: RateLimitBucket, userId: string): void {
   const result = checkRateLimit(bucket, userId, RATE_LIMITS[bucket]);
   if (result.limited) throw new RateLimitError(result.retryAfterSeconds);

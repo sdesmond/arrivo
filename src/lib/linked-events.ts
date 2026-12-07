@@ -2,9 +2,8 @@ import { ReservationType, type Reservation, type TripEvent } from "@/data/types"
 import { ANCHOR_LABELS } from "@/components/arrivo/reservation-type-badge";
 import { toLocalDateKey } from "@/lib/utils";
 
-// Manual events/notes/checklists share one small-sequential-integer position space (see
-// shiftItemsAtOrAbove in trips/[tripId]/actions.ts). Subtracting this offset from the anchor's
-// epoch-ms timestamp guarantees every Linked Event sorts above any real item while still
+// Manual events/notes/checklists share one small-sequential-integer position space. Subtracting this
+// offset from the anchor's epoch-ms timestamp guarantees every Linked Event sorts above any real item while still
 // preserving correct chronological order among Linked Events on the same day.
 const LINKED_EVENT_POSITION_OFFSET = -10_000_000_000_000;
 

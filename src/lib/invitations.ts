@@ -17,10 +17,6 @@ export function getInvitationExpiry(now = getNow()): Date {
 /**
  * Case-insensitive equality condition against `usernameColumn`, matching the lower(username) unique
  * index. `username` must already be normalized by the caller (via `normalizeUsername`).
- *
- * Lives outside `actions.ts` deliberately: that file carries a top-level `"use server"` directive,
- * and Next requires every export from such a file to be an async Server Action. This is a plain
- * query-builder helper, not an action, so it belongs in a non-`"use server"` module.
  */
 export function hasNormalizedUsername(usernameColumn: AnyPgColumn, username: string) {
   return sql`lower(${usernameColumn}) = ${username}`;

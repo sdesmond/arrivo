@@ -27,7 +27,7 @@ declare module "@auth/core/jwt" {
 // The database-free half of the Auth.js setup (the "split config" pattern). src/proxy.ts runs this on every
 // request, so its jwt callback only applies the 12-hour "Keep me signed in" cutoff and re-issues the cookie to
 // keep kept sessions sliding; src/auth.ts adds the provider, the adapter and the database-backed revocation
-// check that pages and server actions run.
+// check that pages, route handlers and auth actions run.
 export const authConfig = {
   session: { strategy: "jwt" },
   logger: { error: logAuthError },

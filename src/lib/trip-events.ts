@@ -25,8 +25,8 @@ interface TripSubscriber {
 }
 
 // Lazy-init globalThis singletons, in every environment. Dev-mode module reloads would otherwise pile up duplicate
-// topic sets, and a production build can load this module once per route bundle: server actions publish through one
-// instance while the SSE route subscribes through another, so per-module maps would drop every action's event.
+// topic sets, and a production build can load this module once per route bundle: writing routes publish through one
+// instance while the SSE route subscribes through another, so per-module maps would drop every write's event.
 declare global {
   var __tripEventTopics: Map<string, Set<TripSubscriber>> | undefined;
   var __userEventTopics: Map<string, Set<LiveSyncCallback>> | undefined;
