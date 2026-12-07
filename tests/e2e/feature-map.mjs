@@ -17,9 +17,9 @@
 //
 // SAFETY: unmapped runtime source now runs NOTHING in the inner loop rather than FULL, so the map
 // must stay complete. `scripts/feature-map.test.mjs` enforces that every `src/components/arrivo/*`
-// component, every `src/app/(app)/**` server action, and every `src/lib/**` / `src/app/api/**` file
-// is classified — add new ones to a feature entry (or SHARED_GLOBS if genuinely cross-cutting). The
-// full suite (`npm run test:e2e`) is the user-initiated backstop.
+// component and every `src/lib/**` / `src/app/api/**` file is classified — add new ones to a feature
+// entry (or SHARED_GLOBS if genuinely cross-cutting) — and that every `/api/v1` route has a feature
+// entry. The full suite (`npm run test:e2e`) is the user-initiated backstop.
 //
 // When you add a feature file, tag it `@feat:<stem>` and add an entry here registering the source
 // it exercises.

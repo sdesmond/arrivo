@@ -83,9 +83,12 @@ must stay complete — the full suite (`npm run test:e2e`) is the user-initiated
 
 `scripts/feature-map.test.mjs` enforces this contract (it runs in the coverage worker): a
 `tests/e2e/features/*.feature` without its `@feat:` tag, a dead path in the map, a
-`src/components/arrivo/*` component that no glob covers, an `src/app/(app)/**` server action that
-no glob covers, or an unclassified `src/lib/**` / `src/app/api/**` file all turn the build red until you register it in `feature-map.mjs` (under a feature, or
-in `SHARED_GLOBS` if it's cross-cutting).
+`src/components/arrivo/*` component that no glob covers, or an unclassified `src/lib/**` /
+`src/app/api/**` file all turn the build red until you register it in `feature-map.mjs` (under a
+feature, or in `SHARED_GLOBS` if it's cross-cutting). Every `src/app/api/v1/**` route must match a
+`FEATURE_MAP` entry (shared or ignored is not enough), and the routes outside v1 are a fixed list in
+that test. Lint rejects `"use server"` in `src` outside the four auth-boundary `actions.ts` files
+listed in `eslint.config.mjs` (temporary until phase 6a).
 
 ### E2E Database Setup
 
