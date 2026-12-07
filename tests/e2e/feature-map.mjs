@@ -279,6 +279,7 @@ export const FEATURE_MAP = [
   ),
   entry("mfa-policy", [
     ...CREDENTIALS,
+    "src/app/api/v1/me/app-role/route.ts",
     "src/app/api/v1/me/sessions/route.ts",
     "src/app/api/v1/me/devices/[id]/route.ts",
     "src/app/api/v1/me/password/route.ts",
@@ -681,7 +682,8 @@ export const FEATURE_MAP = [
     "src/components/arrivo/account-menu.tsx",
     "src/components/arrivo/admin-section-nav.tsx",
     "src/components/arrivo/bottom-tab-bar.tsx",
-    "src/app/api/users/me/app-role/route.ts",
+    "src/app/api/v1/me/app-role/route.ts",
+    "src/lib/api/contract/profile.ts",
     "src/app/(app)/admin/**",
     "src/lib/app-roles.ts",
   ]),

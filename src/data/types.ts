@@ -1496,3 +1496,8 @@ export interface AvailableUpdate {
   version: string;
   url: string;
 }
+
+/** The signed-in user's current app authority. */
+export interface AppRoleStatus {
+  isAdmin: boolean;
+}

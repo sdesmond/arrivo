@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { CoverType, TransitMode, type LoyaltyNumber, type UserProfile, type WishlistDestination } from "@/data/types";
+import {
+  CoverType,
+  TransitMode,
+  type AppRoleStatus,
+  type LoyaltyNumber,
+  type UserProfile,
+  type WishlistDestination,
+} from "@/data/types";
 import { validateUsername } from "@/lib/username";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/utils";
 import {
@@ -15,6 +22,14 @@ import { defineEndpoint } from "../endpoint";
 export const getProfile = defineEndpoint<UserProfile>()({
   method: "GET",
   path: "/api/v1/me",
+  params: z.object({}),
+  body: z.strictObject({}),
+});
+
+/** Whether the signed-in user is an app admin right now. */
+export const getAppRole = defineEndpoint<AppRoleStatus>()({
+  method: "GET",
+  path: "/api/v1/me/app-role",
   params: z.object({}),
   body: z.strictObject({}),
 });

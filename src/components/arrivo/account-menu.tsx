@@ -11,6 +11,8 @@ import {
   DropdownMenuItem,
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
+import { api } from "@/lib/api/client";
+import { getAppRole } from "@/lib/api/contract/profile";
 
 export interface AccountMenuProps {
   isAdmin: boolean;
@@ -28,16 +30,10 @@ export function AccountMenu({ isAdmin, trigger, side }: AccountMenuProps) {
     let active = true;
     // App layouts survive client navigation; do not retain their original authority.
     // A read must not enter Next's server-action queue and race client navigation.
-    void fetch("/api/users/me/app-role", { cache: "no-store", credentials: "same-origin" })
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Could not check app role");
-        const result: unknown = await response.json();
-        if (active) {
-          setAuthority({
-            navigationIdentity,
-            isAdmin: typeof result === "object" && result !== null && "isAdmin" in result && result.isAdmin === true,
-          });
-        }
+    void api(getAppRole, { params: {}, body: {} })
+      .then((result) => {
+        // The client does not validate the body, so only a literal `true` grants the link.
+        if (active) setAuthority({ navigationIdentity, isAdmin: result?.isAdmin === true });
       })
       .catch(() => {
         if (active) setAuthority({ navigationIdentity, isAdmin: false });
