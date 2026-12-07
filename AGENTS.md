@@ -75,7 +75,7 @@ Before the tiers, a TS/TSX edit that emits identical JavaScript (types, `import 
 dropped. An edit to `feature-map.mjs` runs only the entries it added or changed, or the full suite if
 it touched `SHARED_GLOBS`/`IGNORE_GLOBS`. `SHARED_GLOBS` names individual `src/lib` modules, not
 `src/lib/**`: map a new lib module to the features that reach it, and add it to `SHARED_GLOBS` only
-if every page or action runs through it.
+if every page or request runs through it.
 
 When you add a feature file, tag it `@feat:<stem>` and register the source it exercises in
 `feature-map.mjs`. Because unmapped runtime source now runs nothing (not the full suite), the map
@@ -88,7 +88,7 @@ must stay complete — the full suite (`npm run test:e2e`) is the user-initiated
 feature, or in `SHARED_GLOBS` if it's cross-cutting). Every `src/app/api/v1/**` route must match a
 `FEATURE_MAP` entry (shared or ignored is not enough), and the routes outside v1 are a fixed list in
 that test. Lint rejects `"use server"` in `src` outside the four auth-boundary `actions.ts` files
-listed in `eslint.config.mjs` (temporary until phase 6a).
+listed in `eslint.config.mjs`: server actions are the auth exception, temporary until phase 6a.
 
 ### E2E Database Setup
 
@@ -209,7 +209,7 @@ Before starting any new development task, you MUST ask the user whether they wan
 - Coverage is enforced (`test:coverage`): maintain ≥95% lines/functions, ≥90% branches across `src/lib/**` and `src/components/arrivo/**`, but treat those thresholds as backstops rather than the trigger for adding tests
 - Excluded from coverage (see `vitest.config.mts`): `src/app/**`, `src/components/ui/**`, `src/components/providers/**`, `src/components/arrivo/trip-rail.tsx`, `src/components/arrivo/trips-mobile-tabs.tsx`, `src/lib/auth-helpers.ts`, `src/lib/queries.ts`, `src/lib/server-now.ts`
 - E2E tests run against the `arrivo_e2e` database — `global-setup.ts` seeds it fresh before each run; do not assume any pre-existing state in step definitions
-- E2E runs against a production build, not `next dev`: `scripts/run-e2e.mjs` builds into `.next-e2e`, then every E2E app (port 3001, bootstrap 3002, password-policy apps) runs `next start` on that build with its own `DATABASE_URL` and storage (`scripts/e2e-server.mjs`). `waitForServerActionResponse` (`tests/e2e/server-action.ts`) is for auth step files only; lint rejects the import elsewhere. A step that waits on a server action must not rely on reading its whole response: the router aborts the streamed payload once applied
+- E2E runs against a production build, not `next dev`: `scripts/run-e2e.mjs` builds into `.next-e2e`, then every E2E app (port 3001, bootstrap 3002, password-policy apps) runs `next start` on that build with its own `DATABASE_URL` and storage (`scripts/e2e-server.mjs`). `waitForServerActionResponse` (`tests/e2e/server-action.ts`) is for auth step files only, part of the auth exception temporary until phase 6a; lint rejects the import elsewhere. A step that waits on a server action must not rely on reading its whole response: the router aborts the streamed payload once applied
 
 <!-- bmad:context -->
 <!-- Verified 2026-10-16 against ba7407c. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
@@ -225,13 +225,16 @@ Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Ta
 ## Where things are
 
 - `page.tsx` is the Server Component (data, auth); `page-client.tsx` is the `"use client"` half. Keep that split in `src/app/(app)/trips/**`.
-- DB schema `src/db/schema.ts`; server actions sit beside their route as `actions.ts`.
+- DB schema `src/db/schema.ts`.
+- Writes and client reads go through `/api/v1`: a thin `src/app/api/v1/**/route.ts` calls `apiRoute(contract, handler)`, logic lives in `src/lib/services/`, and client code calls it with `api` or `useApiMutation` (`src/lib/api/`). The only server actions are the auth boundary's `actions.ts` files listed in `eslint.config.mjs`, temporary until phase 6a.
 - `/api/v1` contracts are `src/lib/api/contract/*.ts`, documented in `docs/api-v1.md`. Changing an endpoint (fields, limits, errors, roles) means updating that page in the same change; `api-reference.test.ts` catches added, removed and replay-mismatched routes but not field details.
 - Every `src/db/schema.ts` change ships with a generated migration in the same change: `npm run db:generate`, review the SQL (renames come out as drop+add), commit `drizzle/`. Never edit an applied migration. CI fails on drift.
 
 ## Conventions that differ from defaults
 
-- Server actions: call `requireUser()`, then `assertTripAccess(tripId, user.id, minRole)` (`viewer` < `editor` < `manager`), before any read or write, then `revalidatePath`. Denied access calls `notFound()`, so don't catch it.
+- Route handlers: `apiRoute` authenticates, checks CSRF and rate limits (`admin: true` for admin routes). The service then calls `requireTripRole(tripId, actor.userId, minRole)` (`viewer` < `editor` < `manager`) before any trip read or write, passing the transaction when writing. Let `TripNotFoundError` and `TripForbiddenError` propagate: `apiRoute` answers 404 and 403.
+- Trip-content writes go through `runTripWrite` (`src/lib/services/trip-write.ts`): `authorize` makes the role check inside the transaction, and `mutate` must call `markChanged()` when it writes, or the after-commit `revalidatePath` and live sync are skipped. Other writes revalidate the pages they change themselves, after commit.
+- Server Components call `requireUser()` (admin pages `requireAdmin()`) and read trips through `src/lib/queries.ts`, which calls `assertTripAccess()`. Denied trip access calls `notFound()`, so don't catch it.
 - Never import `src/lib/queries.ts` or `src/lib/auth-helpers.ts` from client components (`server-only`).
 - Files go through `getStorageAdapter()` (`src/lib/storage/`); ESLint blocks direct `fs` and blob imports in `src/**`.
 - Read DB rows through `src/lib/db-mappers.ts`, never raw. Numeric columns (cost, budget) are strings in Postgres: `.toString()` on write, parse in the mapper. Keep `position` consistent when creating or reordering events.
