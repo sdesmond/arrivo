@@ -737,3 +737,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
   summary: Packing scenario "Ungrouped items render below labeled sections" failed once in the full suite and passed on rerun.
   evidence: New label not visible after a successful save on 2026-12-07; cause not established.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-rewrite-agents-md-for-api-conventions-plan.md`
+  summary: Comments outside story 12.5's named files still describe server actions as the write path.
+  evidence: `src/lib/auth-helpers.ts` (`assertTripAccess`: "Every Server Action MUST call this before any write"), `src/lib/validation-limits.ts:1`, `src/lib/validation-schemas.ts:12` and `:65`, `src/data/types.ts:1163`.
