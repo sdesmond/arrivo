@@ -292,8 +292,11 @@ describe("TripNotesSortable", () => {
     expect(onAnnounce).toHaveBeenCalledWith(
       "Couldn't reorder notes. Try again. First note restored to position 1 of 3"
     );
-    // Failure focus returns to the same handle at its restored position.
-    expect(screen.getByRole("button", { name: "Reorder First note, position 1 of 3" })).toHaveFocus();
+    // Failure focus returns to the same handle at its restored position, from an effect that can
+    // commit after the drop resolves.
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Reorder First note, position 1 of 3" })).toHaveFocus()
+    );
   });
 
   it("treats a drop with no preview change as a no-op", async () => {
