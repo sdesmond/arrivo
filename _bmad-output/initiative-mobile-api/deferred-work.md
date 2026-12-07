@@ -727,3 +727,6 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Extend the U+FFFD guard from `docs/api-v1.md` to every `docs/**/*.md`.
   evidence: `api-reference.test.ts` reads only the API reference.
   disposition: 2026-12-06 — deferred (low).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-retire-non-auth-server-action-waits-plan.md`
+  summary: Three E2E scenarios failed once in the full suite and passed on rerun.
+  evidence: 3 of 1444 on 2026-12-07 -- account security "Removing the current browser" (200 not 401, also seen in story 12.3), admin MFA policy stale save (403 not 409), budget "Recalculated conversions persist" (5s response wait timed out). Their features then passed 62/62.
