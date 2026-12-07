@@ -16,6 +16,7 @@ import {
 } from "@/lib/credential-authorizations";
 import { normalizeUsername, validateUsername } from "@/lib/username";
 import { withTimeout } from "@/lib/with-timeout";
+import { isRetryableTransactionError } from "@/lib/sql-state";
 
 type Failure = Extract<AdminRecoveryIssuanceOutcome, { ok: false }>;
 const realClock: CredentialSecurityClock = () => new Date();
@@ -42,16 +43,6 @@ function trustedOrigin(origin: string): string | undefined {
     return;
   }
 }
-function retryable(error: unknown): boolean {
-  let current = error;
-  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth++) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
-    if (code === "40P01" || code === "40001") return true;
-    current = cause;
-  }
-  return false;
-}
-
 /** Request-independent operator service. The adapter supplies authority, browser origin, and database. */
 export async function issueAdminRecovery(
   database: CredentialAuthorizationDatabase,
@@ -106,7 +97,7 @@ export async function issueAdminRecovery(
     });
   } catch (error) {
     if (error instanceof RollbackWithFailure) return error.failure;
-    if (retryable(error)) return { ok: false, reason: "retry" };
+    if (isRetryableTransactionError(error)) return { ok: false, reason: "retry" };
     throw error;
   }
   if (!outcome.ok) return outcome;

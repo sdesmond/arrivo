@@ -278,6 +278,8 @@ export const FEATURE_MAP = [
     ]
   ),
   entry("mfa-policy", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
     ...CREDENTIALS,
     "src/app/api/v1/me/app-role/route.ts",
     "src/app/api/v1/me/sessions/route.ts",
@@ -317,6 +319,9 @@ export const FEATURE_MAP = [
     "tests/e2e/security-policy-fixture.ts",
   ]),
   entry("password-policy", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     ...CREDENTIALS,
     "src/lib/account-lifecycle-locks.ts",
@@ -356,6 +361,7 @@ export const FEATURE_MAP = [
     "tests/e2e/security-policy-fixture.spec.ts",
   ]),
   entry("admin-recovery-completion", [
+    "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     "src/lib/admin-recovery-completion.ts",
     "src/lib/admin-recovery-session.ts",
@@ -372,6 +378,7 @@ export const FEATURE_MAP = [
     "docs/self-hosting.md",
   ]),
   entry("admin-recovery-issuance", [
+    "src/lib/sql-state.ts",
     "src/lib/admin-recovery-issuance.ts",
     "src/lib/with-timeout.ts",
     "src/lib/credential-authorizations.ts",
@@ -380,6 +387,9 @@ export const FEATURE_MAP = [
     "tests/e2e/credential-authorization-fixture.ts",
   ]),
   entry("integrated-onboarding", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     "src/lib/account-creation.ts",
     "src/lib/account-setup-session.ts",
@@ -405,6 +415,9 @@ export const FEATURE_MAP = [
     "tests/e2e/steps/account-setup.steps.ts",
   ]),
   entry("setup-link-regeneration", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     "src/lib/services/admin-users.ts",
     "src/app/api/v1/admin/users/**",
     "src/lib/api/contract/admin.ts",
@@ -418,6 +431,9 @@ export const FEATURE_MAP = [
     "src/lib/activity-labels.ts",
   ]),
   entry("unfinished-account-deletion", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     "tests/e2e/onboarding-browser.ts",
     "tests/e2e/admin-account-deletion-fixture.ts",
     "src/lib/account-deletion.ts",
@@ -436,6 +452,8 @@ export const FEATURE_MAP = [
     "src/lib/activity-labels.ts",
   ]),
   entry("add-user-dialog", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
     // The dialog checks and adds through the admin API.
     "src/lib/link-origin.ts",
     "src/lib/services/admin-users.ts",
@@ -458,6 +476,9 @@ export const FEATURE_MAP = [
     ...CREDENTIALS,
   ]),
   entry("password-reset", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     "src/app/api/v1/me/sessions/route.ts",
     "src/app/api/v1/me/devices/[id]/route.ts",
@@ -496,6 +517,8 @@ export const FEATURE_MAP = [
   ]),
   // request-origin.ts stays in SHARED_GLOBS (full suite): browserUrl redirects every auth entry point.
   entry("account-creation", [
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     "src/lib/account-creation.ts",
     "src/lib/link-origin.ts",
     "src/lib/services/admin-users.ts",
@@ -503,10 +526,13 @@ export const FEATURE_MAP = [
     "src/lib/api/contract/admin.ts",
   ]),
   entry("credential-authorizations", [
+    "src/lib/sql-state.ts",
     "src/lib/credential-authorizations.ts",
     "tests/e2e/credential-authorization-fixture.ts",
   ]),
   entry("activity-retention", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
     "src/lib/api/contract/admin.ts",
     "src/lib/request-deadline.ts",
     "tests/e2e/api-response.ts",
@@ -540,6 +566,7 @@ export const FEATURE_MAP = [
     "tests/e2e/request-deadline-fixture.ts",
   ]),
   entry("admin-overview", [
+    "src/lib/api/admin-failure.ts",
     "src/lib/overview-metric.ts",
     "src/lib/overview-readers.ts",
     // Storage health and usage readers.
@@ -565,6 +592,8 @@ export const FEATURE_MAP = [
   entry(
     "api-admin",
     [
+      "src/lib/services/revalidate-safely.ts",
+      "src/lib/sql-state.ts",
       "src/lib/activity-queries.ts",
       "src/lib/activity-retention.ts",
       "src/lib/request-deadline.ts",
@@ -601,6 +630,8 @@ export const FEATURE_MAP = [
     ]
   ),
   entry("app-users", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
     "src/components/arrivo/app-users-list.tsx",
     "src/components/arrivo/change-role-dialog.tsx",
     "src/lib/app-users.ts",
@@ -612,6 +643,9 @@ export const FEATURE_MAP = [
     "src/lib/api/contract/admin.ts",
   ]),
   entry("app-activity", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     "src/lib/services/admin-activity.ts",
     "src/app/api/v1/admin/activity/route.ts",
     "src/lib/services/packing.ts",
@@ -736,6 +770,7 @@ export const FEATURE_MAP = [
     "tests/e2e/activity-batch-fixture.ts",
   ]),
   entry("app-role-service", [
+    "src/lib/sql-state.ts",
     "src/lib/account-role-changes.ts",
     "src/lib/account-lifecycle-locks.ts",
     "src/lib/account-deletion.ts",
@@ -745,6 +780,9 @@ export const FEATURE_MAP = [
     "tests/e2e/role-service-fixture.ts",
   ]),
   entry("integrated-recovery-and-deletion", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     "tests/e2e/onboarding-browser.ts",
     "tests/e2e/steps/password-reset.steps.ts",
@@ -776,6 +814,9 @@ export const FEATURE_MAP = [
     "src/app/(app)/admin/activity/page.tsx",
   ]),
   entry("admin-account-deletion", [
+    "src/lib/api/admin-failure.ts",
+    "src/lib/services/revalidate-safely.ts",
+    "src/lib/sql-state.ts",
     "src/lib/account-deletion.ts",
     "src/lib/account-deletion-admin.ts",
     "src/lib/account-deletion-core.ts",
@@ -795,6 +836,7 @@ export const FEATURE_MAP = [
     "tests/e2e/role-service-fixture.ts",
   ]),
   entry("deletion-concurrency", [
+    "src/lib/sql-state.ts",
     "src/lib/account-deletion.ts",
     "src/lib/account-deletion-admin.ts",
     "src/lib/account-deletion-core.ts",
@@ -1158,6 +1200,7 @@ export const FEATURE_MAP = [
     ...STORAGE,
   ]),
   entry("api-account-security", [
+    "src/lib/sql-state.ts",
     "src/app/api/v1/me/delete/route.ts",
     "src/app/api/v1/me/sessions/route.ts",
     "src/app/api/v1/me/devices/[id]/route.ts",

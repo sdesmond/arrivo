@@ -13,13 +13,12 @@ import { lockAppAndUsersForUpdate } from "@/lib/account-lifecycle-locks";
 import { issueCredentialAuthorizationInTransaction } from "@/lib/credential-authorizations";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { normalizeUsername, validateUsername } from "@/lib/username";
+import { hasSqlState, isRetryableTransactionError } from "@/lib/sql-state";
+import { isUuid } from "@/lib/validation-limits";
 
 export type AddUserDatabase = Pick<typeof db, "transaction">;
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RETRYABLE_SQLSTATES = new Set(["40P01", "40001"]);
 const UNIQUE_VIOLATION = "23505";
-const MAX_CAUSE_DEPTH = 5;
 const realClock: CredentialSecurityClock = () => new Date();
 
 type Failure = Extract<AddUserOutcome, { ok: false }>;
@@ -31,16 +30,6 @@ class RollbackWithFailure extends Error {
   constructor(readonly failure: Failure) {
     super(`Add user refused: ${failure.reason}`);
   }
-}
-
-function hasSqlState(error: unknown, codes: ReadonlySet<string> | string): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth++) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
-    if (typeof code === "string" && (typeof codes === "string" ? code === codes : codes.has(code))) return true;
-    current = cause;
-  }
-  return false;
 }
 
 // Request-independent: the caller authenticates and passes the actor. The account and its 24-hour setup
@@ -57,7 +46,7 @@ export async function addUser(
   const username = normalizeUsername(input.username);
   const message = validateUsername(input.username);
   if (message) return fail(AddUserFailure.InvalidUsername, message);
-  if (!UUID_PATTERN.test(caller.id)) return fail(AddUserFailure.Forbidden);
+  if (!isUuid(caller.id)) return fail(AddUserFailure.Forbidden);
   const actorId = caller.id.toLowerCase();
 
   try {
@@ -126,7 +115,7 @@ export async function addUser(
   } catch (error) {
     if (error instanceof RollbackWithFailure) return error.failure;
     if (hasSqlState(error, UNIQUE_VIOLATION)) return fail(AddUserFailure.UsernameTaken);
-    if (hasSqlState(error, RETRYABLE_SQLSTATES)) return fail(AddUserFailure.Retry);
+    if (isRetryableTransactionError(error)) return fail(AddUserFailure.Retry);
     throw error;
   }
 }

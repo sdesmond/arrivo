@@ -68,6 +68,7 @@ it("restores focus on Escape without issuing", async () => {
 
 it.each([
   [refusal(409, "conflict"), "changed"],
+  [new ApiClientError(409, "conflict", "Refused.", undefined, undefined, undefined, undefined, true), "changed"],
   [refusal(403, "forbidden"), "changed"],
 ])("shows the changed refusal for %# and refreshes Users", async (error) => {
   issue.mockRejectedValue(error);

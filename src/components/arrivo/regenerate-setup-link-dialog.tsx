@@ -3,8 +3,8 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
 import { getSetupLinkTarget, regenerateSetupLink } from "@/lib/api/contract/admin";
 import type { SetupLinkTargetState } from "@/data/types";
 import { Button } from "@/components/ui/button";
@@ -59,8 +59,8 @@ export function RegenerateSetupLinkDialog({ userId, username }: RegenerateSetupL
       router.refresh();
     } catch (error) {
       setPhase("uncertain");
-      const signInPath = authRedirectPath(error);
-      if (signInPath) router.push(signInPath);
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") router.push(failure.path);
     }
   }
   function refuse(message: string) {
@@ -82,22 +82,23 @@ export function RegenerateSetupLinkDialog({ userId, username }: RegenerateSetupL
       try {
         outcome = await api(regenerateSetupLink, { params: { id: userId }, body: {} });
       } catch (error) {
-        const signInPath = authRedirectPath(error);
-        if (signInPath) {
+        const failure = adminFailure(error);
+        if (failure.kind === "signed-out") {
           setPhase("ready");
-          router.push(signInPath);
+          router.push(failure.path);
           return;
         }
-        if (!(error instanceof ApiClientError)) {
-          await checkAccount();
-        } else if (error.status === 409) {
+        if (failure.kind === "conflict" || failure.kind === "stale") {
           refuse("Account changed. Users has been refreshed; no further link can be generated here.");
-        } else if (error.status === 403 && error.code === "forbidden") {
+        } else if (failure.kind === "forbidden") {
           refuse("Admin access changed. Users has been refreshed.");
-        } else if (error.status === 503 && error.code === "origin_unavailable") {
+        } else if (failure.kind === "unavailable" && failure.error.code === "origin_unavailable") {
           setPhase("ready");
-          setErrorMessage(error.message);
-        } else if (error.status === 503 && (error.code === "app_unavailable" || error.code === "retry_later")) {
+          setErrorMessage(failure.error.message);
+        } else if (
+          failure.kind === "unavailable" &&
+          (failure.error.code === "app_unavailable" || failure.error.code === "retry_later")
+        ) {
           setPhase("ready");
           setErrorMessage("Couldn't generate a link. Try again.");
         } else await checkAccount();

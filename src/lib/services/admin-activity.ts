@@ -1,5 +1,4 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
   ActivityEventType,
@@ -16,6 +15,7 @@ import { readActivityRetention, saveActivityRetention } from "@/lib/activity-ret
 import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
 import { RequestDeadlineError } from "./request-deadline-error";
 import { ValidationFailedError } from "./validation-failed-error";
+import { revalidateSafely } from "@/lib/services/revalidate-safely";
 
 function activityUnavailable(): ApiError {
   return new ApiError({ status: 503, code: "activity_unavailable", message: "Activity is unavailable. Try again." });
@@ -91,11 +91,7 @@ export async function saveActivityRetentionAsAdmin(
     case "ok":
       if (result.changed) recordActivity({ type: ActivityEventType.RetentionChanged, actor: result.actor });
       scheduleActivityMaintenance();
-      try {
-        revalidatePath("/admin/activity");
-      } catch {
-        /* The next request reads the committed policy. */
-      }
+      revalidateSafely(["/admin/activity"]);
       return { days: result.days };
   }
 }

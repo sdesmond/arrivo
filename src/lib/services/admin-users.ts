@@ -1,5 +1,4 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
   ActivityEventType,
@@ -28,20 +27,9 @@ import { regenerateSetupLink } from "@/lib/setup-link-regeneration";
 import { changeUserRole } from "@/lib/account-role-changes";
 import { saveMfaPolicyAsAdmin } from "@/lib/services/admin-security";
 import { ConflictError } from "@/lib/services/conflict-error";
+import { revalidateSafely } from "@/lib/services/revalidate-safely";
 
 const USERS_PATH = "/admin/users";
-
-/**
- * Refreshes the Users list after a commit. A cache failure is logged and swallowed: it must never turn a committed
- * write into a 500, or replace the answer a refusal maps to. The next request reads current rows anyway.
- */
-function revalidateUsers(): void {
-  try {
-    revalidatePath(USERS_PATH);
-  } catch (error) {
-    console.warn("Could not refresh the Users list after an admin change", error);
-  }
-}
 
 function adminActor(actor: Actor): AdminActor {
   return actor.sessionVersion === undefined
@@ -54,9 +42,9 @@ function adminActor(actor: Actor): AdminActor {
  * is a stale 409, the last finished admin is a plain 409, and an unready or busy app is a distinct 503. Refusals that say
  * the Users list is out of date refresh it, unless the caller already holds a newer outcome (`holdsNewerPreview`).
  */
-export function adminFailure(reason: AdminDeletionFailure, holdsNewerPreview = false): Error {
+export function adminRefusalError(reason: AdminDeletionFailure, holdsNewerPreview = false): Error {
   if (!holdsNewerPreview && reason !== AdminDeletionFailure.AppUnavailable && reason !== AdminDeletionFailure.Retry) {
-    revalidateUsers();
+    revalidateSafely([USERS_PATH]);
   }
   switch (reason) {
     case AdminDeletionFailure.Forbidden:
@@ -81,7 +69,7 @@ export function adminFailure(reason: AdminDeletionFailure, holdsNewerPreview = f
 /** What deleting the account would do, as counts and an opaque fingerprint only. Writes nothing. */
 export async function previewAdminAccountDeletion(actor: Actor, targetUserId: string): Promise<AdminDeletionPreview> {
   const result = await previewAccountDeletionAsAdmin(db, adminActor(actor), targetUserId);
-  if (!result.ok) throw adminFailure(result.reason);
+  if (!result.ok) throw adminRefusalError(result.reason);
   return result.preview;
 }
 
@@ -96,8 +84,8 @@ export async function deleteAdminAccount(
   fingerprint: string
 ): Promise<{ userId: string; username: string } | SessionEnded> {
   const outcome = await deleteAccountAsAdmin(db, adminActor(actor), targetUserId, fingerprint);
-  if (!outcome.ok) throw adminFailure(outcome.reason, Boolean(outcome.preview));
-  revalidateUsers();
+  if (!outcome.ok) throw adminRefusalError(outcome.reason, Boolean(outcome.preview));
+  revalidateSafely([USERS_PATH]);
   const { account } = outcome.summary;
   // Identities only: what happened to the account's trips stays out of Activity.
   try {
@@ -147,7 +135,7 @@ export async function addAdminUser(
         throw new AdminUnavailableError(outcome.reason);
     }
   }
-  revalidateUsers();
+  revalidateSafely([USERS_PATH]);
   const target = { id: outcome.userId, username: outcome.username };
   recordActivity({ type: ActivityEventType.AccountCreated, actor: outcome.actor, target });
   recordActivity({ type: ActivityEventType.SetupLinkGenerated, actor: outcome.actor, target });
@@ -188,7 +176,7 @@ export async function changeAdminUserRole(
         throw new AdminUnavailableError(outcome.reason);
     }
   }
-  revalidateUsers();
+  revalidateSafely([USERS_PATH]);
   if (outcome.changed) {
     recordActivity({ type: ActivityEventType.RoleChanged, actor: outcome.actor, target: outcome.target });
   }
@@ -208,13 +196,13 @@ export async function saveAdminUserMfaRequirement(
 function issuanceFailure(reason: Extract<RegenerateSetupLinkOutcome, { ok: false }>["reason"]): Error {
   switch (reason) {
     case "forbidden":
-      return adminFailure(AdminDeletionFailure.Forbidden);
+      return adminRefusalError(AdminDeletionFailure.Forbidden);
     case "changed-state":
-      return adminFailure(AdminDeletionFailure.Changed);
+      return adminRefusalError(AdminDeletionFailure.Changed);
     case "app-unavailable":
-      return adminFailure(AdminDeletionFailure.AppUnavailable);
+      return adminRefusalError(AdminDeletionFailure.AppUnavailable);
     case "retry":
-      return adminFailure(AdminDeletionFailure.Retry);
+      return adminRefusalError(AdminDeletionFailure.Retry);
   }
 }
 
@@ -250,7 +238,7 @@ export async function regenerateAdminSetupLink(
   const origin = requireLinkOrigin();
   const outcome = await regenerateSetupLink(db, adminActor(actor), targetUserId);
   if (!outcome.ok) throw issuanceFailure(outcome.reason);
-  revalidateUsers();
+  revalidateSafely([USERS_PATH]);
   recordActivity({
     type: ActivityEventType.SetupLinkRegenerated,
     actor: outcome.actor,

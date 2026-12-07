@@ -8,8 +8,8 @@ import {
   type PasswordPolicyField,
   type PasswordPolicyReadResult,
 } from "@/data/types";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
 import { getPasswordPolicy, savePasswordPolicy } from "@/lib/api/contract/admin";
 import { validatePasswordPolicy } from "@/lib/password-policy";
 import { Button } from "@/components/ui/button";
@@ -75,9 +75,9 @@ export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps)
       setDraft(toDraft(policy));
       return "read";
     } catch (error) {
-      const authPath = authRedirectPath(error);
-      if (authPath) {
-        router.push(authPath);
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
         return "signed-out";
       }
       return "failed";
@@ -101,21 +101,21 @@ export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps)
       setSaved(policy);
       setDraft(toDraft(policy));
     } catch (error) {
-      const authPath = authRedirectPath(error);
-      if (authPath) {
-        router.push(authPath);
-      } else if (error instanceof ApiClientError && error.status === 409 && error.stale) {
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
+      } else if (failure.kind === "stale") {
         // A stale save never goes through on its own: show what is saved now and require another deliberate save.
         const refreshed = await refresh();
         if (refreshed === "signed-out") return;
         fail(
           refreshed === "read" ? STALE_MESSAGE : "Password rules changed elsewhere. Reload this page, then try again."
         );
-      } else if (error instanceof ApiClientError && error.status === 403 && error.code === "forbidden") {
+      } else if (failure.kind === "forbidden") {
         fail("Admin access is required to save password rules.");
-      } else if (error instanceof ApiClientError && error.status === 422) {
-        const field = Object.keys(error.fields ?? {})[0];
-        fail(error.message, field && field in draft ? (field as PasswordPolicyField) : undefined);
+      } else if (failure.kind === "invalid") {
+        const field = Object.keys(failure.error.fields ?? {})[0];
+        fail(failure.error.message, field && field in draft ? (field as PasswordPolicyField) : undefined);
       } else {
         fail("Could not save password rules. The saved rules are unchanged. Try again.");
       }

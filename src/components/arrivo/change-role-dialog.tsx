@@ -13,8 +13,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { UserRole, type AppUserSummary } from "@/data/types";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
 import { changeUserRole } from "@/lib/api/contract/admin";
 
 interface ChangeRoleDialogProps {
@@ -56,14 +56,15 @@ export function ChangeRoleDialog({
       try {
         result = await api(changeUserRole, { params: { id: user.id }, body: { role } });
       } catch (error) {
-        const signInPath = authRedirectPath(error);
-        if (signInPath) {
-          router.push(signInPath);
+        const failure = adminFailure(error);
+        if (failure.kind === "signed-out") {
+          router.push(failure.path);
           return;
         }
-        const apiFailure = error instanceof ApiClientError ? error : undefined;
-        setErrorMessage(apiFailure?.code === "conflict" ? apiFailure.message : "Couldn't save. Try again.");
-        if (apiFailure?.code === "not_found" || apiFailure?.code === "forbidden") router.refresh();
+        setErrorMessage(
+          failure.kind === "conflict" || failure.kind === "stale" ? failure.error.message : "Couldn't save. Try again."
+        );
+        if (failure.kind === "not-found" || failure.kind === "forbidden") router.refresh();
         return;
       }
       setOpen(false);

@@ -13,6 +13,7 @@ import { consumeCredentialAuthorization, type CredentialAuthorizationDatabase } 
 import { decryptField, encryptField, isFieldEncryptionConfigured } from "@/lib/field-encryption";
 import { generateTotpSecret, verifyTotp } from "@/lib/mfa";
 import { replaceRecoveryCodes } from "@/lib/mfa-store";
+import { isRetryableTransactionError } from "@/lib/sql-state";
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const realClock: CredentialSecurityClock = () => new Date();
@@ -20,16 +21,6 @@ const digestToken = (token: string) => createHash("sha256").update(token).digest
 
 class InvalidCode extends Error {}
 class AccountUnavailable extends Error {}
-
-function retryable(error: unknown): boolean {
-  let current = error;
-  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth++) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
-    if (code === "40P01" || code === "40001") return true;
-    current = cause;
-  }
-  return false;
-}
 
 /**
  * Creates the replacement TOTP secret for this recovery authorization once, then returns the same one on every
@@ -66,7 +57,7 @@ export async function startAdminRecoveryEnrollment(
       return { ok: true, secret: decryptField(row.secret), username: row.username };
     });
   } catch (error) {
-    if (retryable(error)) return { ok: false, reason: "retry" };
+    if (isRetryableTransactionError(error)) return { ok: false, reason: "retry" };
     throw error;
   }
 }

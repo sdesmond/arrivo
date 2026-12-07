@@ -15,9 +15,9 @@ import {
   removeAccount,
   selectMembers,
   selectOwnedTrips,
-  UUID_PATTERN,
   type AccountDeletionDatabase,
 } from "@/lib/account-deletion-core";
+import { isUuid } from "@/lib/validation-limits";
 
 /**
  * Deletes one account in a single transaction. `trips.ownerId` cascades, so every trip the user owns is dealt with
@@ -40,7 +40,7 @@ export async function deleteOwnAccount(
         typeof choice.tripId !== "string" ||
         (choice.action !== TripDeletionAction.Delete && choice.action !== TripDeletionAction.Transfer) ||
         (choice.action === TripDeletionAction.Transfer &&
-          (typeof choice.newOwnerUserId !== "string" || !UUID_PATTERN.test(choice.newOwnerUserId)))
+          (typeof choice.newOwnerUserId !== "string" || !isUuid(choice.newOwnerUserId)))
     )
   )
     return { ok: false, reason: AccountDeletionFailure.Stale };

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
+import { adminFailure } from "@/lib/api/admin-failure";
 import { useBrowserLocale, useBrowserTimeZone } from "@/lib/browser-time-zone";
 import type { Metric } from "@/lib/overview-metric";
 
@@ -44,8 +44,8 @@ export function RefreshableMetric<Value>({ label, initialMetric, refresh, childr
         failRefresh(result);
       }
     } catch (error) {
-      const signInPath = authRedirectPath(error);
-      if (signInPath) router.push(signInPath);
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") router.push(failure.path);
       else failRefresh();
     } finally {
       inFlight.current = false;
