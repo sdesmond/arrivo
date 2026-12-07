@@ -26,8 +26,8 @@ import {
   type OwnedTrip,
 } from "@/lib/account-deletion-core";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
-import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/server-action-locks";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/row-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 const MAX_LOCK_ATTEMPTS = 3;
 

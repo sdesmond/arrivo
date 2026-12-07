@@ -22,7 +22,7 @@ import {
   deletePackingList as deleteListContract,
   pullTemplatesOntoTrip as pullContract,
 } from "@/lib/api/contract/packing";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";
 import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";

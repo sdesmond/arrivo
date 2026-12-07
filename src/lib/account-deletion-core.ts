@@ -5,7 +5,7 @@ import { CollaboratorRole, InvitationStatus } from "@/data/types";
 import type { DeletedAccountSummary } from "@/data/types";
 import { DELETION_RECORD_NAMESPACE } from "@/lib/services/deletion-records";
 import { recordTripCascade, selectTripCascade, type TripCascade } from "@/lib/services/trip-cascade";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 // What own-account and admin deletion share, kept apart from both so neither module imports the other.
 

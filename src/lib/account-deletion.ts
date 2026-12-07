@@ -8,7 +8,7 @@ import {
   lockAppAndUsersForUpdate,
 } from "@/lib/account-lifecycle-locks";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
-import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/server-action-locks";
+import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/row-locks";
 import { areDeletionChoicesValid, buildSharedOwnedTrips } from "@/lib/trip-ownership";
 import {
   compareText,

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { SQL } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from "@/lib/api/client";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
 import {
   DEADLINE_MARGIN_MS,

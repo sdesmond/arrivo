@@ -13,7 +13,7 @@ import {
   reservations,
   tripPackingLists,
 } from "@/db/schema";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 const mocks = vi.hoisted(() => ({ recordDeletions: vi.fn() }));
 vi.mock("./deletion-records", () => ({ recordDeletions: mocks.recordDeletions }));

@@ -12,7 +12,7 @@ import {
   reservations,
   tripPackingLists,
 } from "@/db/schema";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { recordDeletions, type DeletionRecordResource } from "./deletion-records";
 
 // No `server-only` marker: account-deletion.ts reaches this module and the E2E steps load that file in plain Node.

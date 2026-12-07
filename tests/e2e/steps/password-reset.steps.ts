@@ -15,7 +15,7 @@ import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { completePasswordReset } from "../../../src/lib/password-reset";
 import { accountLockMarker, lockAppAndUsersForUpdate } from "../../../src/lib/account-lifecycle-locks";
-import type { DbTransaction } from "../../../src/lib/server-action-locks";
+import type { DbTransaction } from "../../../src/lib/row-locks";
 import { encryptField } from "../../../src/lib/field-encryption";
 import { Given, When, Then } from "../fixtures";
 import type { ScenarioUserRecord } from "../scenario-fixture";

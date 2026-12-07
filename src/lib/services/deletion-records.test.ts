@@ -8,7 +8,7 @@ vi.mock("@/lib/mock-date", () => ({ getNow: () => now }));
 
 import { idempotencyKeys } from "@/db/schema";
 import { IDEMPOTENCY_RETENTION_MS } from "@/lib/idempotency-retention";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { ConflictError } from "./conflict-error";
 import {
   DELETION_RECORD_NAMESPACE,

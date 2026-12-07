@@ -22,7 +22,7 @@ const { db, transaction, schema } = vi.hoisted(() => {
 vi.mock("@/db", () => ({ db }));
 vi.mock("@/db/schema", () => schema);
 
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import {
   ACCOUNT_POLICY,
   IP_POLICY,

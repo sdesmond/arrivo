@@ -16,7 +16,7 @@ const mocks = vi.hoisted(() => ({
   refuseRecentlyDeleted: vi.fn(),
 }));
 vi.mock("@/db", () => ({ db: mocks }));
-vi.mock("@/lib/server-action-locks", () => ({
+vi.mock("@/lib/row-locks", () => ({
   lockTripForUpdate: mocks.lockTripForUpdate,
   TRIP_NOT_FOUND_MESSAGE: "Trip not found.",
 }));

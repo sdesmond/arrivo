@@ -1,7 +1,7 @@
 import "server-only";
 import { eq } from "drizzle-orm";
 import { documents, events, reservations } from "@/db/schema";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 /** Anything that can run a read: the client or a transaction. */
 type ReadExecutor = Pick<DbTransaction, "select">;

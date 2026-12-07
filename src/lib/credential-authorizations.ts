@@ -16,7 +16,7 @@ import {
   type ValidateCredentialAuthorizationResult,
 } from "@/data/types";
 import { lockAppAndUsersForUpdate } from "@/lib/account-lifecycle-locks";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 export type CredentialAuthorizationDatabase = Pick<typeof db, "transaction">;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

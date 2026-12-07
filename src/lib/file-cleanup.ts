@@ -2,7 +2,7 @@ import "server-only";
 import { asc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { pendingFileDeletions } from "@/db/schema";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { getStorageAdapter } from "@/lib/storage/storage-adapter";
 
 export interface QueuedFileDeletion {

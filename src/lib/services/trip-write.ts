@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { days } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import type { Actor, IdempotentRequest } from "@/data/types";
-import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE, type DbTransaction } from "@/lib/server-action-locks";
+import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE, type DbTransaction } from "@/lib/row-locks";
 import { TripNotFoundError } from "./trip-access";
 import { afterTripWrite } from "./trip-write-effects";
 import { withIdempotency } from "@/lib/api/idempotency";

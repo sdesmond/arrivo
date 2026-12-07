@@ -4,7 +4,7 @@ import { and, desc, eq, lt } from "drizzle-orm";
 import { db } from "@/db";
 import { trustedDevices, users } from "@/db/schema";
 import type { TrustedDeviceSummary } from "@/data/types";
-import type { DbTransaction } from "./server-action-locks";
+import type { DbTransaction } from "./row-locks";
 
 // One random token per browser, in an httpOnly cookie; only its SHA-256 is stored. See trustedDevices in
 // src/db/schema.ts for what trust buys.

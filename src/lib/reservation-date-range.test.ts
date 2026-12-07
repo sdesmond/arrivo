@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 import { days, trips } from "@/db/schema";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { extendTripDateRange, nextCalendarDate } from "./reservation-date-range";
 
 it("advances across month and year boundaries", () => {

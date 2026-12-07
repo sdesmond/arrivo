@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import { db } from "@/db";
 import { authThrottle } from "@/db/schema";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { normalizeUsername } from "@/lib/username";
 
 // Failed-attempt limits for sign-in, password change and two-factor codes, kept in Postgres so they survive

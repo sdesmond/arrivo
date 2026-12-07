@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
   recordDeletions: vi.fn(),
   refuseRecentlyDeleted: vi.fn(),
 }));
-vi.mock("@/lib/server-action-locks", () => ({ lockPackingTemplateForUpdate: mocks.lockTemplate }));
+vi.mock("@/lib/row-locks", () => ({ lockPackingTemplateForUpdate: mocks.lockTemplate }));
 vi.mock("@/db", () => ({ db: { transaction: mocks.transaction } }));
 vi.mock("@/lib/api/idempotency", () => ({ withIdempotency: mocks.idempotent }));
 vi.mock("@/lib/request-deadline", () => ({

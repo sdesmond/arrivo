@@ -22,7 +22,7 @@ vi.mock("@/db/schema", () => ({
   users,
 }));
 
-import { lockPackingTemplateForUpdate, lockTripForUpdate, lockUserForUpdate } from "./server-action-locks";
+import { lockPackingTemplateForUpdate, lockTripForUpdate, lockUserForUpdate } from "./row-locks";
 
 function createTransaction(rows: unknown[]) {
   return {
@@ -30,7 +30,7 @@ function createTransaction(rows: unknown[]) {
   };
 }
 
-describe("server-action-locks", () => {
+describe("row-locks", () => {
   it("locks a trip row and resolves when it exists", async () => {
     const transaction = createTransaction([{ id: "trip-1" }]);
 

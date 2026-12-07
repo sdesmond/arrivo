@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import { collaborators, days, invitations, trips, users } from "@/db/schema";
 import type { ContributorChange } from "@/data/types";
-import type { DbTransaction } from "./server-action-locks";
+import type { DbTransaction } from "./row-locks";
 import {
   acceptInvitationInTransaction,
   acceptInvitationWrite,
@@ -574,7 +574,7 @@ describe("inviteContributorInTransaction", () => {
       update: () => ({ set: () => ({ where: () => ({ returning: async () => [] }) }) }),
     };
     await expect(
-      inviteContributorInTransaction(transaction as unknown as import("./server-action-locks").DbTransaction, {
+      inviteContributorInTransaction(transaction as unknown as import("./row-locks").DbTransaction, {
         tripId: "trip",
         inviterId: "manager",
         inviteeId: "invitee",
@@ -595,7 +595,7 @@ describe("inviteContributorInTransaction", () => {
       }),
     };
     await expect(
-      inviteContributorInTransaction(transaction as unknown as import("./server-action-locks").DbTransaction, {
+      inviteContributorInTransaction(transaction as unknown as import("./row-locks").DbTransaction, {
         tripId: "trip",
         inviterId: "manager",
         inviteeId: "invitee",

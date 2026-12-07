@@ -1,6 +1,6 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { days, trips } from "@/db/schema";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 export const MAX_TRIP_DAYS = 45;
 const DAY_NUMBER_SHIFT_OFFSET = 1000;

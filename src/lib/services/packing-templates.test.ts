@@ -20,7 +20,7 @@ vi.mock("./trip-access", async (original) => ({
   ...(await original<typeof import("./trip-access")>()),
   requireTripRole: mocks.requireTripRole,
 }));
-vi.mock("@/lib/server-action-locks", () => ({
+vi.mock("@/lib/row-locks", () => ({
   lockTripForUpdate: mocks.lockTripForUpdate,
   TRIP_NOT_FOUND_MESSAGE: "Trip not found.",
 }));

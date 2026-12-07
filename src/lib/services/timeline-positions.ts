@@ -2,7 +2,7 @@ import "server-only";
 import { and, eq, gte, max, sql } from "drizzle-orm";
 import { events, itineraryChecklists, itineraryNotes } from "@/db/schema";
 import type { DayItemRef } from "@/data/types";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { ConflictError } from "./conflict-error";
 
 /** Events, itinerary notes and checklists share one position sequence per day. Callers hold the trip lock. */

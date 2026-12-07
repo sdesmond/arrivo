@@ -1,6 +1,6 @@
 import "server-only";
 import { sql } from "drizzle-orm";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 /** Serializes client UUIDs across trips. Sorted, so concurrent claims always lock in one order. */
 export async function lockClientIds(transaction: DbTransaction, resources: (string | undefined)[]): Promise<void> {

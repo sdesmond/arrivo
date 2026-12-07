@@ -1629,7 +1629,7 @@ export const SHARED_GLOBS = [
   "src/lib/queries.ts",
   "src/lib/db-mappers.ts",
   "src/lib/field-encryption.ts",
-  "src/lib/server-action-locks.ts",
+  "src/lib/row-locks.ts",
   "src/lib/session-policy.ts",
   "src/lib/request-origin.ts",
   "src/lib/mock-date.ts",

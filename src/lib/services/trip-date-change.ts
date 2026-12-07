@@ -13,7 +13,7 @@ import {
 } from "@/db/schema";
 import type { ReservationType, TripDateChangeConfirmation, TripDateChangePreviewReservation } from "@/data/types";
 import { TripDateConflictResolution } from "@/data/types";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { stableStringify, toLocalDateKey } from "@/lib/utils";
 import { buildDayRows } from "@/lib/create-trip-days";
 import { buildTripDateChangeConfirmation, buildTripDateSyncPlan, resolveTripDateRange } from "@/lib/date-sync";

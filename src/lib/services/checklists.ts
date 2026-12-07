@@ -12,7 +12,7 @@ import {
 import { and, asc, eq, sql } from "drizzle-orm";
 import type { Actor, Checklist, ChecklistItem, IdempotentRequest } from "@/data/types";
 import { dbChecklistItemToType, dbChecklistToType } from "@/lib/db-mappers";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, readDayTripId, runTripWrite, type ReadExecutor } from "./trip-write";
 import { lockClientIds } from "./client-ids";

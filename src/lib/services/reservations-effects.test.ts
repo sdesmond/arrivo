@@ -7,7 +7,7 @@ vi.mock("./trip-access", () => ({ requireTripRole: vi.fn(), TripNotFoundError: c
 vi.mock("./client-ids", () => ({ lockClientIds: vi.fn() }));
 vi.mock("./deletion-records", () => ({ refuseRecentlyDeleted: vi.fn() }));
 vi.mock("@/lib/reservation-date-range", () => ({ extendTripDateRange: mocks.widen }));
-vi.mock("@/lib/server-action-locks", () => ({ lockTripForUpdate: vi.fn(), TRIP_NOT_FOUND_MESSAGE: "Trip not found." }));
+vi.mock("@/lib/row-locks", () => ({ lockTripForUpdate: vi.fn(), TRIP_NOT_FOUND_MESSAGE: "Trip not found." }));
 vi.mock("./trip-write-effects", () => ({ afterTripWrite: mocks.afterTripWrite }));
 vi.mock("@/lib/request-deadline", () => ({
   guardTransactionDeadline: (_transaction: unknown, run: () => unknown) => run(),
