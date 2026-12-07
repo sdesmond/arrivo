@@ -741,3 +741,8 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-rewrite-agents-md-for-api-conventions-plan.md`
   summary: Comments outside story 12.5's named files still describe server actions as the write path.
   evidence: `src/lib/auth-helpers.ts` (`assertTripAccess`: "Every Server Action MUST call this before any write"), `src/lib/validation-limits.ts:1`, `src/lib/validation-schemas.ts:12` and `:65`, `src/data/types.ts:1163`.
+  disposition: 2026-12-07 — fixed on `story/12-5-agents-md-api-conventions`, with the same wording in other `src` comments.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-rewrite-agents-md-for-api-conventions-plan.md`
+  summary: A `trip-notes-sortable.test.tsx` rollback test fails its focus assertion intermittently under full coverage runs.
+  evidence: "rolls back to the persisted order, toasts, and announces the restored position on failure" failed `toHaveFocus()` in two of four full runs on 2026-12-07; the file passed alone.

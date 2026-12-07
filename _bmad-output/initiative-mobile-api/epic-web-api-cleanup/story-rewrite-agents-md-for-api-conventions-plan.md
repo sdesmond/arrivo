@@ -32,6 +32,7 @@ Story branch `story/12-5-agents-md-api-conventions`, PR base `feature/api-v1`.
 - Oneshot: documentation and comment edits only, well under 100 lines.
 - No unit or E2E tests change: no runtime behavior changes.
 - The `feature-map.mjs` header and `idempotency.ts` (F19) no longer name server actions; earlier stories fixed them. The stale references left in `feature-map.mjs` are three inline comments.
+- Follow-up at the user's request (2026-12-07): fixed the deferred stale server-action comments and the others found by a sweep of `src`, comments only. Not covered by the quick review.
 
 ## Review Triage Log
 
@@ -48,4 +49,4 @@ Story branch `story/12-5-agents-md-api-conventions`, PR base `feature/api-v1`.
 - `node scripts/affected-e2e.mjs` (through `npm run test:e2e:affected`) -- expected: nothing to run
 - `npx prettier --check AGENTS.md src/lib/invitations.ts tests/e2e/feature-map.mjs` -- expected: clean
 
-**Build-validator result:** PASS. Lint, TypeScript and production build passed. Coverage: 9431 tests passed, lines 98.56%, functions 98.04%, branches 95.07%. The first coverage run had one focus assertion fail in `trip-notes-sortable.test.tsx`; the file passed alone and the full rerun was clean. Affected E2E: skipped, no impacted features.
+**Build-validator result:** PASS. Lint, TypeScript and production build passed. Coverage: 9431 tests passed, lines 98.56%, functions 98.04%, branches 95.07%. The first coverage run had one focus assertion fail in `trip-notes-sortable.test.tsx`; the file passed alone and the full rerun was clean. Affected E2E: skipped, no impacted features. After the comment follow-up the gate passed again with the same numbers; the same focus assertion failed once more before a clean rerun.
