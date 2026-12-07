@@ -25,7 +25,7 @@ import {
 import { After, Given, When, Then } from "../fixtures";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
 import { waitForApiResponse } from "../api-response";
-import { waitForServerActionResponse } from "../server-action";
+import { UNKNOWN_USERNAME_KEY, WRONG_PASSWORD } from "../sign-in-attempts";
 import { reloadPage } from "../page-reload";
 
 // Also uses "I am signed in as an app {string}" and "app management is not found" from
@@ -106,12 +106,10 @@ Then("the Activity table lists a Sign-in row for that deleted member", async ({ 
 // exists" and "I promote the other app member" (app-users.steps.ts).
 
 const ORIGINAL_IDENTITY_KEY = "activity:originalIdentity";
-const UNKNOWN_USERNAME_KEY = "activity:unknownUsername";
 const FAILURE_WINDOW_KEY = "activity:failureWindowStart";
 const FAILURE_WINDOW_END_KEY = "activity:failureWindowEnd";
 const OTHER_ADMIN_KEY = "activity:otherAdmin";
 const NEW_PASSWORD = "a-brand-new-password";
-const WRONG_PASSWORD = "definitely-the-wrong-password";
 
 type ActivityRow = typeof activityEvents.$inferSelect;
 interface RememberedIdentity {
@@ -121,16 +119,6 @@ interface RememberedIdentity {
 
 async function activityRows(condition: SQL | undefined): Promise<ActivityRow[]> {
   return withE2EDb((database) => database.select().from(activityEvents).where(condition));
-}
-
-async function submitSignIn(page: Page, username: string, password: string) {
-  await page.getByRole("textbox", { name: "Username" }).fill(username);
-  await page.getByRole("textbox", { name: "Password" }).fill(password);
-  // bcrypt and the throttle transaction can run past the 5s default when the whole suite loads the server.
-  const response = waitForServerActionResponse(page, { pathIncludes: "/sign-in", timeoutMs: 15_000 });
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await response;
-  await expect(page.locator("#form-error")).toHaveText("Invalid username or password.");
 }
 
 async function postToCredentialsCallback(page: Page, fields: Record<string, string>) {
@@ -159,17 +147,6 @@ const failuresAgainst = (userId: string) =>
 Given("I remember my current username", async ({ scenario }) => {
   const user = await scenario.ensureCurrentUser();
   scenario.setValue<RememberedIdentity>(ORIGINAL_IDENTITY_KEY, { id: user.id, username: user.username });
-});
-
-When("I submit the wrong password for my account", async ({ page, scenario }) => {
-  const user = await scenario.ensureCurrentUser();
-  await submitSignIn(page, user.username, WRONG_PASSWORD);
-});
-
-When("I submit the wrong password for an account that does not exist", async ({ page, scenario }) => {
-  const username = scenario.uniqueUsername("ghost");
-  scenario.setValue(UNKNOWN_USERNAME_KEY, username);
-  await submitSignIn(page, username, WRONG_PASSWORD);
 });
 
 When("wrong credentials for my account are posted directly to the sign-in callback", async ({ page, scenario }) => {
@@ -394,7 +371,7 @@ When("I create a private trip for Activity", async ({ page, scenario }) => {
   await page.getByRole("button", { name: "New trip", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(ACTIVITY_TRIP_NAME);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/trips", timeoutMs: 15_000 });
+  const response = waitForApiResponse(page, { method: "POST", path: "/api/v1/trips", timeoutMs: 15_000 });
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await response;
   // The client push commits only after the dev server compiles the trip route on first request,

@@ -50,6 +50,16 @@ const useServerAllowlist = [
   "src/app/account-recovery/actions.ts",
 ];
 
+// Temporary until phase 6a: only auth E2E still waits on server actions.
+const serverActionWaitAllowlist = [
+  "tests/e2e/server-action.test.ts",
+  "tests/e2e/steps/account-setup.steps.ts",
+  "tests/e2e/steps/app-bootstrap.steps.ts",
+  "tests/e2e/steps/auth.steps.ts",
+  "tests/e2e/steps/integrated-onboarding.steps.ts",
+  "tests/e2e/steps/password-reset.steps.ts",
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -119,6 +129,26 @@ const eslintConfig = defineConfig([
         {
           selector: "ExpressionStatement[directive='use server']",
           message: `Add an /api/v1 route instead of a server action. "use server" is allowed only in ${useServerAllowlist.join(", ")}.`,
+        },
+      ],
+    },
+  },
+  {
+    files: ["tests/e2e/**/*.ts"],
+    ignores: serverActionWaitAllowlist,
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: blobImportRestrictions.paths,
+          patterns: [
+            ...blobImportRestrictions.patterns,
+            {
+              regex: "(^|/)server-action(\\.[jt]s)?$",
+              message:
+                "Wait on the /api/v1 request with waitForApiResponse; server-action waits are for auth E2E only.",
+            },
+          ],
         },
       ],
     },

@@ -672,6 +672,7 @@ export const FEATURE_MAP = [
     "tests/e2e/steps/auth.steps.ts",
     "tests/e2e/steps/profile.steps.ts",
     "tests/e2e/steps/app-users.steps.ts",
+    "tests/e2e/sign-in-attempts.ts",
   ]),
   entry("update-notice", [
     "src/lib/update-check.ts",
@@ -704,6 +705,7 @@ export const FEATURE_MAP = [
     "src/lib/route-cache-retention.ts",
   ]),
   entry("auth", [
+    "tests/e2e/sign-in-attempts.ts",
     ...PASSWORD_RULES,
     "src/components/arrivo/auth-forms.tsx",
     "src/components/arrivo/auth-submit-button.tsx",
