@@ -5,7 +5,9 @@ import { AccountDeletionFailure, CollaboratorRole, TripDeletionAction, UserRole 
 import type { TripDeletionChoice } from "@/data/types";
 import { runWithRequestDeadline } from "@/lib/request-deadline";
 import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
-import { deleteOwnAccount, type AccountDeletionDatabase } from "./account-deletion";
+import * as accountDeletion from "./account-deletion";
+import { deleteOwnAccount } from "./account-deletion";
+import type { AccountDeletionDatabase } from "./account-deletion-core";
 import {
   ME,
   SOLO_TRIP,
@@ -420,5 +422,11 @@ describe("deleteOwnAccount locked authority", () => {
       reason: AccountDeletionFailure.Stale,
     });
     expect(writes).toEqual([]);
+  });
+});
+
+describe("account-deletion module boundary", () => {
+  it("does not re-export the admin flow, which imports the shared core and would close a cycle", () => {
+    expect(Object.keys(accountDeletion)).toEqual(["deleteOwnAccount"]);
   });
 });

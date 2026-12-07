@@ -20,7 +20,7 @@ vi.mock("@/lib/rate-limit", async (original) => ({
   assertWithinRateLimit: mocks.limit,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
-vi.mock("@/lib/account-deletion", () => ({
+vi.mock("@/lib/account-deletion-admin", () => ({
   previewAccountDeletionAsAdmin: vi.fn(),
   deleteAccountAsAdmin: mocks.deleteAccountAsAdmin,
 }));

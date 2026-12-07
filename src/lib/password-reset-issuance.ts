@@ -39,14 +39,14 @@ function retryable(error: unknown): boolean {
  */
 export async function issuePasswordReset(
   database: CredentialAuthorizationDatabase,
-  actorUserId: string,
+  caller: { id: string; sessionVersion?: number },
   targetUserId: string,
-  sessionVersion: number | undefined,
   clock: CredentialSecurityClock = realClock
 ): Promise<PasswordResetIssuanceOutcome> {
-  if (!UUID_PATTERN.test(actorUserId)) return { ok: false, reason: "forbidden" };
+  if (!UUID_PATTERN.test(caller.id)) return { ok: false, reason: "forbidden" };
   if (!UUID_PATTERN.test(targetUserId)) return { ok: false, reason: "changed-state" };
-  const actorId = actorUserId.toLowerCase();
+  const { sessionVersion } = caller;
+  const actorId = caller.id.toLowerCase();
   const userId = targetUserId.toLowerCase();
   if (actorId === userId) return { ok: false, reason: "changed-state" };
   try {

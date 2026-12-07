@@ -678,3 +678,36 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: `tests/e2e/feature-map.mjs` is about 1,600 lines.
   evidence: Config rather than logic; per-area modules would only move the lines.
   disposition: 2026-12-06 — logged, not split; split per area when it passes 2,000 lines.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Give the admin components one `ApiClientError` mapping helper, and the admin services one safe-revalidate helper (retro AV-2).
+  evidence: Ten admin components map errors by hand, and `admin-security.ts` `revalidateAfterSave` and `admin-users.ts` `revalidateUsers` duplicate the revalidate-and-log helper; this is why fixes had to be swept story by story.
+  disposition: 2026-12-06 — deferred to epic 12 (web API cleanup).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Answer an unready app with 503 `app_unavailable` from the security and retention stores, and a missing per-user MFA target with 404 or 409 instead of 403 (retro AV-5, L-3).
+  evidence: `password-policy-store.ts`, `activity-retention.ts` and `mfa-policy.ts` return `forbidden` for `!scope.appLocked` while `account-creation.ts` returns `AppUnavailable`; a deleted MFA target reads as "Your admin access changed" while role change answers 404.
+  disposition: 2026-12-06 — deferred to epic 14 (contract freeze); both change public answers.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Decide and record whether the admin guard should run before or after the rate limit (retro L-4).
+  evidence: `route.ts` runs `requireApiAdmin` (a database read) before `assertWithinRateLimit`, so a non-admin's refused calls never spend their budget; the order was a plan decision with no recorded reason.
+  disposition: 2026-12-06 — deferred to a decision; no target epic yet.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Show a correct message when the session end fails after a committed admin self-deletion (retro L-6).
+  evidence: If `endApiSession` throws after the commit, the route returns 500 and the dialog says "Couldn't delete the account. Try again." for an account that is already gone.
+  disposition: 2026-12-06 — deferred to epic 13 (unified sessions), which reworks session ending.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Normalize or drop Activity deep-link filters the contract rejects, so the next page does not fail (retro L-7).
+  evidence: `admin/activity/page.tsx` keeps unreadable `from`/`to` and an unchecked `actor` for the first render; `getActivity` rejects them on the next filter change or page.
+  disposition: 2026-12-06 — deferred (low; recoverable by editing the URL).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Add one real-database `session_version` mismatch case for the stores 11.9 changed (retro L-9).
+  evidence: The under-lock recheck in account creation, role changes, setup-link regeneration, password policy and retention is proven only against in-memory fakes; only the deletion stores have a real-database case.
+  disposition: 2026-12-06 — deferred; add to an existing E2E fixture when one of these stores next changes.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Stop the brief error flash when a per-user or instance MFA policy save redirects to sign-in or enrollment.
+  evidence: On redirect, `mfa-policy-settings.tsx` `saveRequirement` returns `unavailable`, so the error shows until navigation completes.
+  disposition: 2026-12-06 — deferred (cosmetic).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Push down the 11.10 end-to-end scenarios that the invariant sweep makes redundant (scenarios 2, 8, 9, 14, 17, 18, 23, 27 and 28).
+  evidence: `story-verify-administration-end-to-end-plan.md:131` lists them for removal once the sweep is green; nobody owns the removal.
+  disposition: 2026-12-06 — deferred; no owner yet, take with the next admin E2E change.

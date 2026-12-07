@@ -137,8 +137,15 @@ describe("ActivityRetentionSettings", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/sign-in"));
     expect(screen.queryByText("Cleanup status unavailable.")).not.toBeInTheDocument();
   });
-  it("matches the admin-access message on the forbidden code, not on any 403", async () => {
-    save.mockRejectedValue(new ApiClientError(403, "forbidden_origin", "private"));
+  it("shows the admin-access message for the real origin refusal, since it shares the forbidden code", async () => {
+    save.mockRejectedValue(new ApiClientError(403, "forbidden", "Request origin is not allowed."));
+    render(<ActivityRetentionSettings initial={initial} />);
+    const user = await selectDays(180);
+    await user.click(screen.getByRole("button", { name: "Save retention" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Admin access is required to save retention.");
+  });
+  it("matches the admin-access message on the forbidden code, not on any 403 (a code not sent today)", async () => {
+    save.mockRejectedValue(new ApiClientError(403, "future_refusal", "private"));
     render(<ActivityRetentionSettings initial={initial} />);
     const user = await selectDays(180);
     await user.click(screen.getByRole("button", { name: "Save retention" }));

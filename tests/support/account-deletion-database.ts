@@ -3,7 +3,7 @@ import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import { collaborators, documents, idempotencyKeys, invitations, trips, users } from "@/db/schema";
 import { CollaboratorRole, UserRole } from "@/data/types";
-import type { AccountDeletionDatabase } from "@/lib/account-deletion";
+import type { AccountDeletionDatabase } from "@/lib/account-deletion-core";
 import { recordTripCascade, selectTripCascade } from "@/lib/services/trip-cascade";
 
 // Shared by the own-account and admin deletion tests: an in-memory transaction that logs locks and writes in order.

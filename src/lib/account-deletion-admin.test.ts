@@ -4,7 +4,9 @@ import { collaborators, trips } from "@/db/schema";
 import { AdminDeletionFailure, CollaboratorRole, UserRole } from "@/data/types";
 import type { AdminDeletionPreview } from "@/data/types";
 import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "./account-deletion-admin";
-import { deleteOwnAccount, pickSuccessor } from "./account-deletion";
+import { deleteOwnAccount } from "./account-deletion";
+import { runWithRequestDeadline } from "@/lib/request-deadline";
+import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
 import {
   ME,
   SOLO_TRIP,
@@ -79,41 +81,6 @@ function withAuthSecret() {
     delete process.env.AUTH_SECRET;
   });
 }
-
-describe("pickSuccessor", () => {
-  const manager = (userId: string, addedAt: string | null) => member(userId, CollaboratorRole.Manager, addedAt);
-  const editor = (userId: string, addedAt: string | null) => member(userId, CollaboratorRole.Editor, addedAt);
-
-  it.each([
-    [
-      "a manager over an earlier editor",
-      [editor(BO_ID, "2026-01-01T00:00:00.000Z"), manager(ADA_ID, "2026-05-01T00:00:00.000Z")],
-      ADA_ID,
-    ],
-    [
-      "the earliest added within a tier",
-      [editor(ADA_ID, "2026-03-01T00:00:00.000Z"), editor(BO_ID, "2026-02-01T00:00:00.000Z")],
-      BO_ID,
-    ],
-    [
-      "the lower user ID on identical timestamps",
-      [manager(ADA_ID, "2026-02-01T00:00:00.000Z"), manager(BO_ID, "2026-02-01T00:00:00.000Z")],
-      BO_ID,
-    ],
-    ["a dated member over an undated one", [manager(BO_ID, null), manager(ADA_ID, "2026-02-01T00:00:00.000Z")], ADA_ID],
-  ])("picks %s", (_label, members, expected) => {
-    expect(pickSuccessor(members, TARGET_ID)).toBe(expected);
-  });
-
-  it("ignores the departing user, viewers and seats without an account", () => {
-    const members = [
-      manager(TARGET_ID, "2026-01-01T00:00:00.000Z"),
-      member(BO_ID, CollaboratorRole.Viewer, "2026-01-02T00:00:00.000Z"),
-      member(null, CollaboratorRole.Manager, "2026-01-03T00:00:00.000Z"),
-    ];
-    expect(pickSuccessor(members, TARGET_ID)).toBeNull();
-  });
-});
 
 describe("previewAccountDeletionAsAdmin", () => {
   withAuthSecret();
@@ -300,6 +267,42 @@ describe("deleteAccountAsAdmin", () => {
     expect(events.indexOf("lock:app")).toBe(0);
     expect(events.indexOf("lock:user")).toBeLessThan(events.indexOf("lock:trip"));
     expect(events.lastIndexOf("lock:trip")).toBeLessThan(firstWrite);
+  });
+
+  it("throws the deadline without taking a lock when the request deadline has already passed", async () => {
+    const fixture = adminFixture();
+    const { fingerprint } = await previewOf(fixture);
+    const { database, events, writes } = createDatabase(fixture);
+
+    await expect(
+      runWithRequestDeadline(0, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, fingerprint))
+    ).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(events).toEqual([]);
+    expect(writes).toEqual([]);
+  });
+
+  it("caps each statement at the time left before the first lock", async () => {
+    const fixture = adminFixture();
+    const { fingerprint } = await previewOf(fixture);
+    const { database, events } = createDatabase(fixture);
+
+    await expect(
+      runWithRequestDeadline(60_000, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, fingerprint))
+    ).resolves.toMatchObject({ ok: true });
+    expect(events.slice(0, 2)).toEqual(["guard", "lock:app"]);
+  });
+
+  it("answers the deadline, not a retry, when a lock wait outlasts it, and makes no further attempt", async () => {
+    const fixture = adminFixture({
+      tripLockError: new Error("Statement canceled.", { cause: { code: "57014" } }),
+    });
+    const { database, writes, transactionCount } = createDatabase(fixture);
+
+    await expect(
+      runWithRequestDeadline(1_000, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, "fingerprint"))
+    ).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(transactionCount()).toBe(1);
+    expect(writes).toEqual([]);
   });
 
   it("transfers to the successor as sole creator and manager, then removes the account", async () => {

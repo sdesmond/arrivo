@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import type { AccountDeletionDatabase } from "../../src/lib/account-deletion";
+import type { AccountDeletionDatabase } from "../../src/lib/account-deletion-core";
 import type { MembershipDatabase } from "../../src/lib/membership-writes";
 import type { CollaboratorRole, UserRole } from "../../src/data/types";
 import { cloneUserMother } from "./e2e-seed-data";

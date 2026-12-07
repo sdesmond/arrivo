@@ -18,7 +18,9 @@ vi.mock("@/lib/api/client", async (original) => {
       if (result.status === "forbidden") throw refuse(403, "forbidden");
       if (result.status === "signed-out") throw refuse(401, "unauthenticated");
       if (result.status === "enrollment") throw refuse(403, "mfa_enrollment_required");
-      if (result.status === "csrf") throw refuse(403, "forbidden_origin");
+      // The real origin refusal shares the admin refusal's code (docs/api-v1.md); "other-403" is a code not sent today.
+      if (result.status === "csrf") throw refuse(403, "forbidden");
+      if (result.status === "other-403") throw refuse(403, "future_refusal");
       if (result.status === "invalid") throw refuse(422, "validation_failed");
       if (result.status === "key-unavailable") throw refuse(503, "key_unavailable");
       throw refuse(503, "mfa_policy_unavailable");
@@ -51,8 +53,14 @@ describe("MfaPolicySettings", () => {
     expect(router.push).toHaveBeenCalledWith(path);
     expect(screen.getByRole("switch")).not.toBeChecked();
   });
-  it("does not call another 403 a change of admin access", async () => {
+  it("calls the real origin refusal a change of admin access, since it shares the forbidden code", async () => {
     save.mockResolvedValue({ status: "csrf" });
+    render(<MfaPolicySettings required={false} />);
+    await userEvent.click(screen.getByRole("switch"));
+    expect(screen.getByRole("alert")).toHaveTextContent(/admin access changed/i);
+  });
+  it("does not call a 403 with another code a change of admin access", async () => {
+    save.mockResolvedValue({ status: "other-403" });
     render(<MfaPolicySettings required={false} />);
     await userEvent.click(screen.getByRole("switch"));
     expect(screen.getByRole("alert")).not.toHaveTextContent(/admin access changed/i);
