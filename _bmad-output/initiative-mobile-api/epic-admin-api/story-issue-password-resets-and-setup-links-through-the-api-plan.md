@@ -3,7 +3,7 @@ title: "Issue password resets and setup links through the API"
 type: "feature"
 ticket: "8"
 created: "2026-12-05"
-status: "built"
+status: done
 baseline_revision: "b3274f5f9115f6b7fec01a308281bf937c43b41f"
 route: "full"
 route_source: "auto"

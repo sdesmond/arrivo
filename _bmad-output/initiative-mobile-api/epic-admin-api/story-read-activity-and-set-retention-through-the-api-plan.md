@@ -3,7 +3,7 @@ title: "Read activity and set retention through the API"
 type: "feature"
 ticket: "4"
 created: "2026-12-04"
-status: "built"
+status: done
 baseline_revision: "56378546d729b3d9a8a522ada51510121e6875c8"
 route: "full"
 route_source: "auto"

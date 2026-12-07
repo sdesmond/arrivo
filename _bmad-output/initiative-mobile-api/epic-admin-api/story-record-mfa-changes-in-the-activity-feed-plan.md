@@ -3,7 +3,7 @@ title: "Record MFA changes in the activity feed"
 type: "feature"
 ticket: "5"
 created: "2026-12-05"
-status: "built"
+status: done
 baseline_revision: "c2fca0c1fccee379ab6c3b4562a0219bde16c140"
 route: "oneshot"
 route_source: "auto"

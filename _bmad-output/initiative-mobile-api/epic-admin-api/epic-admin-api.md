@@ -6,6 +6,7 @@ covers: [R5, R7]
 after: []
 assignee: ""
 risk: high
+status: done
 ---
 
 # Administration through the API
@@ -53,3 +54,4 @@ Migrate admin user management, security policies, activity operations, and overv
 - Decision (2026-12-04): Out of scope: the non-v1 GET routes `src/app/api/admin/update-status/route.ts` and `src/app/api/users/me/app-role/route.ts`; they are not server actions.
 - Decision (2026-12-04): The refactor sweep (entry 9) also checks for oversized files whose split has been put off and recommends splits, at the user's request.
 - Decision (2026-12-04): `plan_checkpoint` on entries 1 and 2 (high risk).
+- Decision (2026-12-06): Epic closed. Closure check: Done when 1 met (no `actions.ts` or `"use server"` under `src/app/(app)/admin`; 13 `/api/v1/admin` routes, all `admin: true`); Done when 2 met (member 403 sweep and `/admin` concealment scenario in `api-admin.feature`); Done when 3 met (affected admin E2E on the production build, and the replaced ADR is linked). Retrospective: `epic-admin-api-retrospective.md` (accepted-with-open-items); its fix-now items landed in #661, and the follow-up fixes are on `story/11-12-retro-follow-up`, not yet merged. Open items are in the retrospective and `deferred-work.md`. The two excluded non-v1 GETs (`/api/users/me/app-role`, `/api/admin/update-status`) have no owning epic yet.
