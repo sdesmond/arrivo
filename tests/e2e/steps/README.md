@@ -2,6 +2,16 @@
 
 One `*.steps.ts` per feature area. Do not grow a catch-all file; add a new file when none fits.
 
+## Day planning steps
+
+Steps for `day-planning.feature` live in three files:
+
+- `day-planning-checklists`: checklists and their items.
+- `day-planning-trip-dates`: adding and removing days, and trip date changes.
+- `day-planning`: the rest (events, notes, reorder, layout, linked cost).
+
+Helpers shared between them go in `tests/e2e/day-planning-support.ts`, which holds no steps.
+
 ## `/api/v1` steps
 
 Steps for `api.feature` live in `api-<resource>.steps.ts`, one per API resource or flow (`api-days`, `api-sharing`, `api-packing-lists`, ...). Pick the file by what the endpoint changes:

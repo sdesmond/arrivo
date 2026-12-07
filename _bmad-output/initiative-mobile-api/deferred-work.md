@@ -683,6 +683,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Give the admin components one `ApiClientError` mapping helper, and the admin services one safe-revalidate helper (retro AV-2).
   evidence: Ten admin components map errors by hand, and `admin-security.ts` `revalidateAfterSave` and `admin-users.ts` `revalidateUsers` duplicate the revalidate-and-log helper; this is why fixes had to be swept story by story.
   disposition: 2026-12-06 — deferred to epic 12 (web API cleanup).
+  completed: 2026-12-07 by story 12.6 (`story/12-6-share-admin-helpers`); the admin components classify through `adminFailure` (`src/lib/api/admin-failure.ts`) and the admin services use `revalidateSafely` (`src/lib/services/revalidate-safely.ts`).
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Answer an unready app with 503 `app_unavailable` from the security and retention stores, and a missing per-user MFA target with 404 or 409 instead of 403 (retro AV-5, L-3).
   evidence: `password-policy-store.ts`, `activity-retention.ts` and `mfa-policy.ts` return `forbidden` for `!scope.appLocked` while `account-creation.ts` returns `AppUnavailable`; a deleted MFA target reads as "Your admin access changed" while role change answers 404.
@@ -719,10 +720,12 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Replace the export-list "module boundary" test with an import-cycle check, and move `pickSuccessor` into the admin module or fix the core module's header.
   evidence: `account-deletion.test.ts` asserts only the export list; `pickSuccessor` in `account-deletion-core.ts` is used by admin deletion alone.
   disposition: 2026-12-06 — deferred to epic 12 (web API cleanup).
+  completed: 2026-12-07 by story 12.6 (`story/12-6-share-admin-helpers`); `account-deletion-cycle.test.ts` replaces the export-list test and `pickSuccessor` lives in `account-deletion-admin.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Share one `UUID_PATTERN` and one retryable-SQLSTATE check across the account stores.
   evidence: Copies remain in `password-reset-issuance.ts`, `account-deletion-admin.ts` and `account-deletion-core.ts`.
   disposition: 2026-12-06 — deferred to epic 12 (web API cleanup).
+  completed: 2026-12-07 by story 12.6 (`story/12-6-share-admin-helpers`); the stores use `isUuid` (`src/lib/validation-limits.ts`) and `isRetryableTransactionError` (`src/lib/sql-state.ts`).
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Extend the U+FFFD guard from `docs/api-v1.md` to every `docs/**/*.md`.
   evidence: `api-reference.test.ts` reads only the API reference.
@@ -730,13 +733,16 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-retire-non-auth-server-action-waits-plan.md`
   summary: Three E2E scenarios failed once in the full suite and passed on rerun.
   evidence: 3 of 1444 on 2026-12-07 -- account security "Removing the current browser" (200 not 401, also seen in story 12.3), admin MFA policy stale save (403 not 409), budget "Recalculated conversions persist" (5s response wait timed out). Their features then passed 62/62.
+  disposition: 2026-12-07 — deferred: no established cause for any of the three, and each passed on rerun. Revisit when any of them fails again.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
   summary: Non-admin services (`trip-write-effects.ts`, the trip delete path in `trips.ts`, `companions.ts`) call `revalidatePath` unguarded after a commit.
   evidence: A cache failure there would turn a committed write into a 500; `revalidateSafely` now exists and only admin services use it.
+  disposition: 2026-12-07 — deferred: guarding changes failure behavior, outside this cleanup-only sweep. Revisit when one of these services next changes, or a committed write answers 500 from revalidation.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
   summary: Packing scenario "Ungrouped items render below labeled sections" failed once in the full suite and passed on rerun.
   evidence: New label not visible after a successful save on 2026-12-07; cause not established.
+  disposition: 2026-12-07 — deferred: cause not established. Revisit if the scenario fails again.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-rewrite-agents-md-for-api-conventions-plan.md`
   summary: Comments outside story 12.5's named files still describe server actions as the write path.
@@ -746,3 +752,11 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-rewrite-agents-md-for-api-conventions-plan.md`
   summary: A `trip-notes-sortable.test.tsx` rollback test fails its focus assertion intermittently under full coverage runs.
   evidence: "rolls back to the persisted order, toasts, and announces the restored position on failure" failed `toHaveFocus()` in two of four full runs on 2026-12-07; the file passed alone.
+  disposition: 2026-12-07 — fix applied on `story/12-7-refactor-sweep` (the focus assertion waits for the effect that moves focus), not yet confirmed: repeated full coverage runs have not been done. Revisit if the test fails again.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-refactor-sweep-plan.md`
+  summary: The step `I change the trip date range to {string} through {string}` in `day-planning-trip-dates.steps.ts` is used by no feature file.
+  evidence: No match in `tests/e2e/features/`; it was dead before the split and moved verbatim.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-refactor-sweep-plan.md`
+  summary: `I delete the displaced events` does not await the trip PATCH, unlike `I keep the displaced events as unscheduled` (unverified flake risk, low).
+  evidence: It waits only for the dialog to close before the next step reads the database; checking when the dialog closes relative to the response would settle it.
