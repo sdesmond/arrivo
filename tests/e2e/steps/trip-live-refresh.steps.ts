@@ -1,24 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import { After, Given, Then, When } from "../fixtures";
 import { waitForApiResponse } from "../api-response";
+import { openFirstDay } from "../day-planning-support";
 import { waitForLiveSyncResponse } from "../live-sync";
 
 const SECOND_TAB_PAGE_KEY = "tripLiveRefreshSecondTabPage";
 const CONTRIBUTOR_PAGE_KEY = "tripLiveRefreshContributorPage";
 const CONTRIBUTOR_NAME_KEY = "tripLiveRefreshContributorName";
-
-async function openFirstDay(page: Page): Promise<void> {
-  const dayToggles = page.locator("button").filter({ hasText: /\d+ stops/ });
-  const firstDayToggle = dayToggles.first();
-
-  await expect(firstDayToggle).toBeVisible();
-
-  if ((await firstDayToggle.getAttribute("aria-expanded")) === "false") {
-    await firstDayToggle.click();
-  }
-
-  await expect(page.getByRole("button", { name: /add a place/i }).first()).toBeVisible();
-}
 
 async function editLastEventName(page: Page, newName: string): Promise<void> {
   const row = page.locator('[id^="event-"]').last();
