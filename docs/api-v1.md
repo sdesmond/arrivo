@@ -272,6 +272,12 @@ Saving a passport or known traveler number needs `DATA_ENCRYPTION_KEY` on the se
 
 Returns the profile: `id`, `name`, `username`, `image`, `dateFormat`, `currency`, `distanceUnit`, `transitMode`, `walkThresholdMeters`, `defaultCoverType`, `warningThreshold`, `dangerThreshold`, `passportNumber`, `passportExpiry`, `passportNationality`, `knownTravelerNumber`, plus `loyaltyNumbers`, `wishlistDestinations` and `companions`, each in position order. It never includes a password hash, MFA secret, recovery codes or role. A session with MFA enrollment still pending returns 403 `mfa_enrollment_required`; no session returns 401 `unauthenticated`.
 
+### GET /api/v1/me/app-role
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ isAdmin: boolean }`
+
+Returns whether the caller is an app admin, read from the current database row on every request and sent with `Cache-Control: no-store`, so a demotion shows on the next read. A session with MFA enrollment still pending returns 403 `mfa_enrollment_required`; no session returns 401 `unauthenticated`. The flag only drives what a client shows; admin endpoints check authority themselves.
+
 ### PATCH /api/v1/me
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `{ name: string | null, username: string }`

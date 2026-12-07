@@ -189,13 +189,19 @@ Then(
     for (const path of [
       "/api/storage/blocked",
       "/api/users/me/events",
-      "/api/users/me/app-role",
       "/api/trips/00000000-0000-0000-0000-000000000000/events",
     ]) {
       const response = await page.request.get(path, { maxRedirects: 0 });
       expect(response.headers().location).toContain("/mfa-enrollment");
       expect(response.headers()["content-type"] ?? "").not.toContain("text/event-stream");
     }
+    // v1 routes answer the pending session themselves instead of redirecting.
+    const role = await page.request.get("/api/v1/me/app-role", {
+      headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+      maxRedirects: 0,
+    });
+    expect(role.status()).toBe(403);
+    expect((await role.json()).error.code).toBe("mfa_enrollment_required");
   }
 );
 

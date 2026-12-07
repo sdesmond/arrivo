@@ -3,6 +3,9 @@ import { eq } from "drizzle-orm";
 import { users } from "../../../src/db/schema";
 import { Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
+import { waitForApiResponse } from "../api-response";
+
+const APP_ROLE_PATH = "/api/v1/me/app-role";
 
 /**
  * A client navigation commits its URL only once the target route's RSC payload arrives, and the
@@ -21,7 +24,7 @@ Given("account role responses are delayed", async ({ page, scenario }) => {
   let requestCount = 0;
   scenario.setValue("releaseAccountRoleResponses", releaseResponses);
   page.once("close", releaseResponses);
-  await page.route("**/api/users/me/app-role", async (route) => {
+  await page.route(`**${APP_ROLE_PATH}`, async (route) => {
     requestCount += 1;
     scenario.setValue("pendingAccountRoleReads", requestCount);
     expect(route.request().method()).toBe("GET");
@@ -40,9 +43,7 @@ When("I release delayed account role responses", async ({ page, scenario }) => {
   if (!releaseResponses) throw new Error("No delayed account role responses were registered.");
   // Current-page reads also wait, so their completion proves the new pathname received fresh authority.
   await expect.poll(() => scenario.getValue<number>("pendingAccountRoleReads") ?? 0).toBeGreaterThanOrEqual(4);
-  const lateResponse = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/users/me/app-role"
-  );
+  const lateResponse = waitForApiResponse(page, { method: "GET", path: APP_ROLE_PATH });
   releaseResponses();
   await (await lateResponse).finished();
 });
@@ -69,8 +70,9 @@ When("I open Travel History from the sidebar", async ({ page }) => {
 
 When("I switch Travel History to Spending through query navigation", async ({ page }) => {
   await page.keyboard.press("Escape");
+  // Wait on the request, not the response: a read already in flight predates the demotion.
   const roleRequest = page.waitForRequest(
-    (request) => new URL(request.url()).pathname === "/api/users/me/app-role" && request.method() === "GET"
+    (request) => new URL(request.url()).pathname === APP_ROLE_PATH && request.method() === "GET"
   );
   await page.getByRole("button", { name: "Spending", exact: true }).click();
   await expect(page).toHaveURL(/\/travel-history\?view=spending$/);

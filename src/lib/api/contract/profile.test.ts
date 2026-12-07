@@ -7,6 +7,7 @@ import {
   deleteLoyaltyNumber,
   deleteCompanion,
   deleteWishlistDestination,
+  getAppRole,
   getProfile,
   removeAvatar,
   updateProfile,
@@ -20,6 +21,13 @@ it("declares GET and PATCH on /api/v1/me", () => {
   expect(updateProfile.path).toBe("/api/v1/me");
   expect(getProfile.body.safeParse({}).success).toBe(true);
   expect(getProfile.body.safeParse({ x: 1 }).success).toBe(false);
+});
+
+it("declares a GET on /api/v1/me/app-role with empty inputs", () => {
+  expect([getAppRole.method, getAppRole.path]).toEqual(["GET", "/api/v1/me/app-role"]);
+  expect(getAppRole.params.parse({})).toEqual({});
+  expect(getAppRole.body.safeParse({}).success).toBe(true);
+  expect(getAppRole.body.safeParse({ userId: "other" }).success).toBe(false);
 });
 
 it("accepts a partial body, including an empty one and explicit nulls", () => {

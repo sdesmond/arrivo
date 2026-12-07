@@ -11,17 +11,23 @@ vi.mock("@/app/(auth)/actions", () => ({ signOutAction }));
 import { AccountMenu } from "./account-menu";
 
 describe("AccountMenu", () => {
-  it("requests current authority with an uncached authenticated GET", async () => {
+  it("requests current authority with an authenticated v1 GET", async () => {
     render(<AccountMenu isAdmin={false} trigger={<button>Account</button>} side="top" />);
     await waitFor(() =>
-      expect(fetchRole).toHaveBeenCalledWith("/api/users/me/app-role", {
-        cache: "no-store",
-        credentials: "same-origin",
-      })
+      expect(fetchRole).toHaveBeenCalledWith(
+        "/api/v1/me/app-role",
+        expect.objectContaining({
+          method: "GET",
+          credentials: "same-origin",
+          headers: { "X-Arrivo-Client": "web" },
+        })
+      )
     );
   });
   it.each([
     ["HTTP failure", () => new Response("unavailable", { status: 503 })],
+    ["signed out", () => Response.json({ error: { code: "unauthenticated" } }, { status: 401 })],
+    ["MFA enrollment pending", () => Response.json({ error: { code: "mfa_enrollment_required" } }, { status: 403 })],
     ["invalid JSON", () => new Response("not-json")],
     ["null JSON", () => Response.json(null)],
     ["missing role flag", () => Response.json({})],
