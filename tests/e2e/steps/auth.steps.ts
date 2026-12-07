@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { Given, When, Then } from "../fixtures";
 import { waitForServerActionResponse } from "../server-action";
+import { UNKNOWN_USERNAME_KEY, WRONG_PASSWORD } from "../sign-in-attempts";
 
 const PARALLEL_SIGN_INS = 10;
 const BURST_CODES_KEY = "auth.parallelSignInCodes";
@@ -165,4 +166,25 @@ Then("the rest were refused as locked out", async ({ scenario }) => {
   const codes = scenario.getValue<string[]>(BURST_CODES_KEY) ?? [];
   expect(codes.filter((code) => code === "locked").length).toBeGreaterThan(0);
   expect(codes.every((code) => code === "locked" || code === "credentials")).toBe(true);
+});
+
+async function submitSignIn(page: Page, username: string, password: string) {
+  await page.getByRole("textbox", { name: "Username" }).fill(username);
+  await page.getByRole("textbox", { name: "Password" }).fill(password);
+  // bcrypt and the throttle transaction can run past the 5s default when the whole suite loads the server.
+  const response = waitForServerActionResponse(page, { pathIncludes: "/sign-in", timeoutMs: 15_000 });
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await response;
+  await expect(page.locator("#form-error")).toHaveText("Invalid username or password.");
+}
+
+When("I submit the wrong password for my account", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  await submitSignIn(page, user.username, WRONG_PASSWORD);
+});
+
+When("I submit the wrong password for an account that does not exist", async ({ page, scenario }) => {
+  const username = scenario.uniqueUsername("ghost");
+  scenario.setValue(UNKNOWN_USERNAME_KEY, username);
+  await submitSignIn(page, username, WRONG_PASSWORD);
 });
