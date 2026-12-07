@@ -1,0 +1,108 @@
+# Epic 12 breakdown; table order is the build order. Incepted 2026-12-06.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Read the account menu's admin role through /api/v1"
+description = "Tracer: moves account-menu.tsx's role refresh from GET /api/users/me/app-role to a dedicated no-store GET /api/v1/me/app-role returning { isAdmin } through the API client, updates adr-account-menu-role-refresh-uses-get-route (still a GET, never a server action), deletes the legacy route, and updates docs/api-v1.md and feature-map registration; entry 3's route enforcement relies on this deletion."
+verify = "Route, client and account-menu component tests pass; the E2E scenario that refreshes the admin menu entry passes on the production build with waitForApiResponse; an enrollment-limited session (403 mfa_enrollment_required) either never renders the menu or handles it; src/app/api/users/me/app-role no longer exists."
+covers = ["R6", "R7"]
+after = ["1.10"]
+hitl = false
+risk = "medium"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-account-menu-role-refresh-uses-get-route.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Read the update notice through /api/v1"
+description = "Moves update-notice.tsx from GET /api/admin/update-status to GET /api/v1/admin/update-status through the API client, answering non-admins 403 so a stale isAdmin prop hides the notice, deletes the legacy route, and updates docs/api-v1.md and feature-map registration; entry 3's route enforcement relies on this deletion."
+verify = "Route, client and update-notice component tests pass, including the 403 hide path; the update-notice E2E scenario passes on the production build; src/app/api/admin/update-status no longer exists."
+covers = ["R6", "R7"]
+after = [1]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Restrict use-server to the auth boundary and enforce v1 route coverage"
+description = "Adds an ESLint rule allowing file-level or inline \"use server\" only in src/app/(auth)/actions.ts, src/app/account-setup/actions.ts, src/app/account-reset/actions.ts and src/app/account-recovery/actions.ts (temporary until phase 6a), deletes group-c-invariants.test.ts's folder-scan guard in favor of it (retro F6), and turns feature-map.test.mjs's (app) server-action clause into an api/v1 clause: every v1 route maps to a feature, and the only non-v1 routes under src/app/api are auth/[...nextauth], health, storage/[...path], trips/[tripId]/events and users/me/events."
+verify = "npm run lint passes and a lint test fails on \"use server\" outside the allowlist (file-level and inline); feature-map.test.mjs passes and fails on an unregistered v1 route or a new non-v1 route."
+covers = ["R6", "R7"]
+after = [1, 2, "11.10"]
+hitl = false
+risk = "medium"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-api-staged-auth.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 4
+type = "story"
+title = "Retire non-auth server-action waits"
+description = "Switches app-activity.steps.ts's private-trip step to waitForApiResponse, deletes the unused waitForServerActionSettled and its test, and restricts imports of waitForServerActionResponse to the auth step files via an ESLint override on tests/e2e."
+verify = "app-activity.feature passes on the production build; lint fails when a non-auth step file imports waitForServerActionResponse; only auth step files use it."
+covers = ["R6", "R7"]
+after = [3]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 6
+type = "story"
+title = "Share admin helpers and rename the write-lock module"
+description = "Epic 10 and 11 retro follow-ups routed here: one ApiClientError mapping helper for the ten admin components and one safe-revalidate helper for admin services (AV-2); move pickSuccessor into the admin deletion module and replace the export-list boundary test with a Vitest import-cycle test; share one UUID_PATTERN and retryable-SQLSTATE check across password-reset-issuance, account-deletion-admin and account-deletion-core; rename src/lib/server-action-locks.ts to a name that no longer says server action, updating every import and its feature-map entry."
+verify = "Colocated unit and component tests pass with no behavior change; the import-cycle test fails on a reintroduced cycle; no import of server-action-locks remains; affected E2E passes on the production build."
+covers = ["R7"]
+after = [4]
+hitl = false
+risk = "medium"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "_bmad-output/initiative-mobile-api/deferred-work.md", "_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 5
+type = "story"
+title = "Rewrite AGENTS.md for API conventions"
+description = "Replaces server-action conventions in AGENTS.md (feature-map rule, mutation waits, actions.ts location, requireUser/assertTripAccess/revalidatePath) with route-handler conventions, documents entry 3's \"use server\" allowlist and entry 4's wait-helper restriction as the auth exception temporary until phase 6a, and fixes stale action references in the tests/e2e/feature-map.mjs header, src/lib/invitations.ts and src/lib/api/idempotency.ts (F19)."
+verify = "AGENTS.md and the named comments mention server actions only as the temporary auth exception; affected-e2e reports nothing to run."
+covers = ["R6"]
+after = [3, 4, 6]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 7
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, scoped at start from this epic's plans and deferred review findings, including the oversized-file check (tests/e2e/feature-map.mjs is about 1,600 lines; split per area past 2,000)."
+verify = "Project validation passes with no behavior change."
+covers = ["R6", "R7"]
+after = [1, 2, 3, 4, 5, 6]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 8
+type = "story"
+title = "Verify the web migration end to end"
+description = "Audits each Done when item: no client read or mutation outside /api/v1 except the eight auth functions, no emptied actions.ts left, only auth E2E uses waitForServerActionResponse, and no new migrations or environment variables in phases 1-5 beyond 0014-0016; the user runs the full E2E suite."
+verify = "The user-run npm run test:e2e passes and the recorded audit checks each Done when item."
+covers = ["R6", "R7"]
+after = [7]
+hitl = true
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
