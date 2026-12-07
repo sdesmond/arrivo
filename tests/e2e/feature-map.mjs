@@ -584,6 +584,8 @@ export const FEATURE_MAP = [
       "src/lib/account-role-changes.ts",
       "src/lib/setup-link-regeneration.ts",
       "src/lib/password-reset-issuance.ts",
+      "src/lib/account-deletion-admin.ts",
+      "src/lib/account-deletion-core.ts",
       "tests/e2e/anonymous-api.ts",
       "tests/e2e/api-admin-support.ts",
     ],
