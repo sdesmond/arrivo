@@ -3,17 +3,6 @@ import { describe, expect, it } from "vitest";
 // Cross-route guards for the signed-in account security flows. They read sources rather than mocking the routes, so a
 // route added or changed later cannot widen what an enrollment-only session reaches without this test noticing.
 const apiRoutes = import.meta.glob("/src/app/api/v1/**/route.ts", { query: "?raw", import: "default", eager: true });
-const profileSources = import.meta.glob("/src/app/*/profile/**/*.{ts,tsx}", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
-const enrollmentSources = import.meta.glob("/src/app/mfa-enrollment/**/*.{ts,tsx}", {
-  query: "?raw",
-  import: "default",
-  eager: true,
-});
-
 // Every non-test source outside the two modules that define the option, so a helper that forwards it is caught too.
 const appSources = import.meta.glob(["/src/**/*.{ts,tsx}", "!/src/**/*.test.{ts,tsx}"], {
   query: "?raw",
@@ -73,18 +62,5 @@ describe("enrollment allowlist", () => {
   ])("keeps %s behind a completed session", (path) => {
     expect(apiRoutes).toHaveProperty([path]);
     expect(code(apiRoutes[path])).not.toMatch(MENTIONS_OPTION);
-  });
-});
-
-describe("no legacy server actions behind group C pages", () => {
-  it.each([
-    ["the profile page", profileSources],
-    ["the MFA enrollment page", enrollmentSources],
-  ])("has no server action under %s", (_label, sources) => {
-    expect(Object.keys(sources).length).toBeGreaterThan(0);
-    const withActions = Object.entries(sources)
-      .filter(([path, source]) => /actions\.tsx?$/.test(path) || /["']use server["']/.test(source as string))
-      .map(([path]) => path);
-    expect(withActions).toEqual([]);
   });
 });

@@ -42,6 +42,14 @@ const libImportRestrictions = {
   ],
 };
 
+// Temporary until phase 6a: the auth boundary is the only place server actions remain.
+const useServerAllowlist = [
+  "src/app/(auth)/actions.ts",
+  "src/app/account-setup/actions.ts",
+  "src/app/account-reset/actions.ts",
+  "src/app/account-recovery/actions.ts",
+];
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -100,6 +108,19 @@ const eslintConfig = defineConfig([
     files: ["src/lib/storage/local-filesystem-adapter.ts", "src/lib/storage/local-filesystem-adapter.test.ts"],
     rules: {
       "no-restricted-imports": ["error", blobImportRestrictions],
+    },
+  },
+  {
+    files: ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+    ignores: useServerAllowlist,
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ExpressionStatement[directive='use server']",
+          message: `Add an /api/v1 route instead of a server action. "use server" is allowed only in ${useServerAllowlist.join(", ")}.`,
+        },
+      ],
     },
   },
   {
