@@ -1,7 +1,7 @@
 ---
 epic: epic-admin-api
 date: 2026-12-06
-verdict: rejected
+verdict: accepted-with-open-items
 criteria: declared
 headless: false
 ---
@@ -96,11 +96,28 @@ Dropped after re-checking:
 - **P-6. 11.4 shipped as a single 28-file commit** (`7bbdeafd`: service, UI, E2E and docs), against AGENTS.md's split-by-concern rule. Its plan also omits the Design Notes and PR record the other plans carry. *Prevention:* none beyond the existing rule.
 - **P-7. Nine of ten tickets were never marked done** (11.1, 11.2, 11.4-11.10 at `built/review`, all merged). This is the third epic in a row (see follow-through item 1).
 
+### Re-run: review of the remediation (`10882ee4..fb0f4ca7`, PR #661)
+
+Same day, resumed after PR #661 merged into `feature/api-v1`. All of action item 1 landed and was re-checked in the tree: the admin deletion transaction is guarded (`account-deletion-admin.ts:212-213`), no `forbidden_origin` remains under `src/`, the deletion import cycle and empty import are gone, the setup-link target is lowercased (`admin-users.ts:270`), and the ADR scope line is rewritten. L-1 kept one 403 code, by the user's approval of the remediation plan. The remediation plan records `lenses_ran: []` (plan-reviewer only), so its diff got the three code lenses here. Findings verified against the tree:
+
+Fixed on `story/11-12-retro-follow-up`:
+- **R-1.** `swapImage` (avatar upload and removal) ran its transaction without `guardTransactionDeadline` (`profile-avatar.ts`), while the new ADR scope line and `docs/api-v1.md` Deadlines said such writes are covered. Predates epic 11. Guarded, with three tests.
+- **R-2.** `@feat:api-admin` did not map `account-deletion-admin.ts` or `account-deletion-core.ts`, so an edit to either skipped the API deletion scenarios (`feature-map.mjs`). Mapped, with a test.
+- **R-3.** The deletion preview can now answer 503 `deadline_exceeded` but its reference section did not say so, and the error row spoke only of writes (`docs/api-v1.md`).
+- **R-4.** `docs/api-v1.md` said a correct web client never gets the origin refusal; `csrf.ts` refuses it when the address check fails without `Sec-Fetch-Site`.
+- **R-5.** The session-version ADR said all read-only admin GETs rely on the route guard, though the deletion preview rechecks under the lock; the fingerprint ADR still pointed at `account-deletion.ts`.
+
+Deferred, logged in `deferred-work.md`: weak deadline tests for admin deletion; the export-list boundary test and `pickSuccessor` placement; duplicated `UUID_PATTERN` and retry checks; the encoding guard covering only the API reference.
+
 ## Behavior verification
 
 - `npx vitest run` over the admin services, the 13 admin route tests, `admin-routes-invariant.test.ts` and the seven admin stores: **426 passed** at `10882ee4`.
 - `node scripts/run-e2e.mjs --server=kill --grep=@feat:api-admin` on the production build: **32 passed** (54.1 s). This includes 11.10's combined admin flow (overview, add, role, MFA requirement, reset, setup link, both policies, activity and retention, self-deletion with reload) and the contract-enumerated member 403 sweep.
 - Not exercised here: the UI-level admin features (`admin-overview`, `admin-account-deletion`, `app-users`, `password-policy`, `mfa-policy`, `app-activity`, `activity-retention`, `add-user-dialog`, `password-reset`, `setup-link-regeneration`). Their last recorded runs are in the plans (11.9: 167 of 168, then fixed; 11.10: affected PASS). The deadline path for admin deletion (AV-4) is untested by construction.
+
+Re-run:
+- Targeted Vitest at `fb0f4ca7`: 4,274 passed. Admin E2E on the production build: 154 passed.
+- `build-validator` on `story/11-12-retro-follow-up`: lint, TypeScript and build passed; coverage 9,363 tests passed (lines 98.57%, branches 95.09%, functions 98.05%); affected E2E (`api-admin`, `api-profile`, `profile`) 74 passed.
 
 ## Previous-retro follow-through
 
@@ -153,6 +170,14 @@ These are proposals. Nothing here has been applied, except the three ADRs the us
 7. **Process lesson (AV-1, AV-4), owner: process owner.** When a review patches a pattern, add the convention to the epic file's Notes for the stories that follow. Prefer a mechanical invariant over a hand-listed sibling sweep (for example, a source scan that every `/api/v1` transaction is deadline-guarded).
 8. **Carried from epic 10 (follow-through 4, 5):** rerun the trip-notes, trip-sharing and trip-tabs E2E, and record a schedule-or-drop decision for epic 8's items in `initiative-mobile-api.md`. Epic 8's items are now on their fourth retro.
 
+**After the re-run.** Item 1 landed (#661), item 2 landed (eight `deferred-work.md` entries), item 5 landed (`4f741b8e`). Still open:
+- Item 3: 11.1, 11.2 and 11.4-11.10 are still `built`; no merge-time step was added.
+- Item 4: no change to `bmad-build.toml`, and the remediation plan itself reached `built` with `lenses_ran: []`.
+- Item 6: `affected-e2e.mjs` is unchanged, and the remediation had to select E2E by hand again.
+- Item 7: no convention added; R-1 is the same defect class as AV-4, so the source-scan invariant is still worth building.
+- Item 8: no evidence found.
+- New: **Developer:** commit, push and open the PR for `story/11-12-retro-follow-up` into `feature/api-v1`.
+
 ## Decision records
 
 The user approved all three proposals on 2026-12-06, and each was written to `docs/decisions/`. None was covered by an existing ADR. The idempotency extension for secret-link responses is already in `adr-account-security-endpoints-refuse-idempotency-key.md:7`, the MFA activity events follow `adr-activity-recording-is-post-response-best-effort-without-retry.md`, and the overview supersession is in `adr-api-overview-metrics.md`.
@@ -163,17 +188,19 @@ The user approved all three proposals on 2026-12-06, and each was written to `do
 
 The ADRs are not committed; committing them is the user's call.
 
+**Re-run.** One more decision passed the test and the user approved it: origin refusals share the 403 `forbidden` code (remediation plan, L-1; `835591bb`). Written: `docs/decisions/adr-origin-refusals-share-the-forbidden-code.md`.
+
 ## Acceptance verdict
 
-**rejected**, criteria **declared**, by human decision.
+**accepted-with-open-items**, criteria **declared**, by human decision.
 
-- Machine verdict: **accepted-with-open-items**. All three Done-when criteria are met (AV-7), with 426 admin unit tests and 32 `@feat:api-admin` E2E tests passing on the production build at `10882ee4`. `pending_tickets` is empty, and no finding blocks a Done-when criterion.
-- Human decision, 2026-12-06: the user chose **reject until fixed**, which overrides the machine verdict. The epic is not accepted until the fix-now set lands: action item 1, chiefly AV-4 (the admin deletion transaction can commit past the request deadline) and L-1 (an origin refusal looks like lost admin access, and the tests prove a code the server never sends).
-- To flip the verdict: land action item 1, then re-run this retrospective. A resumed run reconciles against the new evidence.
+- All three Done-when criteria are met (AV-7), every ticket is finished, and the fix-now set landed in PR #661.
+- First pass, 2026-12-06: machine verdict accepted-with-open-items, overridden by the user to **rejected** until fixed.
+- Re-run, 2026-12-06: asked for a verdict with R-1 to R-5 open, the user chose to fix them so the epic can be accepted. They are fixed and validated on `story/11-12-retro-follow-up`, which is not yet merged.
+- Open items: the deferred findings in `deferred-work.md` and action items 3, 4, 6, 7 and 8.
 
 ## Open questions
 
 - L-4: should the admin guard run after the rate limit? Neither the plan nor the code records why it runs first, and the answer decides whether a member's refused admin probes count against their budget.
-- L-1: is a new 403 code for origin refusals acceptable before epic 14's contract freeze, or should the ambiguity stay documented?
 - P-2: who pinned `review = "quick"` for 11.6-11.8, and why? Session logs would answer this; none were captured.
 - Should 11.9's full diff get a retroactive review (P-1), or is this retro's three-lens pass over `src/**` enough?

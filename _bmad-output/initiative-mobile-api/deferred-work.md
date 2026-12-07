@@ -711,3 +711,19 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Push down the 11.10 end-to-end scenarios that the invariant sweep makes redundant (scenarios 2, 8, 9, 14, 17, 18, 23, 27 and 28).
   evidence: `story-verify-administration-end-to-end-plan.md:131` lists them for removal once the sweep is green; nobody owns the removal.
   disposition: 2026-12-06 — deferred; no owner yet, take with the next admin E2E change.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Tighten the admin deletion deadline tests: assert the `statement_timeout` value, and cover the late-commit rollback and the preview path.
+  evidence: `tests/support/account-deletion-database.ts` logs every non-lock `execute` as `guard`; `account-deletion-admin.test.ts` has no case where the budget expires after the writes.
+  disposition: 2026-12-06 — deferred; take with the next change to the deletion stores.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Replace the export-list "module boundary" test with an import-cycle check, and move `pickSuccessor` into the admin module or fix the core module's header.
+  evidence: `account-deletion.test.ts` asserts only the export list; `pickSuccessor` in `account-deletion-core.ts` is used by admin deletion alone.
+  disposition: 2026-12-06 — deferred to epic 12 (web API cleanup).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Share one `UUID_PATTERN` and one retryable-SQLSTATE check across the account stores.
+  evidence: Copies remain in `password-reset-issuance.ts`, `account-deletion-admin.ts` and `account-deletion-core.ts`.
+  disposition: 2026-12-06 — deferred to epic 12 (web API cleanup).
+- source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
+  summary: Extend the U+FFFD guard from `docs/api-v1.md` to every `docs/**/*.md`.
+  evidence: `api-reference.test.ts` reads only the API reference.
+  disposition: 2026-12-06 — deferred (low).
