@@ -730,3 +730,10 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-retire-non-auth-server-action-waits-plan.md`
   summary: Three E2E scenarios failed once in the full suite and passed on rerun.
   evidence: 3 of 1444 on 2026-12-07 -- account security "Removing the current browser" (200 not 401, also seen in story 12.3), admin MFA policy stale save (403 not 409), budget "Recalculated conversions persist" (5s response wait timed out). Their features then passed 62/62.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
+  summary: Non-admin services (`trip-write-effects.ts`, the trip delete path in `trips.ts`, `companions.ts`) call `revalidatePath` unguarded after a commit.
+  evidence: A cache failure there would turn a committed write into a 500; `revalidateSafely` now exists and only admin services use it.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
+  summary: Packing scenario "Ungrouped items render below labeled sections" failed once in the full suite and passed on rerun.
+  evidence: New label not visible after a successful save on 2026-12-07; cause not established.
