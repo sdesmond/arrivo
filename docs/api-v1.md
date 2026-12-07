@@ -57,7 +57,7 @@ A failure is always this envelope:
 | 429    | `locked_out`                  | Too many failed attempts on an account credential; wait the `Retry-After` seconds. Unlike `rate_limited` it is not a request budget.                                                          |
 | 500    | `server_error`                | Unexpected failure. The message is always generic.                                                                                                                                            |
 | 502    | `upstream_error`              | A provider the server proxies failed. Only the [map tile](#get-apiv1mapsstatic) returns it.                                                                                                   |
-| 503    | `deadline_exceeded`           | The write ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                                                                 |
+| 503    | `deadline_exceeded`           | The request ran past its deadline and was rolled back; nothing was committed, so retrying is safe. See [Deadlines](#deadlines).                                                               |
 | 503    | `origin_unavailable`          | No trusted address is configured for setup links (`NEXTAUTH_URL` or `AUTH_URL`); nothing was written.                                                                                         |
 | 503    | `app_unavailable`             | An admin operation could not start because Arrivo is not set up yet; nothing was changed.                                                                                                     |
 | 503    | `retry_later`                 | An admin operation found Arrivo busy; nothing was changed. Retry shortly.                                                                                                                     |
@@ -66,7 +66,7 @@ A failure is always this envelope:
 | 503    | `mfa_policy_unavailable`      | The two-factor policy could not be read or saved (enrollment, or an admin policy save); nothing was changed. Retry shortly.                                                                   |
 | 503    | `password_policy_unavailable` | The password rules could not be read or saved (judging a new password, or an admin read or save); nothing was changed. Retry shortly.                                                         |
 
-The code alone does not tell the three `forbidden` cases apart. A trip refusal carries `requiredRole`, but an origin or content-type refusal and an admin refusal look the same. A same-origin client that sends `X-Arrivo-Client: web` and a supported `Content-Type` never gets the origin refusal, so for that client a `forbidden` without `requiredRole` from an admin endpoint means lost admin access. The web admin screens read it that way. A proxy that strips the header produces the same answer on every endpoint, not only admin ones.
+The code alone does not tell the three `forbidden` cases apart. A trip refusal carries `requiredRole`, but an origin or content-type refusal and an admin refusal look the same. The web admin screens read a `forbidden` without `requiredRole` from an admin endpoint as lost admin access. A client that sends `X-Arrivo-Client: web` and a supported `Content-Type` still gets the origin refusal when the origin check fails: without `Sec-Fetch-Site` (for example on a plain-HTTP install), `Origin` (or, on a GET, `Referer`) must match the configured or forwarded address. A wrong `NEXTAUTH_URL` or a proxy that strips these headers therefore reads as lost admin access on the admin screens, and refuses other endpoints too.
 
 ### Roles
 
@@ -1363,7 +1363,7 @@ Previews deleting an account, pending or completed, without changing anything. R
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
 - 409 `conflict` with `error.stale: true` when the target no longer exists; there is no 404. A 409 without `stale` means the target is the last finished admin.
 - 422 `validation_failed` for an `id` that is not a UUID.
-- 503 `app_unavailable` or `retry_later`; nothing was changed.
+- 503 `app_unavailable` or `retry_later`; nothing was changed. 503 `deadline_exceeded` if the preview ran past its deadline.
 
 ### POST /api/v1/admin/users/:id/delete
 
