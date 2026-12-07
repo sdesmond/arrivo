@@ -3,7 +3,7 @@ title: "Delete an account as admin through the API"
 type: "feature"
 ticket: "2"
 created: "2026-12-04"
-status: "built"
+status: done
 baseline_revision: "a85ac975f5d37ae268c098229fb6bb85531ed7a0"
 route: "full"
 route_source: "auto"

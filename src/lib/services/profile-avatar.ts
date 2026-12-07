@@ -8,6 +8,7 @@ import { removeAvatar as removeContract, uploadAvatar as uploadContract } from "
 import { AvatarImageError, processAvatarImage } from "@/lib/avatar-image";
 import { discardStoredFile, queueFileDeletions, removeQueuedFiles, type QueuedFileDeletion } from "@/lib/file-cleanup";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
+import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { getStorageAdapter } from "@/lib/storage/storage-adapter";
 import {
   assertUploadContentMatchesType,
@@ -20,18 +21,20 @@ import {
 // overlapping swaps queue and each one replaces (and later deletes) the file the previous one saved; reading the old
 // URL outside the lock let two uploads see the same one and orphan the other's file.
 async function swapImage(userId: string, nextUrl: string | null): Promise<QueuedFileDeletion[]> {
-  return db.transaction(async (transaction) => {
-    const [row] = await transaction
-      .select({ image: users.image })
-      .from(users)
-      .where(eq(users.id, userId))
-      .limit(1)
-      .for("update");
-    await transaction.update(users).set({ image: nextUrl }).where(eq(users.id, userId));
-    const previousUrl = row?.image ?? null;
-    if (!previousUrl || previousUrl === nextUrl) return [];
-    return queueFileDeletions(transaction, [previousUrl]);
-  });
+  return db.transaction((transaction) =>
+    guardTransactionDeadline(transaction, async () => {
+      const [row] = await transaction
+        .select({ image: users.image })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1)
+        .for("update");
+      await transaction.update(users).set({ image: nextUrl }).where(eq(users.id, userId));
+      const previousUrl = row?.image ?? null;
+      if (!previousUrl || previousUrl === nextUrl) return [];
+      return queueFileDeletions(transaction, [previousUrl]);
+    })
+  );
 }
 
 /**

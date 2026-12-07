@@ -3,7 +3,7 @@ title: "Add a user through the API"
 type: "feature"
 ticket: "6"
 created: "2026-12-05"
-status: "built"
+status: done
 baseline_revision: "dd1e749719d5aa96da0c910d4b7a4c2524a50a25"
 route: "full"
 route_source: "auto"

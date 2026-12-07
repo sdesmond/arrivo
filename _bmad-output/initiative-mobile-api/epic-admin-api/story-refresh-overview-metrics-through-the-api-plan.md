@@ -3,7 +3,7 @@ title: "Refresh overview metrics through the API"
 type: "feature"
 ticket: "1"
 created: "2026-12-04"
-status: "built"
+status: done
 baseline_revision: "18db559f538339058111f20ea128d022aaa6f355"
 route: "full"
 route_source: "auto"

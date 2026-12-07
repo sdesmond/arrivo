@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => {
     where: updateWhere,
   }));
   const update = vi.fn(() => ({ set: updateSet }));
+  const execute = vi.fn();
   const tx = {
+    execute,
     select: () => ({ from: () => ({ where: () => ({ limit: () => ({ for: selectForUpdate }) }) }) }),
     update,
   };
@@ -17,6 +19,7 @@ const mocks = vi.hoisted(() => {
     updateWhere,
     updateSet,
     update,
+    execute,
     tx,
     transaction: vi.fn(async (callback: (transaction: typeof tx) => Promise<unknown>) => callback(tx)),
     put: vi.fn(),
@@ -30,7 +33,7 @@ const mocks = vi.hoisted(() => {
 
 vi.mock("@/db", () => ({ db: { transaction: mocks.transaction } }));
 vi.mock("@/db/schema", () => ({ users: { id: "users.id", image: "users.image" } }));
-vi.mock("drizzle-orm", () => ({ eq: vi.fn((_column: unknown, value: unknown) => ["eq", value]) }));
+vi.mock("drizzle-orm", () => ({ eq: vi.fn((_column: unknown, value: unknown) => ["eq", value]), sql: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/storage/storage-adapter", () => ({ getStorageAdapter: () => ({ put: mocks.put }) }));
 vi.mock("@/lib/file-cleanup", () => ({
@@ -45,6 +48,8 @@ vi.mock("@/lib/avatar-image", async () => {
 
 import { AvatarImageError } from "@/lib/avatar-image";
 import { RateLimitError, RATE_LIMITS, resetRateLimits } from "@/lib/rate-limit";
+import { runWithRequestDeadline } from "@/lib/request-deadline";
+import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
 import { UploadInvalidError, UploadTooLargeError } from "@/lib/upload-policy";
 import { removeAvatar, uploadAvatar } from "./profile-avatar";
 
@@ -235,5 +240,29 @@ describe("removeAvatar", () => {
 
   it("rejects a non-empty body", async () => {
     await expect(removeAvatar(actor, { extra: 1 })).rejects.toThrow();
+  });
+});
+
+describe("request deadline", () => {
+  it("writes nothing and discards the new file when an upload's deadline has passed", async () => {
+    await expect(runWithRequestDeadline(0, () => uploadAvatar(actor, {}, pngFile()))).rejects.toBeInstanceOf(
+      RequestDeadlineError
+    );
+
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.discard).toHaveBeenCalledWith(NEW_URL);
+  });
+
+  it("keeps the old file when a removal's deadline has passed", async () => {
+    await expect(runWithRequestDeadline(0, () => removeAvatar(actor, {}))).rejects.toBeInstanceOf(RequestDeadlineError);
+
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.remove).not.toHaveBeenCalled();
+  });
+
+  it("caps the swap's statements when there is time left", async () => {
+    await runWithRequestDeadline(60_000, () => removeAvatar(actor, {}));
+
+    expect(mocks.execute.mock.invocationCallOrder[0]).toBeLessThan(mocks.selectForUpdate.mock.invocationCallOrder[0]);
   });
 });

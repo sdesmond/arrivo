@@ -3,7 +3,7 @@ title: "Change a user's role and MFA requirement through the API"
 type: "feature"
 ticket: "7"
 created: "2026-12-05"
-status: "built"
+status: done
 baseline_revision: "e44ba736ac7c04bcd498e5d61d099f8f90bd7f5a"
 route: "full"
 route_source: "auto"

@@ -3,7 +3,7 @@ title: "Verify administration end to end"
 type: "feature"
 ticket: "10"
 created: "2026-12-06"
-status: "built"
+status: done
 baseline_revision: "d450eac802351c2d8b389c4aa8f920ae90a07bd2"
 route: "full"
 route_source: "auto"

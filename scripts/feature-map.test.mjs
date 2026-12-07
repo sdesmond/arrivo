@@ -161,6 +161,15 @@ describe("feature-map consistency", async () => {
     expect(tagsFor("src/lib/services/packing-templates.ts")).toContain("@feat:save-trip-as-template");
   });
 
+  it("runs the admin API scenarios when the admin deletion modules change", () => {
+    for (const path of ["src/lib/account-deletion-admin.ts", "src/lib/account-deletion-core.ts"]) {
+      const tags = FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map(
+        (feature) => feature.tag
+      );
+      expect(tags).toContain("@feat:api-admin");
+    }
+  });
+
   it("every feature file carries its own @feat:<stem> tag", () => {
     const untagged = featureStems.filter(
       (stem) => !readFileSync(join(FEATURES_DIR, `${stem}.feature`), "utf8").includes(`@feat:${stem}`)

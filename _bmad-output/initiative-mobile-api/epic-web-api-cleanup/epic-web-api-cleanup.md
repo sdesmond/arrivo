@@ -26,7 +26,7 @@ Production web mutations and client reads use /api/v1 except the explicit eight-
 
 ## Boundaries
 
-Remove emptied action modules, restrict use-server to the temporary auth boundary, update AGENTS API conventions, enforce v1 route feature-map coverage, and retire non-auth server-action waits. R7 ownership covers tests and feature-map registration for this epic's own changes; the pilot owns shared API test infrastructure and cleanup owns final enforcement. No native phone UI.
+Remove emptied action modules, restrict use-server to the temporary auth boundary, update AGENTS API conventions, enforce v1 route feature-map coverage, and retire non-auth server-action waits. Also move the client reads `GET /api/users/me/app-role` and `GET /api/admin/update-status` to /api/v1. R7 ownership covers tests and feature-map registration for this epic's own changes; the pilot owns shared API test infrastructure and cleanup owns final enforcement. No native phone UI.
 
 ## References
 
@@ -41,3 +41,4 @@ Remove emptied action modules, restrict use-server to the temporary auth boundar
 - Story inheritance: Every new story entry and story file in this epic must explicitly carry this branch workflow; retain it when pulling, refining, or handing off a story.
 
 - Inception: Story breakdown and exact test intent are completed when this epic is selected.
+- Decision (2026-12-06): This epic migrates `GET /api/users/me/app-role` (`account-menu.tsx`) and `GET /api/admin/update-status` (`update-notice.tsx`) to /api/v1. Epic 11 left them out as non-server-actions, but they are client reads, which Done when 1 covers. Inception gives them a story entry.
