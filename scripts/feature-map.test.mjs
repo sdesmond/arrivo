@@ -10,7 +10,6 @@ describe("feature-map consistency", async () => {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
   const FEATURES_DIR = join(ROOT, "tests", "e2e", "features");
   const ARRIVO_DIR = join(ROOT, "src", "components", "arrivo");
-  const APP_DIR = join(ROOT, "src", "app", "(app)");
 
   const { matchesAnyGlob, mapChangedFilesToTags } = await import("./affected-e2e.mjs");
   const { FEATURE_MAP, SHARED_GLOBS, IGNORE_GLOBS } = await import("../tests/e2e/feature-map.mjs");
@@ -220,19 +219,52 @@ describe("feature-map consistency", async () => {
     ).toEqual([]);
   });
 
-  // Unmapped runtime source now runs NO E2E (not the full suite), so server actions — the runtime
-  // files most likely to be added unmapped — must be classified. Every `(-)actions.ts` under the app
-  // routes must match a feature glob or SHARED_GLOBS.
-  it("no app server action is unmapped — each matches a feature glob or SHARED_GLOBS", () => {
-    const orphans = readdirSync(APP_DIR, { recursive: true })
-      .map((name) => String(name).replace(/\\/g, "/"))
-      .filter((name) => /actions\.ts$/.test(name) && !/\.test\.ts$/.test(name))
-      .map((name) => `src/app/(app)/${name}`)
-      .filter((path) => !matchesAnyGlob(path, mappedOrSharedGlobs));
+  // The app talks to the server through `/api/v1`. Every v1 route needs a feature of its own (shared or ignored is not
+  // enough), and the routes outside v1 are a closed list.
+  const NON_V1_ROUTES = [
+    "src/app/api/auth/[...nextauth]/route.ts",
+    "src/app/api/health/route.ts",
+    "src/app/api/storage/[...path]/route.ts",
+    "src/app/api/trips/[tripId]/events/route.ts",
+    "src/app/api/users/me/events/route.ts",
+  ];
+
+  function checkRoutes(routePaths) {
+    const isV1 = (path) => path.startsWith("src/app/api/v1/");
+    return {
+      unmappedV1: routePaths.filter((path) => isV1(path) && !matchesAnyGlob(path, featureGlobs)),
+      unlistedNonV1: routePaths.filter((path) => !isV1(path) && !NON_V1_ROUTES.includes(path)),
+    };
+  }
+
+  const apiRoutes = readdirSync(join(ROOT, "src", "app", "api"), { recursive: true })
+    .map((name) => `src/app/api/${String(name).replace(/\\/g, "/")}`)
+    .filter((path) => /\/route\.(js|jsx|ts|tsx)$/.test(path));
+
+  it("every v1 route matches a feature glob", () => {
+    expect(apiRoutes.filter((path) => path.startsWith("src/app/api/v1/")).length).toBeGreaterThan(50);
+    const { unmappedV1 } = checkRoutes(apiRoutes);
     expect(
-      orphans,
-      `Unmapped app server actions — add each to a feature entry or SHARED_GLOBS in tests/e2e/feature-map.mjs: ${orphans.join(", ")}`
+      unmappedV1,
+      `Unregistered v1 routes — add each to a FEATURE_MAP entry in tests/e2e/feature-map.mjs: ${unmappedV1.join(", ")}`
     ).toEqual([]);
+  });
+
+  it("has no API route outside v1 beyond the fixed list", () => {
+    const { unlistedNonV1 } = checkRoutes(apiRoutes);
+    expect(unlistedNonV1, `New routes belong under src/app/api/v1: ${unlistedNonV1.join(", ")}`).toEqual([]);
+    expect(apiRoutes, "A listed non-v1 route is gone — remove it from NON_V1_ROUTES").toEqual(
+      expect.arrayContaining(NON_V1_ROUTES)
+    );
+  });
+
+  it("reports a v1 route no feature maps, and a new route outside v1", () => {
+    const unregistered = "src/app/api/v1/not-registered/route.ts";
+    const legacy = "src/app/api/admin/update-notice/route.ts";
+    expect(checkRoutes([unregistered, legacy, "src/app/api/v1/meta/route.ts", ...NON_V1_ROUTES])).toEqual({
+      unmappedV1: [unregistered],
+      unlistedNonV1: [legacy],
+    });
   });
 
   // `src/lib/**` and `src/app/api/**` used to be blanket full-suite globs. Now each file is
