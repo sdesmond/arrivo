@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { users } from "@/db/schema";
-import { AdminDeletionFailure, UserRole } from "@/data/types";
+import { AdminDeletionFailure, CollaboratorRole, UserRole } from "@/data/types";
 import type {
   ActivityIdentity,
   AdminDeletionOutcome,
@@ -16,29 +16,44 @@ import {
 } from "@/lib/account-lifecycle-locks";
 import {
   compareText,
-  pickSuccessor,
   removeAccount,
   selectMembers,
   selectOwnedTrips,
-  UUID_PATTERN,
   type AccountDeletionDatabase,
   type AccountRemoval,
   type OwnedTrip,
+  type TripMember,
 } from "@/lib/account-deletion-core";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
-import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/server-action-locks";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/row-locks";
+import type { DbTransaction } from "@/lib/row-locks";
+import { isRetryableTransactionError } from "@/lib/sql-state";
+import { isUuid } from "@/lib/validation-limits";
 
 const MAX_LOCK_ATTEMPTS = 3;
+const SUCCESSOR_TIER: Record<string, number> = { [CollaboratorRole.Manager]: 0, [CollaboratorRole.Editor]: 1 };
 
-function retryable(error: unknown): boolean {
-  let current = error;
-  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth++) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
-    if (code === "40P01" || code === "40001") return true;
-    current = cause;
-  }
-  return false;
+/**
+ * The account that inherits a trip when its owner is deleted by an admin: only remaining account-backed managers and
+ * editors qualify, managers first, then earliest added, then lowest user ID. Null means nobody can, so the trip goes.
+ */
+export function pickSuccessor(
+  members: readonly Pick<TripMember, "userId" | "role" | "addedAt">[],
+  departingUserId: string
+): string | null {
+  const eligible = members.flatMap((member) =>
+    member.userId && member.userId !== departingUserId && member.role in SUCCESSOR_TIER
+      ? [{ userId: member.userId, tier: SUCCESSOR_TIER[member.role], addedAt: member.addedAt?.getTime() ?? Infinity }]
+      : []
+  );
+  eligible.sort((left, right) =>
+    left.tier !== right.tier
+      ? left.tier - right.tier
+      : left.addedAt !== right.addedAt
+        ? left.addedAt - right.addedAt
+        : compareText(left.userId, right.userId)
+  );
+  return eligible[0]?.userId ?? null;
 }
 
 interface TripOutcome {
@@ -198,10 +213,10 @@ async function runAdminDeletion(
   targetUserId: string,
   fingerprint: string | undefined
 ): Promise<AdminDeletionRun> {
-  if (!UUID_PATTERN.test(actor.id) || actor.sessionVersion === undefined) {
+  if (!isUuid(actor.id) || actor.sessionVersion === undefined) {
     return { ok: false, reason: AdminDeletionFailure.Forbidden };
   }
-  if (!UUID_PATTERN.test(targetUserId)) return { ok: false, reason: AdminDeletionFailure.Changed };
+  if (!isUuid(targetUserId)) return { ok: false, reason: AdminDeletionFailure.Changed };
   const actorId = actor.id.toLowerCase();
   const actorSessionVersion = actor.sessionVersion;
   const targetId = targetUserId.toLowerCase();
@@ -225,7 +240,7 @@ async function runAdminDeletion(
     }
     return { ok: false, reason: AdminDeletionFailure.Retry };
   } catch (error) {
-    if (retryable(error)) return { ok: false, reason: AdminDeletionFailure.Retry };
+    if (isRetryableTransactionError(error)) return { ok: false, reason: AdminDeletionFailure.Retry };
     throw error;
   }
 }

@@ -4,7 +4,7 @@ import { documents, events, expenses } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import type { Actor, IdempotentRequest, TripEvent } from "@/data/types";
 import { dbEventToType } from "@/lib/db-mappers";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, readDayTripId, runTripWrite, type ReadExecutor } from "./trip-write";
 import { lockClientIds } from "./client-ids";

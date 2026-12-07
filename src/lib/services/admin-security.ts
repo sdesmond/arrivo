@@ -1,5 +1,4 @@
 import "server-only";
-import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import type { Actor, PasswordPolicy } from "@/data/types";
 import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
@@ -7,6 +6,7 @@ import { saveMfaPolicy } from "@/lib/mfa-policy";
 import { readPasswordPolicyForAdmin, savePasswordPolicy } from "@/lib/password-policy-store";
 import { RequestDeadlineError } from "./request-deadline-error";
 import { ValidationFailedError } from "./validation-failed-error";
+import { revalidateSafely } from "@/lib/services/revalidate-safely";
 
 const SECURITY_PATH = "/admin/security";
 
@@ -28,15 +28,6 @@ function mfaPolicyUnavailable(): ApiError {
 
 function staleFailure(message: string): ApiError {
   return new ApiError({ status: 409, code: "conflict", message, stale: true });
-}
-
-/** A revalidation failure never turns a committed save into a claimed failure; the next request reads the new value. */
-function revalidateAfterSave(paths: string[]): void {
-  try {
-    for (const path of paths) revalidatePath(path);
-  } catch {
-    /* The committed policy stays authoritative. */
-  }
 }
 
 /** The saved password rules as the store sees them now. Only a finished admin may read them. */
@@ -80,7 +71,7 @@ export async function savePasswordPolicyAsAdmin(
     case "invalid":
       throw new ValidationFailedError(result.error, result.field ? { [result.field]: [result.error] } : undefined);
     case "ok":
-      revalidateAfterSave([SECURITY_PATH]);
+      revalidateSafely([SECURITY_PATH]);
       return result.policy;
   }
 }
@@ -122,7 +113,7 @@ export async function saveMfaPolicyAsAdmin(
         message: "Set DATA_ENCRYPTION_KEY on the server before requiring two-factor authentication.",
       });
     case "ok":
-      revalidateAfterSave([SECURITY_PATH, "/admin/users", "/profile"]);
+      revalidateSafely([SECURITY_PATH, "/admin/users", "/profile"]);
       return { required: result.required };
   }
 }

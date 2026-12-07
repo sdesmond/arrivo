@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PasswordPolicy } from "@/data/types";
 
 const mocks = vi.hoisted(() => ({
@@ -25,6 +25,7 @@ import { readPasswordPolicyAsAdmin, saveMfaPolicyAsAdmin, savePasswordPolicyAsAd
 const actor = { userId: "admin-1", sessionVersion: 3 };
 const policy: PasswordPolicy = { minLength: 12, maxLength: 128, minUppercase: 1, minNumbers: 1, minSpecial: 0 };
 
+afterEach(() => vi.restoreAllMocks());
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.revalidatePath.mockReset();
@@ -75,12 +76,14 @@ describe("savePasswordPolicyAsAdmin", () => {
     expect(mocks.revalidatePath).toHaveBeenCalledExactlyOnceWith("/admin/security");
   });
 
-  it("keeps a committed save when revalidation fails", async () => {
+  it("keeps a committed save when revalidation fails, and warns", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     mocks.savePasswordPolicy.mockResolvedValue({ status: "ok", policy });
     mocks.revalidatePath.mockImplementation(() => {
       throw new Error("cache");
     });
     await expect(savePasswordPolicyAsAdmin(actor, { policy, expected: policy })).resolves.toEqual(policy);
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it("maps forbidden to the admin 403", async () => {
@@ -161,7 +164,8 @@ describe("saveMfaPolicyAsAdmin", () => {
     );
   });
 
-  it("keeps a committed save when revalidation fails", async () => {
+  it("keeps a committed save when revalidation fails, and warns", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     mocks.saveMfaPolicy.mockResolvedValue({ status: "ok", required: true });
     mocks.revalidatePath.mockImplementation(() => {
       throw new Error("cache");
@@ -169,6 +173,7 @@ describe("saveMfaPolicyAsAdmin", () => {
     await expect(saveMfaPolicyAsAdmin(actor, { required: true, expected: false })).resolves.toEqual({
       required: true,
     });
+    expect(warn).toHaveBeenCalledOnce();
   });
 
   it("maps forbidden to the admin 403", async () => {

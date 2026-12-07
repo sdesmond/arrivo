@@ -6,7 +6,7 @@ import type { PasswordPolicy } from "@/data/types";
 import { ApiError, LockedOutError } from "@/lib/api/errors";
 import { checkThrottle, clearFailures, lockoutMessage, reserveAttempt, type ThrottleTarget } from "@/lib/auth-throttle";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 /** One transaction that commits only before the request deadline, so a late commit can't outrun the client's timeout. */
 export function guarded<Result>(work: (transaction: DbTransaction) => Promise<Result>): Promise<Result> {

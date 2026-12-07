@@ -16,7 +16,7 @@ import { deriveGraphicCover } from "@/lib/utils";
 import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, runTripWrite } from "./trip-write";
 import { ValidationFailedError } from "./validation-failed-error";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 /** Queues the replaced cover for removal when it is this trip's own stored file; any other cover is never ours to delete. */
 async function queueReplacedCover(

@@ -21,7 +21,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/db", () => ({ db: mocks }));
 vi.mock("@/lib/mock-date", () => ({ getNow: () => mocks.now }));
-vi.mock("@/lib/server-action-locks", () => ({
+vi.mock("@/lib/row-locks", () => ({
   lockTripForUpdate: mocks.lockTripForUpdate,
   TRIP_NOT_FOUND_MESSAGE: "Trip not found.",
 }));

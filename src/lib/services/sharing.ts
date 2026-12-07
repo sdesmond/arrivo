@@ -43,7 +43,7 @@ import { getNow } from "@/lib/mock-date";
 import { isUuid } from "@/lib/validation-limits";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { recordTripInvitation } from "@/lib/trip-activity";
-import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/server-action-locks";
+import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE } from "@/lib/row-locks";
 import { publishTripEvent, publishUserEvent, removeTripSubscribersForUser } from "@/lib/trip-events";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";

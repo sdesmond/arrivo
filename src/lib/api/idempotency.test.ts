@@ -15,7 +15,7 @@ import {
   withIdempotency,
 } from "./idempotency";
 import { IDEMPOTENCY_RETENTION_MS } from "@/lib/idempotency-retention";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { ConflictError } from "@/lib/services/conflict-error";
 
 const actor = { userId: "user" };

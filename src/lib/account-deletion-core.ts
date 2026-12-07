@@ -5,7 +5,7 @@ import { CollaboratorRole, InvitationStatus } from "@/data/types";
 import type { DeletedAccountSummary } from "@/data/types";
 import { DELETION_RECORD_NAMESPACE } from "@/lib/services/deletion-records";
 import { recordTripCascade, selectTripCascade, type TripCascade } from "@/lib/services/trip-cascade";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 // What own-account and admin deletion share, kept apart from both so neither module imports the other.
 
@@ -129,33 +129,6 @@ export async function removeAccount(
   };
 }
 
-const SUCCESSOR_TIER: Record<string, number> = { [CollaboratorRole.Manager]: 0, [CollaboratorRole.Editor]: 1 };
-
 export function compareText(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
 }
-
-/**
- * The account that inherits a trip when its owner is deleted by an admin: only remaining account-backed managers and
- * editors qualify, managers first, then earliest added, then lowest user ID. Null means nobody can, so the trip goes.
- */
-export function pickSuccessor(
-  members: readonly Pick<TripMember, "userId" | "role" | "addedAt">[],
-  departingUserId: string
-): string | null {
-  const eligible = members.flatMap((member) =>
-    member.userId && member.userId !== departingUserId && member.role in SUCCESSOR_TIER
-      ? [{ userId: member.userId, tier: SUCCESSOR_TIER[member.role], addedAt: member.addedAt?.getTime() ?? Infinity }]
-      : []
-  );
-  eligible.sort((left, right) =>
-    left.tier !== right.tier
-      ? left.tier - right.tier
-      : left.addedAt !== right.addedAt
-        ? left.addedAt - right.addedAt
-        : compareText(left.userId, right.userId)
-  );
-  return eligible[0]?.userId ?? null;
-}
-
-export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

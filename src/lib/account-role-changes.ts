@@ -8,12 +8,10 @@ import {
   lockAppAndUsersForUpdate,
 } from "@/lib/account-lifecycle-locks";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
+import { isRetryableTransactionError } from "@/lib/sql-state";
+import { isUuid } from "@/lib/validation-limits";
 
 export type RoleChangeDatabase = Pick<typeof db, "transaction">;
-
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RETRYABLE_SQLSTATES = new Set(["40P01", "40001"]);
-const MAX_CAUSE_DEPTH = 5;
 
 interface AccountRow {
   id: string;
@@ -24,16 +22,6 @@ interface AccountRow {
 }
 
 const fail = (reason: RoleChangeFailure): ChangeUserRoleOutcome => ({ ok: false, reason });
-
-function isRetryable(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth++) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
-    if (typeof code === "string" && RETRYABLE_SQLSTATES.has(code)) return true;
-    current = cause;
-  }
-  return false;
-}
 
 // Request-independent: the caller authenticates and passes the actor ID. Success carries both usernames as read
 // under the lock so the caller can record an event after commit. Authority and the actor's session version are
@@ -46,9 +34,9 @@ export async function changeUserRole(
 ): Promise<ChangeUserRoleOutcome> {
   const { role } = input;
   if (!Object.values(UserRole).includes(role)) return fail(RoleChangeFailure.InvalidRole);
-  if (!UUID_PATTERN.test(caller.id)) return fail(RoleChangeFailure.Forbidden);
+  if (!isUuid(caller.id)) return fail(RoleChangeFailure.Forbidden);
   const actorId = caller.id.toLowerCase();
-  const targetIsValidId = UUID_PATTERN.test(input.targetUserId);
+  const targetIsValidId = isUuid(input.targetUserId);
   const targetId = input.targetUserId.toLowerCase();
 
   try {
@@ -102,7 +90,7 @@ export async function changeUserRole(
       })
     );
   } catch (error) {
-    if (isRetryable(error)) return fail(RoleChangeFailure.Retry);
+    if (isRetryableTransactionError(error)) return fail(RoleChangeFailure.Retry);
     throw error;
   }
 }

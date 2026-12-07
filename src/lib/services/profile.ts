@@ -11,7 +11,7 @@ import { isUniqueViolation } from "@/lib/error-utils";
 import { encryptOptionalField, isFieldEncryptionConfigured } from "@/lib/field-encryption";
 import { getUserById } from "@/lib/queries";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
-import { lockUserForUpdate } from "@/lib/server-action-locks";
+import { lockUserForUpdate } from "@/lib/row-locks";
 import { normalizeUsername } from "@/lib/username";
 import { ConflictError } from "./conflict-error";
 import { TripNotFoundError } from "./trip-access";

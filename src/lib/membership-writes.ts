@@ -6,7 +6,7 @@ import type { ContributorChange, InviteContributorResult } from "@/data/types";
 import { isUniqueViolation } from "@/lib/error-utils";
 import { applyInvitationResend } from "@/lib/invitation-resend";
 import { lockUsersThenTripForUpdate } from "@/lib/account-lifecycle-locks";
-import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE, type DbTransaction } from "@/lib/server-action-locks";
+import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE, type DbTransaction } from "@/lib/row-locks";
 
 export type MembershipDatabase = Pick<typeof db, "transaction">;
 

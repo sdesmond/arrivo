@@ -15,8 +15,9 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import type { AdminDeletionPreview } from "@/data/types";
-import { authRedirectPath, sessionEndedPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { sessionEndedPath } from "@/lib/api/auth-redirect";
+import { api } from "@/lib/api/client";
 import { deleteAdminAccount, previewAdminDeletion } from "@/lib/api/contract/admin";
 
 interface DeleteAccountDialogProps {
@@ -42,15 +43,16 @@ const CHANGED_MESSAGE = "Account changed. Users has been refreshed.";
 
 /** The message for a refusal that says the list is out of date, or undefined for any other failure. */
 function refreshMessage(error: unknown): string | undefined {
-  if (!(error instanceof ApiClientError)) return undefined;
-  if (error.status === 403 && error.code === "forbidden") return FORBIDDEN_MESSAGE;
-  if (error.status === 409 && error.code === "conflict") return error.stale ? CHANGED_MESSAGE : LAST_ADMIN_MESSAGE;
-  return undefined;
+  const { kind } = adminFailure(error);
+  if (kind === "forbidden") return FORBIDDEN_MESSAGE;
+  if (kind === "stale") return CHANGED_MESSAGE;
+  return kind === "conflict" ? LAST_ADMIN_MESSAGE : undefined;
 }
 
 /** A response that never arrived says nothing about whether the deletion committed. */
 function isLost(error: unknown): boolean {
-  return !(error instanceof ApiClientError) || error.status === 0;
+  const failure = adminFailure(error);
+  return failure.kind === "unexpected" || failure.error.status === 0;
 }
 
 function pluralTrips(count: number): string {
@@ -115,9 +117,9 @@ export function DeleteAccountDialog({
       nextPreview = await api(previewAdminDeletion, { params: { id: userId }, body: {} });
     } catch (error) {
       if (current !== requestId.current) return;
-      const signInPath = authRedirectPath(error);
-      if (signInPath) {
-        router.push(signInPath);
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
         return;
       }
       const message = refreshMessage(error);
@@ -142,8 +144,8 @@ export function DeleteAccountDialog({
     try {
       showReview(await api(previewAdminDeletion, { params: { id: userId }, body: {} }), true);
     } catch (error) {
-      const signInPath = authRedirectPath(error);
-      if (signInPath) router.push(signInPath);
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") router.push(failure.path);
       else closeAndRefresh(CHANGED_MESSAGE);
     }
   }
@@ -175,12 +177,12 @@ export function DeleteAccountDialog({
           setOpen(false);
           return;
         }
-        const signInPath = authRedirectPath(error);
-        if (signInPath) {
-          router.push(signInPath);
+        const failure = adminFailure(error);
+        if (failure.kind === "signed-out") {
+          router.push(failure.path);
           return;
         }
-        if (error instanceof ApiClientError && error.status === 409 && error.stale) {
+        if (failure.kind === "stale") {
           await reviewChangedOutcome();
           return;
         }

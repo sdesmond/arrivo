@@ -47,8 +47,8 @@ vi.mock("@/lib/membership-writes", async (original) => ({
   deleteOwnMembership: mocks.deleteOwn,
 }));
 vi.mock("@/lib/invitation-resend", () => ({ applyInvitationResend: mocks.resend }));
-vi.mock("@/lib/server-action-locks", async (original) => ({
-  ...(await original<typeof import("@/lib/server-action-locks")>()),
+vi.mock("@/lib/row-locks", async (original) => ({
+  ...(await original<typeof import("@/lib/row-locks")>()),
   lockTripForUpdate: mocks.tripLock,
 }));
 vi.mock("@/lib/trip-activity", () => ({ recordTripInvitation: mocks.activity }));
@@ -71,7 +71,7 @@ import {
 import { ConflictError } from "./conflict-error";
 import { ValidationFailedError } from "./validation-failed-error";
 import { ContributorChangeGuardError } from "@/lib/membership-writes";
-import { TRIP_NOT_FOUND_MESSAGE } from "@/lib/server-action-locks";
+import { TRIP_NOT_FOUND_MESSAGE } from "@/lib/row-locks";
 import { LiveSyncEventType } from "@/data/types";
 import { TripForbiddenError, TripNotFoundError } from "./trip-access";
 import { fingerprintRequest } from "@/lib/api/idempotency";

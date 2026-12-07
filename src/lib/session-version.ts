@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { trustedDevices, users } from "@/db/schema";
 import type { SessionState } from "./session-policy";
-import type { DbTransaction } from "./server-action-locks";
+import type { DbTransaction } from "./row-locks";
 
 /** Lock the account and reject a session that was revoked after requireUser(). */
 export async function lockCurrentSecurityVersion(

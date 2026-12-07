@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock("@/lib/request-deadline", () => ({ guardTransactionDeadline: mocks.guardTransactionDeadline }));
 vi.mock("@/db", () => ({ db: { transaction: mocks.transaction } }));
-vi.mock("@/lib/server-action-locks", () => ({
+vi.mock("@/lib/row-locks", () => ({
   lockTripForUpdate: mocks.lockTripForUpdate,
   TRIP_NOT_FOUND_MESSAGE: "Trip not found.",
 }));
@@ -17,7 +17,7 @@ vi.mock("./trip-write-effects", () => ({ afterTripWrite: mocks.afterTripWrite })
 vi.mock("@/lib/api/idempotency", () => ({ withIdempotency: mocks.withIdempotency }));
 
 import { days } from "@/db/schema";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { TripNotFoundError } from "./trip-access";
 import { lockTrip, readDayTripId, runTripWrite, type ReadExecutor } from "./trip-write";
 

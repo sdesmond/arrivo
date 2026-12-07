@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { Tooltip, TooltipTrigger, TooltipContent } from "@/components/ui/tooltip";
 import { Switch } from "@/components/ui/switch";
 import type { MfaPolicySaveResult } from "@/data/types";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
 import { saveMfaPolicy } from "@/lib/api/contract/admin";
 
 interface MfaRequirementControlProps {
@@ -115,17 +115,17 @@ export async function saveRequirement(
     const result = await request();
     return { status: "ok", required: result.required };
   } catch (error) {
-    if (!(error instanceof ApiClientError)) throw error;
+    const failure = adminFailure(error);
+    if (failure.kind === "unexpected") throw error;
     // A lost session or owed enrollment is not a policy refusal: send the admin where the app sends everyone.
-    const authPath = authRedirectPath(error);
-    if (authPath) {
-      signIn(authPath);
+    if (failure.kind === "signed-out") {
+      signIn(failure.path);
       return { status: "unavailable" };
     }
-    if (error.status === 403 && error.code === "forbidden") return { status: "forbidden" };
-    if (error.status === 409 && error.stale) return { status: "stale" };
-    if (error.status === 422) return { status: "invalid" };
-    if (error.code === "key_unavailable") return { status: "key-unavailable" };
+    if (failure.kind === "forbidden") return { status: "forbidden" };
+    if (failure.kind === "stale") return { status: "stale" };
+    if (failure.kind === "invalid") return { status: "invalid" };
+    if (failure.error.code === "key_unavailable") return { status: "key-unavailable" };
     return { status: "unavailable" };
   }
 }

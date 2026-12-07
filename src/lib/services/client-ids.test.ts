@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { lockClientIds } from "./client-ids";
 
 function statements(execute: ReturnType<typeof vi.fn>): string[] {

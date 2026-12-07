@@ -13,7 +13,7 @@ import {
 import { withIdempotency } from "@/lib/api/idempotency";
 import { dbLoyaltyToType, dbWishlistToType } from "@/lib/db-mappers";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
-import { lockUserForUpdate } from "@/lib/server-action-locks";
+import { lockUserForUpdate } from "@/lib/row-locks";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";
 import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";

@@ -18,7 +18,7 @@ vi.mock("@/db", () => ({ db: { transaction: mocks.transaction } }));
 vi.mock("@/lib/queries", () => ({ getUserById: vi.fn() }));
 vi.mock("@/lib/activity", () => ({ recordActivity: vi.fn() }));
 vi.mock("./client-ids", () => ({ lockClientIds: mocks.lockIds }));
-vi.mock("@/lib/server-action-locks", () => ({ lockUserForUpdate: mocks.lockUser }));
+vi.mock("@/lib/row-locks", () => ({ lockUserForUpdate: mocks.lockUser }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 
 import { addCompanion, deleteCompanion, updateCompanion } from "./companions";

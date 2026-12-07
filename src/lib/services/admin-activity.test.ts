@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   db: {},
@@ -34,6 +34,7 @@ const input = { days: 30 as const, expectedDays: 90 as const };
 const checkedAt = "2026-10-26T12:00:00.000Z";
 const cursor = encodeActivityCursor(new Date(checkedAt), "22222222-2222-4222-8222-222222222222");
 
+afterEach(() => vi.restoreAllMocks());
 beforeEach(() => vi.resetAllMocks());
 
 async function expectApiError(operation: Promise<unknown>, status: number, error: Record<string, unknown>) {
@@ -82,6 +83,7 @@ it("maps an unavailable retention read", async () => {
 
 it.each([true, false])("schedules maintenance on successful save when changed is %s", async (changed) => {
   const days = changed ? 30 : 90;
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
   mocks.save.mockResolvedValue({ status: "ok", days, changed, actor: identity });
   mocks.revalidate.mockImplementation(() => {
     throw new Error("cache");
@@ -90,6 +92,7 @@ it.each([true, false])("schedules maintenance on successful save when changed is
   expect(mocks.save).toHaveBeenCalledWith(mocks.db, { id: "admin", sessionVersion: 3 }, days, 90);
   expect(mocks.schedule).toHaveBeenCalledOnce();
   expect(mocks.revalidate).toHaveBeenCalledWith("/admin/activity");
+  expect(warn).toHaveBeenCalledOnce();
   if (changed) {
     expect(mocks.record).toHaveBeenCalledExactlyOnceWith({ type: "retention_changed", actor: identity });
     expect(mocks.record.mock.invocationCallOrder[0]).toBeGreaterThan(mocks.save.mock.invocationCallOrder[0]);

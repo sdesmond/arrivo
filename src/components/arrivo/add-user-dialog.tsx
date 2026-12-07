@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure, type AdminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
 import { addAdminUser, checkUsernameAvailability } from "@/lib/api/contract/admin";
 import { normalizeUsername, validateUsername } from "@/lib/username";
 import { Button } from "@/components/ui/button";
@@ -35,22 +35,20 @@ interface AddUserDialogProps {
 const GENERIC_MESSAGE = "Couldn't create the account. Try again.";
 
 /** Whether the refusal says the admin's view is out of date, so Users should be refreshed. */
-function refreshesUsers(error: unknown): boolean {
+function refreshesUsers(failure: AdminFailure): boolean {
+  if (failure.kind === "forbidden") return true;
   return (
-    error instanceof ApiClientError &&
-    ((error.status === 403 && error.code === "forbidden") ||
-      (error.status === 503 && (error.code === "app_unavailable" || error.code === "retry_later")))
+    failure.kind === "unavailable" && (failure.error.code === "app_unavailable" || failure.error.code === "retry_later")
   );
 }
 
 /** The field message for a definite refusal, or undefined when the outcome is unknown and the account must be checked. */
-function refusalMessage(error: unknown): string | undefined {
-  if (!(error instanceof ApiClientError)) return undefined;
-  if (error.status === 409 && error.code === "conflict") return "That username is already taken.";
-  if (error.status === 422 && error.code === "validation_failed")
-    return error.fields?.username?.[0] ?? "Enter a valid username.";
-  if (error.status === 503 && error.code === "origin_unavailable") return error.message;
-  return refreshesUsers(error) ? GENERIC_MESSAGE : undefined;
+function refusalMessage(failure: AdminFailure): string | undefined {
+  if (failure.kind === "conflict" || failure.kind === "stale") return "That username is already taken.";
+  if (failure.kind === "invalid" && failure.error.code === "validation_failed")
+    return failure.error.fields?.username?.[0] ?? "Enter a valid username.";
+  if (failure.kind === "unavailable" && failure.error.code === "origin_unavailable") return failure.error.message;
+  return refreshesUsers(failure) ? GENERIC_MESSAGE : undefined;
 }
 
 export function AddUserDialog({ triggerLabel = "Add User" }: AddUserDialogProps) {
@@ -87,9 +85,9 @@ export function AddUserDialog({ triggerLabel = "Add User" }: AddUserDialogProps)
     try {
       exists = !(await api(checkUsernameAvailability, { params: {}, body: { username: name } })).available;
     } catch (error) {
-      const signInPath = authRedirectPath(error);
-      if (signInPath) {
-        router.push(signInPath);
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
         return;
       }
       setPhase("uncertain");
@@ -112,12 +110,12 @@ export function AddUserDialog({ triggerLabel = "Add User" }: AddUserDialogProps)
       try {
         outcome = await api(addAdminUser, { params: {}, body: { username: name } });
       } catch (error) {
-        const signInPath = authRedirectPath(error);
-        if (signInPath) {
-          router.push(signInPath);
+        const failure = adminFailure(error);
+        if (failure.kind === "signed-out") {
+          router.push(failure.path);
           return;
         }
-        const message = refusalMessage(error);
+        const message = refusalMessage(failure);
         if (message === undefined) {
           // The response is unknown (lost, timed out or a server error): learn whether the account exists.
           await checkAccount(name);
@@ -125,7 +123,7 @@ export function AddUserDialog({ triggerLabel = "Add User" }: AddUserDialogProps)
         }
         setPhase("form");
         setErrorMessage(message);
-        if (refreshesUsers(error)) router.refresh();
+        if (refreshesUsers(failure)) router.refresh();
         return;
       }
       setPhase("form");

@@ -5,7 +5,7 @@ import { idempotencyKeys } from "@/db/schema";
 import type { Actor, IdempotentRequest } from "@/data/types";
 import { IDEMPOTENCY_RETENTION_MS } from "@/lib/idempotency-retention";
 import { getNow } from "@/lib/mock-date";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { isUuid } from "@/lib/validation-limits";
 import { ConflictError } from "@/lib/services/conflict-error";
 import { ApiError } from "./errors";

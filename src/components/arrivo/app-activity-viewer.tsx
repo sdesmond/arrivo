@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
 import { getActivity } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
 import type { ActivityPage, ActivityQuery } from "@/data/types";
@@ -74,10 +74,10 @@ export function AppActivityViewer({ initialQuery, initialPage }: AppActivityView
       window.history.replaceState(null, "", `${window.location.pathname}${toSearch(next)}`);
     } catch (error) {
       if (request !== latestRequest.current) return;
-      const signInPath = authRedirectPath(error);
-      if (signInPath) {
-        router.push(signInPath);
-      } else if (error instanceof ApiClientError && error.status === 403 && error.code === "forbidden") {
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
+      } else if (failure.kind === "forbidden") {
         setView({ kind: "forbidden" });
         window.history.replaceState(null, "", window.location.pathname);
       } else {

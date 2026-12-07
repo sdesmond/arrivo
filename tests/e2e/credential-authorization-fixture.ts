@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { CredentialAuthorizationDatabase } from "../../src/lib/credential-authorizations";
-import type { DbTransaction } from "../../src/lib/server-action-locks";
+import type { DbTransaction } from "../../src/lib/row-locks";
 import { createRoleServiceFixture, type RoleServiceFixture, type LockGate } from "./role-service-fixture";
 
 export interface CredentialAuthorizationFixture extends Omit<RoleServiceFixture, "database"> {

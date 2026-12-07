@@ -5,7 +5,7 @@ import { expenses, trips, users } from "@/db/schema";
 import { convertDual, recalculate, recalculateAll } from "@/lib/currency";
 import { dbExpenseToType } from "@/lib/db-mappers";
 import type { Actor, IdempotentRequest } from "@/data/types";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { recalculateExpenses as contract } from "@/lib/api/contract/expenses";
 import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, runTripWrite } from "./trip-write";

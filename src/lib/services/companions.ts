@@ -14,7 +14,7 @@ import { withIdempotency } from "@/lib/api/idempotency";
 import { dbCompanionToType } from "@/lib/db-mappers";
 import { encryptOptionalField, isEncryptedField } from "@/lib/field-encryption";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
-import { lockUserForUpdate, type DbTransaction } from "@/lib/server-action-locks";
+import { lockUserForUpdate, type DbTransaction } from "@/lib/row-locks";
 import { MAX_COMPANIONS } from "@/lib/validation-limits";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";

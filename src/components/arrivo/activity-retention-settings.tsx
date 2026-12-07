@@ -3,8 +3,8 @@
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ACTIVITY_RETENTION_DAYS, type ActivityRetentionDays, type ActivityRetentionReadResult } from "@/data/types";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
 import { getActivityRetention, putActivityRetention } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup } from "@/components/ui/select";
@@ -39,9 +39,9 @@ export function ActivityRetentionSettings({ initial }: ActivityRetentionSettings
       setInspection({ status: "ok", ...inspection });
       setSaved(inspection.days);
     } catch (error) {
-      const signInPath = authRedirectPath(error);
-      if (signInPath) {
-        router.push(signInPath);
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
         return;
       }
       setInspection({ status: "unavailable" });
@@ -59,16 +59,15 @@ export function ActivityRetentionSettings({ initial }: ActivityRetentionSettings
       // Inspection is no longer current for this policy; a save never proves deletion finished.
       setInspection({ status: "unavailable" });
     } catch (error) {
-      const signInPath = authRedirectPath(error);
-      if (signInPath) {
-        router.push(signInPath);
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
         return;
       }
-      const failure = error instanceof ApiClientError ? error : undefined;
       setError(
-        failure?.code === "conflict" && failure.stale
+        failure.kind === "stale"
           ? "Policy changed elsewhere. Review saved retention and confirm again."
-          : failure?.code === "forbidden"
+          : failure.kind === "forbidden"
             ? "Admin access is required to save retention."
             : "Could not save retention. Try again."
       );

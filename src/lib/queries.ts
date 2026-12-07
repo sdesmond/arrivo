@@ -24,7 +24,7 @@ import {
 } from "@/db/schema";
 import { eq, and, or, sql, inArray, asc, count, isNull, ne, getTableColumns } from "drizzle-orm";
 import { assertTripAccess } from "@/lib/auth-helpers";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { decryptOptionalField } from "@/lib/field-encryption";
 import { deriveLinkedEvents } from "@/lib/linked-events";
 import {

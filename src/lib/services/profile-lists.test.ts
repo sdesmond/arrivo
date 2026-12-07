@@ -20,7 +20,7 @@ vi.mock("@/lib/api/idempotency", () => ({ withIdempotency: mocks.idempotent }));
 vi.mock("@/lib/request-deadline", () => ({
   guardTransactionDeadline: (_transaction: unknown, work: () => Promise<unknown>) => work(),
 }));
-vi.mock("@/lib/server-action-locks", () => ({ lockUserForUpdate: mocks.lockUser }));
+vi.mock("@/lib/row-locks", () => ({ lockUserForUpdate: mocks.lockUser }));
 vi.mock("./client-ids", () => ({ lockClientIds: mocks.lockIds }));
 vi.mock("./deletion-records", () => ({
   recordDeletions: mocks.recordDeletions,

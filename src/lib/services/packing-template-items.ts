@@ -14,7 +14,7 @@ import {
 import { withIdempotency } from "@/lib/api/idempotency";
 import { dbTemplateItemToType } from "@/lib/db-mappers";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
-import { lockPackingTemplateForUpdate, type DbTransaction } from "@/lib/server-action-locks";
+import { lockPackingTemplateForUpdate, type DbTransaction } from "@/lib/row-locks";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";
 import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";

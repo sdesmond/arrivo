@@ -21,7 +21,7 @@ import { generateTotpSecret, totpUri, verifyTotp } from "@/lib/mfa";
 import { lockAppAndUsersForUpdate } from "@/lib/account-lifecycle-locks";
 import { readMfaPolicy } from "@/lib/mfa-policy";
 import { replaceRecoveryCodes, verifySecondFactor } from "@/lib/mfa-store";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { ConflictError } from "@/lib/services/conflict-error";
 import { lockCurrentSecurityVersion } from "@/lib/session-version";
 import {

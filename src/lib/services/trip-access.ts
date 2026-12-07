@@ -3,7 +3,7 @@ import { db } from "@/db";
 import { collaborators } from "@/db/schema";
 import { and, eq } from "drizzle-orm";
 import type { CollaboratorRole } from "@/data/types";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 import { isUuid } from "@/lib/validation-limits";
 export class TripNotFoundError extends Error {
   constructor() {

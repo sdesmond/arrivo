@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { authRedirectPath } from "@/lib/api/auth-redirect";
-import { api, ApiClientError } from "@/lib/api/client";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
 import { getSetupLinkTarget, issuePasswordReset } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,29 +53,21 @@ export function ResetPasswordDialog({ userId, username }: ResetPasswordDialogPro
     startTransition(async () => {
       try {
         setResult(await api(issuePasswordReset, { params: { id: userId }, body: {} }));
-      } catch (failure) {
-        const signInPath = authRedirectPath(failure);
-        if (signInPath) {
-          router.push(signInPath);
+      } catch (thrown) {
+        const failure = adminFailure(thrown);
+        if (failure.kind === "signed-out") {
+          router.push(failure.path);
           return;
         }
-        if (
-          failure instanceof ApiClientError &&
-          (failure.status === 409 || (failure.status === 403 && failure.code === "forbidden"))
-        ) {
+        if (failure.kind === "conflict" || failure.kind === "stale" || failure.kind === "forbidden") {
           setError(CHANGED_MESSAGE);
           setPhase("changed");
           router.refresh();
+        } else if (failure.kind === "unavailable" && failure.error.code === "origin_unavailable") {
+          setError(failure.error.message);
         } else if (
-          failure instanceof ApiClientError &&
-          failure.status === 503 &&
-          failure.code === "origin_unavailable"
-        ) {
-          setError(failure.message);
-        } else if (
-          failure instanceof ApiClientError &&
-          failure.status === 503 &&
-          (failure.code === "app_unavailable" || failure.code === "retry_later")
+          failure.kind === "unavailable" &&
+          (failure.error.code === "app_unavailable" || failure.error.code === "retry_later")
         ) {
           setError(CHANGED_MESSAGE);
         } else {
@@ -95,9 +87,9 @@ export function ResetPasswordDialog({ userId, username }: ResetPasswordDialogPro
             : "Account changed. Refresh Users."
         );
         router.refresh();
-      } catch (failure) {
-        const signInPath = authRedirectPath(failure);
-        if (signInPath) router.push(signInPath);
+      } catch (thrown) {
+        const failure = adminFailure(thrown);
+        if (failure.kind === "signed-out") router.push(failure.path);
         else setPhase("uncertain");
       }
     });

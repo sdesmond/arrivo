@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { invitations } from "@/db/schema";
 import type { CollaboratorRole } from "@/data/types";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 type InvitationExecutor = Pick<DbTransaction, "select" | "update">;
 

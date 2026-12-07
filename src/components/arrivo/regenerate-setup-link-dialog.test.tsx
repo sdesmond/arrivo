@@ -134,6 +134,10 @@ describe("RegenerateSetupLinkDialog", () => {
   });
   it.each([
     [refusal(409, "conflict"), "Account changed. Users has been refreshed; no further link can be generated here."],
+    [
+      new ApiClientError(409, "conflict", "Refused.", undefined, undefined, undefined, undefined, true),
+      "Account changed. Users has been refreshed; no further link can be generated here.",
+    ],
     [refusal(403, "forbidden"), "Admin access changed. Users has been refreshed."],
   ])("locks the dialog on the refusal %#, refreshes Users and notifies", async (error, message) => {
     generate.mockRejectedValue(error);

@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { appState, trips, users } from "@/db/schema";
 import { UserRole } from "@/data/types";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import type { DbTransaction } from "@/lib/row-locks";
 
 export interface LockedAccountScope {
   appLocked: boolean;
