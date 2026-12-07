@@ -123,4 +123,4 @@ The cycle test is scoped to the deletion modules it replaces a test for. A repo-
 - `npm run lint` -- expected: pass
 - `build-validator` -- expected: all checks pass; affected E2E is the full suite because `SHARED_GLOBS` changes
 
-**Build-validator result:** Lint, TypeScript, production build pass; coverage pass (9431 tests; lines 98.56%, functions 97.98%, branches 95.06%). Affected E2E (full suite): 1443 passed, 1 failed (account security "Removing the current browser", a flake logged since story 12.3); `@feat:api-account-security` then passed 27/27. No single clean run, so no validator pass marker recorded.
+**Build-validator result:** Lint, TypeScript, production build pass; coverage pass (9431 tests; lines 98.56%, functions 97.98%, branches 95.06%). Affected E2E (full suite): 1443 passed, 1 failed (account security "Removing the current browser", a flake logged since story 12.3); `@feat:api-account-security` then passed 27/27. No single clean run, so no validator pass marker recorded. The user then ran the full E2E suite with no failures.
