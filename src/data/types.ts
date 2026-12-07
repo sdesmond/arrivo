@@ -1160,7 +1160,7 @@ export interface WorldPin {
   label: string;
 }
 
-// ── Server Action input/patch shapes ─────────────────────────────────────────
+// ── Read-result and input/patch shapes ────────────────────────────────────────
 
 export interface TripListEntry {
   trip: Trip; // status computed at read time via getTripStatus(), not stored

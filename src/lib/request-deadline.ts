@@ -23,7 +23,7 @@ export function runWithRequestDeadline<Result>(budgetMs: number, callback: () =>
   return deadlines.run(performance.now() + budgetMs, callback);
 }
 
-/** Milliseconds left before the current request's deadline, or undefined outside an API request (server actions). */
+/** Milliseconds left before the current request's deadline, or undefined outside an API request. */
 export function remainingRequestMs(): number | undefined {
   const deadline = deadlines.getStore();
   return deadline === undefined ? undefined : deadline - performance.now();
