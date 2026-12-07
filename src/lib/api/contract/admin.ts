@@ -6,7 +6,14 @@ import {
   type ActivityRetentionDays,
   type ActivityRetentionInspection,
 } from "@/data/types";
-import type { AdminDeletionPreview, PasswordPolicy, SessionEnded, SetupLinkTargetState, UserRole } from "@/data/types";
+import type {
+  AdminDeletionPreview,
+  AvailableUpdate,
+  PasswordPolicy,
+  SessionEnded,
+  SetupLinkTargetState,
+  UserRole,
+} from "@/data/types";
 import type { Metric } from "@/lib/overview-metric";
 import { defineEndpoint } from "../endpoint";
 
@@ -195,4 +202,12 @@ export const putActivityRetention = defineEndpoint<{ days: ActivityRetentionDays
     days: z.literal(ACTIVITY_RETENTION_DAYS),
     expectedDays: z.literal(ACTIVITY_RETENTION_DAYS),
   }),
+});
+
+/** The newer release, if one is known; `update` is null when there is none. */
+export const getUpdateStatus = defineEndpoint<{ update: AvailableUpdate | null }>()({
+  method: "GET",
+  path: "/api/v1/admin/update-status",
+  params: z.object({}),
+  body: z.strictObject({}),
 });

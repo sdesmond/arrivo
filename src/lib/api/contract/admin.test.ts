@@ -11,6 +11,7 @@ import {
   getOverviewMetric,
   getPasswordPolicy,
   getSetupLinkTarget,
+  getUpdateStatus,
   issuePasswordReset,
   regenerateSetupLink,
   OVERVIEW_METRICS,
@@ -197,5 +198,14 @@ describe("setup-link and password-reset endpoints", () => {
     expect(() => endpoint.body.parse({ extra: 1 })).toThrow();
     expect(endpoint.params.parse({ id })).toEqual({ id });
     expect(() => endpoint.params.parse({ id: "nope" })).toThrow();
+  });
+});
+
+describe("getUpdateStatus", () => {
+  it("is a GET on the update status path with empty strict inputs", () => {
+    expect(getUpdateStatus).toMatchObject({ method: "GET", path: "/api/v1/admin/update-status" });
+    expect(getUpdateStatus.params.parse({})).toEqual({});
+    expect(getUpdateStatus.body.parse({})).toEqual({});
+    expect(() => getUpdateStatus.body.parse({ extra: 1 })).toThrow();
   });
 });
