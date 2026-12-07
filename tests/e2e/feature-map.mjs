@@ -675,7 +675,8 @@ export const FEATURE_MAP = [
   ]),
   entry("update-notice", [
     "src/lib/update-check.ts",
-    "src/app/api/admin/update-status/route.ts",
+    "src/app/api/v1/admin/update-status/route.ts",
+    "src/lib/api/contract/admin.ts",
     "src/components/arrivo/update-notice.tsx",
   ]),
   entry("account-menu", [

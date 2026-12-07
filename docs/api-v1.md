@@ -1315,6 +1315,15 @@ The strict JSON body requires numeric `days` and `expectedDays`, each one of 30,
 
 Measures one Overview metric now and returns it. No query fields. `metric` is one of `version`, `database`, `storage`, `upload-bytes`, `users`, `admins`, `pending`, `trips`, `documents`, `failed-sign-ins` or `admin-actions`; any other value returns 404 `not_found`. The body is `{ "status": "ok", "value": ..., "checkedAt": "<ISO 8601>" }`, where `value` is a number, a string (`version`), `"Healthy"` (`database`, `storage`) or an array of recent admin actions (`admin-actions`). A measurement that fails is still a 200 with `{ "status": "unavailable", "checkedAt": "<ISO 8601>" }`, never an error and never a zero, so a client keeps the last value it had. `checkedAt` is the real clock at measurement. Nothing is stored and responses are never cached (`Cache-Control: no-store`).
 
+### GET /api/v1/admin/update-status
+
+**Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ update: { version, url } | null }`
+
+Returns the newer release the server knows of, with its release-notes `url`, or `update: null` when there is none, the check failed or update checks are off. No query fields. Responses are never cached (`Cache-Control: no-store`).
+
+- 401 `unauthenticated` for a signed-out caller.
+- 403 `forbidden` when the caller lacks or lost admin access.
+
 ### GET /api/v1/admin/users/availability
 
 **Auth** admin · **`Idempotency-Key`** no · **Success** `200` `{ available: boolean }`
