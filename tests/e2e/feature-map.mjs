@@ -44,6 +44,8 @@ const API_CORE = [
   "src/lib/services/conflict-error.ts",
   "src/lib/services/trip-write.ts",
   "src/lib/request-deadline.ts",
+  // The SQLSTATE walk behind the deadline and the replay lock timeout.
+  "src/lib/sql-state.ts",
   "src/lib/services/request-deadline-error.ts",
   "src/lib/services/client-ids.ts",
   "src/lib/db-mappers.ts",
@@ -278,6 +280,7 @@ export const FEATURE_MAP = [
     ]
   ),
   entry("mfa-policy", [
+    "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     ...CREDENTIALS,
@@ -387,6 +390,8 @@ export const FEATURE_MAP = [
     "tests/e2e/credential-authorization-fixture.ts",
   ]),
   entry("integrated-onboarding", [
+    "tests/e2e/server-action.ts",
+    "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/lib/sql-state.ts",
@@ -431,6 +436,7 @@ export const FEATURE_MAP = [
     "src/lib/activity-labels.ts",
   ]),
   entry("unfinished-account-deletion", [
+    "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/lib/sql-state.ts",
@@ -452,6 +458,7 @@ export const FEATURE_MAP = [
     "src/lib/activity-labels.ts",
   ]),
   entry("add-user-dialog", [
+    "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     // The dialog checks and adds through the admin API.
@@ -466,6 +473,7 @@ export const FEATURE_MAP = [
     "src/app/(app)/admin/users/page.tsx",
   ]),
   entry("account-setup", [
+    "tests/e2e/server-action.ts",
     "tests/e2e/onboarding-browser.ts",
     "src/lib/account-setup-session.ts",
     "src/lib/account-setup-completion.ts",
@@ -476,6 +484,8 @@ export const FEATURE_MAP = [
     ...CREDENTIALS,
   ]),
   entry("password-reset", [
+    "tests/e2e/server-action.ts",
+    "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/lib/sql-state.ts",
@@ -531,6 +541,7 @@ export const FEATURE_MAP = [
     "tests/e2e/credential-authorization-fixture.ts",
   ]),
   entry("activity-retention", [
+    "src/lib/sql-state.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/lib/api/contract/admin.ts",
@@ -559,6 +570,7 @@ export const FEATURE_MAP = [
     "tests/e2e/route-cache-retention-fixture.ts",
   ]),
   entry("request-deadline", [
+    "src/lib/sql-state.ts",
     "src/lib/request-deadline.ts",
     "src/lib/services/request-deadline-error.ts",
     // The deadline budgets derive from the client's request timeouts.
@@ -592,6 +604,7 @@ export const FEATURE_MAP = [
   entry(
     "api-admin",
     [
+      "tests/e2e/api-response.ts",
       "src/lib/services/revalidate-safely.ts",
       "src/lib/sql-state.ts",
       "src/lib/activity-queries.ts",
@@ -630,6 +643,7 @@ export const FEATURE_MAP = [
     ]
   ),
   entry("app-users", [
+    "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/components/arrivo/app-users-list.tsx",
@@ -643,6 +657,7 @@ export const FEATURE_MAP = [
     "src/lib/api/contract/admin.ts",
   ]),
   entry("app-activity", [
+    "tests/e2e/server-action.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/lib/sql-state.ts",
@@ -715,6 +730,7 @@ export const FEATURE_MAP = [
     "src/components/arrivo/update-notice.tsx",
   ]),
   entry("account-menu", [
+    "tests/e2e/api-response.ts",
     "src/components/arrivo/account-menu.tsx",
     "src/components/arrivo/admin-section-nav.tsx",
     "src/components/arrivo/bottom-tab-bar.tsx",
@@ -739,6 +755,8 @@ export const FEATURE_MAP = [
     "src/lib/route-cache-retention.ts",
   ]),
   entry("auth", [
+    "tests/e2e/server-action.ts",
+    "src/lib/sql-state.ts",
     "tests/e2e/sign-in-attempts.ts",
     ...PASSWORD_RULES,
     "src/components/arrivo/auth-forms.tsx",
@@ -751,6 +769,8 @@ export const FEATURE_MAP = [
     "src/lib/error-utils.ts",
   ]),
   entry("app-bootstrap", [
+    "tests/e2e/server-action.ts",
+    "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     ...CREDENTIALS,
     "src/lib/error-utils.ts",
@@ -780,6 +800,8 @@ export const FEATURE_MAP = [
     "tests/e2e/role-service-fixture.ts",
   ]),
   entry("integrated-recovery-and-deletion", [
+    "tests/e2e/server-action.ts",
+    "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/lib/sql-state.ts",
@@ -848,6 +870,8 @@ export const FEATURE_MAP = [
     "tests/e2e/deletion-http-fixture.ts",
   ]),
   entry("mfa", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/components/arrivo/auth-forms.tsx",
     "src/components/arrivo/auth-submit-button.tsx",
     "src/components/arrivo/mfa-code-form.tsx",
@@ -877,6 +901,7 @@ export const FEATURE_MAP = [
     "tests/e2e/steps/profile.steps.ts",
   ]),
   entry("create-trip", [
+    "tests/e2e/api-response.ts",
     "src/app/api/v1/locations/**",
     "src/lib/api/auth-redirect.ts",
     "src/lib/services/locations.ts",
@@ -902,6 +927,7 @@ export const FEATURE_MAP = [
   // dashboard hook is mounted in the trips page-client and every scenario lands on `/trips`, so it
   // can move any feature — naming it here would demote it to these two scenarios.
   entry("dashboard-live-sync", [
+    "src/lib/sql-state.ts",
     "src/lib/services/trips.ts",
     "src/app/api/v1/trips/*/route.ts",
     "tests/e2e/steps/trip-delete.steps.ts",
@@ -913,6 +939,8 @@ export const FEATURE_MAP = [
   entry(
     "day-planning",
     [
+      "tests/e2e/trip-patch-response.ts",
+      "src/lib/sql-state.ts",
       "src/app/api/v1/locations/**",
       "src/lib/services/locations.ts",
       "src/lib/services/mapbox.ts",
@@ -981,6 +1009,7 @@ export const FEATURE_MAP = [
     ["day-planning", "day-planning-checklists", "day-planning-trip-dates"]
   ),
   entry("documents", [
+    "src/lib/sql-state.ts",
     "src/app/api/v1/documents/**",
     "tests/e2e/document-fixture.ts",
     "src/lib/api/contract/documents.ts",
@@ -1009,6 +1038,7 @@ export const FEATURE_MAP = [
     ...STORAGE,
   ]),
   entry("event-docs", [
+    "src/lib/sql-state.ts",
     "src/components/arrivo/document-delete-dialog.tsx",
     "src/app/api/v1/documents/**",
     "tests/e2e/document-fixture.ts",
@@ -1039,6 +1069,8 @@ export const FEATURE_MAP = [
   entry(
     "linked-events",
     [
+      "tests/e2e/trip-patch-response.ts",
+      "src/lib/sql-state.ts",
       "src/lib/trip-metadata-save.ts",
       "src/lib/services/trips.ts",
       "src/lib/services/trip-date-change.ts",
@@ -1134,6 +1166,8 @@ export const FEATURE_MAP = [
     "src/lib/route-request.ts",
   ]),
   entry("packing-tab", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/lib/services/packing.ts",
     "src/app/api/v1/packing-items/**",
     "src/app/api/v1/trips/*/packing/**",
@@ -1152,6 +1186,8 @@ export const FEATURE_MAP = [
     "src/lib/error-utils.ts",
   ]),
   entry("packing-lists", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/lib/services/packing.ts",
     "src/app/api/v1/packing-items/**",
     "src/app/api/v1/trips/*/packing/**",
@@ -1172,6 +1208,8 @@ export const FEATURE_MAP = [
     "src/app/api/v1/trips/*/checklists/**",
   ]),
   entry("pending-invitations", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/app/api/v1/invitations/**",
     "src/app/api/v1/trips/*/invitations/**",
     "tests/e2e/invite-picker.ts",
@@ -1191,6 +1229,8 @@ export const FEATURE_MAP = [
     "src/app/(app)/trips/[tripId]/use-packing-handlers.ts",
   ]),
   entry("api-profile", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/app/api/v1/me/route.ts",
     "src/app/api/v1/me/avatar/route.ts",
     "src/app/api/v1/me/loyalty-numbers/**",
@@ -1239,18 +1279,24 @@ export const FEATURE_MAP = [
     "tests/e2e/anonymous-api.ts",
   ]),
   entry("preferences-cover-type", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/app/(app)/profile/preferences-section.tsx",
     "src/app/api/v1/me/route.ts",
     "src/lib/api/contract/profile.ts",
     "src/lib/services/profile.ts",
   ]),
   entry("preferences-date-format", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/app/(app)/profile/preferences-section.tsx",
     "src/app/api/v1/me/route.ts",
     "src/lib/api/contract/profile.ts",
     "src/lib/services/profile.ts",
   ]),
   entry("profile", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     ...PASSWORD_RULES,
     "src/app/api/v1/me/delete/route.ts",
     "src/app/api/v1/me/sessions/route.ts",
@@ -1301,6 +1347,7 @@ export const FEATURE_MAP = [
   // page-client.tsx, so it can move every trip-detail feature. use-live-sync.ts stays mapped to its
   // own features but is listed here too: the shared-channel registry exists for this modal.
   entry("revocation-modal", [
+    "src/lib/sql-state.ts",
     "src/components/arrivo/contributor-revocation-modal.tsx",
     "src/lib/use-live-sync.ts",
     // Removal is saved from the sharing dialog through the contributor batch PATCH.
@@ -1314,6 +1361,9 @@ export const FEATURE_MAP = [
   entry(
     "reservations",
     [
+      "tests/e2e/trip-patch-response.ts",
+      "src/lib/sql-state.ts",
+      "tests/e2e/api-response.ts",
       "src/app/api/v1/locations/**",
       "src/lib/services/locations.ts",
       "src/lib/services/mapbox.ts",
@@ -1421,6 +1471,8 @@ export const FEATURE_MAP = [
     "src/lib/currencies.ts",
   ]),
   entry("template-items", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/components/arrivo/template-editor-view.tsx",
     "src/components/arrivo/delete-packing-section-alert-dialog.tsx",
     "src/app/(app)/packing/[templateId]/**",
@@ -1431,6 +1483,7 @@ export const FEATURE_MAP = [
     "src/app/api/v1/packing-template-items/**",
   ]),
   entry("template-reuse", [
+    "tests/e2e/api-response.ts",
     "src/components/arrivo/save-as-template-dialog.tsx",
     "src/components/arrivo/template-pull-dialog.tsx",
     "src/components/arrivo/template-editor-view.tsx",
@@ -1451,6 +1504,8 @@ export const FEATURE_MAP = [
     "src/app/api/v1/trips/*/checklists/**",
   ]),
   entry("templates", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/components/arrivo/template-library.tsx",
     "src/components/arrivo/template-form-dialog.tsx",
     "src/components/arrivo/delete-template-alert-dialog.tsx",
@@ -1461,6 +1516,7 @@ export const FEATURE_MAP = [
     "src/app/api/v1/packing-templates/**",
   ]),
   entry("travel-history", [
+    "tests/e2e/api-response.ts",
     "src/lib/services/trips.ts",
     "src/lib/api/contract/trips.ts",
     "src/lib/trip-metadata-save.ts",
@@ -1473,6 +1529,7 @@ export const FEATURE_MAP = [
     "src/lib/currencies.ts",
   ]),
   entry("trip-cover-overflow", [
+    "tests/e2e/api-response.ts",
     "src/app/api/v1/locations/**",
     "src/lib/api/auth-redirect.ts",
     "src/lib/services/locations.ts",
@@ -1502,6 +1559,8 @@ export const FEATURE_MAP = [
     ...STORAGE,
   ]),
   entry("leave-trip", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/components/arrivo/leave-trip-alert-dialog.tsx",
     "src/app/(app)/trips/[tripId]/use-leave-trip.ts",
     "src/app/(app)/trips/[tripId]/trip-detail-dialogs.tsx",
@@ -1513,6 +1572,7 @@ export const FEATURE_MAP = [
     "src/app/api/v1/trips/*/collaborators/**",
   ]),
   entry("trip-live-refresh", [
+    "src/lib/sql-state.ts",
     "src/lib/services/trips.ts",
     "src/app/api/v1/trips/*/route.ts",
     "src/lib/services/packing.ts",
@@ -1561,6 +1621,7 @@ export const FEATURE_MAP = [
     "tests/e2e/day-planning-support.ts",
   ]),
   entry("trip-notes", [
+    "src/lib/sql-state.ts",
     "src/components/arrivo/trip-notes-*.tsx",
     "src/components/arrivo/trip-notes-*.ts",
     "src/components/arrivo/use-trip-notes-*.ts",
@@ -1580,6 +1641,7 @@ export const FEATURE_MAP = [
     "tests/e2e/api-response.ts",
   ]),
   entry("trip-tabs", [
+    "tests/e2e/api-response.ts",
     "src/lib/services/trips.ts",
     "src/lib/api/contract/trips.ts",
     "src/lib/trip-metadata-save.ts",
@@ -1592,6 +1654,8 @@ export const FEATURE_MAP = [
     "src/components/arrivo/mobile-upcoming-tab.tsx",
   ]),
   entry("trip-sharing", [
+    "src/lib/sql-state.ts",
+    "tests/e2e/api-response.ts",
     "src/app/api/v1/invitations/**",
     "src/lib/services/sharing.ts",
     "src/lib/api/contract/sharing.ts",
@@ -1613,6 +1677,8 @@ export const FEATURE_MAP = [
   entry(
     "trips",
     [
+      "tests/e2e/trip-patch-response.ts",
+      "tests/e2e/api-response.ts",
       "src/lib/services/trips.ts",
       "src/lib/api/contract/trips.ts",
       "src/lib/trip-metadata-save.ts",
@@ -1640,6 +1706,7 @@ export const FEATURE_MAP = [
     ["trips", "day-planning-trip-dates"]
   ),
   entry("budget", [
+    "tests/e2e/api-response.ts",
     "src/components/arrivo/trip-budget-tab.tsx",
     "src/components/arrivo/trip-add-expense-modal.tsx",
     "src/components/arrivo/expense-table.tsx",
@@ -1762,7 +1829,6 @@ export const SHARED_GLOBS = [
   "tests/e2e/e2e-seed-data.ts",
   "tests/e2e/auth.setup.ts",
   "tests/e2e/steps/common.steps.ts",
-  "tests/e2e/server-action.ts",
   "tests/e2e/live-sync.ts",
   "tests/e2e/feature-map.mjs",
   // Root config + the segmentation tooling itself
