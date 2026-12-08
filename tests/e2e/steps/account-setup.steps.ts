@@ -11,6 +11,7 @@ import {
 import { withE2EDb } from "../e2e-db";
 import { BASELINE_E2E_USER } from "../e2e-seed-data";
 import { After, Given, When, Then } from "../fixtures";
+import { isSessionCookieName } from "../session-cookie";
 import { waitForServerActionResponse } from "../server-action";
 import { exchangeCredentialLink, openCredentialLink, recipientContext } from "../onboarding-browser";
 import { reloadPage } from "../page-reload";
@@ -118,7 +119,7 @@ Then("requesting {string} with only the setup context redirects to sign-in", asy
   const cookies = await page.context().cookies();
   const setupCookie = cookies.find((cookie) => cookie.name === SETUP_COOKIE);
   expect(setupCookie).toBeDefined();
-  expect(cookies.filter((cookie) => /session-token/.test(cookie.name))).toEqual([]);
+  expect(cookies.filter((cookie) => isSessionCookieName(cookie.name))).toEqual([]);
   // The browser only sends the cookie under /account-setup; send it by hand so this still proves the proxy refuses it.
   const response = await page.request.get(path, {
     headers: { cookie: `${SETUP_COOKIE}=${setupCookie!.value}` },

@@ -4,6 +4,7 @@ import { users } from "../../../src/db/schema";
 import { apiClient } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Then, When } from "../fixtures";
+import { isSessionCookieName } from "../session-cookie";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
 import {
   addedAccounts,
@@ -79,8 +80,9 @@ Then("the admin API answered 200 with a sign-out redirect", async ({ page }) => 
 Then("the admin API response expires the session cookie", async ({ page }) => {
   const lastByName = new Map<string, string>();
   for (const header of latest(page).headersArray()) {
-    if (header.name.toLowerCase() !== "set-cookie" || !/session-token/.test(header.value)) continue;
-    lastByName.set(header.value.slice(0, header.value.indexOf("=")), header.value);
+    if (header.name.toLowerCase() !== "set-cookie") continue;
+    const name = header.value.slice(0, header.value.indexOf("="));
+    if (isSessionCookieName(name)) lastByName.set(name, header.value);
   }
   expect(lastByName.size).toBeGreaterThan(0);
   for (const value of lastByName.values()) expect(value).toMatch(/max-age=0|expires=thu, 01 jan 1970/i);

@@ -9,6 +9,7 @@ const { auth, db } = vi.hoisted(() => ({
 vi.mock("@/auth", () => ({ auth }));
 vi.mock("@/db", () => ({ db }));
 import { notFound, redirect } from "next/navigation";
+import { cookies } from "next/headers";
 const mockNotFound = vi.mocked(notFound);
 mockNotFound.mockImplementation(() => {
   throw new Error("NEXT_NOT_FOUND");
@@ -17,7 +18,7 @@ vi.mocked(redirect).mockImplementation(() => {
   throw new Error("NEXT_REDIRECT");
 });
 
-import { requireAdmin, requireUser, requireEnrollmentUser, assertTripAccess } from "./auth-helpers";
+import { getCurrentUser, requireAdmin, requireUser, requireEnrollmentUser, assertTripAccess } from "./auth-helpers";
 
 function mockCollaboratorRole(role: string | undefined) {
   db.select.mockReturnValue({
@@ -132,4 +133,14 @@ it("propagates unexpected access lookup failures", async () => {
     throw new Error("database unavailable");
   });
   await expect(assertTripAccess(TRIP_ID, "user-1")).rejects.toThrow("database unavailable");
+});
+
+it("reads the signed-in user from the one session resolver", async () => {
+  auth.mockResolvedValue({ user: { id: "jwt-user" } });
+  await expect(getCurrentUser()).resolves.toEqual({ id: "jwt-user" });
+  vi.mocked(cookies).mockResolvedValueOnce({ get: () => ({ value: "dead-token" }) } as never);
+  db.select.mockImplementationOnce(() => {
+    throw new Error("no such session");
+  });
+  await expect(getCurrentUser()).resolves.toBeNull();
 });

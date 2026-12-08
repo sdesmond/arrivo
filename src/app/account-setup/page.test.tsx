@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-const { auth, resolveAccountSetupContext, loadPolicy } = vi.hoisted(() => ({
-  auth: vi.fn(),
+const { resolveSessionUser, resolveAccountSetupContext, loadPolicy } = vi.hoisted(() => ({
+  resolveSessionUser: vi.fn(),
   resolveAccountSetupContext: vi.fn(),
   loadPolicy: vi.fn(),
 }));
 vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/password-policy-store", () => ({ loadPasswordPolicy: loadPolicy }));
-vi.mock("@/auth", () => ({ auth }));
+vi.mock("@/lib/db-session", () => ({ resolveSessionUser }));
 vi.mock("./actions", () => ({ completeAccountSetupAction: vi.fn(), signOutAndContinueSetupAction: vi.fn() }));
 vi.mock("@/lib/account-setup-session", () => ({ ACCOUNT_SETUP_COOKIE: "setup", resolveAccountSetupContext }));
 vi.mock("@/components/arrivo/account-setup-dialog", () => ({
@@ -27,7 +27,7 @@ import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
 describe("AccountSetupPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    auth.mockResolvedValue(null);
+    resolveSessionUser.mockResolvedValue(null);
     loadPolicy.mockResolvedValue(DEFAULT_PASSWORD_POLICY);
     vi.mocked(cookies).mockResolvedValue({ get: () => ({ value: "held-token" }) } as never);
     resolveAccountSetupContext.mockResolvedValue({
@@ -35,8 +35,8 @@ describe("AccountSetupPage", () => {
       account: { userId: "pending", username: "pending.person" },
     });
   });
-  it.each([null, { user: { id: "pending" } }])("shows setup for anonymous or same account %j", async (session) => {
-    auth.mockResolvedValue(session);
+  it.each([null, { id: "pending" }])("shows setup for anonymous or same account %j", async (session) => {
+    resolveSessionUser.mockResolvedValue(session);
     render(await AccountSetupPage());
     expect(screen.getByRole("dialog")).toHaveTextContent("pending.person");
   });
@@ -51,14 +51,14 @@ describe("AccountSetupPage", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
   it("does not read the rules for another account or an unusable link", async () => {
-    auth.mockResolvedValue({ user: { id: "other" } });
+    resolveSessionUser.mockResolvedValue({ id: "other" });
     await AccountSetupPage();
     resolveAccountSetupContext.mockResolvedValue({ status: "unavailable" });
     await AccountSetupPage();
     expect(loadPolicy).not.toHaveBeenCalled();
   });
   it("shows only sign-out prompt to another account", async () => {
-    auth.mockResolvedValue({ user: { id: "other" } });
+    resolveSessionUser.mockResolvedValue({ id: "other" });
     render(await AccountSetupPage());
     expect(screen.getByRole("heading")).toHaveTextContent("Sign out to continue setup.");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -67,13 +67,13 @@ describe("AccountSetupPage", () => {
     resolveAccountSetupContext.mockResolvedValue({ status: "unavailable" });
     await AccountSetupPage();
     expect(redirect).toHaveBeenCalledWith("/account-setup/open");
-    expect(auth).not.toHaveBeenCalled();
+    expect(resolveSessionUser).not.toHaveBeenCalled();
   });
   it("shows generic unavailable page without context", async () => {
     vi.mocked(cookies).mockResolvedValue({ get: () => undefined } as never);
     resolveAccountSetupContext.mockResolvedValue({ status: "unavailable" });
     render(await AccountSetupPage());
     expect(screen.getByRole("heading")).toHaveTextContent("Setup link unavailable");
-    expect(auth).not.toHaveBeenCalled();
+    expect(resolveSessionUser).not.toHaveBeenCalled();
   });
 });

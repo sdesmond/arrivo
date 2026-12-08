@@ -1,10 +1,25 @@
 import { expect, type Page } from "@playwright/test";
 import { Given, When, Then } from "../fixtures";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
+import { DATABASE_SESSION_COOKIE, storedSession } from "../session-cookie";
 import { UNKNOWN_USERNAME_KEY, WRONG_PASSWORD } from "../sign-in-attempts";
 
 const PARALLEL_SIGN_INS = 10;
 const BURST_CODES_KEY = "auth.parallelSignInCodes";
+const HELD_SESSION_KEY = "auth.heldSessionCookie";
+const SIGN_IN_PATH = "/api/v1/auth/session";
+
+/** Clicks Sign in and waits for the refusal, which waitForApiResponse would treat as a failure. */
+async function submitRefusedSignIn(page: Page) {
+  // bcrypt and the throttle transaction can run past the 5s default when the whole suite loads the server.
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "POST" && new URL(candidate.url()).pathname === SIGN_IN_PATH,
+    { timeout: 15_000 }
+  );
+  await page.getByRole("button", { name: "Sign in" }).click();
+  expect((await response).status()).toBe(401);
+  await expect(page.locator("#form-error")).toHaveText("Invalid username or password.");
+}
 
 When("I enter valid credentials", async ({ page }) => {
   await page.getByRole("textbox", { name: "Username" }).fill(process.env.E2E_USERNAME!);
@@ -59,12 +74,8 @@ async function failSignIns(page: Page, username: string, attempts: number) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     await page.getByRole("textbox", { name: "Username" }).fill(username);
     await page.getByRole("textbox", { name: "Password" }).fill(`wrong-password-${attempt}`);
-    // bcrypt + the throttle transaction can run past the 5s default when the whole suite loads the server.
-    const response = waitForServerActionResponse(page, { pathIncludes: "/sign-in", timeoutMs: 15_000 });
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await response;
-    await expect(page.locator("#form-error")).toHaveText("Invalid username or password.");
-    // React resets the form after each action; refilling before that lands would be wiped and fail validation.
+    await submitRefusedSignIn(page);
+    // The form resets after each failure; refilling before that lands would be wiped and fail validation.
     await expect(page.getByRole("textbox", { name: "Username" })).toHaveValue("");
   }
 }
@@ -128,7 +139,9 @@ When("I sign in to my account with Keep me signed in ticked", async ({ page, sce
   await page.getByRole("textbox", { name: "Username" }).fill(user.username);
   await page.getByRole("textbox", { name: "Password" }).fill(process.env.E2E_PASSWORD!);
   await page.getByRole("checkbox", { name: "Keep me signed in" }).check();
+  const response = waitForApiResponse(page, { method: "POST", path: SIGN_IN_PATH, timeoutMs: 15_000 });
   await page.getByRole("button", { name: "Sign in" }).click();
+  await response;
 });
 
 /** The `code` Auth.js puts on the error URL it answers a refused credentials POST with ("credentials" or "locked"). */
@@ -171,11 +184,7 @@ Then("the rest were refused as locked out", async ({ scenario }) => {
 async function submitSignIn(page: Page, username: string, password: string) {
   await page.getByRole("textbox", { name: "Username" }).fill(username);
   await page.getByRole("textbox", { name: "Password" }).fill(password);
-  // bcrypt and the throttle transaction can run past the 5s default when the whole suite loads the server.
-  const response = waitForServerActionResponse(page, { pathIncludes: "/sign-in", timeoutMs: 15_000 });
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await response;
-  await expect(page.locator("#form-error")).toHaveText("Invalid username or password.");
+  await submitRefusedSignIn(page);
 }
 
 When("I submit the wrong password for my account", async ({ page, scenario }) => {
@@ -187,4 +196,42 @@ When("I submit the wrong password for an account that does not exist", async ({ 
   const username = scenario.uniqueUsername("ghost");
   scenario.setValue(UNKNOWN_USERNAME_KEY, username);
   await submitSignIn(page, username, WRONG_PASSWORD);
+});
+
+Then("my browser holds a database session", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  const cookies = await page.context().cookies();
+  const cookie = cookies.find((candidate) => candidate.name === DATABASE_SESSION_COOKIE);
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/", secure: false });
+  // Kept signed in: the cookie outlives the stored session, whose expiry is the one that counts.
+  expect(cookie!.expires).toBeGreaterThan(Date.now() / 1000 + 399 * 24 * 60 * 60);
+  expect(cookies.some((candidate) => candidate.name.includes("session-token"))).toBe(false);
+  expect(await storedSession(page)).toMatchObject({ userId: user.id, client: "web", keepSignedIn: true });
+  scenario.setValue(HELD_SESSION_KEY, cookie!.value);
+});
+
+async function readMyProfile(page: Page, cookie?: string) {
+  return page.request.get("/api/v1/me", {
+    headers: {
+      "x-arrivo-client": "web",
+      origin: new URL(page.url()).origin,
+      ...(cookie ? { cookie: `${DATABASE_SESSION_COOKIE}=${cookie}` } : {}),
+    },
+  });
+}
+
+Then("that session works on a page and the API", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  await page.goto("/profile");
+  await expect(page).toHaveURL(/\/profile/);
+  const response = await readMyProfile(page);
+  expect(response.status()).toBe(200);
+  expect((await response.json()).id).toBe(user.id);
+});
+
+Then("the session cookie I held is refused by the API", async ({ page, scenario }) => {
+  const held = scenario.getValue<string>(HELD_SESSION_KEY)!;
+  const response = await readMyProfile(page, held);
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("unauthenticated");
 });

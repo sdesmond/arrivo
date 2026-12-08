@@ -45,3 +45,13 @@ Feature: Authentication
     Given I am on the sign-in page
     When I sign in to my account with Keep me signed in ticked
     Then I should be redirected to the trips page
+
+  Scenario: Password sign-in creates a database session that sign-out ends
+    Given I am on the sign-in page
+    When I sign in to my account with Keep me signed in ticked
+    Then I should be redirected to the trips page
+    And my browser holds a database session
+    And that session works on a page and the API
+    When I sign out
+    Then I should be redirected to the sign-in page
+    And the session cookie I held is refused by the API

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { redirect } from "next/navigation";
 const { isAppSetupOpen } = vi.hoisted(() => ({ isAppSetupOpen: vi.fn() }));
 vi.mock("@/lib/app-setup", () => ({ isAppSetupOpen }));
-vi.mock("../actions", () => ({ setupAdminAction: vi.fn(), signInAction: vi.fn(), verifyMfaAction: vi.fn() }));
+vi.mock("../actions", () => ({ setupAdminAction: vi.fn() }));
 vi.mock("@/components/arrivo/auth-forms", () => ({
   AdminSetupForm: () => <div>Admin setup form</div>,
   SignInForm: () => <div>Sign in form</div>,

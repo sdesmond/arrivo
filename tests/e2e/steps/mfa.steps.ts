@@ -6,11 +6,16 @@ import { mfaRecoveryCodes, users } from "../../../src/db/schema";
 import { encryptField } from "../../../src/lib/field-encryption";
 import { withE2EDb } from "../e2e-db";
 import { Given, When, Then } from "../fixtures";
+import { DATABASE_SESSION_COOKIE, storedSession } from "../session-cookie";
 
 const TOTP_SECRET_KEY = "mfa:totp-secret";
 const RECOVERY_CODE_KEY = "mfa:recovery-code";
 const NEW_RECOVERY_CODE_KEY = "mfa:new-recovery-code";
 const STEP_MS = 30_000;
+const MFA_PATH = "/api/v1/auth/session/mfa";
+const TICKET_COOKIE = "arrivo_mfa";
+// The throttle transaction can run past the 5s default when the whole suite loads the server.
+const CODE_TIMEOUT_MS = 15_000;
 
 // Also uses "I open the Security section" and "I should see the sign-in notice" from profile.steps.ts.
 
@@ -28,9 +33,16 @@ function totpSecret(scenario: { getValue<T>(key: string): T | undefined }): stri
   return secret;
 }
 
-async function submitCode(page: Page, code: string) {
+/** Submits a code and waits for the answer, which must carry the expected status. */
+async function submitCode(page: Page, code: string, status = 204) {
   await page.getByRole("textbox", { name: /Authentication code|Recovery code/ }).fill(code);
+  // Not waitForApiResponse: it treats a refusal as a failure.
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "POST" && new URL(candidate.url()).pathname === MFA_PATH,
+    { timeout: CODE_TIMEOUT_MS }
+  );
   await page.getByRole("button", { name: "Verify" }).click();
+  expect((await response).status()).toBe(status);
 }
 
 Given("my account has two-factor authentication on", async ({ scenario }) => {
@@ -94,6 +106,39 @@ When("I sign in with my password", async ({ page, scenario }) => {
   await page.getByRole("button", { name: "Sign in" }).click();
 });
 
+Then("the code step left a database session and no ticket", async ({ page }) => {
+  const names = (await page.context().cookies()).map((cookie) => cookie.name);
+  expect(names).toContain(DATABASE_SESSION_COOKIE);
+  expect(names.some((name) => name.includes("session-token"))).toBe(false);
+  expect(names).not.toContain(TICKET_COOKIE);
+  expect(await storedSession(page)).toBeDefined();
+});
+
+// The path is what keeps the browser from sending the ticket anywhere else.
+Then("the sign-in ticket cookie is limited to the code step", async ({ page }) => {
+  const ticket = (await page.context().cookies()).find((cookie) => cookie.name === TICKET_COOKIE);
+  expect(ticket).toMatchObject({ path: MFA_PATH, httpOnly: true, sameSite: "Lax" });
+});
+
+When("I use up the code budget with wrong authentication codes", async ({ page }) => {
+  const budget = Number(process.env.AUTH_MAX_FAILURES) || 5;
+  for (let attempt = 1; attempt <= budget; attempt += 1) {
+    // Five digits can never be a valid code.
+    await submitCode(page, "00000", 401);
+    // The form resets after each failure; refilling before that lands would be wiped.
+    await expect(page.getByRole("textbox", { name: "Authentication code" })).toHaveValue("");
+  }
+});
+
+When("I enter the next code from my authenticator app and am refused as locked out", async ({ page, scenario }) => {
+  await submitCode(page, nextCode(totpSecret(scenario)), 429);
+});
+
+Then("I should see a two-factor lockout message", async ({ page }) => {
+  await expect(page.locator("#mfa-error")).toHaveText(/Too many attempts\. Try again in \d+ minutes?\./);
+  await expect(page).toHaveURL(/\/sign-in/);
+});
+
 Then("I should be asked for an authentication code", async ({ page }) => {
   await expect(page.getByRole("textbox", { name: "Authentication code" })).toBeFocused();
 });
@@ -126,6 +171,11 @@ When("I remove this browser", async ({ page, scenario }) => {
 When("I enter a recovery code", async ({ page, scenario }) => {
   await page.getByRole("button", { name: "Use a recovery code" }).click();
   await submitCode(page, scenario.getValue<string>(RECOVERY_CODE_KEY)!);
+});
+
+When("I enter a used recovery code", async ({ page, scenario }) => {
+  await page.getByRole("button", { name: "Use a recovery code" }).click();
+  await submitCode(page, scenario.getValue<string>(RECOVERY_CODE_KEY)!, 401);
 });
 
 Then("I should see the two-factor error {string}", async ({ page }, text: string) => {
@@ -166,7 +216,7 @@ When("I save the new recovery codes", async ({ page, scenario }) => {
 
 When("I enter my old recovery code", async ({ page, scenario }) => {
   await page.getByRole("button", { name: "Use a recovery code" }).click();
-  await submitCode(page, scenario.getValue<string>(RECOVERY_CODE_KEY)!);
+  await submitCode(page, scenario.getValue<string>(RECOVERY_CODE_KEY)!, 401);
 });
 
 When("I enter a new recovery code", async ({ page, scenario }) => {

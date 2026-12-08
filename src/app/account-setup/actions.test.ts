@@ -4,7 +4,8 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 const {
-  auth,
+  resolveSessionUser,
+  endDatabaseSession,
   signOut,
   select,
   signIn,
@@ -15,7 +16,8 @@ const {
   hash,
   readPolicy,
 } = vi.hoisted(() => ({
-  auth: vi.fn(),
+  resolveSessionUser: vi.fn(),
+  endDatabaseSession: vi.fn(),
   signOut: vi.fn(),
   select: vi.fn(),
   signIn: vi.fn(),
@@ -27,7 +29,8 @@ const {
   readPolicy: vi.fn(),
 }));
 
-vi.mock("@/auth", () => ({ auth, signIn, signOut }));
+vi.mock("@/auth", () => ({ signIn, signOut }));
+vi.mock("@/lib/db-session", () => ({ resolveSessionUser, endDatabaseSession }));
 vi.mock("@/db", () => ({ db }));
 vi.mock("@/lib/activity", () => ({ recordActivity }));
 vi.mock("@/lib/account-setup-completion", () => ({ completeAccountSetup }));
@@ -65,7 +68,8 @@ describe("completeAccountSetupAction", () => {
       status: "ready",
       account: { userId: "user-1", username: "pending.one" },
     });
-    auth.mockResolvedValue(null);
+    resolveSessionUser.mockResolvedValue(null);
+    endDatabaseSession.mockResolvedValue(undefined);
     signOut.mockResolvedValue(undefined);
     db.select.mockReturnValue({ from: () => ({ where: select }) });
     select.mockResolvedValue([{ id: "other", username: "other.person" }]);
@@ -149,6 +153,7 @@ describe("completeAccountSetupAction", () => {
     expect(signInForm.get("password")).toBe("long-enough");
     expect(signInForm.get("redirectTo")).toBe("/trips");
     expect(signInForm.get("keepSignedIn")).toBe("true");
+    expect(endDatabaseSession.mock.invocationCallOrder[0]).toBeLessThan(signIn.mock.invocationCallOrder[0]);
   });
 
   it("redirects to the unavailable page when the context is not ready, before any bcrypt", async () => {
@@ -202,7 +207,7 @@ describe("completeAccountSetupAction", () => {
     expect(jar.set).toHaveBeenCalledWith("arrivo_account_setup", "", expect.objectContaining({ secure: true }));
   });
   it("blocks another account before bcrypt or writes and keeps context", async () => {
-    auth.mockResolvedValue({ user: { id: "other" } });
+    resolveSessionUser.mockResolvedValue({ id: "other" });
     await completeAccountSetupAction(undefined, form());
     expect(redirect).toHaveBeenCalledWith("/account-setup");
     expect(hash).not.toHaveBeenCalled();
@@ -210,14 +215,20 @@ describe("completeAccountSetupAction", () => {
     expect(signIn).not.toHaveBeenCalled();
     expect(jar.set).not.toHaveBeenCalled();
   });
+  it("still signs in when the old database session cannot be ended after completion", async () => {
+    endDatabaseSession.mockRejectedValue(new Error("db down"));
+    await expect(completeAccountSetupAction(undefined, form())).resolves.toBeUndefined();
+    expect(signIn).toHaveBeenCalledTimes(1);
+  });
   it("allows same-account completion", async () => {
-    auth.mockResolvedValue({ user: { id: "user-1" } });
+    resolveSessionUser.mockResolvedValue({ id: "user-1" });
     await completeAccountSetupAction(undefined, form());
     expect(completeAccountSetup).toHaveBeenCalled();
   });
   it("explicitly logs out with canonical identity Activity and unchanged setup cookie", async () => {
-    auth.mockResolvedValue({ user: { id: "other" } });
+    resolveSessionUser.mockResolvedValue({ id: "other" });
     await signOutAndContinueSetupAction(undefined, new FormData());
+    expect(endDatabaseSession).toHaveBeenCalledTimes(1);
     expect(signOut).toHaveBeenCalledWith({ redirect: false });
     expect(recordActivity).toHaveBeenCalledWith({ type: "sign_out", actor: { id: "other", username: "other.person" } });
     expect(jar.set).not.toHaveBeenCalled();
@@ -239,8 +250,15 @@ describe("completeAccountSetupAction", () => {
     expect(jar.set).not.toHaveBeenCalled();
     expect(redirect).not.toHaveBeenCalled();
   });
+  it("returns the retry alert when the database session cannot be ended", async () => {
+    endDatabaseSession.mockRejectedValue(new Error("db down"));
+    expect(await signOutAndContinueSetupAction(undefined, new FormData())).toEqual({
+      error: "Could not sign out. Try again.",
+    });
+    expect(redirect).not.toHaveBeenCalled();
+  });
   it("logs out despite unavailable identity", async () => {
-    auth.mockResolvedValue({ user: { id: "other" } });
+    resolveSessionUser.mockResolvedValue({ id: "other" });
     select.mockRejectedValue(new Error("failed"));
     await signOutAndContinueSetupAction(undefined, new FormData());
     expect(recordActivity).toHaveBeenCalledWith({ type: "sign_out", actor: null });

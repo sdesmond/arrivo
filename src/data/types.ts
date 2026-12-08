@@ -1419,7 +1419,24 @@ export const SignInNotice = {
 export type SignInNotice = (typeof SignInNotice)[keyof typeof SignInNotice];
 
 export type SignInActionState = { error?: string; mfaRequired?: boolean } | undefined;
-export type MfaActionState = { error?: string; expired?: boolean } | undefined;
+
+// The kind of client a database session belongs to. Only the web app signs in this way today.
+export const SessionClient = {
+  Web: "web",
+} as const;
+export type SessionClient = (typeof SessionClient)[keyof typeof SessionClient];
+
+/** What password sign-in answers: signed in, or a second factor is still owed. */
+export interface SignInResult {
+  mfaRequired: boolean;
+}
+
+/** The signed-in caller, whichever kind of session carried them. */
+export interface SessionUser {
+  id?: string;
+  sessionVersion?: number;
+  mfaEnrollmentRequired?: boolean;
+}
 
 export interface MfaStatus {
   enabled: boolean;

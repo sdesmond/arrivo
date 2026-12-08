@@ -1,13 +1,12 @@
 import "server-only";
-import { auth } from "@/auth";
 import { redirect, notFound } from "next/navigation";
 import type { CollaboratorRole } from "@/data/types";
 import { isAppAdmin } from "@/lib/app-roles";
+import { resolveSessionUser } from "@/lib/db-session";
 import { requireTripRole, TripNotFoundError, TripForbiddenError } from "@/lib/services/trip-access";
 
 export async function getCurrentUser() {
-  const session = await auth();
-  return session?.user ?? null;
+  return resolveSessionUser();
 }
 
 export async function requireEnrollmentUser() {

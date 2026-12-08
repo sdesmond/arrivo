@@ -73,8 +73,17 @@ const STORAGE = [
   "src/lib/avatar-image.ts",
   "src/app/api/storage/**",
 ];
+// Password sign-in through the API, reached by the features that drive the sign-in form.
+const SIGN_IN = [
+  "src/app/api/v1/auth/session/route.ts",
+  "src/app/api/v1/auth/session/mfa/route.ts",
+  "src/lib/services/auth-session.ts",
+  "src/lib/api/contract/auth.ts",
+];
+
 // Credential checks behind sign-in, MFA, and the profile Security tab.
 const CREDENTIALS = [
+  ...SIGN_IN,
   "src/lib/authorize-credentials.ts",
   "src/lib/auth-throttle.ts",
   "src/lib/auth-logger.ts",
@@ -280,6 +289,7 @@ export const FEATURE_MAP = [
     ]
   ),
   entry("mfa-policy", [
+    "src/components/arrivo/mfa-code-form.tsx",
     "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
@@ -364,6 +374,7 @@ export const FEATURE_MAP = [
     "tests/e2e/security-policy-fixture.spec.ts",
   ]),
   entry("admin-recovery-completion", [
+    "src/components/arrivo/mfa-code-form.tsx",
     "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     "src/lib/admin-recovery-completion.ts",
@@ -484,6 +495,7 @@ export const FEATURE_MAP = [
     ...CREDENTIALS,
   ]),
   entry("password-reset", [
+    "src/components/arrivo/mfa-code-form.tsx",
     "tests/e2e/server-action.ts",
     "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
@@ -657,6 +669,7 @@ export const FEATURE_MAP = [
     "src/lib/api/contract/admin.ts",
   ]),
   entry("app-activity", [
+    "src/components/arrivo/mfa-code-form.tsx",
     "tests/e2e/server-action.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
@@ -703,6 +716,7 @@ export const FEATURE_MAP = [
     "src/lib/activity.ts",
     "src/lib/activity-queries.ts",
     "src/lib/authorize-credentials.ts",
+    ...SIGN_IN,
     "src/lib/app-bootstrap.ts",
     "src/lib/account-role-changes.ts",
     "src/lib/account-creation.ts",
@@ -755,7 +769,7 @@ export const FEATURE_MAP = [
     "src/lib/route-cache-retention.ts",
   ]),
   entry("auth", [
-    "tests/e2e/server-action.ts",
+    "tests/e2e/api-response.ts",
     "src/lib/sql-state.ts",
     "tests/e2e/sign-in-attempts.ts",
     ...PASSWORD_RULES,
@@ -1250,6 +1264,10 @@ export const FEATURE_MAP = [
     ...STORAGE,
   ]),
   entry("api-account-security", [
+    // Its scenarios sign in with a password and finish through the code step.
+    ...SIGN_IN,
+    "src/components/arrivo/mfa-code-form.tsx",
+    "tests/e2e/steps/mfa.steps.ts",
     "src/lib/sql-state.ts",
     "src/app/api/v1/me/delete/route.ts",
     "src/app/api/v1/me/sessions/route.ts",
@@ -1760,6 +1778,7 @@ export const SHARED_GLOBS = [
   "src/lib/field-encryption.ts",
   "src/lib/row-locks.ts",
   "src/lib/session-policy.ts",
+  "src/lib/db-session.ts",
   "src/lib/request-origin.ts",
   "src/lib/mock-date.ts",
   "src/lib/server-now.ts",
@@ -1828,6 +1847,7 @@ export const SHARED_GLOBS = [
   "tests/e2e/global-setup.ts",
   "tests/e2e/e2e-seed-data.ts",
   "tests/e2e/auth.setup.ts",
+  "tests/e2e/session-cookie.ts",
   "tests/e2e/steps/common.steps.ts",
   "tests/e2e/live-sync.ts",
   "tests/e2e/feature-map.mjs",

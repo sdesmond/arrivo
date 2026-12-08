@@ -75,6 +75,21 @@ describe("proxy", () => {
     expect(request(path)?.headers.get("location") ?? null).toBeNull();
   });
 
+  it.each([
+    ["lets a database session cookie through for the page to judge", "token", true],
+    ["treats an expired, empty database cookie as signed out", "", false],
+  ])("%s", (_label, value, allowed) => {
+    const url = "http://localhost:4850/trips";
+    const req = {
+      url,
+      headers: new Headers({ host: "192.168.1.50:4850" }),
+      nextUrl: new URL(url),
+      auth: null,
+      cookies: { get: (name: string) => (name === "arrivo_session" ? { name, value } : undefined) },
+    };
+    expect((proxy as unknown as ProxyHandler)(req) === undefined).toBe(allowed);
+  });
+
   it("lets a signed-in visitor through", () => {
     expect(request("/trips", { user: { id: "user-1" } })).toBeUndefined();
   });

@@ -21,6 +21,28 @@ interface ApiRouteOptions {
   /** Admin-only: a signed-in caller who is not an app admin is refused 403 `forbidden` before anything is read. */
   admin?: true;
 }
+/**
+ * For sign-in, which has no session yet. The origin check still runs (it is the login CSRF guard) and only JSON is
+ * accepted; there is no actor and no per-user rate limit, so the handler must throttle guessing itself.
+ */
+interface PublicRouteOptions {
+  public: true;
+  requireJsonBody?: true;
+}
+interface RouteInput<Params extends z.ZodType, Body extends z.ZodType> {
+  params: z.output<Params>;
+  body: z.output<Body>;
+}
+interface SessionRouteInput<Params extends z.ZodType, Body extends z.ZodType> extends RouteInput<Params, Body> {
+  actor: Actor;
+  /** The `file` part of a multipart endpoint; absent for JSON endpoints. */
+  file?: File;
+  replay?: IdempotentRequest;
+}
+interface PublicRouteInput<Params extends z.ZodType, Body extends z.ZodType> extends RouteInput<Params, Body> {
+  headers: Headers;
+}
+type RouteHandler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
 function matchesEtag(header: string | null, etag: string): boolean {
   if (header === null) return false;
   return header.split(",").some((candidate) => {
@@ -69,16 +91,21 @@ async function readMultipart(
 }
 export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodType>(
   endpoint: Endpoint<Result, Params, Body>,
-  handler: (input: {
-    actor: Actor;
-    params: z.output<Params>;
-    body: z.output<Body>;
-    /** The `file` part of a multipart endpoint; absent for JSON endpoints. */
-    file?: File;
-    replay?: IdempotentRequest;
-  }) => Promise<Result>,
-  options: ApiRouteOptions = {}
-) {
+  handler: (input: PublicRouteInput<Params, Body>) => Promise<Result>,
+  options: PublicRouteOptions
+): RouteHandler;
+export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodType>(
+  endpoint: Endpoint<Result, Params, Body>,
+  handler: (input: SessionRouteInput<Params, Body>) => Promise<Result>,
+  options?: ApiRouteOptions
+): RouteHandler;
+export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodType>(
+  endpoint: Endpoint<Result, Params, Body>,
+  handler:
+    | ((input: PublicRouteInput<Params, Body>) => Promise<Result>)
+    | ((input: SessionRouteInput<Params, Body>) => Promise<Result>),
+  options: ApiRouteOptions & { public?: true } = {}
+): RouteHandler {
   function invalidJson(message: string): ApiError {
     return options.requireJsonBody
       ? new ApiError({
@@ -95,11 +122,13 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
     runWithRequestDeadline(budgetMs, () => handle(request, context));
   async function handle(request: Request, context: { params: Promise<Record<string, string>> }): Promise<Response> {
     try {
-      const actor = await requireApiUser({ allowEnrollment: options.allowEnrollment });
+      const actor = options.public ? undefined : await requireApiUser({ allowEnrollment: options.allowEnrollment });
       if (endpoint.method === "GET") assertWebRead(request);
-      else assertWebMutation(request, !options.requireJsonBody);
-      if (options.admin) await requireApiAdmin(actor);
-      assertWithinRateLimit("api", actor.userId);
+      else assertWebMutation(request, !options.requireJsonBody && !options.public);
+      if (actor) {
+        if (options.admin) await requireApiAdmin(actor);
+        assertWithinRateLimit("api", actor.userId);
+      }
       const header = request.headers.get("idempotency-key");
       if (header !== null && (endpoint.method === "GET" || !options.idempotent))
         throw new ApiError({
@@ -139,13 +168,19 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
           ...(options.idempotent.expiryMs === undefined ? {} : { expiryMs: options.idempotent.expiryMs }),
         };
       }
-      const result = await handler({
-        actor,
-        params,
-        body,
-        ...(file ? { file } : {}),
-        ...(replay ? { replay } : {}),
-      });
+      const result = actor
+        ? await (handler as (input: SessionRouteInput<Params, Body>) => Promise<Result>)({
+            actor,
+            params,
+            body,
+            ...(file ? { file } : {}),
+            ...(replay ? { replay } : {}),
+          })
+        : await (handler as (input: PublicRouteInput<Params, Body>) => Promise<Result>)({
+            headers: request.headers,
+            params,
+            body,
+          });
       if (endpoint.status === 204 || (endpoint.noContentWhenNull && result === null))
         return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
       if (options.etag && endpoint.method === "GET") {

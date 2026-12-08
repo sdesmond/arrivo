@@ -4,6 +4,7 @@ import { credentialAuthorizations, documents, users } from "../../../src/db/sche
 import { createLocalFileSystemAdapter } from "../../../src/lib/storage/local-filesystem-adapter";
 import { E2E_STORAGE_DIRECTORY } from "../../../scripts/e2e-storage.mjs";
 import { After, Before, Given, Then, When } from "../fixtures";
+import { isSessionCookieName } from "../session-cookie";
 import { withE2EDb } from "../e2e-db";
 import { onboardingClientHeaders, openCredentialLink, recipientContext } from "../onboarding-browser";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
@@ -75,12 +76,15 @@ Then("the recipient must supply Name, password and confirmation for the fixed us
     await visitor.goto("/sign-in");
     await visitor.getByLabel("Username", { exact: true }).fill(usernameOf(scenario));
     await visitor.getByLabel("Password", { exact: true }).fill(PASSWORD);
-    const refused = waitForServerActionResponse(visitor, { pathIncludes: "/sign-in" });
+    // A refused sign-in answers 401, which waitForApiResponse treats as a failure.
+    const refused = visitor.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === "POST" && new URL(candidate.url()).pathname === "/api/v1/auth/session"
+    );
     await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
-    await refused;
+    expect((await refused).status()).toBe(401);
     expect(new URL(visitor.url()).pathname === "/sign-in").toBe(true);
-    const session = await (await visitor.request.get("/api/auth/session")).json();
-    expect(Boolean(session?.user?.id)).toBe(false);
+    expect((await context.cookies()).some((cookie) => isSessionCookieName(cookie.name))).toBe(false);
   } finally {
     await context.close();
   }
@@ -105,11 +109,7 @@ When("the recipient completes setup and signs in again", async ({ scenario }) =>
   await recipient.goto("/sign-in");
   await recipient.getByLabel("Username", { exact: true }).fill(usernameOf(scenario));
   await recipient.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  const signIn = waitForServerActionResponse(recipient, {
-    pathIncludes: "/sign-in",
-    expectedStatus: 303,
-    timeoutMs: 15_000,
-  });
+  const signIn = waitForApiResponse(recipient, { method: "POST", path: "/api/v1/auth/session", timeoutMs: 15_000 });
   await recipient.getByRole("button", { name: "Sign in", exact: true }).click();
   await signIn;
   await recipient.waitForURL("**/trips");
@@ -117,10 +117,14 @@ When("the recipient completes setup and signs in again", async ({ scenario }) =>
 
 Then("Users and the recipient identify the original account and the link is consumed", async ({ page, scenario }) => {
   const recipient = recipientOf(scenario);
-  const session = await (await recipient.request.get("/api/auth/session")).json();
-  expect(session.user?.id === scenario.getValue<string>("onboardingAccountId")).toBe(true);
+  const profile = await (
+    await recipient.request.get("/api/v1/me", {
+      headers: { "x-arrivo-client": "web", origin: new URL(recipient.url()).origin },
+    })
+  ).json();
+  expect(profile.id === scenario.getValue<string>("onboardingAccountId")).toBe(true);
   const rows = await accountRows(scenario);
-  expect(rows.length === 1 && rows[0].id === session.user.id && rows[0].name === "Integrated Recipient").toBe(true);
+  expect(rows.length === 1 && rows[0].id === profile.id && rows[0].name === "Integrated Recipient").toBe(true);
   expect((await authorizations(rows[0].id))[0].consumedAt !== null).toBe(true);
   await reloadPage(page);
   const row = page.getByRole("listitem").filter({ has: page.getByText(usernameOf(scenario), { exact: true }) });
@@ -254,7 +258,7 @@ Then(
     const cookies = await page.context().cookies();
     const setupCookie = cookies.find((cookie) => cookie.name === "arrivo_account_setup");
     expect(setupCookie).toBeDefined();
-    expect(cookies.some((cookie) => cookie.name.includes("session-token"))).toBe(false);
+    expect(cookies.some((cookie) => isSessionCookieName(cookie.name))).toBe(false);
     // The browser only sends the cookie under /account-setup; send it by hand so these requests carry the setup context.
     const setupContext = { cookie: `arrivo_account_setup=${setupCookie!.value}` };
     const trip = scenario.currentTrip!;

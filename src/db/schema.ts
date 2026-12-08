@@ -642,6 +642,43 @@ export const trustedDevices = pgTable(
   (table) => [index("trusted_devices_user_id_idx").on(table.userId)]
 );
 
+// Database sign-in sessions (src/lib/db-session.ts); Auth.js's own `sessions` table above is unused. Only the SHA-256
+// of the cookie's token is stored. Valid while unexpired and sessionVersion matches the user's; removing the browser
+// or the account removes the row.
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => trustedDevices.id, { onDelete: "cascade" }),
+    // SessionClient in src/data/types.ts.
+    client: text("client").notNull(),
+    label: text("label").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    sessionVersion: integer("session_version").notNull(),
+    keepSignedIn: boolean("keep_signed_in").notNull(),
+    // Fixed at sign-in: turning the MFA requirement on later leaves existing sessions alone.
+    mfaEnrollmentRequired: boolean("mfa_enrollment_required").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`now()`)
+      .notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true })
+      .default(sql`now()`)
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("user_sessions_user_id_idx").on(table.userId),
+    index("user_sessions_device_id_idx").on(table.deviceId),
+  ]
+);
+
 // Best-effort audit trail (src/lib/activity.ts). Deliberately no foreign keys or cascades: history must survive
 // account and trip deletion, so actors are a stable ID plus the username as it was at event time.
 export const activityEvents = pgTable(

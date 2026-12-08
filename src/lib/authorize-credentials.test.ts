@@ -120,6 +120,12 @@ describe("authorizeCredentials — password step", () => {
     expect(failures()).toEqual([expect.objectContaining({ target: { id: "user-1", username: "alice" } })]);
   });
 
+  it("needs only the request headers, with Keep me signed in as a boolean, so a service can call it", async () => {
+    await expect(
+      authorizeCredentials({ username: "alice", password: "pw", keepSignedIn: true }, { headers: new Headers() })
+    ).resolves.toEqual({ ...SIGNED_IN, keepSignedIn: true });
+  });
+
   it("looks the account up by lowercased username and throttles that normalized key", async () => {
     await authorizeCredentials({ username: " Alice ", password: "pw" }, request());
     const condition = inspect(mocks.selectWhere.mock.calls[0][0], { depth: 8 });

@@ -789,3 +789,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Admin MFA policy stale save answered 403 instead of 409 a second time.
   evidence: Turning the policy off with `expected: true` locks every account and answers `forbidden` if a listed one vanished first (`mfa-policy.ts`). E2E scenario cleanup deleted users without the app lock the product's deletions hold. Traced in code, not captured on a failing run.
   completed: 2026-12-07 on `story/12-9-retro-remediation`; `scenario-fixture.ts` cleanup takes the app lock.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-sign-in-with-a-password-on-a-database-session-plan.md`
+  summary: `trip-cover-overflow` "User removes a photo cover and menu items update" failed once under full-suite load; investigate if it repeats.
+  evidence: 2026-12-08 on `story/13-1-password-sign-in-database-session`, 1445 passed and 1 failed: the "Edit Cover" menu item was not found within 5000 ms after the trigger step, and the page snapshot showed the menu closed. The `@feat:trip-cover-overflow` run alone then passed 7 of 7. No cause established.
