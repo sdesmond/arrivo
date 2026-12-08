@@ -408,6 +408,9 @@ _6a. One session system for web and phone, auth on `/api/v1`, Auth.js retired._
 _6b. Mobile prerequisites._
 
 - App sessions through the 6a endpoints (`client: "app"`).
+- Live-update streams (`/api/users/me/events`, `/api/trips/:id/events`) and stored files (`/api/storage/`) answer 401
+  instead of redirecting, and accept app bearer sessions. None is in the `src/proxy.ts` public paths, so the proxy would
+  stop a bearer-only request.
 - `/meta` capabilities.
 - A longer idempotency window.
 - Runtime response schemas, and a generated OpenAPI document with a drift test.

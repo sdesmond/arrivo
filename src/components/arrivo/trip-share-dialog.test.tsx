@@ -182,7 +182,7 @@ describe("TripShareDialog", () => {
     expect(screen.queryByText("No collaborators yet.")).not.toBeInTheDocument();
   });
 
-  it("renders invitation rows returned by the server action", async () => {
+  it("renders invitation rows returned by the API", async () => {
     mockGetShareDialogData.mockResolvedValue({
       collaborators: [creator],
       invitations: [{ ...pendingInvitation, inviteeUsername: "expired", expiresAt: "2020-01-01T00:00:00.000Z" }],

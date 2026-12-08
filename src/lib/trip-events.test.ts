@@ -641,7 +641,7 @@ describe("trip-events module instances in production", () => {
   });
 
   it("share one topic registry, so an event published from another bundle reaches an open stream", async () => {
-    // A production build can load this module once per route bundle: server actions publish through one
+    // A production build can load this module once per route bundle: API routes publish through one
     // instance while the SSE route subscribes through another.
     vi.stubEnv("NODE_ENV", "production");
     vi.resetModules();
