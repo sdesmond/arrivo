@@ -3,7 +3,7 @@ title: "Share admin helpers and rename the write-lock module"
 type: "refactor"
 ticket: "6"
 created: "2026-12-07"
-status: "built"
+status: done
 baseline_revision: "c10f14d7e9d12ee178e282c00f0bc6144572f5b3"
 route: "full"
 route_source: "auto"

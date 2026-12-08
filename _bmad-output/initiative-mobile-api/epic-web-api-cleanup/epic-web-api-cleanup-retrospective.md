@@ -109,7 +109,7 @@ Proposed, **awaiting approval**, not written:
 
 ## Acceptance verdict
 
-**accepted-with-open-items**, criteria **declared**. Machine verdict; no human decision yet.
+**accepted-with-open-items**, criteria **declared**. Accepted by the user on 2026-12-08, who closed the epic after PR #672 merged. The closure check found Done when 1-3 met at `f534929d`.
 
 All three Done-when criteria are met and every ticket is finished. The open items are the remediation plan and the reasoned deferrals.
 

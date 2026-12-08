@@ -3,7 +3,7 @@ title: "Restrict use-server to the auth boundary and enforce v1 route coverage"
 type: "chore"
 ticket: "3"
 created: "2026-12-07"
-status: "built"
+status: done
 baseline_revision: "b3677301dbc50ef83fdb60a8de8f8724e8fe15fc"
 route: "full"
 route_source: "auto"

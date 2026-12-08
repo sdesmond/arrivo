@@ -3,7 +3,7 @@ title: "Read the update notice through /api/v1"
 type: "refactor"
 ticket: "2"
 created: "2026-12-07"
-status: "built"
+status: done
 baseline_revision: "2306a4d1392cf656c7b780ca3633ac463d22a83b"
 route: "oneshot"
 route_source: "auto"

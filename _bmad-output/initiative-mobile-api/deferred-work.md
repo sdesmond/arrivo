@@ -651,6 +651,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: The "no legacy server actions behind group C pages" guard scans folders, not imports (retro F6).
   evidence: `group-c-invariants.test.ts` would miss a group C action moved into a shared actions file and imported back.
   disposition: 2026-12-04 — deferred to epic 12, which owns final enforcement that no web data path uses server actions.
+  completed: 2026-12-07 by story 12.3; the ESLint `"use server"` allowlist replaces the folder-scan guard.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
   summary: Confirm that sign-in treats an unknown trusted-device id as a new browser (retro F10 follow-up).
   evidence: Password change, MFA confirm and MFA disable delete every trusted-device row but leave `arrivo_device` set (matches the old server actions).
@@ -734,7 +735,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Three E2E scenarios failed once in the full suite and passed on rerun.
   evidence: 3 of 1444 on 2026-12-07 -- account security "Removing the current browser" (200 not 401, also seen in story 12.3), admin MFA policy stale save (403 not 409), budget "Recalculated conversions persist" (5s response wait timed out). Their features then passed 62/62.
   disposition: 2026-12-07 — deferred: no established cause for any of the three, and each passed on rerun. Revisit when any of them fails again.
-  update: 2026-12-07 on `story/12-9-retro-remediation`. Fixed: "Removing the current browser" (the step added a second device and swapped the cookie, leaving the session token's device active; it now removes the device sign-in created and replays the old cookie). Still open: the admin MFA policy stale save and the budget conversion failures, each seen once; the repeat rule in `_bmad/custom/bmad-build.toml` covers them.
+  update: 2026-12-07 on `story/12-9-retro-remediation`. Fixed: "Removing the current browser" (the step added a second device and swapped the cookie, leaving the session token's device active; it now removes the device sign-in created and replays the old cookie). Fixed later on the same branch: the admin MFA policy stale save, which failed again (see its own entry below). Still open: the budget conversion failure, seen once; the repeat rule in `AGENTS.md` covers it.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
   summary: Ten non-admin services (`account-password`, `companions`, `packing-templates`, `packing-template-items`, `profile`, `profile-avatar`, `profile-lists`, `sharing`, `trip-write-effects`, `trips`) call `revalidatePath` unguarded after a commit.

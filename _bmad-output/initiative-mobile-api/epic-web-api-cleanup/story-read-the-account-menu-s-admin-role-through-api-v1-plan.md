@@ -3,7 +3,7 @@ title: "Read the account menu's admin role through /api/v1"
 type: "refactor"
 ticket: "1"
 created: "2026-12-06"
-status: "built"
+status: done
 baseline_revision: "f16033ff243cc48b978d393dfaac5af2cf21b801"
 route: "full"
 route_source: "auto"

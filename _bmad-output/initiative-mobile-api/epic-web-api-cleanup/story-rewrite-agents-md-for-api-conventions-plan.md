@@ -3,7 +3,7 @@ title: "Rewrite AGENTS.md for API conventions"
 type: "chore"
 ticket: "5"
 created: "2026-12-07"
-status: "built"
+status: done
 baseline_revision: "d37ebaf56cf8b903ddccc9d11dde43bc7a618a2b"
 route: "oneshot"
 route_source: "auto"
