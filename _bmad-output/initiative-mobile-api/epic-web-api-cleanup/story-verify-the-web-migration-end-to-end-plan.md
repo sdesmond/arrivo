@@ -3,7 +3,7 @@ title: "Verify the web migration end to end"
 type: "chore"
 ticket: "8"
 created: "2026-12-07"
-status: "built"
+status: done
 baseline_revision: "03a0dcabb749539035772936c0655af045f9b3d9"
 route: "oneshot"
 route_source: "auto"

@@ -3,7 +3,7 @@ title: "Retire non-auth server-action waits"
 type: "chore"
 ticket: "4"
 created: "2026-12-07"
-status: "built"
+status: done
 baseline_revision: "51e7ec74366cb99248d5d3964d2a5c2e3408ccc8"
 route: "oneshot"
 route_source: "auto"

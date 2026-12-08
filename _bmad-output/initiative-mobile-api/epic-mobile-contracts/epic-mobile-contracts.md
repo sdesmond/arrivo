@@ -41,4 +41,5 @@ Deferred until phone development starts: finish app-session integration, metadat
 - Story inheritance: Every new story entry and story file in this epic must explicitly carry this branch workflow; retain it when pulling, refining, or handing off a story.
 
 - Inception: Story breakdown and exact test intent are completed when this epic is selected.
+- Inception must cover (from epic 12): `/api/users/me/events`, `/api/trips/:id/events` and `/api/storage/` answer 401 instead of redirecting, accept app bearer sessions, and are not stopped by `src/proxy.ts`. See `docs/plans/mobile-api.md`, phase 6b.
 - Deferred start: Wait until phone development begins; the roadmap dependency alone does not authorize starting this epic.
