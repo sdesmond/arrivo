@@ -11,3 +11,4 @@
 - [Windows Search stalls E2E deletes](project_windows_search_stalls_e2e_deletes.md) — Indexer's handle on a fresh large file makes unlink block 30-90 s; .e2e-storage now marked not content indexed (attrib +I)
 - [GitHub CLI needs elevated sandbox access](feedback_gh_needs_elevated_sandbox.md) — Run authenticated gh commands outside the sandbox so Windows keyring credentials are available
 - [No manual E2E before validator](feedback_no_manual_e2e_before_validator.md) — validator runs affected E2E itself; a manual run doubles it
+- [Defer is the exception](feedback_defer_is_the_exception.md) — fix findings by default; every defer needs a stated reason

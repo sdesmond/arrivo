@@ -363,7 +363,7 @@ describe("useTripShareInviteForm", () => {
       expect(mockInviteContributor).not.toHaveBeenCalled();
     });
 
-    it("logs and toasts a generic error when the server action throws", async () => {
+    it("logs and toasts a generic error when the request throws", async () => {
       const consoleErrorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
       mockInviteContributor.mockRejectedValue(new Error("network down"));
       const { result } = await setupWithUsers();

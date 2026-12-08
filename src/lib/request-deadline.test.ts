@@ -109,6 +109,10 @@ it("rolls back work that finishes after the deadline instead of committing late"
 it.each([
   ["a statement cancelled by the timeout", { code: "57014" }],
   ["a cancelled statement wrapped by the driver", new Error("query failed", { cause: { code: "57014" } })],
+  [
+    "a cancelled statement nested two causes deep",
+    new Error("transaction failed", { cause: new Error("query failed", { cause: { code: "57014" } }) }),
+  ],
 ])("reports %s as the deadline", async (_name, failure) => {
   const { transaction } = fakeTransaction();
   await expect(

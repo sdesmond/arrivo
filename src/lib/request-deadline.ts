@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import { REQUEST_TIMEOUT_MS, UPLOAD_TIMEOUT_MS } from "@/lib/api/client";
 import type { DbTransaction } from "@/lib/row-locks";
 import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
+import { hasSqlState } from "@/lib/sql-state";
 
 /**
  * Aborting `fetch` does not stop the server, so a write the client gave up on could commit later and land after the
@@ -29,15 +30,6 @@ export function remainingRequestMs(): number | undefined {
   return deadline === undefined ? undefined : deadline - performance.now();
 }
 
-function isStatementCanceled(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < 3 && current !== null && typeof current === "object"; depth += 1) {
-    if ((current as { code?: unknown }).code === STATEMENT_CANCELED_SQLSTATE) return true;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
 /**
  * Runs `work` as the body of `transaction` so it commits only before the request deadline. Each statement, lock waits
  * included, is cancelled once it outlasts the time left, and work that finishes too late throws, so the transaction
@@ -55,7 +47,7 @@ export async function guardTransactionDeadline<Result>(
   try {
     result = await work();
   } catch (error) {
-    if (isStatementCanceled(error)) throw new RequestDeadlineError();
+    if (hasSqlState(error, STATEMENT_CANCELED_SQLSTATE)) throw new RequestDeadlineError();
     throw error;
   }
   if ((remainingRequestMs() ?? 0) <= 0) throw new RequestDeadlineError();

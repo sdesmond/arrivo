@@ -734,11 +734,13 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Three E2E scenarios failed once in the full suite and passed on rerun.
   evidence: 3 of 1444 on 2026-12-07 -- account security "Removing the current browser" (200 not 401, also seen in story 12.3), admin MFA policy stale save (403 not 409), budget "Recalculated conversions persist" (5s response wait timed out). Their features then passed 62/62.
   disposition: 2026-12-07 — deferred: no established cause for any of the three, and each passed on rerun. Revisit when any of them fails again.
+  update: 2026-12-07 on `story/12-9-retro-remediation`. Fixed: "Removing the current browser" (the step added a second device and swapped the cookie, leaving the session token's device active; it now removes the device sign-in created and replays the old cookie). Still open: the admin MFA policy stale save and the budget conversion failures, each seen once; the repeat rule in `_bmad/custom/bmad-build.toml` covers them.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
-  summary: Non-admin services (`trip-write-effects.ts`, the trip delete path in `trips.ts`, `companions.ts`) call `revalidatePath` unguarded after a commit.
+  summary: Ten non-admin services (`account-password`, `companions`, `packing-templates`, `packing-template-items`, `profile`, `profile-avatar`, `profile-lists`, `sharing`, `trip-write-effects`, `trips`) call `revalidatePath` unguarded after a commit.
   evidence: A cache failure there would turn a committed write into a 500; `revalidateSafely` now exists and only admin services use it.
   disposition: 2026-12-07 — deferred: guarding changes failure behavior, outside this cleanup-only sweep. Revisit when one of these services next changes, or a committed write answers 500 from revalidation.
+  widened: 2026-12-07 by the epic 12 retrospective (AV-2). `revalidatePath` throws only outside a request and has never failed in a route.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
   summary: Packing scenario "Ungrouped items render below labeled sections" failed once in the full suite and passed on rerun.
   evidence: New label not visible after a successful save on 2026-12-07; cause not established.
@@ -757,10 +759,32 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-refactor-sweep-plan.md`
   summary: The step `I change the trip date range to {string} through {string}` in `day-planning-trip-dates.steps.ts` is used by no feature file.
   evidence: No match in `tests/e2e/features/`; it was dead before the split and moved verbatim.
+  completed: 2026-12-07 on `story/12-9-retro-remediation`; the step is deleted.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-refactor-sweep-plan.md`
   summary: `I delete the displaced events` does not await the trip PATCH, unlike `I keep the displaced events as unscheduled` (unverified flake risk, low).
   evidence: It waits only for the dialog to close before the next step reads the database; checking when the dialog closes relative to the response would settle it.
+  completed: 2026-12-07 on `story/12-9-retro-remediation`; the step awaits `waitForTripPatchResponse`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-verify-the-web-migration-end-to-end-plan.md`
   summary: Make live-update streams and stored files usable by the phone app before it ships (phase 6b).
   evidence: `/api/users/me/events`, `/api/trips/:id/events` and `/api/storage/` sit outside `/api/v1`, authenticate with the page helper `requireUser()` (redirects, no 401), and are not in the `src/proxy.ts` public paths, so a bearer-only request would likely be stopped there once 6a checks the session cookie. Phase 6b in `docs/plans/mobile-api.md` lists none of this.
+  disposition: 2026-12-07 — deferred to phase 6b, which now lists it: no phone app yet.
+
+- source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
+  summary: Own-account deletion has no deadlock retry mapping (retro L-1).
+  evidence: `account-deletion.ts` never calls `isRetryableTransactionError`, unlike admin deletion and the other account stores, so a deadlock there answers 500.
+  disposition: 2026-12-07 — deferred: needs a lock cycle during a one-off action; nothing is written and a second click works.
+- source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
+  summary: Plain sign-out can be undone by a request that answers after it (retro RT-2).
+  evidence: `signOutAction` leaves the device row active, so a session cookie re-issued by an in-flight request stays valid. Not observed.
+  disposition: 2026-12-07 — deferred: narrow window, and phase 6a's database sessions remove it. Fixing now means deleting the device, which also forgets "don't ask for a code".
+
+- source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
+  summary: Put the repeat-E2E-failure rule in `AGENTS.md`; as a `bmad-build` fact it binds only build runs.
+  evidence: `_bmad/custom/bmad-build.toml` `persistent_facts` is not read by `build-validator`, retrospectives or ad hoc work.
+  completed: 2026-12-07 on `story/12-9-retro-remediation`; added to `AGENTS.md` Testing conventions.
+
+- source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
+  summary: Admin MFA policy stale save answered 403 instead of 409 a second time.
+  evidence: Turning the policy off with `expected: true` locks every account and answers `forbidden` if a listed one vanished first (`mfa-policy.ts`). E2E scenario cleanup deleted users without the app lock the product's deletions hold. Traced in code, not captured on a failing run.
+  completed: 2026-12-07 on `story/12-9-retro-remediation`; `scenario-fixture.ts` cleanup takes the app lock.

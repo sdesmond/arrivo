@@ -169,6 +169,45 @@ describe("feature-map consistency", async () => {
     }
   });
 
+  const importsHelper = (stepPath, helper) =>
+    new RegExp(`from "\\.\\./${helper}"`).test(readFileSync(join(ROOT, stepPath), "utf8"));
+
+  it.each(["api-response", "server-action"])(
+    "lists tests/e2e/%s.ts on every entry whose step files import it",
+    (name) => {
+      const helper = `tests/e2e/${name}.ts`;
+      const unlisted = FEATURE_MAP.filter(
+        (feature) =>
+          feature.sourceGlobs.some((glob) => glob.startsWith("tests/e2e/steps/") && importsHelper(glob, name)) &&
+          !matchesAnyGlob(helper, feature.sourceGlobs)
+      ).map((feature) => feature.tag);
+      expect(unlisted, `Add ${helper} to these entries in tests/e2e/feature-map.mjs: ${unlisted.join(", ")}`).toEqual(
+        []
+      );
+    }
+  );
+
+  it("runs only the features that list the server-action wait helper, not the full suite", () => {
+    const scope = mapChangedFilesToTags(["tests/e2e/server-action.ts"], { FEATURE_MAP, SHARED_GLOBS, IGNORE_GLOBS });
+    expect(scope.mode).toBe("tags");
+  });
+
+  it("runs the SQLSTATE walk wherever the modules that call it are reached", () => {
+    const callers = [
+      "src/lib/api/idempotency.ts",
+      "src/lib/request-deadline.ts",
+      "src/lib/error-utils.ts",
+      "src/lib/membership-writes.ts",
+      "src/lib/services/profile.ts",
+    ];
+    const unlisted = FEATURE_MAP.filter(
+      (feature) =>
+        callers.some((path) => matchesAnyGlob(path, feature.sourceGlobs)) &&
+        !matchesAnyGlob("src/lib/sql-state.ts", feature.sourceGlobs)
+    ).map((feature) => feature.tag);
+    expect(unlisted, `Add src/lib/sql-state.ts to these entries: ${unlisted.join(", ")}`).toEqual([]);
+  });
+
   it("every feature file carries its own @feat:<stem> tag", () => {
     const untagged = featureStems.filter(
       (stem) => !readFileSync(join(FEATURES_DIR, `${stem}.feature`), "utf8").includes(`@feat:${stem}`)

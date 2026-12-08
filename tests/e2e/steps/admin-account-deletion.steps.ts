@@ -188,6 +188,26 @@ When("I confirm the reviewed deletion", async ({ page }) => {
   await response;
 });
 
+// The request reaches the server first, so only a refreshed list can show what it did.
+When("the deletion commits but is answered with a server error", async ({ page }) => {
+  await page.route("**/api/v1/admin/users/*/delete", async (route) => {
+    const committed = await route.fetch();
+    expect(committed.status()).toBe(200);
+    await route.fulfill({ status: 500, json: { error: { code: "server_error", message: "Something went wrong." } } });
+  });
+});
+
+Then("I am told the deletion could not be confirmed", async ({ page }) => {
+  await expect(page.getByText("Couldn't confirm the deletion. Review Users.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+Then("the refreshed Users list no longer shows the account", async ({ page, scenario }) => {
+  const { owner } = seededOf(scenario);
+  await expect(page.getByRole("list", { name: "App users" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Delete account: ${owner.username}`, exact: true })).toHaveCount(0);
+});
+
 When("I confirm deleting my own account after review", async ({ page, scenario }) => {
   await page
     .getByRole("dialog")

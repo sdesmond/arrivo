@@ -6,5 +6,7 @@
 review = "auto"
 
 persistent_facts = [
-  "Every build plan's Verification section must include a Build-validator result field. Include a Pending field in new plans. Before marking a plan built, record the actual outcomes for lint, TypeScript, production build, coverage, and affected E2E, or state the specific blocker for any check that could not run. The project validator owns this gate. Use its recorded results."
+  "Every build plan's Verification section must include a Build-validator result field. Include a Pending field in new plans. Before marking a plan built, record the actual outcomes for lint, TypeScript, production build, coverage, and affected E2E, or state the specific blocker for any check that could not run. The project validator owns this gate. Use its recorded results.",
+  "A pinned review records its reason in the plan.",
+  "An E2E scenario that has failed before and fails again is investigated, not deferred again."
 ]

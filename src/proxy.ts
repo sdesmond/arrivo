@@ -21,8 +21,8 @@ function isPublicPath(pathname: string): boolean {
 }
 
 // The database-free config: this runs on every request, so it only checks the JWT (and re-issues it, which keeps
-// "Keep me signed in" sessions sliding). Revocation is checked by auth(),
-// behind requireUser() in pages and requireApiUser() in routes.
+// "Keep me signed in" sessions sliding). Revocation is checked by auth(), behind requireUser() in pages and the
+// storage and event routes, and behind requireApiUser() in /api/v1.
 const { auth } = NextAuth(authConfig);
 
 export default auth((req) => {

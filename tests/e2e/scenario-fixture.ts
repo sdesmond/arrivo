@@ -1,6 +1,6 @@
 import { createHash } from "crypto";
 import bcrypt from "bcryptjs";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { BrowserContext, Page, TestInfo } from "@playwright/test";
 import { TransitMode } from "../../src/data/types";
 import {
@@ -592,8 +592,13 @@ export function createScenarioFixtureContext(testInfo: TestInfo): ScenarioFixtur
         await db.delete(trips).where(eq(trips.id, handle.id));
       }
 
+      // The app deletes accounts only under the app row lock, so a save that locks every account never sees one vanish.
+      // Cleanup runs beside other scenarios and must take the same lock.
       for (const handle of handles.filter((item) => item.entity === "user")) {
-        await db.delete(users).where(eq(users.id, handle.id));
+        await db.transaction(async (transaction) => {
+          await transaction.execute(sql`select 1 from app_state for update`);
+          await transaction.delete(users).where(eq(users.id, handle.id));
+        });
       }
     });
 

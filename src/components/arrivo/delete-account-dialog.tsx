@@ -49,10 +49,10 @@ function refreshMessage(error: unknown): string | undefined {
   return kind === "conflict" ? LAST_ADMIN_MESSAGE : undefined;
 }
 
-/** A response that never arrived says nothing about whether the deletion committed. */
+/** No response, a server error or an unreadable answer says nothing about whether the deletion committed. */
 function isLost(error: unknown): boolean {
   const failure = adminFailure(error);
-  return failure.kind === "unexpected" || failure.error.status === 0;
+  return failure.kind === "unexpected" || failure.error.status === 0 || failure.error.code === "server_error";
 }
 
 function pluralTrips(count: number): string {
