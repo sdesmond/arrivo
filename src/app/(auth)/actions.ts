@@ -1,16 +1,13 @@
 "use server";
 
-import { signIn, signOut } from "@/auth";
+import { signIn } from "@/auth";
 import { db } from "@/db";
-import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 import { detectPreferredCurrency } from "@/lib/utils";
-import { ActivityEventType, type ActivityIdentity, type PasswordPolicy } from "@/data/types";
+import { ActivityEventType, type PasswordPolicy } from "@/data/types";
 import { recordActivity } from "@/lib/activity";
-import { endDatabaseSession, resolveSessionUser } from "@/lib/db-session";
+import { endDatabaseSession } from "@/lib/db-session";
 import { bootstrapFirstAccount } from "@/lib/app-bootstrap";
 import { isUniqueViolation } from "@/lib/error-utils";
 import { PASSWORD_BCRYPT_COST, PASSWORD_POLICY_UNAVAILABLE_ERROR, validateNewPassword } from "@/lib/password-policy";
@@ -63,26 +60,4 @@ export async function setupAdminAction(_prev: ActionState, formData: FormData): 
   // Before signIn, which redirects: a database cookie left behind would win over the Auth.js session.
   await endDatabaseSession();
   await signIn("credentials", signInFormData);
-}
-
-// Best-effort and read-only: the event needs the stable ID and canonical username, but a lookup failure must never
-// block signing out. `undefined` means nobody is signed in; `null` means someone is but the identity is unavailable.
-async function currentIdentity(): Promise<ActivityIdentity | null | undefined> {
-  try {
-    const userId = (await resolveSessionUser())?.id;
-    if (!userId) return undefined;
-    const [row] = await db.select({ id: users.id, username: users.username }).from(users).where(eq(users.id, userId));
-    return row ?? null;
-  } catch {
-    return null;
-  }
-}
-
-export async function signOutAction() {
-  const identity = await currentIdentity();
-  // Let a failed sign-out propagate: the user is still signed in, so nothing is recorded.
-  await endDatabaseSession();
-  await signOut({ redirect: false });
-  if (identity !== undefined) recordActivity({ type: ActivityEventType.SignOut, actor: identity });
-  redirect("/sign-in");
 }

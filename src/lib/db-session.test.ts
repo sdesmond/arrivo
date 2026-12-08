@@ -5,6 +5,7 @@ import { cookies, headers } from "next/headers";
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
+  signOut: vi.fn(),
   readMfaPolicy: vi.fn(),
   selectWhere: vi.fn(),
   insertValues: vi.fn(),
@@ -13,7 +14,7 @@ const mocks = vi.hoisted(() => ({
   deleteWhere: vi.fn(),
 }));
 
-vi.mock("@/auth", () => ({ auth: mocks.auth }));
+vi.mock("@/auth", () => ({ auth: mocks.auth, signOut: mocks.signOut }));
 vi.mock("./mfa-policy", () => ({ readMfaPolicy: mocks.readMfaPolicy }));
 vi.mock("@/db", () => ({
   db: {
@@ -30,7 +31,7 @@ vi.mock("@/db", () => ({
 }));
 
 import { trustedDevices, userSessions } from "@/db/schema";
-import { endDatabaseSession, resolveSession, resolveSessionUser, startSession } from "./db-session";
+import { endBrowserSession, endDatabaseSession, resolveSession, resolveSessionUser, startSession } from "./db-session";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
@@ -72,6 +73,7 @@ beforeEach(() => {
   mocks.insertValues.mockResolvedValue(undefined);
   mocks.updateWhere.mockResolvedValue(undefined);
   mocks.deleteWhere.mockResolvedValue(undefined);
+  mocks.signOut.mockResolvedValue(undefined);
   vi.mocked(headers).mockResolvedValue(new Headers());
   cookieJar();
 });
@@ -302,5 +304,35 @@ describe("endDatabaseSession", () => {
     mocks.deleteWhere.mockRejectedValue(new Error("db down"));
     await expect(endDatabaseSession()).rejects.toThrow("db down");
     expect(jar.set).not.toHaveBeenCalled();
+  });
+});
+
+describe("endBrowserSession", () => {
+  it("deletes the row, expires the cookie, then ends any Auth.js session without redirecting", async () => {
+    const jar = cookieJar({ arrivo_session: "token" });
+    await endBrowserSession();
+    expect(jar.set).toHaveBeenCalledWith("arrivo_session", "", expect.objectContaining({ maxAge: 0 }));
+    expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ redirect: false });
+    expect(mocks.deleteWhere.mock.invocationCallOrder[0]).toBeLessThan(jar.set.mock.invocationCallOrder[0]);
+    expect(jar.set.mock.invocationCallOrder[0]).toBeLessThan(mocks.signOut.mock.invocationCallOrder[0]);
+  });
+
+  it("ends an Auth.js-only session", async () => {
+    await endBrowserSession();
+    expect(mocks.deleteWhere).not.toHaveBeenCalled();
+    expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ redirect: false });
+  });
+
+  it("leaves the browser signed in when the row cannot be deleted", async () => {
+    const jar = cookieJar({ arrivo_session: "token" });
+    mocks.deleteWhere.mockRejectedValue(new Error("db down"));
+    await expect(endBrowserSession()).rejects.toThrow("db down");
+    expect(jar.set).not.toHaveBeenCalled();
+    expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it("reports an Auth.js sign-out failure", async () => {
+    mocks.signOut.mockRejectedValue(new Error("auth down"));
+    await expect(endBrowserSession()).rejects.toThrow("auth down");
   });
 });

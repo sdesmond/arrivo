@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SessionClient, type SignInResult } from "@/data/types";
+import { SessionClient, type SessionEnded, type SignInResult } from "@/data/types";
 import { defineEndpoint } from "../endpoint";
 
 /**
@@ -32,4 +32,12 @@ export const completeMfaSession = defineEndpoint<void>()({
     remember: z.boolean().optional(),
   }),
   status: 204,
+});
+
+/** Sign-out. The cookie names the session, so the body is empty. */
+export const endSession = defineEndpoint<SessionEnded>()({
+  method: "DELETE",
+  path: "/api/v1/auth/session",
+  params: z.object({}),
+  body: z.strictObject({}),
 });

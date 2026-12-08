@@ -18,10 +18,6 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-vi.mock("@/app/(auth)/actions", () => ({
-  signOutAction: vi.fn(),
-}));
-
 import { SidebarNav } from "./sidebar-nav";
 
 const baseUser: UserProfile = {

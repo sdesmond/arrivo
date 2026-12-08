@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
-import { auth } from "@/auth";
+import { auth, signOut } from "@/auth";
 import { db } from "@/db";
 import { trustedDevices, userSessions, users } from "@/db/schema";
 import type { SessionClient, SessionUser } from "@/data/types";
@@ -140,4 +140,13 @@ export async function endDatabaseSession(): Promise<void> {
   if (!token) return;
   await deleteByToken(token);
   cookieJar.set(SESSION_COOKIE, "", cookieOptions(isHttpsRequest(await headers()), 0));
+}
+
+/**
+ * Ends the session this browser is signed in with: the database one, then any Auth.js one it falls back to. A row
+ * that cannot be deleted throws, leaving the browser signed in.
+ */
+export async function endBrowserSession(): Promise<void> {
+  await endDatabaseSession();
+  await signOut({ redirect: false });
 }

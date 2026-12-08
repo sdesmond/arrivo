@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactElement } from "react";
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { signOutAction } from "@/app/(auth)/actions";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -13,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api/client";
 import { getAppRole } from "@/lib/api/contract/profile";
+import { signOutAndLeave } from "@/lib/api/sign-out";
 
 export interface AccountMenuProps {
   isAdmin: boolean;
@@ -56,11 +56,9 @@ export function AccountMenu({ isAdmin, trigger, side }: AccountMenuProps) {
               Manage app
             </DropdownMenuItem>
           )}
-          <form action={signOutAction}>
-            <DropdownMenuItem nativeButton className="min-h-11 w-full cursor-pointer" render={<button type="submit" />}>
-              Log out
-            </DropdownMenuItem>
-          </form>
+          <DropdownMenuItem className="min-h-11 cursor-pointer" onClick={() => void signOutAndLeave()}>
+            Log out
+          </DropdownMenuItem>
         </DropdownMenuGroup>
       </DropdownMenuContent>
     </DropdownMenu>

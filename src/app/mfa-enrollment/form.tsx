@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { signOutAction } from "@/app/(auth)/actions";
+import { signOutAndLeave } from "@/lib/api/sign-out";
 import { Button } from "@/components/ui/button";
 import { ArrivoBrand } from "@/components/arrivo/arrivo-brand";
 import { MfaEnrollment } from "@/app/(app)/profile/mfa-enrollment";
@@ -16,6 +16,13 @@ export function MfaEnrollmentForm({ title = "Set up two-factor authentication" }
   const router = useRouter();
   const [codes, setCodes] = useState<string[] | null>(null);
   const [signInPath, setSignInPath] = useState("/sign-in");
+  const [signingOut, setSigningOut] = useState(false);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    // Stays disabled while the browser navigates away.
+    if (!(await signOutAndLeave())) setSigningOut(false);
+  }
 
   function handleEnrolled(recoveryCodes: string[], nextPath: string) {
     setSignInPath(nextPath);
@@ -44,7 +51,12 @@ export function MfaEnrollmentForm({ title = "Set up two-factor authentication" }
             </p>
           </header>
           <MfaEnrollment onEnrolled={handleEnrolled} />
-          <Button variant="outline" className="h-11" disabled={codes !== null} onClick={() => signOutAction()}>
+          <Button
+            variant="outline"
+            className="h-11"
+            disabled={codes !== null || signingOut}
+            onClick={() => void handleSignOut()}
+          >
             Sign out
           </Button>
         </section>

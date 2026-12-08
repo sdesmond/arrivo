@@ -11,7 +11,11 @@ const appSources = import.meta.glob(["/src/**/*.{ts,tsx}", "!/src/**/*.test.{ts,
 });
 const ENROLLMENT_OPTION_OWNERS = ["/src/lib/api/auth.ts", "/src/lib/api/route.ts"];
 
-const ENROLLMENT_ROUTES = ["/src/app/api/v1/me/mfa/confirm/route.ts", "/src/app/api/v1/me/mfa/route.ts"];
+const ENROLLMENT_ROUTES = [
+  "/src/app/api/v1/auth/session/route.ts",
+  "/src/app/api/v1/me/mfa/confirm/route.ts",
+  "/src/app/api/v1/me/mfa/route.ts",
+];
 
 /** Source with comments removed, so a comment that names the option neither counts nor hides a real use. */
 function code(source: unknown): string {
@@ -27,7 +31,7 @@ describe("enrollment allowlist", () => {
     for (const path of ENROLLMENT_ROUTES) expect(apiRoutes).toHaveProperty([path]);
   });
 
-  it("lets an enrollment-only session reach only MFA setup and its confirmation", () => {
+  it("lets an enrollment-only session reach only MFA setup, its confirmation and sign-out", () => {
     const mentioning = Object.entries(apiRoutes)
       .filter(([, source]) => MENTIONS_OPTION.test(code(source)))
       .map(([path]) => path)

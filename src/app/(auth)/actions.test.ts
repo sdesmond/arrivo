@@ -1,32 +1,15 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { headers } from "next/headers";
-import { redirect } from "next/navigation";
 
-const {
-  signIn,
-  signOut,
-  resolveSessionUser,
-  endDatabaseSession,
-  identityRows,
-  db,
-  bootstrapFirstAccount,
-  recordActivity,
-  readPolicy,
-} = vi.hoisted(() => {
-  const identityRows = vi.fn();
-  return {
-    signIn: vi.fn(),
-    signOut: vi.fn(),
-    resolveSessionUser: vi.fn(),
-    endDatabaseSession: vi.fn(),
-    identityRows,
-    db: { select: vi.fn(() => ({ from: () => ({ where: identityRows }) })) },
-    bootstrapFirstAccount: vi.fn(),
-    recordActivity: vi.fn(),
-    readPolicy: vi.fn(),
-  };
-});
+const { signIn, endDatabaseSession, db, bootstrapFirstAccount, recordActivity, readPolicy } = vi.hoisted(() => ({
+  signIn: vi.fn(),
+  endDatabaseSession: vi.fn(),
+  db: {},
+  bootstrapFirstAccount: vi.fn(),
+  recordActivity: vi.fn(),
+  readPolicy: vi.fn(),
+}));
 
 vi.mock("@/lib/password-policy-store", () => ({ readPasswordPolicy: readPolicy }));
 
@@ -34,18 +17,15 @@ vi.mock("@/lib/activity", () => ({ recordActivity }));
 
 vi.mock("@/lib/app-bootstrap", () => ({ bootstrapFirstAccount }));
 
-vi.mock("@/auth", () => ({
-  signIn,
-  signOut,
-}));
+vi.mock("@/auth", () => ({ signIn }));
 
-vi.mock("@/lib/db-session", () => ({ resolveSessionUser, endDatabaseSession }));
+vi.mock("@/lib/db-session", () => ({ endDatabaseSession }));
 
 vi.mock("@/db", () => ({
   db,
 }));
 
-import { signOutAction, setupAdminAction } from "./actions";
+import { setupAdminAction } from "./actions";
 import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
 
 function signInForm(fields: Record<string, string>) {
@@ -197,73 +177,6 @@ describe("auth actions", () => {
       error: "Setup is already complete. Sign in to continue.",
     });
     expect(signIn).not.toHaveBeenCalled();
-  });
-
-  describe("signOutAction", () => {
-    beforeEach(() => {
-      resolveSessionUser.mockResolvedValue({ id: "user-1" });
-      endDatabaseSession.mockResolvedValue(undefined);
-      identityRows.mockResolvedValue([{ id: "user-1", username: "alice" }]);
-      signOut.mockResolvedValue(undefined);
-    });
-
-    it("signs out without redirecting, records the canonical identity, then redirects", async () => {
-      await signOutAction();
-      expect(signOut).toHaveBeenCalledWith({ redirect: false });
-      expect(recordActivity).toHaveBeenCalledTimes(1);
-      expect(recordActivity).toHaveBeenCalledWith({
-        type: "sign_out",
-        actor: { id: "user-1", username: "alice" },
-      });
-      expect(signOut.mock.invocationCallOrder[0]).toBeLessThan(recordActivity.mock.invocationCallOrder[0]);
-      expect(recordActivity.mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(redirect).mock.invocationCallOrder[0]);
-      expect(redirect).toHaveBeenCalledWith("/sign-in");
-    });
-
-    it("ends the database session as well as the Auth.js one", async () => {
-      await signOutAction();
-      expect(endDatabaseSession).toHaveBeenCalledTimes(1);
-      expect(resolveSessionUser.mock.invocationCallOrder[0]).toBeLessThan(
-        endDatabaseSession.mock.invocationCallOrder[0]
-      );
-    });
-
-    it("records nothing and does not redirect when the database session cannot be ended", async () => {
-      endDatabaseSession.mockRejectedValue(new Error("db down"));
-      await expect(signOutAction()).rejects.toThrow("db down");
-      expect(recordActivity).not.toHaveBeenCalled();
-      expect(redirect).not.toHaveBeenCalled();
-    });
-
-    it("records nothing and does not redirect when sign-out fails", async () => {
-      signOut.mockRejectedValue(new Error("session store down"));
-      await expect(signOutAction()).rejects.toThrow("session store down");
-      expect(recordActivity).not.toHaveBeenCalled();
-      expect(redirect).not.toHaveBeenCalled();
-    });
-
-    it("still signs out, with an unavailable actor, when the identity lookup fails", async () => {
-      identityRows.mockRejectedValue(new Error("db down"));
-      await signOutAction();
-      expect(signOut).toHaveBeenCalledWith({ redirect: false });
-      expect(recordActivity).toHaveBeenCalledWith({ type: "sign_out", actor: null });
-      expect(redirect).toHaveBeenCalledWith("/sign-in");
-    });
-
-    it("records an unavailable actor when the account row is gone", async () => {
-      identityRows.mockResolvedValue([]);
-      await signOutAction();
-      expect(recordActivity).toHaveBeenCalledWith({ type: "sign_out", actor: null });
-    });
-
-    it("signs out but records nothing when nobody was signed in", async () => {
-      resolveSessionUser.mockResolvedValue(null);
-      await signOutAction();
-      expect(identityRows).not.toHaveBeenCalled();
-      expect(signOut).toHaveBeenCalledWith({ redirect: false });
-      expect(recordActivity).not.toHaveBeenCalled();
-      expect(redirect).toHaveBeenCalledWith("/sign-in");
-    });
   });
 });
 

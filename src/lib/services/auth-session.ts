@@ -1,7 +1,17 @@
 import "server-only";
+import { eq } from "drizzle-orm";
 import { cookies } from "next/headers";
 import type { z } from "zod";
-import type { SignInResult } from "@/data/types";
+import {
+  ActivityEventType,
+  type ActivityIdentity,
+  type Actor,
+  type SessionEnded,
+  type SignInResult,
+} from "@/data/types";
+import { db } from "@/db";
+import { users } from "@/db/schema";
+import { recordActivity } from "@/lib/activity";
 import { completeMfaSession, type createSession } from "@/lib/api/contract/auth";
 import { ApiError, LockedOutError } from "@/lib/api/errors";
 import { lockoutMessage } from "@/lib/auth-throttle";
@@ -11,7 +21,7 @@ import {
   MfaRequiredError,
   type AuthorizedUser,
 } from "@/lib/authorize-credentials";
-import { startSession } from "@/lib/db-session";
+import { endBrowserSession, startSession } from "@/lib/db-session";
 import { MFA_COOKIE, MFA_TICKET_TTL_MS } from "@/lib/mfa";
 import { isHttpsRequest } from "@/lib/request-origin";
 
@@ -82,4 +92,23 @@ export async function signInWithMfaCode(
   if (!user) throw new ApiError({ status: 401, code: "invalid_code", message: "That code didn't work. Try again." });
   await startSession(user, client, requestHeaders);
   cookieJar.set(MFA_COOKIE, "", ticketCookieOptions(requestHeaders, 0));
+}
+
+// Best-effort and read-only: the event needs the stable ID and canonical username, but a lookup failure must never
+// block signing out.
+async function signOutIdentity(userId: string): Promise<ActivityIdentity | null> {
+  try {
+    const [row] = await db.select({ id: users.id, username: users.username }).from(users).where(eq(users.id, userId));
+    return row ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function signOutCurrentSession(actor: Actor): Promise<SessionEnded> {
+  const identity = await signOutIdentity(actor.userId);
+  // A failure propagates: the user is still signed in, so nothing is recorded.
+  await endBrowserSession();
+  recordActivity({ type: ActivityEventType.SignOut, actor: identity });
+  return { signedOut: true, redirectTo: "/sign-in" };
 }
