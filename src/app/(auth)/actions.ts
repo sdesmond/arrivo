@@ -5,16 +5,12 @@ import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import bcrypt from "bcryptjs";
-import { AuthError } from "next-auth";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { detectPreferredCurrency } from "@/lib/utils";
-import { ActivityEventType, type ActivityIdentity, type MfaActionState, type PasswordPolicy } from "@/data/types";
+import { ActivityEventType, type ActivityIdentity, type PasswordPolicy } from "@/data/types";
 import { recordActivity } from "@/lib/activity";
-import { lockoutMessage } from "@/lib/auth-throttle";
-import { LockedOutError } from "@/lib/authorize-credentials";
 import { endDatabaseSession, resolveSessionUser } from "@/lib/db-session";
-import { MFA_COOKIE } from "@/lib/mfa";
 import { bootstrapFirstAccount } from "@/lib/app-bootstrap";
 import { isUniqueViolation } from "@/lib/error-utils";
 import { PASSWORD_BCRYPT_COST, PASSWORD_POLICY_UNAVAILABLE_ERROR, validateNewPassword } from "@/lib/password-policy";
@@ -22,30 +18,6 @@ import { readPasswordPolicy } from "@/lib/password-policy-store";
 import { normalizeUsername, validateUsername } from "@/lib/username";
 
 type ActionState = { error?: string; policy?: PasswordPolicy } | undefined;
-
-export async function verifyMfaAction(_prev: MfaActionState, formData: FormData): Promise<MfaActionState> {
-  const cookieJar = await cookies();
-  const ticket = cookieJar.get(MFA_COOKIE)?.value;
-  if (!ticket) return { error: "Your sign-in timed out. Enter your username and password again.", expired: true };
-
-  try {
-    await signIn("credentials", {
-      mfaTicket: ticket,
-      code: String(formData.get("code") ?? ""),
-      remember: String(formData.get("remember") === "on"),
-      redirect: false,
-    });
-  } catch (err) {
-    if (err instanceof LockedOutError) return { error: lockoutMessage(err.retryAfterSeconds) };
-    if (err instanceof AuthError) return { error: "That code didn't work. Try again." };
-    throw err;
-  }
-
-  // The Auth.js session just issued takes over: a database cookie left behind would win over it.
-  await endDatabaseSession();
-  cookieJar.delete(MFA_COOKIE);
-  redirect("/trips");
-}
 
 export async function setupAdminAction(_prev: ActionState, formData: FormData): Promise<ActionState> {
   const username = normalizeUsername(String(formData.get("username") ?? ""));

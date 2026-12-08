@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 
 const {
@@ -45,25 +45,8 @@ vi.mock("@/db", () => ({
   db,
 }));
 
-vi.mock("next-auth", async () => ({
-  AuthError: (await import("@auth/core/errors")).AuthError,
-}));
-
-import { CredentialsSignin } from "@auth/core/errors";
-import { LockedOutError } from "@/lib/authorize-credentials";
-import { MFA_COOKIE } from "@/lib/mfa";
-import { signOutAction, setupAdminAction, verifyMfaAction } from "./actions";
+import { signOutAction, setupAdminAction } from "./actions";
 import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
-
-function cookieJar(values: Record<string, string> = {}) {
-  const jar = {
-    get: vi.fn((name: string) => (name in values ? { name, value: values[name] } : undefined)),
-    set: vi.fn(),
-    delete: vi.fn(),
-  };
-  vi.mocked(cookies).mockResolvedValue(jar as never);
-  return jar;
-}
 
 function signInForm(fields: Record<string, string>) {
   const formData = new FormData();
@@ -281,67 +264,6 @@ describe("auth actions", () => {
       expect(recordActivity).not.toHaveBeenCalled();
       expect(redirect).toHaveBeenCalledWith("/sign-in");
     });
-  });
-});
-
-describe("verifyMfaAction", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    vi.mocked(headers).mockResolvedValue(new Headers());
-  });
-
-  it("signs in with the ticket and code, clears the ticket, then lands on trips", async () => {
-    const jar = cookieJar({ [MFA_COOKIE]: "signed-ticket" });
-    await verifyMfaAction(undefined, signInForm({ code: "123456" }));
-    expect(signIn).toHaveBeenCalledWith("credentials", {
-      mfaTicket: "signed-ticket",
-      code: "123456",
-      remember: "false",
-      redirect: false,
-    });
-    expect(jar.delete).toHaveBeenCalledWith(MFA_COOKIE);
-    expect(endDatabaseSession).toHaveBeenCalledTimes(1);
-    expect(signIn.mock.invocationCallOrder[0]).toBeLessThan(endDatabaseSession.mock.invocationCallOrder[0]);
-    expect(redirect).toHaveBeenCalledWith("/trips");
-  });
-
-  it("passes on Don't ask for a code on this browser", async () => {
-    cookieJar({ [MFA_COOKIE]: "signed-ticket" });
-    await verifyMfaAction(undefined, signInForm({ code: "123456", remember: "on" }));
-    expect(signIn).toHaveBeenCalledWith("credentials", expect.objectContaining({ remember: "true" }));
-  });
-
-  it("asks the user to start over when the ticket cookie is gone", async () => {
-    cookieJar();
-    await expect(verifyMfaAction(undefined, signInForm({ code: "123456" }))).resolves.toEqual({
-      error: "Your sign-in timed out. Enter your username and password again.",
-      expired: true,
-    });
-    expect(signIn).not.toHaveBeenCalled();
-  });
-
-  it("keeps the ticket for another try after a wrong code", async () => {
-    const jar = cookieJar({ [MFA_COOKIE]: "signed-ticket" });
-    signIn.mockRejectedValueOnce(new CredentialsSignin());
-    await expect(verifyMfaAction(undefined, signInForm({ code: "000000" }))).resolves.toEqual({
-      error: "That code didn't work. Try again.",
-    });
-    expect(jar.delete).not.toHaveBeenCalled();
-    expect(endDatabaseSession).not.toHaveBeenCalled();
-  });
-
-  it("reports how long to wait after repeated wrong codes", async () => {
-    cookieJar({ [MFA_COOKIE]: "signed-ticket" });
-    signIn.mockRejectedValueOnce(new LockedOutError(60));
-    await expect(verifyMfaAction(undefined, signInForm({ code: "000000" }))).resolves.toEqual({
-      error: "Too many attempts. Try again in 1 minute.",
-    });
-  });
-
-  it("rethrows unexpected errors", async () => {
-    cookieJar({ [MFA_COOKIE]: "signed-ticket" });
-    signIn.mockRejectedValueOnce(new Error("db down"));
-    await expect(verifyMfaAction(undefined, signInForm({ code: "123456" }))).rejects.toThrow("db down");
   });
 });
 

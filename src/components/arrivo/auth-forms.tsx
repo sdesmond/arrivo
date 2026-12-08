@@ -1,24 +1,17 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
-import {
-  SessionClient,
-  SignInNotice,
-  type MfaActionState,
-  type PasswordPolicy,
-  type SignInActionState,
-} from "@/data/types";
-import { api, ApiClientError } from "@/lib/api/client";
+import { SessionClient, SignInNotice, type PasswordPolicy, type SignInActionState } from "@/data/types";
+import { api } from "@/lib/api/client";
 import { createSession } from "@/lib/api/contract/auth";
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@/lib/username";
 import { clampSignInPassword } from "@/lib/validation-limits";
 import { AuthSubmitButton } from "./auth-submit-button";
-import { MfaCodeForm } from "./mfa-code-form";
+import { MfaCodeForm, signInError } from "./mfa-code-form";
 import { PasswordRequirements } from "./password-requirements";
 
 type ActionState = { error?: string; policy?: PasswordPolicy } | undefined;
 interface SignInFormProps {
-  mfaAction: (prev: MfaActionState, formData: FormData) => Promise<MfaActionState>;
   notice?: string;
   /** Defaults to a full load of /trips, so nothing rendered while signed out is kept. */
   onSignedIn?: () => void;
@@ -46,12 +39,6 @@ function loadTrips() {
   window.location.assign("/trips");
 }
 
-// A proxy's error page reads as a failed save in the API client, which would be odd here.
-function signInError(error: unknown): string {
-  if (error instanceof ApiClientError && error.code !== "server_error") return error.message;
-  return "Something went wrong. Try again.";
-}
-
 const subscribeToNothing = () => () => {};
 
 // False in the server render and until React has attached the form's handler.
@@ -64,12 +51,11 @@ function useHydrated(): boolean {
 }
 
 // "Back to sign in" from the code step remounts the password step, which resets its state.
-export function SignInForm({ mfaAction, notice, onSignedIn = loadTrips }: SignInFormProps) {
+export function SignInForm({ notice, onSignedIn = loadTrips }: SignInFormProps) {
   const [attempt, setAttempt] = useState(0);
   return (
     <SignInSteps
       key={attempt}
-      mfaAction={mfaAction}
       onSignedIn={onSignedIn}
       notice={attempt === 0 ? notice : undefined}
       onRestart={() => setAttempt((current) => current + 1)}
@@ -82,7 +68,7 @@ interface SignInStepsProps extends SignInFormProps {
   onRestart: () => void;
 }
 
-function SignInSteps({ mfaAction, notice, onSignedIn, onRestart }: SignInStepsProps) {
+function SignInSteps({ notice, onSignedIn, onRestart }: SignInStepsProps) {
   const [state, setState] = useState<SignInActionState>(undefined);
   const [pending, setPending] = useState(false);
   const hydrated = useHydrated();
@@ -94,7 +80,7 @@ function SignInSteps({ mfaAction, notice, onSignedIn, onRestart }: SignInStepsPr
     (h1 as HTMLElement)?.focus();
   }, []);
 
-  if (state?.mfaRequired) return <MfaCodeForm action={mfaAction} onBack={onRestart} />;
+  if (state?.mfaRequired) return <MfaCodeForm onSignedIn={onSignedIn} onBack={onRestart} />;
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

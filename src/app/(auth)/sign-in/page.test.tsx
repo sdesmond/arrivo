@@ -3,7 +3,6 @@ import { render, screen } from "@testing-library/react";
 import { redirect } from "next/navigation";
 const { isAppSetupOpen } = vi.hoisted(() => ({ isAppSetupOpen: vi.fn() }));
 vi.mock("@/lib/app-setup", () => ({ isAppSetupOpen }));
-vi.mock("../actions", () => ({ setupAdminAction: vi.fn(), verifyMfaAction: vi.fn() }));
 vi.mock("@/components/arrivo/auth-forms", () => ({
   AdminSetupForm: () => <div>Admin setup form</div>,
   SignInForm: ({ notice }: { notice?: string }) => <div>Sign in form {notice}</div>,

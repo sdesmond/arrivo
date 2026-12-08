@@ -1437,7 +1437,6 @@ export interface SessionUser {
   sessionVersion?: number;
   mfaEnrollmentRequired?: boolean;
 }
-export type MfaActionState = { error?: string; expired?: boolean } | undefined;
 
 export interface MfaStatus {
   enabled: boolean;

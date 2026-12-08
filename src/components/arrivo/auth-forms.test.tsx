@@ -22,7 +22,7 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
 
 import { renderToString } from "react-dom/server";
 import { SignInForm, AdminSetupForm } from "./auth-forms";
-import { createSession } from "@/lib/api/contract/auth";
+import { completeMfaSession, createSession } from "@/lib/api/contract/auth";
 import { ApiClientError } from "@/lib/api/client";
 import { DEFAULT_PASSWORD_POLICY, SignInNotice, type PasswordPolicy } from "@/data/types";
 import { USERNAME_MAX_LENGTH } from "@/lib/username";
@@ -46,7 +46,7 @@ async function submit({ keep = false }: { keep?: boolean } = {}) {
 
 describe("SignInForm", () => {
   it("renders username and password fields", () => {
-    render(<SignInForm mfaAction={noopAction} />);
+    render(<SignInForm />);
     const username = screen.getByLabelText("Username");
     expect(username).toHaveAttribute("name", "username");
     expect(username).toHaveAttribute("autocomplete", "username");
@@ -54,13 +54,13 @@ describe("SignInForm", () => {
   });
 
   it("caps the username at the limit the server enforces", () => {
-    render(<SignInForm mfaAction={noopAction} />);
+    render(<SignInForm />);
     expect(screen.getByLabelText("Username")).toHaveAttribute("maxlength", String(USERNAME_MAX_LENGTH));
   });
 
   it("caps the password at the server's limit in characters, with no native maxLength to miscount emoji", async () => {
     const user = userEvent.setup();
-    render(<SignInForm mfaAction={noopAction} />);
+    render(<SignInForm />);
     const password = screen.getByLabelText("Password");
     expect(password).not.toHaveAttribute("maxlength");
 
@@ -74,21 +74,21 @@ describe("SignInForm", () => {
   });
 
   it("posts, so a submit before the page is interactive never puts the password in the URL", () => {
-    const { container } = render(<SignInForm mfaAction={noopAction} />);
+    const { container } = render(<SignInForm />);
     expect(container.querySelector("form")).toHaveAttribute("method", "post");
   });
 
   it("cannot be submitted until it is interactive", () => {
-    const markup = new DOMParser().parseFromString(renderToString(<SignInForm mfaAction={noopAction} />), "text/html");
+    const markup = new DOMParser().parseFromString(renderToString(<SignInForm />), "text/html");
     expect(markup.querySelector('button[type="submit"]')?.hasAttribute("disabled")).toBe(true);
-    render(<SignInForm mfaAction={noopAction} />);
+    render(<SignInForm />);
     expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
   });
 
   it.each([false, true])("posts the credentials with Keep me signed in %s, then leaves for trips", async (keep) => {
     api.mockResolvedValue({ mfaRequired: false });
     const onSignedIn = vi.fn();
-    render(<SignInForm mfaAction={noopAction} onSignedIn={onSignedIn} />);
+    render(<SignInForm onSignedIn={onSignedIn} />);
     await submit({ keep });
     expect(api).toHaveBeenCalledExactlyOnceWith(createSession, {
       params: {},
@@ -101,7 +101,7 @@ describe("SignInForm", () => {
 
   it("is busy and cannot submit again while signing in", async () => {
     api.mockReturnValue(new Promise(() => {}));
-    render(<SignInForm mfaAction={noopAction} />);
+    render(<SignInForm />);
     const user = await submit();
     const button = screen.getByRole("button", { name: "Sign in" });
     expect(button).toBeDisabled();
@@ -121,7 +121,7 @@ describe("SignInForm", () => {
     [new Error("unexpected"), "Something went wrong. Try again."],
   ])("shows the failure, marks the fields and resets the form (%#)", async (failure, message) => {
     api.mockRejectedValue(failure);
-    render(<SignInForm mfaAction={noopAction} />);
+    render(<SignInForm />);
     await submit({ keep: true });
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     for (const label of ["Username", "Password"]) {
@@ -134,14 +134,14 @@ describe("SignInForm", () => {
   });
 
   it("renders submit button", () => {
-    render(<SignInForm mfaAction={noopAction} />);
+    render(<SignInForm />);
     expect(screen.getByRole("button", { name: /sign in/i })).toBeInTheDocument();
   });
 });
 
 describe("SignInForm — security flows", () => {
   it("offers an unticked Keep me signed in box that explains the shorter session", () => {
-    render(<SignInForm mfaAction={noopAction} />);
+    render(<SignInForm />);
     const keep = screen.getByRole("checkbox", { name: "Keep me signed in" });
     expect(keep).not.toBeChecked();
     expect(keep).toHaveAttribute("name", "keepSignedIn");
@@ -151,7 +151,7 @@ describe("SignInForm — security flows", () => {
   it("switches to the code step when the password step asks for a second factor, and back again", async () => {
     api.mockResolvedValue({ mfaRequired: true });
     const onSignedIn = vi.fn();
-    render(<SignInForm mfaAction={noopAction} onSignedIn={onSignedIn} notice={SignInNotice.PasswordChanged} />);
+    render(<SignInForm onSignedIn={onSignedIn} notice={SignInNotice.PasswordChanged} />);
     const user = await submit();
     expect(await screen.findByLabelText("Authentication code")).toBeInTheDocument();
     expect(screen.queryByLabelText("Password")).not.toBeInTheDocument();
@@ -161,8 +161,22 @@ describe("SignInForm — security flows", () => {
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 
+  it("leaves for trips once the code step succeeds", async () => {
+    api.mockResolvedValueOnce({ mfaRequired: true }).mockResolvedValueOnce(null);
+    const onSignedIn = vi.fn();
+    render(<SignInForm onSignedIn={onSignedIn} />);
+    const user = await submit();
+    await user.type(await screen.findByLabelText("Authentication code"), "123456");
+    await user.click(screen.getByRole("button", { name: "Verify" }));
+    expect(api).toHaveBeenLastCalledWith(completeMfaSession, {
+      params: {},
+      body: { client: "web", code: "123456", remember: false },
+    });
+    expect(onSignedIn).toHaveBeenCalledTimes(1);
+  });
+
   it("explains why the user was sent back to sign in", () => {
-    render(<SignInForm mfaAction={noopAction} notice={SignInNotice.PasswordChanged} />);
+    render(<SignInForm notice={SignInNotice.PasswordChanged} />);
     expect(screen.getByRole("status")).toHaveTextContent("Password changed. Sign in with your new password.");
   });
 
@@ -171,12 +185,12 @@ describe("SignInForm — security flows", () => {
     [SignInNotice.MfaDisabled, "Two-factor authentication is off."],
     [SignInNotice.SignedOutEverywhere, "Signed out on all devices."],
   ])("shows the %s notice", (notice, text) => {
-    render(<SignInForm mfaAction={noopAction} notice={notice} />);
+    render(<SignInForm notice={notice} />);
     expect(screen.getByRole("status")).toHaveTextContent(text);
   });
 
   it("ignores unknown notices", () => {
-    render(<SignInForm mfaAction={noopAction} notice="<script>" />);
+    render(<SignInForm notice="<script>" />);
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
 });

@@ -17,3 +17,19 @@ export const createSession = defineEndpoint<SignInResult>()({
     keepSignedIn: z.boolean().optional(),
   }),
 });
+
+/**
+ * The code step of a two-factor sign-in. The ticket from the password step travels only in its cookie, which the
+ * browser sends to this path alone. The code is unconstrained so that the sign-in check judges and records every one.
+ */
+export const completeMfaSession = defineEndpoint<void>()({
+  method: "POST",
+  path: "/api/v1/auth/session/mfa",
+  params: z.object({}),
+  body: z.strictObject({
+    client: z.literal(SessionClient.Web),
+    code: z.string(),
+    remember: z.boolean().optional(),
+  }),
+  status: 204,
+});
