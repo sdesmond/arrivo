@@ -120,6 +120,13 @@
       "when": 1796014525617,
       "tag": "0016_glamorous_the_hood",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1796743239523,
+      "tag": "0017_worthless_wolf_cub",
+      "breakpoints": true
     }
   ]
 }
