@@ -760,3 +760,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-refactor-sweep-plan.md`
   summary: `I delete the displaced events` does not await the trip PATCH, unlike `I keep the displaced events as unscheduled` (unverified flake risk, low).
   evidence: It waits only for the dialog to close before the next step reads the database; checking when the dialog closes relative to the response would settle it.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-verify-the-web-migration-end-to-end-plan.md`
+  summary: Make live-update streams and stored files usable by the phone app before it ships (phase 6b).
+  evidence: `/api/users/me/events`, `/api/trips/:id/events` and `/api/storage/` sit outside `/api/v1`, authenticate with the page helper `requireUser()` (redirects, no 401), and are not in the `src/proxy.ts` public paths, so a bearer-only request would likely be stopped there once 6a checks the session cookie. Phase 6b in `docs/plans/mobile-api.md` lists none of this.
