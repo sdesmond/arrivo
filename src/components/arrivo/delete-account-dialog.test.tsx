@@ -294,6 +294,7 @@ describe("DeleteAccountDialog", () => {
   it.each([
     ["app_unavailable", () => refusal(503, "app_unavailable")],
     ["retry_later", () => refusal(503, "retry_later")],
+    ["deadline_exceeded", () => refusal(503, "deadline_exceeded")],
   ])("keeps the dialog open with an error when deleting returns %s", async (_code, failure) => {
     remove.mockRejectedValue(failure());
     const user = await open();
@@ -309,8 +310,14 @@ describe("DeleteAccountDialog", () => {
     expect(screen.queryByText("Couldn't delete the account. Try again.")).not.toBeInTheDocument();
   });
 
-  it("refreshes Users and asks for review when the delete response is lost", async () => {
-    remove.mockRejectedValue(new ApiClientError(0, "network_error", "Could not reach the server."));
+  it.each([
+    ["never arrives", () => new ApiClientError(0, "network_error", "Could not reach the server.")],
+    ["is a 500", () => refusal(500, "server_error")],
+    ["is a proxy 502", () => refusal(502, "server_error")],
+    ["is a proxy 504", () => refusal(504, "server_error")],
+    ["is an unreadable 200", () => refusal(200, "server_error")],
+  ])("refreshes Users and asks for review when the delete response %s", async (_label, failure) => {
+    remove.mockRejectedValue(failure());
     const user = await open();
     await screen.findByText(/2 trips/);
 
@@ -319,6 +326,7 @@ describe("DeleteAccountDialog", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
     expect(info).toHaveBeenCalledWith("Couldn't confirm the deletion. Review Users.");
     expect(success).not.toHaveBeenCalled();
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
   it.each([

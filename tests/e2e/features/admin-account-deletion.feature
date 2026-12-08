@@ -32,6 +32,16 @@ Feature: Admin deletes accounts and their trips pass on privately
     Then the completed account is gone and its trip no longer exists
     And deletion records remember the trip, its reservation and its cost
 
+  Scenario: A server error after deleting is reported as unconfirmed on a refreshed Users list
+    Given I am signed in as an app "admin"
+    And a completed account owns a private trip shared with only a viewer
+    When I request app management at "/admin/users"
+    And I review deleting the completed account
+    And the deletion commits but is answered with a server error
+    And I confirm the reviewed deletion
+    Then I am told the deletion could not be confirmed
+    And the refreshed Users list no longer shows the account
+
   Scenario: A different successor needs a renewed confirmation even when the counts match
     Given I am signed in as an app "admin"
     And a completed account owns a private trip shared with two editors
