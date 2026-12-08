@@ -400,6 +400,8 @@ Sign-in and session controls for the signed-in user's own account.
 
 None of these endpoints accepts `Idempotency-Key`: sending one returns 400 `bad_request`, as on every endpoint that does not say **yes**. A repeat after a session-ending call is a plain 401, and a replay of a recovery-code response would have to store the plaintext codes.
 
+**Ending the session.** The calls here that end the caller's session, and an admin [deleting their own account](#post-apiv1adminusersiddelete), delete this browser's server session and expire `arrivo_session` and any Auth.js session cookie. They do so after the change has committed, so a failure while ending the session is logged and does not change the answer: still `200` `{ signedOut: true, redirectTo }`, with the cookies expired. [Sign-out](#delete-apiv1authsession) differs: it changes nothing else, so it answers 500 and leaves the browser signed in.
+
 **Attempt budget.** Password change, account deletion, MFA confirm, recovery codes and MFA disable each keep a per-account budget of failed attempts. A request made while the budget is spent returns 429 `locked_out` with `Retry-After` seconds before anything is read. Each attempt is also counted just before its password or code is checked, so when several arrive at once, the ones that find the budget spent at that point return the same 429 and write nothing, after the steps before the check have run. A correct attempt clears the count.
 
 ### DELETE /api/v1/me/sessions

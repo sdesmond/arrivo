@@ -249,6 +249,7 @@
   summary: packing-tab scenario "New sections appear above existing sections and stay there after reload" timed out once under full 11-feature load on the step "I add a packing label named" (`getByPlaceholder('New section…')` never appeared on the second add).
   evidence: 735 of 736 passed in the combined production-build run; the same feature passed 25/25 twice in isolation. Likely the List options menu click racing a re-render after the first label POST; unreproduced, so unverified.
   disposition: 2026-11-22 — not planned for this sprint.
+  completed: 2026-12-08 on `story/13-4-end-sessions-on-user-sessions`, after it failed again in a full run. The label shows optimistically before the section form closes, so the second add typed into the closing form: the log shows the input resolved, not yet editable, then detached. The step now waits for the form to be gone. 15 of 15 repeats passed; the failure itself was not reproduced on demand.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-trips-packing-api/epic-trips-packing-api-retrospective.md`
   summary: F8: Trip-create replay compares editable fields, so a retry after a collaborator's edit gets 409 instead of the trip.
@@ -471,6 +472,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: none
   summary: Stabilize the `reservations` scenario "A lodging reservation and its budget survive reload until the lodging is deleted", whose currency-button click timed out under full-suite load.
   evidence: Full run on `fix/template-reuse-flake` (2026-11-30, 4 workers): `budget.steps.ts:154` click on the budget dialog's `Currency:` button resolved the element but never completed within 30 s. Passed 3 of 3 alone. Unrelated to that branch (E2E runner flag and a skipped scenario). Cause unverified; the dialog may still be animating or covered when the click fires.
+  recurrence: 2026-12-08 on `story/13-4-end-sessions-on-user-sessions` (full run, same click). The log shows the button found but not stable, a same-URL navigation (`?tab=budget`), then the button detached and never back, so the edit sheet most likely closed or remounted under the click. 15 of 15 repeats passed, and 3 of 3 with every RSC request delayed 1.5 s after the expense save, so a late refresh alone does not trigger it. Cause still unverified; next step is a trace of a failing run to see what removes the sheet.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Log a safe cause when a Directions lookup fails.
@@ -647,6 +649,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: The account deletion and MFA disable dialogs do nothing when a 200 body fails `sessionEndedPath` (retro F4).
   evidence: `delete-account-dialog.tsx` and `security-section.tsx` (disable) navigate only when the path parses; the account is already deleted or MFA already off, and the next action is 401.
   disposition: 2026-12-04 — deferred: only a proxy rewriting the body triggers it; fall back to `/sign-in` when epic 13 reworks session ending.
+  completed: 2026-12-08 by story 13.4 (`story/13-4-end-sessions-on-user-sessions`); both dialogs go to `/sign-in` when the body cannot be read.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/epic-account-security-api-retrospective.md`
   summary: The "no legacy server actions behind group C pages" guard scans folders, not imports (retro F6).
   evidence: `group-c-invariants.test.ts` would miss a group C action moved into a shared actions file and imported back.
@@ -656,6 +659,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Confirm that sign-in treats an unknown trusted-device id as a new browser (retro F10 follow-up).
   evidence: Password change, MFA confirm and MFA disable delete every trusted-device row but leave `arrivo_device` set (matches the old server actions).
   disposition: 2026-12-04 — deferred to epic 13 (unified sessions), which replaces device and session handling.
+  completed: 2026-12-08 by story 13.4; it already behaved this way, now pinned by `authorize-credentials.test.ts`, `trusted-devices.test.ts` and an `api-account-security.feature` scenario.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-delete-an-account-as-admin-through-the-api-plan.md`
   summary: Add HTTP-level E2E for admin deletion of another user, pending accounts, last-admin 409 and 503 paths; document 401/429 and retry-after-lost-response guidance for the admin deletion endpoints.
@@ -697,6 +701,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Show a correct message when the session end fails after a committed admin self-deletion (retro L-6).
   evidence: If `endApiSession` throws after the commit, the route returns 500 and the dialog says "Couldn't delete the account. Try again." for an account that is already gone.
   disposition: 2026-12-06 — deferred to epic 13 (unified sessions), which reworks session ending.
+  completed: 2026-12-08 by story 13.4; `endApiSession` no longer fails, so a committed deletion answers 200. This also replaces 10.7's choice to leave it throwing. Test: `session.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Normalize or drop Activity deep-link filters the contract rejects, so the next page does not fail (retro L-7).
   evidence: `admin/activity/page.tsx` keeps unreadable `from`/`to` and an unchecked `actor` for the first render; `getActivity` rejects them on the next filter change or page.
@@ -800,3 +805,8 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: `mfa.feature` "A recovery code signs in only once" and "Don't ask for a code on this browser skips it next time" fail at "I sign out" because the account menu does not open; investigate.
   evidence: 2026-12-08, the first failed once in the full suite (1448 passed). `--grep=@feat:mfa(?!-)` then failed one or both in 5 of 5 runs with the story's changes and 3 of 3 with them stashed (baseline `c4d49c9c`): 30 s timeout waiting for the "Log out" menu item. Both pass in a small targeted run. No cause established.
   completed: 2026-12-08 on `story/13-3-sign-out-api`: the server-rendered account-menu trigger was clicked before hydration; "I sign out" now retries the open. `@feat:mfa` passed 14 of 14 three times.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-end-sessions-on-user-sessions-for-signed-in-security-operati-plan.md`
+  summary: `packing-tab` "Ungrouped items render below labeled sections" timed out waiting for the section POST.
+  evidence: 2026-12-08, once in the full suite (1450 passed). "I add a packing label named" sent Enter to the focused element, which the closing "List options" menu can reclaim (inferred from the code, not traced).
+  completed: 2026-12-08 on `story/13-4-end-sessions-on-user-sessions`: the step presses Enter on the section input.
