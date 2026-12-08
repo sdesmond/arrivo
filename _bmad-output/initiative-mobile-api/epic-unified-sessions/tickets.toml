@@ -1,0 +1,199 @@
+# Epic 13 breakdown; table order is the build order. Incepted 2026-12-08. Building waits on the epic's deferred start.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Sign in with a password on a database session"
+description = "Tracer: adds the user_sessions table (device_id to trusted_devices with cascade, client, label, token_hash, session_version, keep_signed_in, created_at, last_used_at, expires_at) and its generated migration, and adds it to the global-setup truncate list; a session module (32-byte token, SHA-256 hash, httpOnly arrivo_session cookie, 30-day expiry sliding on use with last_used_at/expires_at written at most hourly, unticked web sign-ins ending 12 hours after sign-in without sliding, session_version check) and resolveSession under getCurrentUser, requireUser, requireEnrollmentUser, requireApiUser and requireAdmin with the Auth.js JWT as fallback; the proxy accepts either cookie; apiRoute gains a public mode with the login-CSRF origin check, amending adr-api-cookie-csrf; POST /api/v1/auth/session (client web) runs authorizeCredentials without its Auth.js coupling, and the sign-in form calls it through api() with unchanged labels; signInAction is deleted; until entry 2, an MFA-required answer hands off to the existing MFA step (verifyMfaAction with its ticket cookie), which still issues an Auth.js JWT session that the dual-read fallback accepts, so MFA users keep signing in; E2E sign-in (auth.setup.ts, auth.steps.ts) waits on the API response and the steps that find the session by matching session-token also match arrivo_session; docs/api-v1.md documents the endpoint."
+verify = "Session-module, resolver, route and sign-in form tests pass; on the production build a password-only user signs in through the form, a user_sessions row exists and pages and /api/v1 calls work; an expired, revoked (session_version) or unknown token is refused, and an unticked session ends 12 hours after sign-in; a remaining Auth.js JWT session still works; auth.feature, mfa.feature, api.feature and api-account-security.feature pass."
+covers = ["R8", "R7"]
+after = ["1.10", "12.8"]
+hitl = false
+risk = "high"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/plans/mobile-api.md#phases", "docs/decisions/adr-api-cookie-csrf.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Complete MFA sign-in through the API"
+description = "Adds POST /api/v1/auth/session/mfa: the password step returns MFA-required with the signed ticket in an httpOnly cookie scoped to /api/v1/auth/session/mfa, the MFA step issues the database session and remembered device; the MFA form moves to api(), entry 1's hand-off to the old MFA step and verifyMfaAction are deleted, and docs/api-v1.md documents the endpoint."
+verify = "Route and MFA form tests pass; mfa.feature passes on the production build, including remembered-device skip, recovery codes, wrong-code throttling and a ticket that is not sent to any other path."
+covers = ["R8", "R7"]
+after = [1]
+hitl = false
+risk = "high"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Sign out through the API"
+description = "Adds DELETE /api/v1/auth/session, which deletes the caller's user_sessions row (or signs out the Auth.js fallback session), clears the cookie and records the SignOut activity; the account menu and the MFA-enrollment form call it and signOutAction is deleted, closing the RT-2 race where an in-flight request re-issued a signed-out cookie. It builds the session-ending primitive (revoke the row, clear the cookie) that entry 4 reuses for endApiSession and entry 6's sign-out-and-continue path calls; docs/api-v1.md documents the endpoint. Waits on 2 because both edit src/app/(auth)/actions.ts."
+verify = "Route, account-menu and enrollment-form tests pass; on the production build sign-out returns the user to sign-in, a request replaying the old cookie gets 401, and account-menu.feature and api.feature (401 after sign-out) pass."
+covers = ["R8", "R7"]
+after = [2]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 4
+type = "story"
+title = "End sessions on user_sessions for signed-in security operations"
+description = "Replaces endApiSession's Auth.js signOut with entry 3's primitive, deleting or revoking user_sessions rows and clearing the cookie, for sign out everywhere, remove device, password change, MFA confirm and disable, account deletion and admin self-deletion; fixes the deferred items F4 (dialogs fall back to /sign-in when the body fails sessionEndedPath), L-6 (a committed admin self-deletion reports success when ending the session fails) and F10 (sign-in treats an unknown arrivo_device id as a new browser)."
+verify = "Service, route and dialog tests pass, including the F4, L-6 and F10 regressions; api-account-security.feature and profile.feature pass on the production build with the cookie-expiry step matching arrivo_session, and a replayed old cookie gets 401 after each operation."
+covers = ["R8", "R7"]
+after = [3]
+hitl = false
+risk = "high"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-session-ending-api-calls-go-through-end-api-session.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 5
+type = "story"
+title = "Create the first admin through the API"
+description = "Adds public POST /api/v1/setup replacing setupAdminAction: it creates the first admin, issues a keep-signed-in database session, and the bootstrap form calls it through api(); src/app/(auth)/actions.ts is deleted with its last export, along with its lines in the ESLint \"use server\" and server-action-wait allowlists; docs/api-v1.md documents the endpoint. Waits on 3 because both edit that file."
+verify = "Route and setup form tests pass; app-bootstrap.feature and integrated-onboarding.feature pass on the production build, and a second setup attempt is refused."
+covers = ["R8", "R7"]
+after = [3]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 6
+type = "story"
+title = "Complete account setup links through the API"
+description = "The /account-setup/open route sets arrivo_account_setup scoped to /api/v1/account-setup; adds GET /api/v1/account-setup (link status, loaded client-side) and POST /api/v1/account-setup/complete (auto sign-in on a database session) plus the sign-out-and-continue path through DELETE /api/v1/auth/session; the page moves to api(), src/app/account-setup/actions.ts is deleted with its ESLint allowlist lines, docs/api-v1.md documents the endpoints, and a new ADR supersedes the setup-token ADR with the same guarantee scoped to the API path; establishes the shared link-cookie helper that 7 and 8 reuse."
+verify = "Open-route, link-status, complete-route and page tests pass; account-setup.feature passes on the production build, including expired, reused and signed-in-as-someone-else links, and the setup cookie is not sent to any path outside /api/v1/account-setup."
+covers = ["R8", "R7"]
+after = [3]
+hitl = false
+risk = "high"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-setup-token-lives-in-a-scoped-cookie-and-is-revalidated-per-request.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 7
+type = "story"
+title = "Complete password reset links through the API"
+description = "Applies 6's link pattern to password reset: arrivo_password_reset scoped to /api/v1/password-reset, GET link status and POST /api/v1/password-reset/complete (bumps session_version, removes user_sessions and devices, no sign-in), the page on api(), src/app/account-reset/actions.ts deleted with its ESLint allowlist lines, and docs/api-v1.md documenting the endpoints."
+verify = "Route and page tests pass; password-reset.feature passes on the production build, and a session open before the reset gets 401 afterwards."
+covers = ["R8", "R7"]
+after = [6]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 8
+type = "story"
+title = "Complete admin recovery links through the API"
+description = "Applies 6's link pattern to admin recovery: arrivo_admin_recovery scoped to /api/v1/admin-recovery, GET link status and POST /api/v1/admin-recovery/complete (returns the new recovery codes, revokes sessions, no sign-in), the page on api(), src/app/account-recovery/actions.ts deleted with its ESLint allowlist lines, docs/api-v1.md documenting the endpoints, and admin-recovery-issuance-fixture.ts no longer writes the adapter sessions table."
+verify = "Route and page tests pass; admin-recovery-completion.feature and integrated-recovery-and-deletion.feature pass on the production build."
+covers = ["R8", "R7"]
+after = [6]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 9
+type = "story"
+title = "Issue and accept app bearer sessions"
+description = "resolveSession reads Authorization: Bearer as well as the cookie; apiRoute skips the cookie CSRF checks for a bearer-authenticated request and refuses a request carrying both; the sign-in, MFA and sign-out endpoints accept client app, returning the session token, device token and MFA ticket in the body with a label; every /api/v1 route, admin included, accepts bearer sessions (closes the deferred native-admin-auth item); ending a bearer session, directly or through a session-ending operation, revokes its row and sets no cookie; adr-api-cookie-csrf is amended for bearer requests and docs/api-v1.md documents app sign-in and bearer auth."
+verify = "Resolver, apiRoute and route tests pass; api.feature gains scenarios on the production build where an app client signs in (with and without MFA) using the request fixture, reads and writes a trip and an admin endpoint with the bearer token and no cookie, signs out, and gets 401 on reuse; a bearer request is not subject to the X-Arrivo-Client and origin checks."
+covers = ["R8", "R7"]
+after = [4]
+hitl = false
+risk = "high"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-api-cookie-csrf.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 10
+type = "story"
+title = "List browsers and apps together in Profile, Security"
+description = "Adds GET /api/v1/me/sessions and DELETE /api/v1/me/sessions/:id; Profile, Security replaces the trusted-devices list with one list of browser and app sessions (label, client, last used, current marker), each with Sign out, and removing the current one signs this browser out; DELETE /api/v1/me/devices/:id and trusted-devices-list.tsx are retired (trusted_devices keeps only the throttle budget and \"don't ask for a code\", which password and MFA changes still forget), and its feature-map entry and E2E step uses (api-account-security, password-reset, mfa and profile steps) move to the session endpoints; docs/api-v1.md documents the endpoints."
+verify = "Route and security-section/list component tests pass; profile.feature passes on the production build, including signing out another browser (its next request gets 401) and an app session created through the API appearing in the list; api-account-security.feature, mfa.feature and password-reset.feature pass, and feature-map.test.mjs has no dead path."
+covers = ["R8", "R7"]
+after = [7, 9]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 11
+type = "story"
+title = "Retire Auth.js and the last server actions"
+description = "Removes the Auth.js JWT fallback, next-auth, @auth/drizzle-adapter, src/auth.ts, src/auth.config.ts and /api/auth/[...nextauth]; rewrites src/proxy.ts to check only arrivo_session presence (verifying request-origin.ts without Auth.js's req.url rewrite); moves CredentialsSignin-based errors to own classes; ESLint bans \"use server\" outright, waitForServerActionResponse and what remains of its allowlists are deleted, E2E cookie readers stop matching session-token, and the AGENTS.md auth exception is removed; the PR says everyone is signed out once on upgrade."
+verify = "No next-auth or @auth import or dependency remains; lint fails on any \"use server\"; unit tests pass without next-auth mocks; affected E2E passes on the production build, and an old authjs.session-token cookie alone is redirected to sign-in."
+covers = ["R8", "R7"]
+after = [5, 7, 8, 10]
+hitl = false
+risk = "high"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 12
+type = "story"
+title = "Drop the adapter tables and document the upgrade"
+description = "A check proves nothing reads accounts, sessions or verification_tokens, then a generated migration drops them and the E2E truncate list follows; SETUP.md, docs/self-hosting.md, the site's self-hosting and account pages, .env.example, README and docs/api-v1.md describe database sessions, the new auth endpoints, that AUTH_SECRET now signs MFA tickets, the migrations, and the one-time sign-out on upgrade."
+verify = "The unused-table check and migration apply cleanly on a database upgraded from 0016 with sessions present; db drift check passes; docs name every migration added in this epic and the sign-out, and no doc says AUTH_SECRET signs sign-in sessions."
+covers = ["R8", "R7"]
+after = [11]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 14
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, scoped when it starts from this epic's plans and the review findings deferred during it."
+verify = "Lint, TypeScript, coverage, build and affected E2E pass with behavior unchanged."
+covers = ["R7"]
+after = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 15
+type = "story"
+title = "Verify unified sessions end to end"
+description = "The user runs the full E2E suite (npm run test:e2e) on the production build after the sweep; each failure is investigated per the repeat-failure rule and becomes its own fix entry or a recorded deferral."
+verify = "A dated record of the full-suite run shows every scenario passing, or each failure linked to a fix entry or deferral."
+covers = ["R8", "R7"]
+after = [14]
+hitl = true
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 13
+type = "story"
+title = "Security review of database sessions and auth endpoints"
+description = "The user performs the dedicated security review of the session module, resolver, public and bearer apiRoute modes, sign-in, MFA, setup and link endpoints and session ending, as the epic's final code after the sweep and full E2E run, before feature/api-v1 merges to main; findings are recorded, and each fix becomes its own entry."
+verify = "A dated review record lists scope, findings and dispositions, and every blocking finding has a fix entry or is closed."
+covers = ["R8"]
+after = [15]
+hitl = true
+risk = "high"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
