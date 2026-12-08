@@ -51,9 +51,12 @@ async function openCoverOptionsMenu(page: Page): Promise<void> {
   const editCoverItem = page.getByRole("menuitem", { name: "Edit Cover" });
 
   const trigger = page.getByTitle("Cover options");
-  await expect(trigger).toBeEnabled();
-  if ((await trigger.getAttribute("aria-expanded")) !== "true") await trigger.click();
-  await expect(editCoverItem).toBeVisible({ timeout: 5000 });
+  // A click on the server-rendered trigger before hydration, or while the last menu is still closing, opens nothing.
+  await expect(async () => {
+    await expect(trigger).toBeEnabled({ timeout: 1_000 });
+    if (!(await editCoverItem.isVisible())) await trigger.click();
+    await expect(editCoverItem).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
 }
 
 Given("I have an existing trip with a photo destination", async ({ page, scenario }) => {
