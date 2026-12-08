@@ -2,7 +2,7 @@
 
 Every endpoint under `/api/v1`, what it takes, what it returns and how it fails. The contracts in `src/lib/api/contract/*.ts` are the source of truth; `src/lib/api/api-reference.test.ts` fails when a route is added, removed or changes its `Idempotency-Key` support without this page following. Design decisions live in the ADRs: [contracts, replay, deadlines and uploads](decisions/adr-api-contracts.md), [authentication staging](decisions/adr-api-staged-auth.md), [client UUIDs and deletion records](decisions/adr-client-uuids-are-locked-before-the-trip-lock.md), [document scope](decisions/adr-documents-have-one-scope.md). The roadmap is [plans/mobile-api.md](plans/mobile-api.md).
 
-**Who can call it today.** Only the Arrivo web app. Requests authenticate with the Auth.js session cookie and, except for the [map tile](#get-apiv1mapsstatic), must pass the same-origin check below, so another site or a native client cannot call it yet. App bearer tokens arrive with unified sessions (phase 6a in the plan); until then this page is for contributors and the future mobile client.
+**Who can call it today.** Only the Arrivo web app. Requests authenticate with a session cookie (see [Sign-in](#sign-in)) and, except for the [map tile](#get-apiv1mapsstatic), must pass the same-origin check below, so another site or a native client cannot call it yet. App bearer tokens arrive with unified sessions (phase 6a in the plan); until then this page is for contributors and the future mobile client.
 
 ## Conventions
 
@@ -10,7 +10,7 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 
 | Header                 | Required                                                                          | Notes                                                                                                                                                        |
 | ---------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Session cookie         | Every endpoint except `GET /api/v1/meta`                                          | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                        |
+| Session cookie         | Every endpoint except `GET /api/v1/meta` and [sign-in](#post-apiv1authsession)    | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                        |
 | `X-Arrivo-Client: web` | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`.                                                                            |
 | Same origin            | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.           |
 | `Content-Type`         | Every non-GET                                                                     | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`. |
@@ -46,6 +46,7 @@ A failure is always this envelope:
 | ------ | ----------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 400    | `bad_request`                 | Malformed JSON or multipart, a non-object body, a repeated query field, or an `Idempotency-Key` the endpoint does not accept.                                                                 |
 | 401    | `unauthenticated`             | No signed-in session.                                                                                                                                                                         |
+| 401    | `invalid_credentials`         | [Sign-in](#post-apiv1authsession) refused the username and password.                                                                                                                          |
 | 403    | `forbidden`                   | Failed the origin or content-type check, the caller is a trip member without the needed role (`requiredRole` says which), or an admin endpoint was called by a non-admin (no `requiredRole`). |
 | 403    | `mfa_enrollment_required`     | The session is limited to MFA enrollment, which only `POST /api/v1/me/mfa` and `POST /api/v1/me/mfa/confirm` accept.                                                                          |
 | 404    | `not_found`                   | The resource does not exist, or belongs to a trip the caller is not a member of. The two are deliberately indistinguishable.                                                                  |
@@ -80,7 +81,7 @@ Per user, in fixed one-minute windows, held in the server's memory (a restart re
 
 | Bucket           | Limit   | Applies to                                                                                                                                                                           |
 | ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `api`            | 600/min | Every endpoint except `GET /api/v1/meta`                                                                                                                                             |
+| `api`            | 600/min | Every endpoint except `GET /api/v1/meta` and [sign-in](#post-apiv1authsession)                                                                                                       |
 | `unsplashSearch` | 30/min  | `GET /api/v1/cover-images`, on top of `api`                                                                                                                                          |
 | `mapboxSearch`   | 120/min | `GET /api/v1/cover-images/destination`, `GET /api/v1/locations/search` and `GET /api/v1/locations/retrieve`, on top of `api`                                                         |
 | `mapboxStatic`   | 120/min | `GET /api/v1/maps/static`, on top of `api`                                                                                                                                           |
@@ -259,6 +260,25 @@ The one public endpoint, so a client can discover the API before signing in. It 
 ```json
 { "apiVersion": 1, "capabilities": ["idempotency-key", "sharing-invitations"] }
 ```
+
+## Sign-in
+
+A signed-in web browser holds one of two cookies. `arrivo_session`, set by the endpoint below, names a session stored on the server. An Auth.js session cookie is still issued by the two-factor code step, first-admin setup and account setup, and by `/api/auth/callback/credentials`. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
+
+A server session ends when it expires, on sign-out, when the same browser signs in again, when the browser is removed or the account deleted, and when the account's sessions are revoked (sign out all devices, a password or two-factor change). With `keepSignedIn` it expires 30 days after it was last used (recorded at most once an hour); without, 12 hours after sign-in however much it is used.
+
+### POST /api/v1/auth/session
+
+**Auth** none · **`Idempotency-Key`** no · **Success** `200` `{ mfaRequired: boolean }`
+
+Signs in with a password. It needs no session, but the `X-Arrivo-Client: web` and same-origin checks apply (they stop another site signing a visitor in) and the `Content-Type` must be `application/json`, otherwise 403 `forbidden`. There is no per-user request budget; failed attempts are throttled instead.
+
+Body (strict): `client` (`"web"`), `username`, `password` and optionally `keepSignedIn` (default `false`). The strings have no schema limits: empty or oversize ones are refused like any wrong password.
+
+- `mfaRequired: false`: signed in. The response sets `arrivo_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` over HTTPS; `Max-Age` 400 days with `keepSignedIn`, otherwise 12 hours) and expires any Auth.js session cookie. An account that must still enroll in two-factor authentication gets a session limited to enrollment.
+- `mfaRequired: true`: no session yet. The response sets the five-minute `arrivo_mfa` cookie that the web app's code step finishes with.
+
+401 `invalid_credentials` ("Invalid username or password.") for a wrong, empty or oversize username or password. 429 `locked_out` with `Retry-After` after too many failed attempts.
 
 ## Profile
 
