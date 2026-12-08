@@ -163,10 +163,27 @@ describe("ProfileSecuritySection", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Something went wrong.");
   });
 
-  it("stays put when a disable succeeds without ending the session", async () => {
+  it("goes to sign-in when the disable's success body cannot be read, since two-factor is already off", async () => {
     api.mockResolvedValue({});
     const user = await openDialog("Turn off two-factor authentication");
     await fillAndSubmit(user, "Turn off");
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("/sign-in");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("goes to sign-in when the disable's success body is not JSON", async () => {
+    api.mockRejectedValue(new ApiClientError(200, "server_error", "Could not save changes. Try again."));
+    const user = await openDialog("Turn off two-factor authentication");
+    await fillAndSubmit(user, "Turn off");
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("/sign-in");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps an unreadable regenerate answer in the dialog, since the session is still live", async () => {
+    api.mockRejectedValue(new ApiClientError(200, "server_error", "Could not save changes. Try again."));
+    const user = await openDialog("Regenerate recovery codes");
+    await fillAndSubmit(user, "Regenerate codes");
+    expect(screen.getByRole("alert")).toHaveTextContent("Could not save changes.");
     expect(router.push).not.toHaveBeenCalled();
   });
 

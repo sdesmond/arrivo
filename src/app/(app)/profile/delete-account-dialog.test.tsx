@@ -340,6 +340,20 @@ describe("DeleteAccountDialog", () => {
     expect(router.push).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      "is not JSON",
+      () => mockApi.mockRejectedValue(new ApiClientError(200, "server_error", "Could not save changes.")),
+    ],
+    ["has the wrong shape", () => mockApi.mockResolvedValue({})],
+  ])("goes to sign-in when the success body %s, since the account is already gone", async (_label, answer) => {
+    answer();
+    renderDialog([]);
+    await confirmWithPassword(userEvent.setup());
+    expect(router.push).toHaveBeenCalledExactlyOnceWith("/sign-in");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("navigates to sign-in on a revoked session", async () => {
     mockApi.mockRejectedValue(new ApiClientError(401, "unauthenticated", "Sign in to continue."));
     renderDialog([]);

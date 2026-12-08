@@ -80,10 +80,12 @@ export function DeleteAccountDialog({ open, onOpenChange, sharedTrips }: DeleteA
           params: {},
           body: { choices: buildChoices(), password: currentPassword },
         });
-        const signInPath = sessionEndedPath(result);
-        if (signInPath) router.push(signInPath);
+        // A 200 means the account is gone, whatever the body says.
+        router.push(sessionEndedPath(result) ?? "/sign-in");
       } catch (error) {
-        const authPath = authRedirectPath(error);
+        // A 200 whose body is not JSON throws, but the account is gone all the same.
+        const unreadableSuccess = error instanceof ApiClientError && error.status === 200;
+        const authPath = unreadableSuccess ? "/sign-in" : authRedirectPath(error);
         if (authPath) {
           router.push(authPath);
           return;

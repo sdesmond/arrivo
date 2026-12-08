@@ -330,6 +330,28 @@ describe("authorizeCredentials — trusted devices", () => {
     expect(targetKeys(mocks.checkThrottle.mock.calls[0])).toEqual(["username:alice", "ip:1.2.3.4"]);
   });
 
+  // A password or two-factor change deletes the device rows but leaves arrivo_device in the browser.
+  it("asks a browser holding a dead device cookie for the code, on the username and IP keys", async () => {
+    mocks.findTrustedDevice.mockResolvedValue(null);
+    mocks.selectWhere.mockResolvedValue([{ ...USER, mfaEnabledAt: new Date() }]);
+    await expect(
+      authorizeCredentials(
+        { username: "alice", password: "pw" },
+        request({ cookie: "arrivo_device=dead-token", "x-forwarded-for": "1.2.3.4" })
+      )
+    ).rejects.toBeInstanceOf(MfaRequiredError);
+    expect(mocks.findTrustedDevice).toHaveBeenCalledWith("dead-token", expect.objectContaining({ id: "user-1" }));
+    expect(targetKeys(mocks.checkThrottle.mock.calls[0])).toEqual(["username:alice", "ip:1.2.3.4"]);
+    expect(mocks.rememberDevice).not.toHaveBeenCalled();
+  });
+
+  it("replaces a dead device cookie with the new device's token", async () => {
+    mocks.findTrustedDevice.mockResolvedValue(null);
+    await authorizeCredentials({ username: "alice", password: "pw" }, request({ cookie: "arrivo_device=dead-token" }));
+    expect(mocks.rememberDevice).toHaveBeenCalledWith(expect.objectContaining({ existingToken: "dead-token" }));
+    expect(mocks.cookieSet).toHaveBeenCalledWith("arrivo_device", "device-token", expect.any(Object));
+  });
+
   it("skips the code on a browser remembered for two-factor", async () => {
     mocks.readMfaPolicy.mockResolvedValue({ required: true, enrolled: true, sessionVersion: 2 });
     mocks.selectWhere.mockResolvedValue([{ ...USER, mfaEnabledAt: new Date(), totpSecret: "enc" }]);

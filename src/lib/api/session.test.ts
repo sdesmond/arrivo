@@ -1,37 +1,46 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-const { signOut, endDatabaseSession } = vi.hoisted(() => ({ signOut: vi.fn(), endDatabaseSession: vi.fn() }));
-vi.mock("@/auth", () => ({ signOut }));
-vi.mock("@/lib/db-session", () => ({ endDatabaseSession }));
+const { endBrowserSession, abandonBrowserSession } = vi.hoisted(() => ({
+  endBrowserSession: vi.fn(),
+  abandonBrowserSession: vi.fn(),
+}));
+vi.mock("@/lib/db-session", () => ({ endBrowserSession, abandonBrowserSession }));
 import { endApiSession } from "./session";
 
 beforeEach(() => {
   vi.clearAllMocks();
-  endDatabaseSession.mockResolvedValue(undefined);
+  endBrowserSession.mockResolvedValue(undefined);
+  abandonBrowserSession.mockResolvedValue(undefined);
+  vi.spyOn(console, "error").mockImplementation(() => {});
 });
 
-it("ends the session without a redirect and says where the client goes next", async () => {
-  signOut.mockResolvedValue({ redirect: "/sign-in" });
+afterEach(() => vi.restoreAllMocks());
+
+it("ends the browser's session and says where the client goes next", async () => {
   await expect(endApiSession("/sign-in?notice=signed-out-everywhere")).resolves.toEqual({
     signedOut: true,
     redirectTo: "/sign-in?notice=signed-out-everywhere",
   });
-  expect(signOut).toHaveBeenCalledExactlyOnceWith({ redirect: false });
-  expect(endDatabaseSession).toHaveBeenCalledTimes(1);
-});
-
-it("still answers a committed operation when the database session cannot be ended", async () => {
-  endDatabaseSession.mockRejectedValueOnce(new Error("db down"));
-  await expect(endApiSession()).resolves.toEqual({ signedOut: true, redirectTo: "/sign-in" });
-  expect(signOut).toHaveBeenCalledExactlyOnceWith({ redirect: false });
+  expect(endBrowserSession).toHaveBeenCalledOnce();
+  expect(abandonBrowserSession).not.toHaveBeenCalled();
+  expect(console.error).not.toHaveBeenCalled();
 });
 
 it("defaults to the plain sign-in page", async () => {
-  signOut.mockResolvedValue({ redirect: "/sign-in" });
   await expect(endApiSession()).resolves.toEqual({ signedOut: true, redirectTo: "/sign-in" });
 });
 
-it("does not report success when ending the session fails", async () => {
-  signOut.mockRejectedValue(new Error("boom"));
-  await expect(endApiSession()).rejects.toThrow("boom");
+it("still answers a committed operation and expires the cookies when ending the session fails", async () => {
+  endBrowserSession.mockRejectedValue(new TypeError("token-hash-in-message"));
+  await expect(endApiSession()).resolves.toEqual({ signedOut: true, redirectTo: "/sign-in" });
+  expect(abandonBrowserSession).toHaveBeenCalledOnce();
+  // Only the error's name: a failed delete's message carries the session token hash.
+  expect(console.error).toHaveBeenCalledExactlyOnceWith("[session] Ending the session failed (TypeError)");
+});
+
+it("still answers when the cookies cannot be expired either", async () => {
+  endBrowserSession.mockRejectedValue(new Error("db down"));
+  abandonBrowserSession.mockRejectedValue("no cookie jar");
+  await expect(endApiSession()).resolves.toEqual({ signedOut: true, redirectTo: "/sign-in" });
+  expect(console.error).toHaveBeenLastCalledWith("[session] Expiring the session cookies failed (UnknownError)");
 });
