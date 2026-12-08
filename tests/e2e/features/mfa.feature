@@ -13,7 +13,17 @@ Feature: Two-factor authentication
     Then I should be asked for an authentication code
     When I enter the next code from my authenticator app
     Then I should be redirected to the trips page
-    And the code step left no database session behind
+    And the code step left a database session and no ticket
+
+  Scenario: The code step locks after repeated wrong codes
+    Given my account has two-factor authentication on
+    And I am on the sign-in page
+    When I sign in with my password
+    Then I should be asked for an authentication code
+    And the sign-in ticket cookie is limited to the code step
+    When I use up the code budget with wrong authentication codes
+    And I enter the next code from my authenticator app and am refused as locked out
+    Then I should see a two-factor lockout message
 
   Scenario: A recovery code signs in only once
     Given my account has two-factor authentication on
@@ -23,7 +33,7 @@ Feature: Two-factor authentication
     Then I should be redirected to the trips page
     When I sign out
     And I sign in with my password
-    And I enter a recovery code
+    And I enter a used recovery code
     Then I should see the two-factor error "That code didn't work. Try again."
 
   Scenario: Turn off two-factor authentication

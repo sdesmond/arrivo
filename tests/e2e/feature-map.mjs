@@ -76,6 +76,7 @@ const STORAGE = [
 // Password sign-in through the API, reached by the features that drive the sign-in form.
 const SIGN_IN = [
   "src/app/api/v1/auth/session/route.ts",
+  "src/app/api/v1/auth/session/mfa/route.ts",
   "src/lib/services/auth-session.ts",
   "src/lib/api/contract/auth.ts",
 ];
@@ -288,6 +289,7 @@ export const FEATURE_MAP = [
     ]
   ),
   entry("mfa-policy", [
+    "src/components/arrivo/mfa-code-form.tsx",
     "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
@@ -372,6 +374,7 @@ export const FEATURE_MAP = [
     "tests/e2e/security-policy-fixture.spec.ts",
   ]),
   entry("admin-recovery-completion", [
+    "src/components/arrivo/mfa-code-form.tsx",
     "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     "src/lib/admin-recovery-completion.ts",
@@ -492,6 +495,7 @@ export const FEATURE_MAP = [
     ...CREDENTIALS,
   ]),
   entry("password-reset", [
+    "src/components/arrivo/mfa-code-form.tsx",
     "tests/e2e/server-action.ts",
     "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
@@ -665,6 +669,7 @@ export const FEATURE_MAP = [
     "src/lib/api/contract/admin.ts",
   ]),
   entry("app-activity", [
+    "src/components/arrivo/mfa-code-form.tsx",
     "tests/e2e/server-action.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
@@ -1259,6 +1264,10 @@ export const FEATURE_MAP = [
     ...STORAGE,
   ]),
   entry("api-account-security", [
+    // Its scenarios sign in with a password and finish through the code step.
+    ...SIGN_IN,
+    "src/components/arrivo/mfa-code-form.tsx",
+    "tests/e2e/steps/mfa.steps.ts",
     "src/lib/sql-state.ts",
     "src/app/api/v1/me/delete/route.ts",
     "src/app/api/v1/me/sessions/route.ts",
