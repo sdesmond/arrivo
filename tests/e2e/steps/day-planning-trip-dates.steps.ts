@@ -358,13 +358,6 @@ Then("the populated final day and its content are deleted", async ({ page, scena
   await expectTripsListEndsOn(page, currentTrip, E2E_TRIP_START_DATE);
 });
 
-When(
-  "I change the trip date range to {string} through {string}",
-  async ({ page }, startDate: string, endDate: string) => {
-    await changeTripDateRange(page, startDate, endDate);
-  }
-);
-
 When("I change the trip date range to the default future trip dates", async ({ page }) => {
   await changeTripDateRange(page, E2E_TRIP_START_DATE, E2E_TRIP_THIRD_DATE);
 });
@@ -458,7 +451,9 @@ Then("the removed day's events are persisted as unscheduled", async ({ page, sce
 });
 
 When("I delete the displaced events", async ({ page }) => {
+  const saved = waitForTripPatchResponse(page);
   await page.getByRole("button", { name: "Remove Events" }).click();
+  await saved;
   await expect(page.getByRole("alertdialog")).not.toBeVisible({ timeout: 10_000 });
 });
 

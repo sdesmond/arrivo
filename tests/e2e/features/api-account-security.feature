@@ -39,6 +39,7 @@ Feature: Account security API
     And the response expires the device cookie
     And that trusted device is gone
     And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
 
   Scenario: Removing a trusted device without a session is unauthenticated
     Given a signed-in user for the account security API

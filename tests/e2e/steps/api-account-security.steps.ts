@@ -87,7 +87,8 @@ Then("a follow-up API call is unauthenticated", async ({ page }) => {
   expect((await response.json()).error.code).toBe("unauthenticated");
 });
 
-// The browser dropped its cookie, so replay the old one as another device would: only the bumped version refuses it.
+// The browser dropped its cookie, so replay the old one as another device would: only the server's revocation (a bumped
+// version, or a removed device) refuses it.
 Then("the session I had before is refused by the API", async ({ page }) => {
   const sessionCookies = state(page).cookiesBefore.filter(isSessionCookie);
   expect(sessionCookies.length).toBeGreaterThan(0);
@@ -135,12 +136,15 @@ Given("I have another trusted browser", async ({ page, scenario }) => {
   state(page).deviceId = await insertDevice(user.id, randomUUID());
 });
 
-// The browser carries the device cookie, as it would after a remembered two-factor sign-in.
+// Sign-in already remembered this browser and named that device in the session token. A second device with a swapped
+// cookie would leave the token's own device active, so removing it would not revoke the session.
 Given("this browser is a trusted device", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
-  const token = randomUUID();
-  state(page).deviceId = await insertDevice(user.id, token);
-  await page.context().addCookies([{ name: "arrivo_device", value: token, url: new URL(page.url()).origin }]);
+  const devices = await withE2EDb((database) =>
+    database.select({ id: trustedDevices.id }).from(trustedDevices).where(eq(trustedDevices.userId, user.id))
+  );
+  expect(devices).toHaveLength(1);
+  state(page).deviceId = devices[0].id;
 });
 
 When("I remove that device through the API", async ({ page }) => {
