@@ -653,6 +653,9 @@ export const FEATURE_MAP = [
       "src/lib/account-deletion-core.ts",
       "tests/e2e/anonymous-api.ts",
       "tests/e2e/api-admin-support.ts",
+      "tests/e2e/api-support.ts",
+      // Admin self-deletion ends the caller's session.
+      "src/lib/api/session.ts",
     ],
     [
       "api-admin-overview",
@@ -1310,6 +1313,7 @@ export const FEATURE_MAP = [
     "src/lib/session-version.ts",
     "src/lib/request-deadline.ts",
     "tests/e2e/anonymous-api.ts",
+    "tests/e2e/api-support.ts",
   ]),
   entry("preferences-cover-type", [
     "src/lib/sql-state.ts",
