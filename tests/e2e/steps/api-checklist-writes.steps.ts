@@ -14,6 +14,7 @@ import { runSharedTableDdl, withE2EDb } from "../e2e-db";
 import { waitForApiResponse } from "../api-response";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { Given, When, Then, After } from "../fixtures";
+import { isSessionCookieName } from "../session-cookie";
 import { reloadPage } from "../page-reload";
 import {
   ApiScenarioState,
@@ -172,7 +173,7 @@ Then(
   }
 );
 Given("my checklist API session has been revoked", async ({ page, scenario }) => {
-  const sessionCookies = (await page.context().cookies()).filter((cookie) => cookie.name.includes("session-token"));
+  const sessionCookies = (await page.context().cookies()).filter((cookie) => isSessionCookieName(cookie.name));
   expect(sessionCookies.length).toBeGreaterThan(0);
   state(page).revokedCookie = sessionCookies.map((cookie) => cookie.name + "=" + cookie.value).join("; ");
   await withE2EDb(async (database) => {

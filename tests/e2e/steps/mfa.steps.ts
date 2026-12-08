@@ -6,6 +6,7 @@ import { mfaRecoveryCodes, users } from "../../../src/db/schema";
 import { encryptField } from "../../../src/lib/field-encryption";
 import { withE2EDb } from "../e2e-db";
 import { Given, When, Then } from "../fixtures";
+import { DATABASE_SESSION_COOKIE } from "../session-cookie";
 
 const TOTP_SECRET_KEY = "mfa:totp-secret";
 const RECOVERY_CODE_KEY = "mfa:recovery-code";
@@ -92,6 +93,12 @@ When("I sign in with my password", async ({ page, scenario }) => {
   await page.getByRole("textbox", { name: "Username" }).fill(user.username);
   await page.getByRole("textbox", { name: "Password" }).fill(process.env.E2E_PASSWORD!);
   await page.getByRole("button", { name: "Sign in" }).click();
+});
+
+Then("the code step left no database session behind", async ({ page }) => {
+  const names = (await page.context().cookies()).map((cookie) => cookie.name);
+  expect(names.some((name) => name.includes("session-token"))).toBe(true);
+  expect(names).not.toContain(DATABASE_SESSION_COOKIE);
 });
 
 Then("I should be asked for an authentication code", async ({ page }) => {

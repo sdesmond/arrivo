@@ -6,6 +6,7 @@ import { activityEvents, authThrottle, trustedDevices, users } from "../../../sr
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Given, Then, When } from "../fixtures";
+import { isSessionCookieName } from "../session-cookie";
 
 interface AccountSecurityState {
   response?: APIResponse;
@@ -24,7 +25,7 @@ function state(page: Page): AccountSecurityState {
   return current;
 }
 function isSessionCookie(cookie: { name: string }): boolean {
-  return cookie.name.includes("session-token");
+  return isSessionCookieName(cookie.name);
 }
 function headers(page: Page) {
   return { "x-arrivo-client": "web", "content-type": "application/json", origin: new URL(page.url()).origin };
@@ -70,8 +71,9 @@ Then("the account security API answered {int} with code {string}", async ({ page
 Then("the response expires the session cookie", async ({ page }) => {
   const lastByName = new Map<string, string>();
   for (const header of state(page).response!.headersArray()) {
-    if (header.name.toLowerCase() !== "set-cookie" || !/session-token/.test(header.value)) continue;
-    lastByName.set(header.value.slice(0, header.value.indexOf("=")), header.value);
+    if (header.name.toLowerCase() !== "set-cookie") continue;
+    const name = header.value.slice(0, header.value.indexOf("="));
+    if (isSessionCookieName(name)) lastByName.set(name, header.value);
   }
   expect(lastByName.size).toBeGreaterThan(0);
   for (const value of lastByName.values()) expect(value).toMatch(/max-age=0|expires=thu, 01 jan 1970/i);

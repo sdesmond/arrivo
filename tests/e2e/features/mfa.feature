@@ -13,6 +13,7 @@ Feature: Two-factor authentication
     Then I should be asked for an authentication code
     When I enter the next code from my authenticator app
     Then I should be redirected to the trips page
+    And the code step left no database session behind
 
   Scenario: A recovery code signs in only once
     Given my account has two-factor authentication on

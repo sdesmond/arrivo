@@ -73,8 +73,16 @@ const STORAGE = [
   "src/lib/avatar-image.ts",
   "src/app/api/storage/**",
 ];
+// Password sign-in through the API, reached by the features that drive the sign-in form.
+const SIGN_IN = [
+  "src/app/api/v1/auth/session/route.ts",
+  "src/lib/services/auth-session.ts",
+  "src/lib/api/contract/auth.ts",
+];
+
 // Credential checks behind sign-in, MFA, and the profile Security tab.
 const CREDENTIALS = [
+  ...SIGN_IN,
   "src/lib/authorize-credentials.ts",
   "src/lib/auth-throttle.ts",
   "src/lib/auth-logger.ts",
@@ -703,6 +711,7 @@ export const FEATURE_MAP = [
     "src/lib/activity.ts",
     "src/lib/activity-queries.ts",
     "src/lib/authorize-credentials.ts",
+    ...SIGN_IN,
     "src/lib/app-bootstrap.ts",
     "src/lib/account-role-changes.ts",
     "src/lib/account-creation.ts",
@@ -755,7 +764,7 @@ export const FEATURE_MAP = [
     "src/lib/route-cache-retention.ts",
   ]),
   entry("auth", [
-    "tests/e2e/server-action.ts",
+    "tests/e2e/api-response.ts",
     "src/lib/sql-state.ts",
     "tests/e2e/sign-in-attempts.ts",
     ...PASSWORD_RULES,
@@ -1760,6 +1769,7 @@ export const SHARED_GLOBS = [
   "src/lib/field-encryption.ts",
   "src/lib/row-locks.ts",
   "src/lib/session-policy.ts",
+  "src/lib/db-session.ts",
   "src/lib/request-origin.ts",
   "src/lib/mock-date.ts",
   "src/lib/server-now.ts",
@@ -1828,6 +1838,7 @@ export const SHARED_GLOBS = [
   "tests/e2e/global-setup.ts",
   "tests/e2e/e2e-seed-data.ts",
   "tests/e2e/auth.setup.ts",
+  "tests/e2e/session-cookie.ts",
   "tests/e2e/steps/common.steps.ts",
   "tests/e2e/live-sync.ts",
   "tests/e2e/feature-map.mjs",
