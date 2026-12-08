@@ -782,6 +782,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
   summary: Put the repeat-E2E-failure rule in `AGENTS.md`; as a `bmad-build` fact it binds only build runs.
   evidence: `_bmad/custom/bmad-build.toml` `persistent_facts` is not read by `build-validator`, retrospectives or ad hoc work.
+  completed: 2026-12-07 on `story/12-9-retro-remediation`; added to `AGENTS.md` Testing conventions.
 
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
   summary: Admin MFA policy stale save answered 403 instead of 409 a second time.

@@ -202,6 +202,7 @@ Before starting any new development task, you MUST ask the user whether they wan
 - E2E fixture setup must use Object Mothers and scenario-owned fixture creation under `tests/e2e/` rather than permanent feature-specific seed rows
 - Reusable E2E starting states belong in the mother/materializer helpers in `tests/e2e/e2e-seed-data.ts`, `tests/e2e/scenario-fixture.ts`, and related helpers — extend those instead of inventing ad hoc shared setup
 - `tests/e2e/global-setup.ts` is for minimal bootstrap data only, such as baseline auth prerequisites; do not add feature-specific shared trips, templates, documents, or profile rows there
+- An E2E scenario that has failed before and fails again is investigated, not deferred again; record a first failure in the initiative's `deferred-work.md` so a repeat is recognized
 - Do not fix E2E flakiness with ordering tags, serial execution, or shared-record reseeding; each scenario must create the mutable rows it depends on and rely on scenario cleanup
 - A step that triggers a mutation and is followed by a reload must await its `/api/v1` response via `waitForApiResponse` (`tests/e2e/api-response.ts`) before returning — arm it before the gesture (`mouse.up`/`Enter`), await it after. Optimistic UI makes the in-page assertion pass while the reload aborts the still-in-flight request, so the reordered/edited state silently never persists
 - If a scenario needs a 3-day trip, template, document set, or profile shape, clone a mother with overrides and materialize fresh rows for that scenario
