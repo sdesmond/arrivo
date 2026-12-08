@@ -1,0 +1,143 @@
+import "server-only";
+import { createHash, randomBytes } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { cookies, headers } from "next/headers";
+import { auth } from "@/auth";
+import { db } from "@/db";
+import { trustedDevices, userSessions, users } from "@/db/schema";
+import type { SessionClient, SessionUser } from "@/data/types";
+import type { AuthorizedUser } from "./authorize-credentials";
+import { readMfaPolicy } from "./mfa-policy";
+import { isHttpsRequest } from "./request-origin";
+import { SESSION_COOKIE, SHORT_SESSION_MS } from "./session-policy";
+import { describeUserAgent } from "./trusted-devices";
+
+// Database sessions: a random token in an httpOnly cookie, of which only the SHA-256 is stored. The row's expiry is
+// authoritative. A Server Component cannot set cookies, so a kept session slides in the row while its cookie simply
+// outlives it.
+const KEPT_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
+// The longest lifetime browsers honor.
+const KEPT_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
+const TOUCH_INTERVAL_MS = 60 * 60 * 1000;
+
+// Auth.js's session cookie: plain or __Secure- (HTTPS), split into numbered chunks when large.
+const AUTH_JS_SESSION_COOKIE = /^(__Secure-)?authjs\.session-token(\.\d+)?$/;
+
+function hashSessionToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+function cookieOptions(secure: boolean, maxAge: number) {
+  return { httpOnly: true, sameSite: "lax" as const, path: "/", secure, maxAge };
+}
+
+function deleteByToken(token: string) {
+  return db.delete(userSessions).where(eq(userSessions.tokenHash, hashSessionToken(token)));
+}
+
+/** Signs this browser in: stores a session, sets its cookie and expires any Auth.js session cookie. */
+export async function startSession(
+  user: AuthorizedUser,
+  client: SessionClient,
+  requestHeaders: Headers,
+  now = new Date()
+): Promise<void> {
+  const cookieJar = await cookies();
+  // One cookie slot: the session it replaces is over, so its row goes too.
+  const previous = cookieJar.get(SESSION_COOKIE)?.value;
+  if (previous) await deleteByToken(previous);
+
+  const token = randomBytes(32).toString("base64url");
+  await db.insert(userSessions).values({
+    userId: user.id,
+    deviceId: user.deviceId,
+    client,
+    label: describeUserAgent(requestHeaders.get("user-agent")),
+    tokenHash: hashSessionToken(token),
+    sessionVersion: user.sessionVersion,
+    keepSignedIn: user.keepSignedIn,
+    mfaEnrollmentRequired: user.mfaEnrollmentRequired ?? false,
+    createdAt: now,
+    lastUsedAt: now,
+    expiresAt: new Date(now.getTime() + (user.keepSignedIn ? KEPT_IDLE_MS : SHORT_SESSION_MS)),
+  });
+
+  const secure = isHttpsRequest(requestHeaders);
+  const maxAge = user.keepSignedIn ? KEPT_COOKIE_MAX_AGE_SECONDS : SHORT_SESSION_MS / 1000;
+  cookieJar.set(SESSION_COOKIE, token, cookieOptions(secure, maxAge));
+  for (const { name } of cookieJar.getAll()) {
+    // A browser ignores a __Secure- Set-Cookie that lacks the Secure attribute.
+    if (AUTH_JS_SESSION_COOKIE.test(name)) cookieJar.set(name, "", cookieOptions(name.startsWith("__Secure-"), 0));
+  }
+}
+
+/** The account behind a session token, or null for an unknown, expired or revoked one. Fails closed. */
+export async function resolveSession(token: string, now = new Date()): Promise<SessionUser | null> {
+  try {
+    const [session] = await db
+      .select({
+        id: userSessions.id,
+        userId: userSessions.userId,
+        deviceId: userSessions.deviceId,
+        sessionVersion: userSessions.sessionVersion,
+        userSessionVersion: users.sessionVersion,
+        keepSignedIn: userSessions.keepSignedIn,
+        mfaEnrollmentRequired: userSessions.mfaEnrollmentRequired,
+        lastUsedAt: userSessions.lastUsedAt,
+        expiresAt: userSessions.expiresAt,
+      })
+      .from(userSessions)
+      .innerJoin(users, eq(users.id, userSessions.userId))
+      .where(eq(userSessions.tokenHash, hashSessionToken(token)));
+    if (!session || session.expiresAt <= now || session.sessionVersion !== session.userSessionVersion) return null;
+
+    const user: SessionUser = { id: session.userId, sessionVersion: session.sessionVersion };
+    // Only a session restricted at sign-in is re-checked, as the jwt callback in src/auth.ts does: turning the policy
+    // on later must not restrict sessions that already exist.
+    if (session.mfaEnrollmentRequired) {
+      const policy = await readMfaPolicy(db, session.userId);
+      if (policy.sessionVersion !== session.sessionVersion || policy.enrolled) return null;
+      user.mfaEnrollmentRequired = policy.required;
+    }
+
+    if (session.keepSignedIn && now.getTime() - session.lastUsedAt.getTime() >= TOUCH_INTERVAL_MS) {
+      await slide(session, now);
+    }
+    return user;
+  } catch {
+    return null;
+  }
+}
+
+// The browser's row is bumped too: the 365-day purge of stale browsers would otherwise cascade away a live session.
+async function slide(session: { id: string; deviceId: string }, now: Date): Promise<void> {
+  try {
+    await db
+      .update(userSessions)
+      .set({ lastUsedAt: now, expiresAt: new Date(now.getTime() + KEPT_IDLE_MS) })
+      .where(eq(userSessions.id, session.id));
+    await db.update(trustedDevices).set({ lastUsedAt: now }).where(eq(trustedDevices.id, session.deviceId));
+  } catch {
+    // The session is valid either way; the next request tries again.
+  }
+}
+
+/**
+ * The one answer to "who is calling". The database cookie is authoritative: when it is present and invalid there is no
+ * fallback. Without it, an Auth.js session still counts.
+ */
+export async function resolveSessionUser(): Promise<SessionUser | null> {
+  // An empty value is a cookie expired earlier in this same request, not a session.
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (token) return resolveSession(token);
+  return (await auth())?.user ?? null;
+}
+
+/** Deletes this browser's database session, if it has one, and expires its cookie. */
+export async function endDatabaseSession(): Promise<void> {
+  const cookieJar = await cookies();
+  const token = cookieJar.get(SESSION_COOKIE)?.value;
+  if (!token) return;
+  await deleteByToken(token);
+  cookieJar.set(SESSION_COOKIE, "", cookieOptions(isHttpsRequest(await headers()), 0));
+}

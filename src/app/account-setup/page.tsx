@@ -1,8 +1,8 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { AccountSetupDialog } from "@/components/arrivo/account-setup-dialog";
-import { auth } from "@/auth";
 import { db } from "@/db";
+import { resolveSessionUser } from "@/lib/db-session";
 import { PASSWORD_POLICY_UNAVAILABLE_ERROR } from "@/lib/password-policy";
 import { loadPasswordPolicy } from "@/lib/password-policy-store";
 import { AccountSetupSignOut } from "@/components/arrivo/account-setup-sign-out";
@@ -19,7 +19,7 @@ export default async function AccountSetupPage() {
   const context = await resolveAccountSetupContext(token, { headers: await headers() });
 
   if (context.status === "ready") {
-    const userId = (await auth())?.user?.id;
+    const userId = (await resolveSessionUser())?.id;
     if (userId && userId !== context.account.userId)
       return <AccountSetupSignOut action={signOutAndContinueSetupAction} />;
     const policy = await loadPasswordPolicy(db);

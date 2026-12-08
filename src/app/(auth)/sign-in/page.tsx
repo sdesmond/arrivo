@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { isAppSetupOpen } from "@/lib/app-setup";
 import { SignInForm } from "@/components/arrivo/auth-forms";
-import { signInAction, verifyMfaAction } from "../actions";
+import { verifyMfaAction } from "../actions";
 
 interface SignInPageProps {
   searchParams: Promise<{ notice?: string | string[] }>;
@@ -17,11 +17,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
       <h1 className="mb-6 text-xl font-semibold" tabIndex={-1}>
         Sign in
       </h1>
-      <SignInForm
-        action={signInAction}
-        mfaAction={verifyMfaAction}
-        notice={typeof notice === "string" ? notice : undefined}
-      />
+      <SignInForm mfaAction={verifyMfaAction} notice={typeof notice === "string" ? notice : undefined} />
     </>
   );
 }

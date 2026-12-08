@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 const { requireApiUser, requireApiAdmin, assertWithinRateLimit } = vi.hoisted(() => ({
   requireApiUser: vi.fn(),
@@ -478,4 +478,53 @@ it("checks the admin guard only on routes that opt in, after the origin check an
   const crossSite = await adminRoute(request(undefined, { "sec-fetch-site": "same-site" }), context);
   expect(crossSite.status).toBe(403);
   expect(requireApiAdmin).toHaveBeenCalledTimes(1);
+});
+
+describe("public routes", () => {
+  const signIn = vi.fn(async () => ({ done: true }));
+  const publicRoute = apiRoute({ ...endpoint, method: "POST" }, signIn, { public: true });
+  const post = (headers: Record<string, string> = {}) =>
+    new Request("http://arrivo.test/api/v1/items/item", {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        "x-arrivo-client": "web",
+        "sec-fetch-site": "same-origin",
+        ...headers,
+      },
+      body: '{"isChecked":true}',
+    });
+
+  it("runs without a session or a per-user budget and hands the handler the request headers", async () => {
+    const response = await publicRoute(post({ "user-agent": "probe" }), context);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(requireApiUser).not.toHaveBeenCalled();
+    expect(assertWithinRateLimit).not.toHaveBeenCalled();
+    expect(signIn).toHaveBeenCalledWith({
+      headers: expect.any(Headers),
+      params: await context.params,
+      body: { isChecked: true },
+    });
+    expect((signIn.mock.calls[0] as unknown as [{ headers: Headers }])[0].headers.get("user-agent")).toBe("probe");
+  });
+
+  it.each([
+    ["a cross-site request", { "sec-fetch-site": "cross-site" }],
+    ["a same-site request", { "sec-fetch-site": "same-site" }],
+    ["a request without the client header", { "x-arrivo-client": "" }],
+    ["a form post", { "content-type": "application/x-www-form-urlencoded" }],
+    ["a multipart post", { "content-type": "multipart/form-data; boundary=x" }],
+    ["a text post", { "content-type": "text/plain" }],
+  ])("refuses %s before the handler", async (_label, headers) => {
+    const response = await publicRoute(post(headers), context);
+    expect(response.status).toBe(403);
+    expect((await response.json()).error.code).toBe("forbidden");
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  it("refuses an Idempotency-Key", async () => {
+    expect((await publicRoute(post({ "idempotency-key": "retry" }), context)).status).toBe(400);
+    expect(signIn).not.toHaveBeenCalled();
+  });
 });

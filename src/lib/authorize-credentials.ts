@@ -39,7 +39,7 @@ export class LockedOutError extends CredentialsSignin {
   }
 }
 
-// The ticket rides on the error object to the sign-in server action (Auth.js rethrows it as-is there); `code`
+// The ticket rides on the error object to the sign-in service (src/lib/services/auth-session.ts); `code`
 // is the only part that reaches a URL when someone posts to /api/auth/callback/credentials directly.
 export class MfaRequiredError extends CredentialsSignin {
   code = AuthErrorCode.MfaRequired;
@@ -58,6 +58,9 @@ export interface AuthorizedUser {
   keepSignedIn: boolean;
   mfaEnrollmentRequired?: boolean;
 }
+
+// Only the headers are read, so callers need no real request.
+type SignInRequest = Pick<Request, "headers">;
 
 // Compared against when the username is unknown, so a miss costs the same bcrypt time as a wrong password.
 const DUMMY_PASSWORD_HASH = "$2a$10$CwTycUXWue0Thq9StjUM0uJ8ZxHgx4G7R2nqvdTq7SR1RbpqW3k7y";
@@ -84,7 +87,7 @@ type UserRow = {
 // shows under Profile → Security as one of "Your browsers". `rememberMfa` is the code step's 30-day opt-in.
 async function completeSignIn(
   user: UserRow,
-  request: Request,
+  request: SignInRequest,
   { keepSignedIn, rememberMfa }: { keepSignedIn: boolean; rememberMfa: boolean }
 ): Promise<AuthorizedUser> {
   const { token, deviceId } = await rememberDevice({
@@ -94,7 +97,7 @@ async function completeSignIn(
     userAgent: request.headers.get("user-agent"),
     rememberMfa,
   });
-  // authorize() runs inside the sign-in server action (or the credentials callback route), so it can set cookies.
+  // Every caller is a route handler or a server action, so cookies can be set here.
   (await cookies()).set(DEVICE_COOKIE, token, {
     httpOnly: true,
     sameSite: "lax",
@@ -158,7 +161,7 @@ function booleanField(value: unknown): boolean {
   return value === true || value === "true" || value === "on";
 }
 
-async function authorizePassword(username: string, password: string, keepSignedIn: boolean, request: Request) {
+async function authorizePassword(username: string, password: string, keepSignedIn: boolean, request: SignInRequest) {
   const [user] = await db
     .select(userColumns)
     .from(users)
@@ -203,7 +206,12 @@ async function authorizePassword(username: string, password: string, keepSignedI
   return result;
 }
 
-async function authorizeSecondFactor(ticket: string, code: string | undefined, rememberMfa: boolean, request: Request) {
+async function authorizeSecondFactor(
+  ticket: string,
+  code: string | undefined,
+  rememberMfa: boolean,
+  request: SignInRequest
+) {
   const verified = verifyMfaTicket(ticket);
   if (!verified) {
     // An unverified ticket's identity is never trusted, so nothing is attributed.
@@ -264,7 +272,7 @@ async function authorizeSecondFactor(ticket: string, code: string | undefined, r
 // neither the throttle nor the second factor can be skipped by bypassing the sign-in form.
 export async function authorizeCredentials(
   credentials: Partial<Record<string, unknown>>,
-  request: Request
+  request: SignInRequest
 ): Promise<AuthorizedUser | null> {
   const ticket = stringField(credentials.mfaTicket);
   if (ticket) {

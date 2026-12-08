@@ -1,6 +1,6 @@
 "use server";
 
-import { auth, signIn, signOut } from "@/auth";
+import { signIn, signOut } from "@/auth";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { eq } from "drizzle-orm";
@@ -9,18 +9,12 @@ import { AuthError } from "next-auth";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { detectPreferredCurrency } from "@/lib/utils";
-import {
-  ActivityEventType,
-  type ActivityIdentity,
-  type MfaActionState,
-  type PasswordPolicy,
-  type SignInActionState,
-} from "@/data/types";
+import { ActivityEventType, type ActivityIdentity, type MfaActionState, type PasswordPolicy } from "@/data/types";
 import { recordActivity } from "@/lib/activity";
 import { lockoutMessage } from "@/lib/auth-throttle";
-import { LockedOutError, MfaRequiredError } from "@/lib/authorize-credentials";
-import { MFA_COOKIE, MFA_TICKET_TTL_MS } from "@/lib/mfa";
-import { isHttpsRequest } from "@/lib/request-origin";
+import { LockedOutError } from "@/lib/authorize-credentials";
+import { endDatabaseSession, resolveSessionUser } from "@/lib/db-session";
+import { MFA_COOKIE } from "@/lib/mfa";
 import { bootstrapFirstAccount } from "@/lib/app-bootstrap";
 import { isUniqueViolation } from "@/lib/error-utils";
 import { PASSWORD_BCRYPT_COST, PASSWORD_POLICY_UNAVAILABLE_ERROR, validateNewPassword } from "@/lib/password-policy";
@@ -28,32 +22,6 @@ import { readPasswordPolicy } from "@/lib/password-policy-store";
 import { normalizeUsername, validateUsername } from "@/lib/username";
 
 type ActionState = { error?: string; policy?: PasswordPolicy } | undefined;
-
-export async function signInAction(_prev: SignInActionState, formData: FormData): Promise<SignInActionState> {
-  const username = String(formData.get("username") ?? "");
-  const password = String(formData.get("password") ?? "");
-  const keepSignedIn = String(formData.get("keepSignedIn") === "on");
-
-  try {
-    await signIn("credentials", { username, password, keepSignedIn, redirect: false });
-  } catch (err) {
-    if (err instanceof MfaRequiredError) {
-      (await cookies()).set(MFA_COOKIE, err.ticket, {
-        httpOnly: true,
-        sameSite: "lax",
-        secure: isHttpsRequest(await headers()),
-        path: "/",
-        maxAge: MFA_TICKET_TTL_MS / 1000,
-      });
-      return { mfaRequired: true };
-    }
-    if (err instanceof LockedOutError) return { error: lockoutMessage(err.retryAfterSeconds) };
-    if (err instanceof AuthError) return { error: "Invalid username or password." };
-    throw err;
-  }
-
-  redirect("/trips");
-}
 
 export async function verifyMfaAction(_prev: MfaActionState, formData: FormData): Promise<MfaActionState> {
   const cookieJar = await cookies();
@@ -73,6 +41,8 @@ export async function verifyMfaAction(_prev: MfaActionState, formData: FormData)
     throw err;
   }
 
+  // The Auth.js session just issued takes over: a database cookie left behind would win over it.
+  await endDatabaseSession();
   cookieJar.delete(MFA_COOKIE);
   redirect("/trips");
 }
@@ -118,6 +88,8 @@ export async function setupAdminAction(_prev: ActionState, formData: FormData): 
   // A brand-new account on the browser that created it stays signed in like a ticked "Keep me signed in".
   signInFormData.set("keepSignedIn", "true");
 
+  // Before signIn, which redirects: a database cookie left behind would win over the Auth.js session.
+  await endDatabaseSession();
   await signIn("credentials", signInFormData);
 }
 
@@ -125,7 +97,7 @@ export async function setupAdminAction(_prev: ActionState, formData: FormData): 
 // block signing out. `undefined` means nobody is signed in; `null` means someone is but the identity is unavailable.
 async function currentIdentity(): Promise<ActivityIdentity | null | undefined> {
   try {
-    const userId = (await auth())?.user?.id;
+    const userId = (await resolveSessionUser())?.id;
     if (!userId) return undefined;
     const [row] = await db.select({ id: users.id, username: users.username }).from(users).where(eq(users.id, userId));
     return row ?? null;
@@ -136,7 +108,8 @@ async function currentIdentity(): Promise<ActivityIdentity | null | undefined> {
 
 export async function signOutAction() {
   const identity = await currentIdentity();
-  // Let a failed sign-out propagate: nothing happened, so nothing is recorded.
+  // Let a failed sign-out propagate: the user is still signed in, so nothing is recorded.
+  await endDatabaseSession();
   await signOut({ redirect: false });
   if (identity !== undefined) recordActivity({ type: ActivityEventType.SignOut, actor: identity });
   redirect("/sign-in");

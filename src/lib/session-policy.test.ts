@@ -1,9 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { SHORT_SESSION_MS, isShortSessionExpired, isTokenRevoked } from "./session-policy";
+import { SESSION_COOKIE, SHORT_SESSION_MS, isShortSessionExpired, isTokenRevoked } from "./session-policy";
 
 const NOW = Date.UTC(2026, 9, 21, 12);
 const CURRENT = { sessionVersion: 2, deviceActive: true };
+
+it("names the database session cookie", () => {
+  expect(SESSION_COOKIE).toBe("arrivo_session");
+});
 
 describe("isTokenRevoked", () => {
   it("keeps a current token", () => {

@@ -4,7 +4,7 @@ import bcrypt from "bcryptjs";
 import { AuthError } from "next-auth";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { auth, signIn, signOut } from "@/auth";
+import { signIn, signOut } from "@/auth";
 import { eq } from "drizzle-orm";
 import { users } from "@/db/schema";
 import { db } from "@/db";
@@ -16,6 +16,7 @@ import {
   type AccountSetupActionState,
 } from "@/data/types";
 import { recordActivity } from "@/lib/activity";
+import { endDatabaseSession, resolveSessionUser } from "@/lib/db-session";
 import { completeAccountSetup } from "@/lib/account-setup-completion";
 import {
   ACCOUNT_SETUP_COOKIE,
@@ -64,7 +65,7 @@ export async function completeAccountSetupAction(
   const context = await resolveAccountSetupContext(token, { headers: await headers() });
   if (context.status !== "ready" || !token) return unavailable();
 
-  const userId = (await auth())?.user?.id;
+  const userId = (await resolveSessionUser())?.id;
   if (userId && userId !== context.account.userId) return redirect("/account-setup");
 
   let policy: PasswordPolicy;
@@ -97,6 +98,9 @@ export async function completeAccountSetupAction(
   signInFormData.set("password", password);
   signInFormData.set("redirectTo", "/trips");
   signInFormData.set("keepSignedIn", "true");
+  // Before signIn, which redirects: a database cookie left behind would win over the Auth.js session. The link is
+  // already consumed, so a failure here must not fail the completion.
+  await endDatabaseSession().catch(() => {});
   try {
     await signIn("credentials", signInFormData);
   } catch (error) {
@@ -110,7 +114,7 @@ export async function completeAccountSetupAction(
 // Match ordinary auth sign-out: identity lookup is best effort and never blocks logout.
 async function currentIdentity(): Promise<ActivityIdentity | null | undefined> {
   try {
-    const userId = (await auth())?.user?.id;
+    const userId = (await resolveSessionUser())?.id;
     if (!userId) return undefined;
     const [row] = await db.select({ id: users.id, username: users.username }).from(users).where(eq(users.id, userId));
     return row ?? null;
@@ -131,6 +135,7 @@ export async function signOutAndContinueSetupAction(
 
   const identity = await currentIdentity();
   try {
+    await endDatabaseSession();
     await signOut({ redirect: false });
   } catch {
     return { error: "Could not sign out. Try again." };

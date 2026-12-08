@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vitest";
+import { cookies } from "next/headers";
 const { auth, isAppAdmin } = vi.hoisted(() => ({ auth: vi.fn(), isAppAdmin: vi.fn() }));
 vi.mock("@/auth", () => ({ auth }));
+const { resolveRows } = vi.hoisted(() => ({ resolveRows: vi.fn() }));
+vi.mock("@/db", () => ({ db: { select: () => ({ from: () => ({ innerJoin: () => ({ where: resolveRows }) }) }) } }));
 vi.mock("@/lib/app-roles", () => ({ isAppAdmin }));
 import { requireApiAdmin, requireApiUser } from "./auth";
 import { AdminForbiddenError } from "./errors";
@@ -35,4 +38,21 @@ it("lets an admin actor through the admin guard", async () => {
 it("refuses a non-admin actor with AdminForbiddenError", async () => {
   isAppAdmin.mockResolvedValue(false);
   await expect(requireApiAdmin({ userId: "member" })).rejects.toBeInstanceOf(AdminForbiddenError);
+});
+it("resolves a database session cookie, and refuses a dead one even beside an Auth.js session", async () => {
+  vi.mocked(cookies).mockResolvedValue({ get: () => ({ value: "token" }) } as never);
+  auth.mockResolvedValue({ user: { id: "jwt-user" } });
+  resolveRows.mockResolvedValue([
+    {
+      userId: "db-user",
+      sessionVersion: 3,
+      userSessionVersion: 3,
+      keepSignedIn: false,
+      mfaEnrollmentRequired: false,
+      expiresAt: new Date(Date.now() + 60_000),
+    },
+  ]);
+  await expect(requireApiUser()).resolves.toStrictEqual({ userId: "db-user", sessionVersion: 3 });
+  resolveRows.mockResolvedValue([]);
+  await expect(requireApiUser()).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
 });

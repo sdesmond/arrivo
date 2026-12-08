@@ -1,7 +1,15 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import { SignInNotice, type MfaActionState, type PasswordPolicy, type SignInActionState } from "@/data/types";
+import { useActionState, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import {
+  SessionClient,
+  SignInNotice,
+  type MfaActionState,
+  type PasswordPolicy,
+  type SignInActionState,
+} from "@/data/types";
+import { api, ApiClientError } from "@/lib/api/client";
+import { createSession } from "@/lib/api/contract/auth";
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@/lib/username";
 import { clampSignInPassword } from "@/lib/validation-limits";
 import { AuthSubmitButton } from "./auth-submit-button";
@@ -10,9 +18,10 @@ import { PasswordRequirements } from "./password-requirements";
 
 type ActionState = { error?: string; policy?: PasswordPolicy } | undefined;
 interface SignInFormProps {
-  action: (prev: SignInActionState, formData: FormData) => Promise<SignInActionState>;
   mfaAction: (prev: MfaActionState, formData: FormData) => Promise<MfaActionState>;
   notice?: string;
+  /** Defaults to a full load of /trips, so nothing rendered while signed out is kept. */
+  onSignedIn?: () => void;
 }
 interface AdminSetupFormProps {
   action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
@@ -31,14 +40,37 @@ function noticeText(notice: string | undefined): string | undefined {
   return notice && notice in NOTICE_TEXT ? NOTICE_TEXT[notice as SignInNotice] : undefined;
 }
 
-// "Back to sign in" from the code step remounts the password step, which resets its action state.
-export function SignInForm({ action, mfaAction, notice }: SignInFormProps) {
+function loadTrips() {
+  // A full load on purpose: the router cache holds what was rendered for a signed-out visitor.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  window.location.assign("/trips");
+}
+
+// A proxy's error page reads as a failed save in the API client, which would be odd here.
+function signInError(error: unknown): string {
+  if (error instanceof ApiClientError && error.code !== "server_error") return error.message;
+  return "Something went wrong. Try again.";
+}
+
+const subscribeToNothing = () => () => {};
+
+// False in the server render and until React has attached the form's handler.
+function useHydrated(): boolean {
+  return useSyncExternalStore(
+    subscribeToNothing,
+    () => true,
+    () => false
+  );
+}
+
+// "Back to sign in" from the code step remounts the password step, which resets its state.
+export function SignInForm({ mfaAction, notice, onSignedIn = loadTrips }: SignInFormProps) {
   const [attempt, setAttempt] = useState(0);
   return (
     <SignInSteps
       key={attempt}
-      action={action}
       mfaAction={mfaAction}
+      onSignedIn={onSignedIn}
       notice={attempt === 0 ? notice : undefined}
       onRestart={() => setAttempt((current) => current + 1)}
     />
@@ -46,11 +78,14 @@ export function SignInForm({ action, mfaAction, notice }: SignInFormProps) {
 }
 
 interface SignInStepsProps extends SignInFormProps {
+  onSignedIn: () => void;
   onRestart: () => void;
 }
 
-function SignInSteps({ action, mfaAction, notice, onRestart }: SignInStepsProps) {
-  const [state, formAction] = useActionState(action, undefined);
+function SignInSteps({ mfaAction, notice, onSignedIn, onRestart }: SignInStepsProps) {
+  const [state, setState] = useState<SignInActionState>(undefined);
+  const [pending, setPending] = useState(false);
+  const hydrated = useHydrated();
   const hasError = !!state?.error;
   const noticeMessage = noticeText(notice);
 
@@ -61,8 +96,34 @@ function SignInSteps({ action, mfaAction, notice, onRestart }: SignInStepsProps)
 
   if (state?.mfaRequired) return <MfaCodeForm action={mfaAction} onBack={onRestart} />;
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    setPending(true);
+    try {
+      const { mfaRequired } = await api(createSession, {
+        params: {},
+        body: {
+          client: SessionClient.Web,
+          username: String(formData.get("username") ?? ""),
+          password: String(formData.get("password") ?? ""),
+          keepSignedIn: formData.get("keepSignedIn") === "on",
+        },
+      });
+      // Signed in: the button stays busy until the browser has left the page.
+      if (!mfaRequired) return onSignedIn();
+      setState({ mfaRequired: true });
+    } catch (error) {
+      form.reset();
+      setState({ error: signInError(error) });
+    }
+    setPending(false);
+  }
+
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    // `method="post"`: a native submit must never put the password in the URL.
+    <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-4">
       {noticeMessage && !hasError && (
         <p role="status" style={{ color: "var(--fg-2)" }}>
           {noticeMessage}
@@ -124,7 +185,7 @@ function SignInSteps({ action, mfaAction, notice, onRestart }: SignInStepsProps)
           Otherwise you&apos;re signed out after 12 hours.
         </span>
       </div>
-      <AuthSubmitButton label="Sign in" />
+      <AuthSubmitButton label="Sign in" pending={pending} disabled={!hydrated} />
     </form>
   );
 }
