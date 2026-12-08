@@ -6,6 +6,7 @@ import type { Actor, IdempotentRequest } from "@/data/types";
 import { IDEMPOTENCY_RETENTION_MS } from "@/lib/idempotency-retention";
 import { getNow } from "@/lib/mock-date";
 import type { DbTransaction } from "@/lib/row-locks";
+import { hasSqlState } from "@/lib/sql-state";
 import { isUuid } from "@/lib/validation-limits";
 import { ConflictError } from "@/lib/services/conflict-error";
 import { ApiError } from "./errors";
@@ -87,22 +88,13 @@ function readEnvelope(stored: unknown): ReplayEnvelope {
   throw new Error("Idempotency record is malformed.");
 }
 
-function isLockTimeout(error: unknown): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < 3 && current !== null && typeof current === "object"; depth += 1) {
-    if ((current as { code?: unknown }).code === LOCK_TIMEOUT_SQLSTATE) return true;
-    current = (current as { cause?: unknown }).cause;
-  }
-  return false;
-}
-
 async function lockActorKey(transaction: DbTransaction, userId: string, storageKey: string): Promise<void> {
   const lockKey = JSON.stringify([userId, storageKey]);
   await transaction.execute(sql`select set_config('lock_timeout', ${`${IDEMPOTENCY_LOCK_TIMEOUT_MS}ms`}, true)`);
   try {
     await transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`);
   } catch (error) {
-    if (isLockTimeout(error)) {
+    if (hasSqlState(error, LOCK_TIMEOUT_SQLSTATE)) {
       throw new ConflictError("A request with this Idempotency-Key is still in progress. Retry shortly.");
     }
     throw error;

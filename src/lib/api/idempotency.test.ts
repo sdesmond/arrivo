@@ -284,6 +284,8 @@ it("maps a lock timeout to a retryable conflict and rethrows other lock failures
   await expect(run()).rejects.toBeInstanceOf(ConflictError);
   lockError = new Error("wrapped", { cause: { code: "55P03" } });
   await expect(run()).rejects.toBeInstanceOf(ConflictError);
+  lockError = new Error("outer", { cause: new Error("wrapped", { cause: { code: "55P03" } }) });
+  await expect(run()).rejects.toBeInstanceOf(ConflictError);
   lockError = new Error("db down");
   await expect(run()).rejects.toThrow("db down");
   lockError = "weird";
