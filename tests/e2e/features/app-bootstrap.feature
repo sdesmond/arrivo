@@ -9,6 +9,7 @@ Feature: First-run admin setup
     And Username is focused
     When I sign up with a new username
     Then I should be redirected to the trips page
+    And my browser holds a database session and no Auth.js session cookie
     And my new account is the app admin
     And the account creation is recorded once in Activity for my new account
     When I open the shared account menu
@@ -64,6 +65,15 @@ Feature: First-run admin setup
     Then I should be told setup is already complete
     And no account was created for that username
     And no account creation was recorded in Activity for that username
+
+  Scenario: A second setup after the first is refused and creates no account
+    Given the app has not been set up yet
+    And I am on the admin setup page
+    When I sign up with a new username
+    Then I should be redirected to the trips page
+    When a second admin setup is posted
+    Then the second setup is refused as already complete
+    And no account exists for the second setup
 
   Scenario: Setup refuses a username that is already taken
     Given the app has not been set up yet

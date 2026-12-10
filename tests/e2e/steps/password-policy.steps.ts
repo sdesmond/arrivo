@@ -270,7 +270,8 @@ function currentCode(secret: string): string {
 
 const FLOWS: Record<string, FlowDriver> = {
   setup: {
-    postPath: "/setup",
+    postPath: "/api/v1/setup",
+    refusedStatus: 422,
     async open(_policyApp, page) {
       await page.goto("/setup");
       await settle(page);
