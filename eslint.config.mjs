@@ -42,9 +42,6 @@ const libImportRestrictions = {
   ],
 };
 
-// Temporary until phase 6a: the auth boundary is the only place server actions remain.
-const useServerAllowlist = ["src/app/account-recovery/actions.ts"];
-
 // The helper is only imported by its own test.
 const serverActionWaitAllowlist = ["tests/e2e/server-action.test.ts"];
 
@@ -110,13 +107,12 @@ const eslintConfig = defineConfig([
   },
   {
     files: ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
-    ignores: useServerAllowlist,
     rules: {
       "no-restricted-syntax": [
         "error",
         {
           selector: "ExpressionStatement[directive='use server']",
-          message: `Add an /api/v1 route instead of a server action. "use server" is allowed only in ${useServerAllowlist.join(", ")}.`,
+          message: 'Add an /api/v1 route. "use server" is prohibited in src.',
         },
       ],
     },

@@ -265,7 +265,7 @@ The one public endpoint, so a client can discover the API before signing in. It 
 
 ## Sign-in
 
-A signed-in web browser may hold either session cookie. `arrivo_session`, set by the endpoints below, names a session stored on the server. Admin recovery and `/api/auth/callback/credentials` can still issue an Auth.js session cookie. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
+A signed-in web browser may hold either session cookie. `arrivo_session`, set by the endpoints below, names a session stored on the server. The legacy `/api/auth/callback/credentials` route can still issue an Auth.js session cookie. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
 
 A server session ends when it expires, on sign-out, when the same browser signs in again, when the browser is removed or the account deleted, and when the account's sessions are revoked (sign out all devices, a password or two-factor change). With `keepSignedIn` it expires 30 days after it was last used (recorded at most once an hour); without, 12 hours after sign-in however much it is used.
 
@@ -370,6 +370,28 @@ Strict JSON body with `client` set to `"web"` and string fields `password` and `
 - 404 `not_found` with a clearing cookie if the link cannot be used, including missing, malformed, replaced, expired, consumed or throttled links.
 - 422 `validation_failed` with a message under `password` or `confirmPassword` and the current `policy` when those checks fail. The link stays usable.
 - 503 `password_policy_unavailable` if the policy cannot be read, or 503 `server_error` on a retryable write conflict. The link stays usable.
+
+## Admin recovery
+
+The operator's CLI link at `/account-recovery?token=…` redirects through `/account-recovery/open` to the query-free recovery page. The exchange sets `arrivo_admin_recovery`, an HttpOnly, SameSite=Lax cookie scoped to `/api/v1/admin-recovery` that expires by the link deadline. Both endpoints revalidate the cookie, require `X-Arrivo-Client: web` and a same-origin request, and return `Cache-Control: no-store`.
+
+### GET /api/v1/admin-recovery
+
+**Auth** none (the recovery cookie) · **`Idempotency-Key`** no · **Success** `200` `AdminRecoveryStatus`
+
+No query fields. Returns `{ state: "ready", policy, secret, qrDataUrl }` with the live password policy and the same pending replacement authenticator key on reload. If the link is unusable, returns `{ state: "unavailable" }` and clears the cookie. Missing encryption configuration, unavailable policy or a retryable enrollment failure returns 503 and keeps the link.
+
+### POST /api/v1/admin-recovery/complete
+
+**Auth** none (the recovery cookie) · **`Idempotency-Key`** no · **Success** `200` `{ recoveryCodes: string[] }`
+
+Strict JSON body with `client: "web"` and string fields `password`, `confirmPassword`, and `code`. The code is six digits after removing whitespace and must match the pending replacement authenticator.
+
+- 404 `not_found` clears the cookie when the link is missing or unusable, including expired, replaced, consumed, or throttled links.
+- 422 `validation_failed` names the refused field. Password and confirmation refusals include the current `policy`. Credentials stay unchanged and the link remains usable.
+- 503 keeps the link when the policy cannot be read or the write fails with a retryable conflict.
+
+Success replaces password and MFA, consumes the link, invalidates sibling reset and recovery links, revokes prior sessions and trusted devices, clears the recovery cookie, and records completion in Activity. The response returns the replacement recovery codes once. The recipient saves them before signing in separately.
 
 ## Profile
 

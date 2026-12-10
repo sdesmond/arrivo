@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import bcrypt from "bcryptjs";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Page, type Response } from "@playwright/test";
 import { eq, sql } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
 import { credentialAuthorizations, mfaRecoveryCodes, trustedDevices, users } from "../../../src/db/schema";
@@ -18,12 +18,15 @@ import { Given, When, Then } from "../fixtures";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
 import { withE2EDb } from "../e2e-db";
 import { reloadPage } from "../page-reload";
+import { waitForApiResponse } from "../api-response";
 
 type Scenario = Pick<ScenarioFixtureContext, "getValue" | "setValue" | "ensureCurrentUser" | "signOut">;
 
 const OLD_SECRET = new Secret({ size: 20 }).base32;
 const NEW_PASSWORD = "replacement-pass-1";
 const ORIGIN = `http://localhost:${process.env.PORT ?? "3001"}`;
+const COMPLETE_PATH = "/api/v1/admin-recovery/complete";
+const WEB_HEADERS = { "X-Arrivo-Client": "web", "Sec-Fetch-Site": "same-origin" };
 const member = (scenario: Scenario) => scenario.getValue<ScenarioUserRecord>("appMember")!;
 const database = (db: unknown) => db as CredentialAuthorizationDatabase;
 const currentCode = (secret: string) =>
@@ -137,19 +140,66 @@ Then("reloading shows the same authenticator key", async ({ page, scenario }) =>
 When(
   "I complete recovery with password {string} and the correct authenticator code",
   async ({ page, scenario }, password: string) => {
+    const response = waitForApiResponse(page, { method: "POST", path: COMPLETE_PATH });
     await submitRecovery(page, password, currentCode(scenario.getValue<string>("recoverySecret")!));
+    scenario.setValue("recoveryCompletionResponse", await response);
+  }
+);
+
+When(
+  "I try to complete recovery with password {string} and the correct authenticator code",
+  async ({ page, scenario }, password: string) => {
+    const response = page.waitForResponse(
+      (candidate) => candidate.request().method() === "POST" && new URL(candidate.url()).pathname === COMPLETE_PATH
+    );
+    await submitRecovery(page, password, currentCode(scenario.getValue<string>("recoverySecret")!));
+    scenario.setValue("recoveryCompletionResponse", await response);
   }
 );
 
 When("I submit recovery with password {string} and code {string}", async ({ page }, password: string, code: string) => {
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "POST" && new URL(candidate.url()).pathname === COMPLETE_PATH
+  );
   await submitRecovery(page, password, code);
+  expect((await response).status()).toBe(422);
 });
 
-Then("I see ten recovery codes once", async ({ page }) => {
+Then("I see ten recovery codes once", async ({ page, scenario }) => {
+  const response = scenario.getValue<Response>("recoveryCompletionResponse")!;
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toBe("no-store");
   const heading = page.getByRole("heading", { name: "Save your recovery codes" });
   await expect(heading).toBeVisible();
   await expect(heading).toBeFocused();
   await expect(page.getByRole("list", { name: "Recovery codes" }).getByRole("listitem")).toHaveCount(10);
+});
+
+Then("the recovery cookie is scoped to the API", async ({ page, scenario }) => {
+  const context = page.context();
+  expect(await context.cookies(new URL("/account-recovery", page.url()).href)).not.toEqual(
+    expect.arrayContaining([expect.objectContaining({ name: "arrivo_admin_recovery" })])
+  );
+  const cookies = await context.cookies(new URL(COMPLETE_PATH, page.url()).href);
+  const cookie = cookies.find(({ name }) => name === "arrivo_admin_recovery");
+  if (!cookie) throw new Error("Expected a recovery cookie before completion.");
+  expect({ path: cookie.path, httpOnly: cookie.httpOnly, sameSite: cookie.sameSite }).toEqual({
+    path: "/api/v1/admin-recovery",
+    httpOnly: true,
+    sameSite: "Lax",
+  });
+  scenario.setValue("consumedRecoveryCookie", `${cookie.name}=${cookie.value}`);
+});
+
+Then("recovery completion did not sign me in", async ({ page, scenario }) => {
+  const session = await page.request.get("/api/v1/me", { headers: WEB_HEADERS });
+  expect(session.status()).toBe(401);
+  const replay = await page.request.post(COMPLETE_PATH, {
+    headers: { ...WEB_HEADERS, Cookie: scenario.getValue<string>("consumedRecoveryCookie")! },
+    data: { client: "web", password: NEW_PASSWORD, confirmPassword: NEW_PASSWORD, code: "000000" },
+  });
+  expect(replay.status()).toBe(404);
+  expect(await replay.json()).not.toHaveProperty("recoveryCodes");
 });
 
 Then("reloading does not show the recovery codes again", async ({ page }) => {
@@ -255,12 +305,18 @@ When("a password reset completes for the other member", async ({ scenario }) => 
   });
 });
 
-Then("I see the recovery link unavailable page", async ({ page }) => {
+Then("I see the recovery link unavailable page", async ({ page, scenario }) => {
+  const response = scenario.getValue<Response>("recoveryCompletionResponse");
+  if (response) expect(response.status()).toBe(404);
   await expect(page.getByRole("heading", { name: "Recovery link unavailable" })).toBeVisible();
 });
 
 Then("I see a recovery error {string}", async ({ page }, message: string) => {
   await expect(page.getByRole("alert").filter({ hasText: message })).toBeVisible();
+});
+
+Then("the recovery code field has focus", async ({ page }) => {
+  await expect(page.getByLabel("Code from your app")).toBeFocused();
 });
 
 Then("the competing reset's password stands and MFA is unchanged", async ({ scenario }) => {

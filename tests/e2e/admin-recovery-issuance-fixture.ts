@@ -10,7 +10,7 @@ export async function createAdminRecoveryIssuanceFixture(
 ): Promise<CredentialAuthorizationFixture> {
   const fixture = await createCredentialAuthorizationFixture(register);
   await fixture.database().transaction(async (transaction) => {
-    for (const table of ["activity_events", "trusted_devices", "mfa_recovery_codes", "sessions"]) {
+    for (const table of ["activity_events", "trusted_devices", "mfa_recovery_codes", "user_sessions"]) {
       await transaction.execute(sql.raw(`create table ${table} (like public.${table} including all)`));
     }
   });
@@ -35,7 +35,10 @@ export async function createAdminRecoveryIssuanceFixture(
       sql`insert into mfa_recovery_codes (user_id, code_hash) values (${userId}, 'code-digest')`
     );
     await transaction.execute(
-      sql`insert into sessions (session_token, user_id, expires) values ('session-placeholder', ${userId}, '2026-11-01T12:00:00Z')`
+      sql`insert into user_sessions
+        (user_id, device_id, client, label, token_hash, session_version, keep_signed_in, mfa_enrollment_required, expires_at)
+        select ${userId}, id, 'web', 'Browser', 'session-digest', 7, false, false, '2026-11-01T12:00:00Z'
+        from trusted_devices where user_id = ${userId} and token_hash = 'device-digest'`
     );
   });
   return fixture;

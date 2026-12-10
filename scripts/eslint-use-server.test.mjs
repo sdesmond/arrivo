@@ -4,9 +4,8 @@ import { fileURLToPath } from "node:url";
 import { ESLint } from "eslint";
 import { describe, expect, it } from "vitest";
 
-// Runs the repo's ESLint config against virtual files, so loosening the rule or its allowlist turns the build red.
+// Run the repo's ESLint config against virtual files, including former auth exceptions.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ALLOWLIST = ["src/app/account-recovery/actions.ts"];
 const FILE_LEVEL = '"use server";\n\nexport async function save() {}\n';
 const INLINE = 'export function build() {\n  return async function save() {\n    "use server";\n  };\n}\n';
 
@@ -26,19 +25,14 @@ describe('the "use server" lint rule', { timeout: 60_000 }, () => {
     ["a file-level directive in a .mts file", "src/lib/save.mts", FILE_LEVEL],
     ["a file-level directive in a .cts file", "src/lib/save.cts", FILE_LEVEL],
     ["a file-level directive in a .cjs file", "src/lib/save.cjs", FILE_LEVEL],
-    ["a file beside an allowlisted one", "src/app/account-recovery/more-actions.ts", FILE_LEVEL],
+    ["the former recovery action", "src/app/account-recovery/actions.ts", FILE_LEVEL],
     ["the former reset action", "src/app/account-reset/actions.ts", FILE_LEVEL],
     ["an inline directive", "src/app/(app)/trips/page.tsx", INLINE],
-  ])("rejects %s, naming the allowlist", async (_label, filePath, source) => {
+  ])("rejects %s", async (_label, filePath, source) => {
     const errors = await directiveErrors(source, filePath);
     expect(errors).toHaveLength(1);
     expect(errors[0].severity).toBe(2);
-    for (const allowed of ALLOWLIST) expect(errors[0].message).toContain(allowed);
-  });
-
-  it.each(ALLOWLIST)("allows both forms in %s", async (filePath) => {
-    expect(await directiveErrors(FILE_LEVEL, filePath)).toEqual([]);
-    expect(await directiveErrors(INLINE, filePath)).toEqual([]);
+    expect(errors[0].message).toContain("/api/v1");
   });
 
   it.each([

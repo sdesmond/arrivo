@@ -100,10 +100,11 @@ export interface AdminRecoveryCompletionInput {
 export type AdminRecoveryCompletionResult =
   | { ok: true; userId: string; username: string; recoveryCodes: string[] }
   | { ok: false; reason: "unavailable" | "retry" | "invalid-code" };
-export type AdminRecoveryActionState =
-  | { error: string; field: "password" | "confirmPassword" | "code"; policy?: PasswordPolicy }
-  | { recoveryCodes: string[] }
-  | undefined;
+export type AdminRecoveryStatus =
+  { state: "ready"; policy: PasswordPolicy; secret: string; qrDataUrl: string } | { state: "unavailable" };
+export interface AdminRecoveryCompletion {
+  recoveryCodes: string[];
+}
 
 export interface BootstrapAccountValues {
   username: string;
