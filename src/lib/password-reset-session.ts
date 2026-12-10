@@ -16,13 +16,14 @@ import {
   type ThrottleTarget,
 } from "@/lib/auth-throttle";
 import { validateCredentialAuthorization, type CredentialAuthorizationDatabase } from "@/lib/credential-authorizations";
+import { credentialLinkCookie } from "@/lib/credential-link-cookie";
 
 // Limited, reset-only browser context. The cookie carries the raw reset token so every request revalidates it by
 // digest in the database: replacing the link, expiry or deleting the account revokes it with no cookie-side state.
-// It is not an Auth.js session; nothing but this module reads it.
+// The reset cookie grants access only to the password reset flow.
 export const PASSWORD_RESET_COOKIE = "arrivo_password_reset";
-// Only the reset page, its exchange route and its server actions read the cookie, so the browser sends it nowhere else.
-export const PASSWORD_RESET_COOKIE_PATH = "/account-reset";
+// Only the reset API handles requests carrying this cookie.
+export const PASSWORD_RESET_COOKIE_PATH = "/api/v1/password-reset";
 
 export type PasswordResetContext =
   { status: "ready"; account: CredentialAuthorizationAccount } | { status: "unavailable" };
@@ -30,23 +31,7 @@ export type PasswordResetContext =
 const UNAVAILABLE: PasswordResetContext = { status: "unavailable" };
 const realClock: CredentialSecurityClock = () => new Date();
 
-function cookieAttributes(maxAgeSeconds: number, https: boolean): string {
-  return `Path=${PASSWORD_RESET_COOKIE_PATH}; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`;
-}
-
-/** Set-Cookie value that never outlives the link: Max-Age is the remaining lifetime, floored to whole seconds. */
-export function passwordResetCookie(
-  token: string,
-  expiresAt: string,
-  { https, now = new Date() }: { https: boolean; now?: Date }
-): string {
-  const remainingSeconds = Math.max(0, Math.floor((new Date(expiresAt).getTime() - now.getTime()) / 1000));
-  return `${PASSWORD_RESET_COOKIE}=${token}; ${cookieAttributes(remainingSeconds, https)}`;
-}
-
-export function clearedPasswordResetCookie(https: boolean): string {
-  return `${PASSWORD_RESET_COOKIE}=; ${cookieAttributes(0, https)}`;
-}
+export const passwordResetLinkCookie = credentialLinkCookie(PASSWORD_RESET_COOKIE, PASSWORD_RESET_COOKIE_PATH);
 
 interface ResolveOptions {
   headers: Headers;

@@ -38,6 +38,7 @@ describe("GET /account-reset/open", () => {
     const cookie = response.headers.get("set-cookie")!;
     expect(cookie).toContain(`arrivo_password_reset=${TOKEN}`);
     expect(cookie).toContain("HttpOnly");
+    expect(cookie).toContain("Path=/api/v1/password-reset;");
     expect(cookie).toContain("SameSite=Lax");
     expect(cookie).not.toContain("Secure");
     expect(Number(/Max-Age=(\d+)/.exec(cookie)![1])).toBeLessThanOrEqual(3600);
@@ -78,6 +79,7 @@ describe("GET /account-reset/open", () => {
     expect(response.headers.get("location")).toBe("http://192.0.2.50:4850/account-reset");
     expect(response.headers.get("set-cookie")).toContain("arrivo_password_reset=;");
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(response.headers.get("set-cookie")).toContain("Path=/api/v1/password-reset;");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("set-cookie")).not.toContain(TOKEN);
   });
@@ -87,5 +89,6 @@ describe("GET /account-reset/open", () => {
     const response = await exchange("");
     expect(resolvePasswordResetContext).toHaveBeenCalledWith(undefined, expect.anything());
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(response.headers.get("set-cookie")).toContain("Path=/api/v1/password-reset;");
   });
 });

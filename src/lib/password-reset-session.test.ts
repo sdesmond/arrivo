@@ -17,8 +17,7 @@ vi.mock("@/lib/auth-throttle", async () => {
 
 import {
   PASSWORD_RESET_COOKIE,
-  passwordResetCookie,
-  clearedPasswordResetCookie,
+  passwordResetLinkCookie,
   PASSWORD_RESET_COOKIE_PATH,
   resolvePasswordResetContext,
 } from "./password-reset-session";
@@ -36,31 +35,33 @@ const headers = (init: Record<string, string> = {}) => new Headers({ "x-forwarde
 
 describe("cookie helpers", () => {
   it("builds a limited cookie that never outlives the link", () => {
-    const cookie = passwordResetCookie(TOKEN, account.expiresAt, { https: false, now: NOW });
+    const cookie = passwordResetLinkCookie.set(TOKEN, account.expiresAt, { https: false, now: NOW });
     expect(cookie).toContain(`${PASSWORD_RESET_COOKIE}=${TOKEN}`);
     expect(cookie).toContain("Max-Age=86400");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Lax");
-    expect(cookie).toContain("Path=/account-reset;");
-    expect(PASSWORD_RESET_COOKIE_PATH).toBe("/account-reset");
+    expect(cookie).toContain("Path=/api/v1/password-reset;");
+    expect(PASSWORD_RESET_COOKIE_PATH).toBe("/api/v1/password-reset");
     expect(cookie).not.toContain("Secure");
   });
 
   it("marks the cookie Secure over HTTPS and clamps Max-Age to the remaining lifetime", () => {
-    const cookie = passwordResetCookie(TOKEN, "2026-10-27T12:00:30.900Z", { https: true, now: NOW });
+    const cookie = passwordResetLinkCookie.set(TOKEN, "2026-10-27T12:00:30.900Z", { https: true, now: NOW });
     expect(cookie).toContain("Secure");
     expect(cookie).toContain("Max-Age=30");
   });
 
   it("expires immediately when the link is already past expiry", () => {
-    expect(passwordResetCookie(TOKEN, "2026-10-27T11:00:00Z", { https: false, now: NOW })).toContain("Max-Age=0");
+    expect(passwordResetLinkCookie.set(TOKEN, "2026-10-27T11:00:00Z", { https: false, now: NOW })).toContain(
+      "Max-Age=0"
+    );
   });
 
   it("clears the cookie with the same attributes", () => {
-    const cookie = clearedPasswordResetCookie(true);
+    const cookie = passwordResetLinkCookie.clear(true);
     expect(cookie).toContain(`${PASSWORD_RESET_COOKIE}=;`);
     expect(cookie).toContain("Max-Age=0");
-    expect(cookie).toContain("Path=/account-reset;");
+    expect(cookie).toContain("Path=/api/v1/password-reset;");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("Secure");
   });

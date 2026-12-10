@@ -1,7 +1,8 @@
 import { sql } from "drizzle-orm";
-import { trustedDevices, users } from "@/db/schema";
+import { trustedDevices, userSessions, users } from "@/db/schema";
 import { CredentialAuthorizationPurpose, type CredentialSecurityClock } from "@/data/types";
 import { consumeCredentialAuthorization, type CredentialAuthorizationDatabase } from "@/lib/credential-authorizations";
+import { guardTransactionDeadline } from "@/lib/request-deadline";
 
 export interface PasswordResetInput {
   token: string;
@@ -9,8 +10,7 @@ export interface PasswordResetInput {
 }
 
 export type PasswordResetResult =
-  | { ok: true; userId: string; username: string }
-  | { ok: false; reason: "unavailable" | "retry" };
+  { ok: true; userId: string; username: string } | { ok: false; reason: "unavailable" | "retry" };
 
 class AccountUnavailable extends Error {}
 
@@ -25,16 +25,18 @@ export async function completePasswordReset(
     const result = await consumeCredentialAuthorization(
       database,
       { token, purpose: CredentialAuthorizationPurpose.Reset },
-      async (transaction, account) => {
-        const updated = await transaction.execute(sql`update ${users}
+      (transaction, account) =>
+        guardTransactionDeadline(transaction, async () => {
+          const updated = await transaction.execute(sql`update ${users}
           set password_hash = ${passwordHash}, session_version = ${users.sessionVersion} + 1, totp_pending_secret = null
           where ${users.id} = ${account.userId} and ${users.passwordHash} is not null returning ${users.id}`);
-        if (updated.length !== 1) throw new AccountUnavailable();
-        await transaction.execute(
-          sql`delete from ${trustedDevices} where ${trustedDevices.userId} = ${account.userId}`
-        );
-        completed = { userId: account.userId, username: account.username };
-      },
+          if (updated.length !== 1) throw new AccountUnavailable();
+          await transaction.execute(sql`delete from ${userSessions} where ${userSessions.userId} = ${account.userId}`);
+          await transaction.execute(
+            sql`delete from ${trustedDevices} where ${trustedDevices.userId} = ${account.userId}`
+          );
+          completed = { userId: account.userId, username: account.username };
+        }),
       clock
     );
     if (!result.ok && result.reason === "retry") return { ok: false, reason: "retry" };

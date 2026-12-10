@@ -1,39 +1,72 @@
-import { cookies, headers } from "next/headers";
-import { redirect } from "next/navigation";
-import { db } from "@/db";
-import { PASSWORD_POLICY_UNAVAILABLE_ERROR } from "@/lib/password-policy";
-import { loadPasswordPolicy } from "@/lib/password-policy-store";
-import { PASSWORD_RESET_COOKIE, resolvePasswordResetContext } from "@/lib/password-reset-session";
-import { completePasswordResetAction } from "./actions";
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { PasswordResetStatus } from "@/data/types";
+import { api, ApiClientError } from "@/lib/api/client";
+import { getPasswordReset } from "@/lib/api/contract/password-reset";
 import { PasswordResetForm } from "./form";
 
-export const dynamic = "force-dynamic";
-export default async function PasswordResetPage() {
-  const token = (await cookies()).get(PASSWORD_RESET_COOKIE)?.value;
-  const context = await resolvePasswordResetContext(token, { headers: await headers() });
-  if (context.status === "ready") {
-    const policy = await loadPasswordPolicy(db);
+type ResetPageState = PasswordResetStatus | { state: "loading" } | { state: "failed"; message: string };
+
+export default function PasswordResetPage() {
+  const [status, setStatus] = useState<ResetPageState>({ state: "loading" });
+  const heading = useRef<HTMLHeadingElement>(null);
+
+  useEffect(() => {
+    let current = true;
+    api(getPasswordReset, { params: {}, body: {} }).then(
+      (result) => {
+        if (current) setStatus(result);
+      },
+      (error: unknown) => {
+        if (!current) return;
+        setStatus({
+          state: "failed",
+          message: error instanceof ApiClientError ? error.message : "Something went wrong. Try again.",
+        });
+      }
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    heading.current?.focus();
+  }, [status]);
+
+  if (status.state === "loading")
+    return (
+      <p role="status" style={{ color: "var(--fg-2)" }}>
+        Checking your reset link…
+      </p>
+    );
+
+  if (status.state === "unavailable")
     return (
       <>
-        <h1 className="mb-2 text-xl font-semibold">Reset password</h1>
-        <p className="mb-4" style={{ color: "var(--fg-2)" }}>
-          Choose a new password. You will sign in again after saving it.
-        </p>
-        {policy ? (
-          <PasswordResetForm action={completePasswordResetAction} policy={policy} />
-        ) : (
-          <p role="alert" style={{ color: "var(--destructive)" }}>
-            {PASSWORD_POLICY_UNAVAILABLE_ERROR}
-          </p>
-        )}
+        <h1 ref={heading} tabIndex={-1} className="mb-2 text-xl font-semibold">
+          Reset link unavailable
+        </h1>
+        <p style={{ color: "var(--fg-2)" }}>This reset link can&apos;t be used. Ask an administrator for a new one.</p>
       </>
     );
-  }
-  if (token) return redirect("/account-reset/open");
+
   return (
     <>
-      <h1 className="mb-2 text-xl font-semibold">Reset link unavailable</h1>
-      <p style={{ color: "var(--fg-2)" }}>This reset link can&apos;t be used. Ask an administrator for a new one.</p>
+      <h1 ref={heading} tabIndex={-1} className="mb-2 text-xl font-semibold">
+        Reset password
+      </h1>
+      <p className="mb-4" style={{ color: "var(--fg-2)" }}>
+        Choose a new password. You will sign in again after saving it.
+      </p>
+      {status.state === "ready" ? (
+        <PasswordResetForm policy={status.policy} onUnavailable={() => setStatus({ state: "unavailable" })} />
+      ) : (
+        <p role="alert" style={{ color: "var(--destructive)" }}>
+          {status.message}
+        </p>
+      )}
     </>
   );
 }

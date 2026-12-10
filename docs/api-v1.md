@@ -265,7 +265,7 @@ The one public endpoint, so a client can discover the API before signing in. It 
 
 ## Sign-in
 
-A signed-in web browser holds one of two cookies. `arrivo_session`, set by the endpoints below, names a session stored on the server. An Auth.js session cookie is still issued by password reset, admin recovery and `/api/auth/callback/credentials`. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
+A signed-in web browser may hold either session cookie. `arrivo_session`, set by the endpoints below, names a session stored on the server. Admin recovery and `/api/auth/callback/credentials` can still issue an Auth.js session cookie. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
 
 A server session ends when it expires, on sign-out, when the same browser signs in again, when the browser is removed or the account deleted, and when the account's sessions are revoked (sign out all devices, a password or two-factor change). With `keepSignedIn` it expires 30 days after it was last used (recorded at most once an hour); without, 12 hours after sign-in however much it is used.
 
@@ -350,6 +350,26 @@ On success the response sets `arrivo_session` as [password sign-in](#post-apiv1a
 - 503 `password_policy_unavailable` when the rules cannot be read, and 503 `server_error` ("Something went wrong. Try again.") on a transient conflict. The link stays usable.
 
 Ending a blocking session first is client orchestration: read the status, and only if the link is still live call [`DELETE /api/v1/auth/session`](#delete-apiv1authsession), then load the page again.
+
+## Password reset
+
+Opening an emailed reset link at `/account-reset/open?token=...` redirects to `/account-reset` and exchanges the token for the `arrivo_password_reset` cookie. The cookie is `HttpOnly`, `SameSite=Lax`, scoped to `/api/v1/password-reset`, and expires by the link's deadline. Both endpoints revalidate the cookie and require `X-Arrivo-Client: web` and a same-origin request.
+
+### GET /api/v1/password-reset
+
+**Auth** none (the reset cookie) · **`Idempotency-Key`** no · **Success** `200` `PasswordResetStatus`
+
+No query fields. Returns `{ state: "ready", policy }` with the current password policy, or `{ state: "unavailable" }` and clears the cookie if the link cannot be used. Returns 503 `password_policy_unavailable` if the policy cannot be read.
+
+### POST /api/v1/password-reset/complete
+
+**Auth** none (the reset cookie) · **`Idempotency-Key`** no · **Success** `200` `{ reset: true }`
+
+Strict JSON body with `client` set to `"web"` and string fields `password` and `confirmPassword`. A successful request consumes the link, saves the password, increments the session version, deletes all sessions and trusted devices for the account, and clears the reset cookie. Activity is recorded after commit. The recipient signs in separately.
+
+- 404 `not_found` with a clearing cookie if the link cannot be used, including missing, malformed, replaced, expired, consumed or throttled links.
+- 422 `validation_failed` with a message under `password` or `confirmPassword` and the current `policy` when those checks fail. The link stays usable.
+- 503 `password_policy_unavailable` if the policy cannot be read, or 503 `server_error` on a retryable write conflict. The link stays usable.
 
 ## Profile
 

@@ -4,11 +4,13 @@ Feature: Administrator password reset
     Given I am signed in as an app "admin"
     And another completed app member exists
     When I request app management at "/admin/users"
+    And the other member is signed in on another browser
     And I generate a password reset link for the other member
     Then the other member's original password remains valid
     When I open the generated password reset link as a recipient
     And I complete the password reset with "replacement-pass-1"
-    Then the other member's new password is saved and the link is unavailable
+    Then the recipient has no session and the prior browser is signed out
+    And the other member's new password is saved and the link is unavailable
     When the other member signs in with the new password
     Then I should be redirected to the trips page
 
@@ -19,8 +21,10 @@ Feature: Administrator password reset
     And I generate a password reset link for the other member
     And I open the generated password reset link as a recipient
     And the reset link is replaced
+    And I submit the replaced reset link
     And I reload the page
     Then I see the reset link unavailable page
+    And the other member's original password remains valid
 
   Scenario: Concurrent completions consume one authorization and preserve MFA
     Given I am signed in as an app "admin"

@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
@@ -17,11 +17,10 @@ import { completePasswordReset } from "../../../src/lib/password-reset";
 import { accountLockMarker, lockAppAndUsersForUpdate } from "../../../src/lib/account-lifecycle-locks";
 import type { DbTransaction } from "../../../src/lib/row-locks";
 import { encryptField } from "../../../src/lib/field-encryption";
-import { Given, When, Then } from "../fixtures";
+import { After, Given, When, Then } from "../fixtures";
 import type { ScenarioUserRecord } from "../scenario-fixture";
 import { withE2EDb } from "../e2e-db";
 import { waitForApiResponse } from "../api-response";
-import { waitForServerActionResponse } from "../server-action";
 import { reloadPage } from "../page-reload";
 
 // The race steps hold the member's account lock and must finish the reset only once the member's own request is
@@ -107,6 +106,34 @@ function loadRecoveryService() {
 const member = (scenario: { getValue<T>(key: string): T | undefined }) =>
   scenario.getValue<ScenarioUserRecord>("appMember")!;
 
+const RESET_COOKIE = "arrivo_password_reset";
+const COMPLETION_PATH = "/api/v1/password-reset/complete";
+
+function profileRequest(page: Page) {
+  return page.request.get("/api/v1/me", {
+    headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+  });
+}
+
+Given("the other member is signed in on another browser", async ({ page, scenario }) => {
+  const browser = page.context().browser();
+  if (!browser) throw new Error("Test browser unavailable.");
+  const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const priorPage = await context.newPage();
+  scenario.setValue("priorResetPage", priorPage);
+  await scenario.signInAsUser(priorPage, member(scenario).username);
+  expect((await profileRequest(priorPage)).status()).toBe(200);
+});
+
+After(async ({ scenario }) => {
+  await scenario.getValue<Page>("priorResetPage")?.context().close();
+});
+
+Then("the recipient has no session and the prior browser is signed out", async ({ page, scenario }) => {
+  expect((await profileRequest(page)).status()).toBe(401);
+  expect((await profileRequest(scenario.getValue<Page>("priorResetPage")!)).status()).toBe(401);
+});
+
 Given("the other member has MFA enabled", async ({ scenario }) => {
   const secret = new Secret({ size: 20 }).base32;
   scenario.setValue("resetMfaSecret", secret);
@@ -150,15 +177,28 @@ When("I open the generated password reset link as a recipient", async ({ page, s
   await page.context().clearCookies();
   await page.goto(scenario.getValue<string>("resetUrl")!);
   await expect(page).toHaveURL(/\/account-reset$/);
+  const origin = new URL(page.url()).origin;
+  const cookies = await page.context().cookies(`${origin}${COMPLETION_PATH}`);
+  expect(cookies.find((cookie) => cookie.name === RESET_COOKIE)).toMatchObject({
+    path: "/api/v1/password-reset",
+    httpOnly: true,
+    sameSite: "Lax",
+  });
+  for (const path of ["/account-reset", "/api/v1/me"]) {
+    expect((await page.context().cookies(`${origin}${path}`)).some((cookie) => cookie.name === RESET_COOKIE)).toBe(
+      false
+    );
+  }
 });
 
 When("I complete the password reset with {string}", async ({ page }, password: string) => {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password").fill(password);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/account-reset", expectedStatus: 303 });
+  const response = waitForApiResponse(page, { method: "POST", path: COMPLETION_PATH, timeoutMs: 15_000 });
   await page.getByRole("button", { name: "Reset password" }).click();
   await response;
-  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  expect((await page.context().cookies()).some((cookie) => cookie.name === RESET_COOKIE)).toBe(false);
 });
 
 Then("the other member's new password is saved and the link is unavailable", async ({ page, scenario }) => {
@@ -185,6 +225,18 @@ When("the reset link is replaced", async ({ scenario }) => {
   });
 });
 
+When("I submit the replaced reset link", async ({ page }) => {
+  await page.getByLabel("Password", { exact: true }).fill("replacement-pass-1");
+  await page.getByLabel("Confirm password").fill("replacement-pass-1");
+  const refused = page.waitForResponse(
+    (response) => response.request().method() === "POST" && new URL(response.url()).pathname === COMPLETION_PATH
+  );
+  await page.getByRole("button", { name: "Reset password" }).click();
+  expect((await refused).status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Reset link unavailable" })).toBeVisible();
+  expect((await page.context().cookies()).some((cookie) => cookie.name === RESET_COOKIE)).toBe(false);
+});
+
 Then("I see the reset link unavailable page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Reset link unavailable" })).toBeVisible();
 });
@@ -204,23 +256,11 @@ When("the other member enters their authenticator code", async ({ page, scenario
 });
 
 When("I submit a cross-origin password reset", async ({ page }) => {
-  await page.getByLabel("Password", { exact: true }).fill("replacement-pass-1");
-  await page.getByLabel("Confirm password").fill("replacement-pass-1");
-  let status = 0;
-  await page.route("**/account-reset", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    const request = route.request();
-    const response = await page.request.post(request.url(), {
-      headers: { ...request.headers(), origin: "https://attacker.example" },
-      data: request.postDataBuffer() ?? undefined,
-      maxRedirects: 0,
-    });
-    status = response.status();
-    await route.abort();
+  const response = await page.request.post(COMPLETION_PATH, {
+    headers: { "x-arrivo-client": "web", origin: "https://attacker.example" },
+    data: { client: "web", password: "replacement-pass-1", confirmPassword: "replacement-pass-1" },
   });
-  await page.getByRole("button", { name: "Reset password" }).click();
-  await expect.poll(() => status).toBeGreaterThanOrEqual(400);
-  await page.unroute("**/account-reset");
+  expect(response.status()).toBe(403);
 });
 
 When("two reset completions compete for the same account", async ({ scenario }) => {

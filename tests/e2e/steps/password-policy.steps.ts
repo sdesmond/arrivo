@@ -40,7 +40,7 @@ function user(policyApp: PolicyAppRegistry, role: string): SecurityPolicyUser {
 /**
  * Waits for the page to finish loading. It deliberately does not wait for "networkidle" (the dev server keeps
  * connections open, so it never settles). Hydration is handled where it matters: `fillField` retries until its value
- * sticks, and `clickAndWaitForAction` retries a click until its server action fires.
+ * sticks, and the submit helper starts watching the response before clicking.
  */
 async function settle(page: Page) {
   await page.waitForLoadState("load");
@@ -301,7 +301,8 @@ const FLOWS: Record<string, FlowDriver> = {
     submit: (page) => page.getByRole("dialog", SETUP_DIALOG).getByRole("button", { name: "Save and continue" }),
   },
   reset: {
-    postPath: "/account-reset",
+    postPath: "/api/v1/password-reset/complete",
+    refusedStatus: 422,
     async open(policyApp, page) {
       await page.goto(await policyApp.app.issueLink("reset", user(policyApp, "member"), user(policyApp, "admin")));
       await expect(page).toHaveURL(/\/account-reset$/);

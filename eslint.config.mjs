@@ -43,10 +43,10 @@ const libImportRestrictions = {
 };
 
 // Temporary until phase 6a: the auth boundary is the only place server actions remain.
-const useServerAllowlist = ["src/app/account-reset/actions.ts", "src/app/account-recovery/actions.ts"];
+const useServerAllowlist = ["src/app/account-recovery/actions.ts"];
 
-// Temporary until phase 6a: only auth E2E still waits on server actions.
-const serverActionWaitAllowlist = ["tests/e2e/server-action.test.ts", "tests/e2e/steps/password-reset.steps.ts"];
+// The helper is only imported by its own test.
+const serverActionWaitAllowlist = ["tests/e2e/server-action.test.ts"];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
