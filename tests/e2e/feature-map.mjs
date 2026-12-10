@@ -108,6 +108,21 @@ const PASSWORD_RULES = [
   "src/components/arrivo/password-requirements.tsx",
 ];
 
+// Account setup from an emailed link: the cookie helper, the link checks, the API behind the page and the page's
+// client flow. Every feature whose scenarios finish or read a setup link lists these.
+const ACCOUNT_SETUP_FLOW = [
+  "src/lib/credential-link-cookie.ts",
+  "src/lib/account-setup-session.ts",
+  "src/lib/account-setup-completion.ts",
+  "src/lib/services/account-setup.ts",
+  "src/lib/api/contract/account-setup.ts",
+  "src/app/api/v1/account-setup/**",
+  "src/app/account-setup/**",
+  "src/components/arrivo/account-setup-flow.tsx",
+  "src/components/arrivo/account-setup-dialog.tsx",
+  "src/components/arrivo/account-setup-sign-out.tsx",
+];
+
 export const FEATURE_MAP = [
   // Replay, metadata and cascade guarantees that cut across areas. Cascade deletion reaches every parent type.
   entry(
@@ -352,8 +367,7 @@ export const FEATURE_MAP = [
     "src/lib/admin-recovery-issuance.ts",
     "src/lib/admin-recovery-session.ts",
     "src/lib/admin-recovery-completion.ts",
-    "src/lib/account-setup-session.ts",
-    "src/lib/account-setup-completion.ts",
+    ...ACCOUNT_SETUP_FLOW,
     "src/lib/password-reset*.ts",
     "src/lib/app-bootstrap.ts",
     "src/lib/app-setup.ts",
@@ -362,7 +376,6 @@ export const FEATURE_MAP = [
     "src/app/api/v1/admin/security/**",
     "src/lib/api/contract/admin.ts",
     "src/lib/services/admin-security.ts",
-    "src/components/arrivo/account-setup-dialog.tsx",
     "src/components/arrivo/auth-forms.tsx",
     "src/components/arrivo/admin-section-nav.tsx",
     "src/app/(app)/admin/security/**",
@@ -378,7 +391,6 @@ export const FEATURE_MAP = [
     "src/lib/services/app-setup.ts",
     "src/lib/api/contract/auth.ts",
     "src/app/(auth)/setup/**",
-    "src/app/account-setup/**",
     "src/app/account-reset/**",
     "src/app/account-recovery/**",
     "src/lib/clipboard.ts",
@@ -413,15 +425,13 @@ export const FEATURE_MAP = [
     "tests/e2e/credential-authorization-fixture.ts",
   ]),
   entry("integrated-onboarding", [
-    "tests/e2e/server-action.ts",
     "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
     "src/lib/account-creation.ts",
-    "src/lib/account-setup-session.ts",
-    "src/lib/account-setup-completion.ts",
+    ...ACCOUNT_SETUP_FLOW,
     "src/lib/setup-link-regeneration.ts",
     "src/lib/account-deletion.ts",
     "src/lib/account-deletion-admin.ts",
@@ -429,14 +439,12 @@ export const FEATURE_MAP = [
     "src/lib/services/trip-cascade.ts",
     "src/lib/account-deletion-effects.ts",
     "src/app/(app)/admin/users/**",
-    "src/app/account-setup/**",
     // The dialog checks and adds through the admin API.
     "src/lib/link-origin.ts",
     "src/lib/services/admin-users.ts",
     "src/app/api/v1/admin/users/**",
     "src/lib/api/contract/admin.ts",
     "src/components/arrivo/add-user-dialog.tsx",
-    "src/components/arrivo/account-setup-dialog.tsx",
     ...CREDENTIALS,
     "tests/e2e/onboarding-browser.ts",
     "tests/e2e/steps/add-user-dialog.steps.ts",
@@ -496,14 +504,11 @@ export const FEATURE_MAP = [
     "src/app/(app)/admin/users/page.tsx",
   ]),
   entry("account-setup", [
-    "tests/e2e/server-action.ts",
+    "tests/e2e/api-response.ts",
     "tests/e2e/onboarding-browser.ts",
-    "src/lib/account-setup-session.ts",
-    "src/lib/account-setup-completion.ts",
+    "tests/e2e/session-cookie.ts",
+    ...ACCOUNT_SETUP_FLOW,
     ...PASSWORD_RULES,
-    "src/app/account-setup/**",
-    "src/components/arrivo/account-setup-dialog.tsx",
-    "src/components/arrivo/account-setup-sign-out.tsx",
     ...CREDENTIALS,
   ]),
   entry("password-reset", [

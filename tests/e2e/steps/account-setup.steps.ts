@@ -11,8 +11,8 @@ import {
 import { withE2EDb } from "../e2e-db";
 import { BASELINE_E2E_USER } from "../e2e-seed-data";
 import { After, Given, When, Then } from "../fixtures";
-import { isSessionCookieName } from "../session-cookie";
-import { waitForServerActionResponse } from "../server-action";
+import { isSessionCookieName, storedSession } from "../session-cookie";
+import { waitForApiResponse } from "../api-response";
 import { exchangeCredentialLink, openCredentialLink, recipientContext } from "../onboarding-browser";
 import { reloadPage } from "../page-reload";
 
@@ -120,7 +120,7 @@ Then("requesting {string} with only the setup context redirects to sign-in", asy
   const setupCookie = cookies.find((cookie) => cookie.name === SETUP_COOKIE);
   expect(setupCookie).toBeDefined();
   expect(cookies.filter((cookie) => isSessionCookieName(cookie.name))).toEqual([]);
-  // The browser only sends the cookie under /account-setup; send it by hand so this still proves the proxy refuses it.
+  // The browser only sends the cookie under /api/v1/account-setup; send it by hand so this still proves the proxy refuses it.
   const response = await page.request.get(path, {
     headers: { cookie: `${SETUP_COOKIE}=${setupCookie!.value}` },
     maxRedirects: 0,
@@ -296,6 +296,17 @@ Then("I see the explicit setup sign-out prompt", async ({ page }) => {
   await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
 });
 
+Then(
+  "my browser holds a database session and no Auth.js session cookie for the new account",
+  async ({ page, scenario }) => {
+    const names = (await page.context().cookies()).map((cookie) => cookie.name);
+    expect(names).toContain("arrivo_session");
+    expect(names.filter((name) => name.includes("session-token"))).toEqual([]);
+    expect((await storedSession(page))?.userId).toBe(linkOf(scenario).userId);
+    expect(names).not.toContain(SETUP_COOKIE);
+  }
+);
+
 Then("my current account still accesses Trips", async ({ page }) => {
   const response = await page.request.get("/trips", { maxRedirects: 0 });
   expect(response.status()).toBe(200);
@@ -304,9 +315,10 @@ Then("my current account still accesses Trips", async ({ page }) => {
 When("I explicitly sign out and continue setup", async ({ page, scenario }) => {
   const setupCookie = (await page.context().cookies()).find((cookie) => cookie.name === SETUP_COOKIE);
   scenario.setValue("setupCookieExpiry", setupCookie?.expires);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/account-setup", expectedStatus: 303 });
+  // The status re-check always answers, whether or not the link is still live, so it is the response to wait for.
+  const recheck = waitForApiResponse(page, { method: "GET", path: "/api/v1/account-setup" });
   await page.getByRole("button", { name: "Sign out and continue", exact: true }).click();
-  await response;
+  await recheck;
   scenario.signOut();
 });
 
@@ -321,6 +333,20 @@ When("the held setup link expires", async ({ scenario }) => {
 
 Then("the unavailable setup page offers no sign-out control", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Sign out and continue", exact: true })).toHaveCount(0);
+});
+
+Then("the setup cookie is scoped to the account-setup API", async ({ page }) => {
+  const cookies = await page.context().cookies();
+  const setupCookie = cookies.find((cookie) => cookie.name === SETUP_COOKIE);
+  expect(setupCookie?.path).toBe("/api/v1/account-setup");
+  const origin = new URL(page.url()).origin;
+  const sentTo = async (path: string) =>
+    (await page.context().cookies(`${origin}${path}`)).some((cookie) => cookie.name === SETUP_COOKIE);
+  expect(await sentTo("/api/v1/account-setup")).toBe(true);
+  expect(await sentTo("/api/v1/account-setup/complete")).toBe(true);
+  for (const path of ["/account-setup", "/trips", "/api/v1/trips", "/api/v1/auth/session", "/api/storage/x.jpg"]) {
+    expect(await sentTo(path)).toBe(false);
+  }
 });
 
 Then("the setup cookie retains its original expiry", async ({ page, scenario }) => {
