@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeMfaSession, createSession, endSession } from "./auth";
+import { completeMfaSession, createFirstAdmin, createSession, endSession } from "./auth";
 
 const valid = { client: "web", username: "alice", password: "pw" };
 
@@ -70,5 +70,33 @@ describe("endSession", () => {
   it("takes an empty object only", () => {
     expect(endSession.body.safeParse({}).success).toBe(true);
     expect(endSession.body.safeParse({ client: "web" }).success).toBe(false);
+  });
+});
+
+describe("createFirstAdmin", () => {
+  const setup = { client: "web", username: "admin", name: "Admin", password: "pw", confirmPassword: "pw" };
+
+  it("posts to the setup path and answers 204", () => {
+    expect([createFirstAdmin.method, createFirstAdmin.path, createFirstAdmin.status]).toEqual([
+      "POST",
+      "/api/v1/setup",
+      204,
+    ]);
+  });
+
+  it.each([setup, { ...setup, username: "", name: "", password: "", confirmPassword: "" }])(
+    "leaves judging every field to the service %#",
+    (body) => {
+      expect(createFirstAdmin.body.safeParse(body).success).toBe(true);
+    }
+  );
+
+  it.each([
+    { ...setup, client: "ios" },
+    { client: "web", username: "admin", name: "Admin", password: "pw" },
+    { ...setup, name: 1 },
+    { ...setup, keepSignedIn: true },
+  ])("rejects %j", (body) => {
+    expect(createFirstAdmin.body.safeParse(body).success).toBe(false);
   });
 });
