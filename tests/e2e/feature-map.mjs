@@ -148,7 +148,15 @@ export const FEATURE_MAP = [
       "src/lib/services/packing.ts",
       "src/lib/services/trips.ts",
     ],
-    [...API_SHARED_STEMS, "api-auth", "api-cascade-replay", "api-itinerary-replay", "api-day-order", "api-trip-notes"]
+    [
+      ...API_SHARED_STEMS,
+      "api-auth",
+      "api-app-sessions",
+      "api-cascade-replay",
+      "api-itinerary-replay",
+      "api-day-order",
+      "api-trip-notes",
+    ]
   ),
   entry(
     "api-checklists",

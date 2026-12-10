@@ -2,19 +2,20 @@
 
 Every endpoint under `/api/v1`, what it takes, what it returns and how it fails. The contracts in `src/lib/api/contract/*.ts` are the source of truth; `src/lib/api/api-reference.test.ts` fails when a route is added, removed or changes its `Idempotency-Key` support without this page following. Design decisions live in the ADRs: [contracts, replay, deadlines and uploads](decisions/adr-api-contracts.md), [authentication staging](decisions/adr-api-staged-auth.md), [client UUIDs and deletion records](decisions/adr-client-uuids-are-locked-before-the-trip-lock.md), [document scope](decisions/adr-documents-have-one-scope.md). The roadmap is [plans/mobile-api.md](plans/mobile-api.md).
 
-**Who can call it today.** Only the Arrivo web app. Requests authenticate with a session cookie (see [Sign-in](#sign-in)) and, except for the [map tile](#get-apiv1mapsstatic), must pass the same-origin check below, so another site or a native client cannot call it yet. App bearer tokens arrive with unified sessions (phase 6a in the plan); until then this page is for contributors and the future mobile client.
+**Who can call it.** The Arrivo web app, with a session cookie, and a native app, with a bearer token from [app sign-in](#app-sign-in). A cookie request must pass the same-origin check below, so another site cannot call it; a bearer request carries no cookie for another site to ride on, so those checks do not apply to it. Every endpoint, the admin ones included, accepts both.
 
 ## Conventions
 
 ### Requests
 
-| Header                 | Required                                                                          | Notes                                                                                                                                                        |
-| ---------------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Session cookie         | Every endpoint except `GET /api/v1/meta` and the [sign-in](#sign-in) endpoints    | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                        |
-| `X-Arrivo-Client: web` | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`.                                                                            |
-| Same origin            | Every endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.           |
-| `Content-Type`         | Every non-GET                                                                     | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`. |
-| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                     | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).         |
+| Header                 | Required                                                                                            | Notes                                                                                                                                                          |
+| ---------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Session cookie         | Every endpoint except `GET /api/v1/meta` and the [sign-in](#sign-in) endpoints                      | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                          |
+| `Authorization`        | An app's alternative to the session cookie, on the same endpoints                                   | `Bearer <sessionToken>`. An unknown, expired or revoked token is 401 `unauthenticated` with no cookie fallback. Sent with a session cookie: 400 `bad_request`. |
+| `X-Arrivo-Client: web` | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`. A bearer request is exempt.                                                  |
+| Same origin            | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.             |
+| `Content-Type`         | Every non-GET                                                                                       | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`.   |
+| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                                       | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).           |
 
 - **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON or a non-object body is 400 `bad_request` by default. [Account deletion](#post-apiv1medelete) returns 422 `validation_failed` for these bodies. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
@@ -302,9 +303,20 @@ On success the response sets `arrivo_session` and expires any Auth.js session co
 
 Signs this browser out. Body (strict): `{}`, sent as `application/json`. The same origin and `X-Arrivo-Client: web` checks apply as on every write.
 
-The server session named by `arrivo_session` is deleted and that cookie expired, as is any Auth.js session cookie. Other browsers stay signed in, and this one stays remembered for two-factor authentication. One sign-out activity event is recorded. `redirectTo` is `/sign-in`; leave with a full page load so no signed-in page stays cached.
+The server session named by `arrivo_session` is deleted and that cookie expired, as is any Auth.js session cookie. A bearer request deletes the session its token names and sets no cookie; reusing the token is 401 `unauthenticated`. Every operation that ends the caller's own session (sign out everywhere, a password or two-factor change, account deletion) does the same for a bearer request. Other browsers stay signed in, and this one stays remembered for two-factor authentication. One sign-out activity event is recorded. `redirectTo` is `/sign-in`; leave with a full page load so no signed-in page stays cached.
 
 401 `unauthenticated` without a live session, so a repeat answers 401: treat it as signed out. A 500 records nothing and the session may still be live, so retry; a 401 on retry means it ended.
+
+### App sign-in
+
+A native app signs in through the same two endpoints with `"client": "app"` and the header `X-Arrivo-Client: app`. The header and the body's `client` must agree, otherwise 422 `validation_failed` on `client`: the header is what lets a request without browser origin metadata through, and the body is what decides that the answer holds tokens instead of cookies. The `Content-Type` must still be `application/json`. No response to an app sets a cookie, and the app stores the tokens itself.
+
+Both steps add `label` (1 to 80 characters after trimming; names the session and the device wherever they are listed) and optionally `deviceToken`. The password step also takes `username`, `password` and optionally `keepSignedIn`, as for a browser; the code step takes `code`, optionally `remember`, and `mfaTicket` in the body, where a browser's ticket is a cookie.
+
+- Signed in: `200` `{ mfaRequired: false, sessionToken, deviceToken }`. Send `Authorization: Bearer <sessionToken>` from now on, and send `deviceToken` as `deviceToken` at the next sign-in so the device is recognized (its own failure budget, and the two-factor remember window). A device token the account does not own is replaced by a new one. The session lasts as for a browser: 12 hours, or with `keepSignedIn` 30 days after it was last used.
+- Two-factor owed: `200` `{ mfaRequired: true, mfaTicket }`, five minutes to use. A wrong code is 401 `invalid_code` and keeps the ticket; an empty or missing ticket is 401 `sign_in_expired`.
+
+Failures are as for a browser (401 `invalid_credentials`, 429 `locked_out`).
 
 ### POST /api/v1/setup
 
