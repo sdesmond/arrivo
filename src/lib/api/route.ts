@@ -4,10 +4,11 @@ import type { z } from "zod";
 import type { Actor, IdempotentRequest } from "@/data/types";
 import { MULTIPART_OVERHEAD_BYTES, type Endpoint } from "./endpoint";
 import { requireApiAdmin, requireApiUser } from "./auth";
-import { assertWebMutation, assertWebRead } from "./csrf";
+import { assertJsonContentType, assertWebMutation, assertWebRead } from "./csrf";
 import { ApiError, errorResponse } from "./errors";
 import { concretePath, parseIdempotencyKey } from "./idempotency";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
+import { carriesSessionCookie, isAppClientRequest, readBearerToken } from "@/lib/session-policy";
 import { REQUEST_DEADLINE_MS, UPLOAD_DEADLINE_MS, runWithRequestDeadline } from "@/lib/request-deadline";
 interface ApiRouteOptions {
   /** Opt in to `Idempotency-Key` replay; a keyed request to any other handler is rejected. */
@@ -122,8 +123,22 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
     runWithRequestDeadline(budgetMs, () => handle(request, context));
   async function handle(request: Request, context: { params: Promise<Record<string, string>> }): Promise<Response> {
     try {
+      const bearer = readBearerToken(request.headers) !== undefined;
+      // Two credentials leave no way to say which one is meant, and the cookie one would need the checks the bearer skips.
+      if (bearer && carriesSessionCookie(request.headers))
+        throw new ApiError({
+          status: 400,
+          code: "bad_request",
+          message: "Send either a bearer token or a session cookie, not both.",
+        });
       const actor = options.public ? undefined : await requireApiUser({ allowEnrollment: options.allowEnrollment });
-      if (endpoint.method === "GET") assertWebRead(request);
+      // A bearer token or `X-Arrivo-Client: app` is something a browser cannot attach to a cross-site request without
+      // a preflight (and there is no CORS), so the cookie-era origin checks have nothing to guard. Sign-in has no
+      // token yet, so the header alone stands for an app there; the service refuses a body that disagrees with it.
+      const appRequest = options.public ? isAppClientRequest(request.headers) : bearer;
+      if (appRequest) {
+        if (endpoint.method !== "GET") assertJsonContentType(request, !options.requireJsonBody && !options.public);
+      } else if (endpoint.method === "GET") assertWebRead(request);
       else assertWebMutation(request, !options.requireJsonBody && !options.public);
       if (actor) {
         if (options.admin) await requireApiAdmin(actor);

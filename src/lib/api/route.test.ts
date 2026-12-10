@@ -528,3 +528,92 @@ describe("public routes", () => {
     expect(signIn).not.toHaveBeenCalled();
   });
 });
+
+describe("bearer and app clients", () => {
+  const bearer = (headers: Record<string, string> = {}) =>
+    request(undefined, {
+      authorization: "Bearer app-token",
+      "x-arrivo-client": "",
+      "sec-fetch-site": "",
+      ...headers,
+    });
+
+  it("runs a bearer request with no web headers or origin metadata", async () => {
+    const response = await route(bearer(), context);
+    expect(response.status).toBe(200);
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("runs a bearer GET and an admin route the same way, still checking the admin guard", async () => {
+    const read = apiRoute({ ...endpoint, method: "GET", body: z.object({}) }, handler);
+    const get = new Request("http://arrivo.test/api/v1/items/item", { headers: { authorization: "Bearer app-token" } });
+    expect((await read(get, context)).status).toBe(200);
+    const admin = apiRoute(endpoint, handler, { admin: true });
+    requireApiAdmin.mockRejectedValueOnce(new AdminForbiddenError());
+    expect((await admin(bearer(), context)).status).toBe(403);
+    expect((await admin(bearer(), context)).status).toBe(200);
+  });
+
+  it("still requires a JSON body type on a bearer write", async () => {
+    const response = await route(bearer({ "content-type": "text/plain" }), context);
+    expect(response.status).toBe(403);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("answers 401 for an invalid bearer token, with no cookie fallback", async () => {
+    requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
+    const response = await route(bearer(), context);
+    expect(response.status).toBe(401);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it.each(["arrivo_session=cookie", "authjs.session-token=cookie", "other=1; __Secure-authjs.session-token.0=c"])(
+    "refuses a bearer token sent with a session cookie (%s) before anything runs",
+    async (cookie) => {
+      const response = await route(bearer({ cookie }), context);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe("bad_request");
+      expect(requireApiUser).not.toHaveBeenCalled();
+      expect(handler).not.toHaveBeenCalled();
+    }
+  );
+
+  it("lets a bearer request carry a device cookie", async () => {
+    expect((await route(bearer({ cookie: "arrivo_device=token" }), context)).status).toBe(200);
+  });
+
+  it("does not let the app header skip the checks of a signed-in cookie request", async () => {
+    const response = await route(request(undefined, { "x-arrivo-client": "app", "sec-fetch-site": "" }), context);
+    expect(response.status).toBe(403);
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("does not let a bearer header skip the checks of sign-in", async () => {
+    const signIn = vi.fn(async () => ({ done: true }));
+    const publicRoute = apiRoute({ ...endpoint, method: "POST" }, signIn, { public: true });
+    const response = await publicRoute(
+      request(undefined, { authorization: "Bearer app-token", "sec-fetch-site": "cross-site" }),
+      context
+    );
+    expect(response.status).toBe(403);
+    expect(signIn).not.toHaveBeenCalled();
+  });
+
+  describe("public sign-in with X-Arrivo-Client: app", () => {
+    const signIn = vi.fn(async () => ({ done: true }));
+    const publicRoute = apiRoute({ ...endpoint, method: "POST" }, signIn, { public: true });
+    const app = (headers: Record<string, string> = {}) =>
+      request(undefined, { "x-arrivo-client": "app", "sec-fetch-site": "", ...headers });
+
+    it("skips the origin and web client checks", async () => {
+      expect((await publicRoute(app(), context)).status).toBe(200);
+      expect(signIn).toHaveBeenCalledOnce();
+    });
+
+    it("still requires a JSON body type", async () => {
+      expect((await publicRoute(app({ "content-type": "multipart/form-data; boundary=x" }), context)).status).toBe(403);
+      expect(signIn).not.toHaveBeenCalled();
+    });
+  });
+});

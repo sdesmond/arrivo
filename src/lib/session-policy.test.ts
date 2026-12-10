@@ -1,6 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { SESSION_COOKIE, SHORT_SESSION_MS, isShortSessionExpired, isTokenRevoked } from "./session-policy";
+import {
+  SESSION_COOKIE,
+  SHORT_SESSION_MS,
+  carriesSessionCookie,
+  isAppClientRequest,
+  isShortSessionExpired,
+  isTokenRevoked,
+  readBearerToken,
+} from "./session-policy";
 
 const NOW = Date.UTC(2026, 9, 21, 12);
 const CURRENT = { sessionVersion: 2, deviceActive: true };
@@ -67,4 +75,45 @@ describe("isShortSessionExpired", () => {
   it("ignores session version and browser, which need the database", () => {
     expect(isShortSessionExpired({ sessionVersion: 99, deviceId: "gone" }, NOW)).toBe(false);
   });
+});
+
+describe("readBearerToken", () => {
+  it.each([
+    ["Bearer abc_DEF-1", "abc_DEF-1"],
+    ["bearer abc", "abc"],
+    ["  Bearer   abc ", "abc"],
+  ])("reads the token of %j", (value, token) => {
+    expect(readBearerToken(new Headers({ authorization: value }))).toBe(token);
+  });
+
+  it.each([[undefined], ["Basic abc"], ["Bearer"], ["Bearer "], ["Bearer a b"], ["abc"]])(
+    "finds no token in %j",
+    (value) => {
+      expect(readBearerToken(new Headers(value === undefined ? {} : { authorization: value }))).toBeUndefined();
+    }
+  );
+});
+
+describe("carriesSessionCookie", () => {
+  it.each([
+    ["arrivo_session=token"],
+    ["a=b; arrivo_session=token"],
+    ["authjs.session-token=x"],
+    ["__Secure-authjs.session-token.1=x"],
+  ])("sees a session in %j", (cookie) => {
+    expect(carriesSessionCookie(new Headers({ cookie }))).toBe(true);
+  });
+
+  it.each([[undefined], ["arrivo_session="], ["arrivo_device=x; authjs.csrf-token=y"], ["xarrivo_session=a"]])(
+    "sees none in %j",
+    (cookie) => {
+      expect(carriesSessionCookie(new Headers(cookie === undefined ? {} : { cookie }))).toBe(false);
+    }
+  );
+});
+
+it("recognizes the app client header exactly", () => {
+  expect(isAppClientRequest(new Headers({ "x-arrivo-client": "app" }))).toBe(true);
+  expect(isAppClientRequest(new Headers({ "x-arrivo-client": "web" }))).toBe(false);
+  expect(isAppClientRequest(new Headers())).toBe(false);
 });

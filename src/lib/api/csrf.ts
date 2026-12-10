@@ -22,6 +22,13 @@ export function assertWebRead(request: Request): void {
 }
 export function assertWebMutation(request: Request, allowMultipart = true): void {
   assertWebRead(request);
+  assertJsonContentType(request, allowMultipart);
+}
+/**
+ * The content type check alone, for a bearer or app request: it carries no cookie, so there is no ambient credential
+ * for another site to ride on and no origin to check.
+ */
+export function assertJsonContentType(request: Request, allowMultipart = true): void {
   const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
   if (contentType !== "application/json" && !(allowMultipart && contentType === "multipart/form-data"))
     throw new ApiError({ status: 403, code: "forbidden", message: "Request origin is not allowed." });

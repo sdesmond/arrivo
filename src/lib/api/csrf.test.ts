@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { assertWebMutation, assertWebRead } from "./csrf";
+import { assertJsonContentType, assertWebMutation, assertWebRead } from "./csrf";
 
 it("refuses multipart on JSON-only mutations", () => {
   const multipart = request({ "content-type": "multipart/form-data; boundary=example" });
@@ -128,4 +128,13 @@ it("limits Referer fallback to GET and resolves forwarded origins including port
   };
   expect(() => assertWebRead(readRequest(forwarded))).not.toThrow();
   expect(() => assertWebRead(readRequest({ ...forwarded, referer: "http://public.test/trips" }))).toThrow();
+});
+
+it("checks only the content type for a request without browser credentials", () => {
+  const bare = (contentType: string) =>
+    new Request("http://arrivo.test/api/v1/items", { method: "POST", headers: { "content-type": contentType } });
+  expect(() => assertJsonContentType(bare("application/json; charset=utf-8"))).not.toThrow();
+  expect(() => assertJsonContentType(bare("multipart/form-data; boundary=x"))).not.toThrow();
+  expect(() => assertJsonContentType(bare("multipart/form-data; boundary=x"), false)).toThrow();
+  expect(() => assertJsonContentType(bare("text/plain"))).toThrow();
 });
