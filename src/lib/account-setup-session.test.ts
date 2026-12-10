@@ -41,8 +41,8 @@ describe("cookie helpers", () => {
     expect(cookie).toContain("Max-Age=86400");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Lax");
-    expect(cookie).toContain("Path=/account-setup;");
-    expect(ACCOUNT_SETUP_COOKIE_PATH).toBe("/account-setup");
+    expect(cookie).toContain("Path=/api/v1/account-setup;");
+    expect(ACCOUNT_SETUP_COOKIE_PATH).toBe("/api/v1/account-setup");
     expect(cookie).not.toContain("Secure");
   });
 
@@ -60,7 +60,7 @@ describe("cookie helpers", () => {
     const cookie = clearedAccountSetupCookie(true);
     expect(cookie).toContain(`${ACCOUNT_SETUP_COOKIE}=;`);
     expect(cookie).toContain("Max-Age=0");
-    expect(cookie).toContain("Path=/account-setup;");
+    expect(cookie).toContain("Path=/api/v1/account-setup;");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("Secure");
   });

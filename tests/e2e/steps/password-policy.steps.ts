@@ -285,7 +285,8 @@ const FLOWS: Record<string, FlowDriver> = {
     submit: (page) => page.getByRole("button", { name: "Create admin account" }),
   },
   "account setup": {
-    postPath: "/account-setup",
+    postPath: "/api/v1/account-setup/complete",
+    refusedStatus: 422,
     async open(policyApp, page) {
       await page.goto(await policyApp.app.issueLink("setup", user(policyApp, "pending"), user(policyApp, "admin")));
       await expect(page).toHaveURL(/\/account-setup$/);

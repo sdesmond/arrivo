@@ -19,6 +19,12 @@ Feature: Setup-only account context
     And I try to dismiss the setup dialog
     Then I see the account setup dialog for the pending account
 
+  Scenario: The setup cookie is sent only to the account-setup API
+    Given the app is already set up
+    And a pending account with a fresh setup link
+    When I open the setup link
+    Then the setup cookie is scoped to the account-setup API
+
   Scenario Outline: The setup context cannot reach app data
     Given the app is already set up
     And a pending account with a fresh setup link
@@ -84,6 +90,7 @@ Feature: Setup-only account context
     When I open the setup link
     And I complete the setup form with name "Alex Pending" and password "chosen-pass-1"
     Then I should be redirected to the trips page
+    And my browser holds a database session and no Auth.js session cookie for the new account
     And the pending account has the name "Alex Pending" and password "chosen-pass-1"
     And Activity holds a setup completed event for the pending account
     When I open the setup link
@@ -119,7 +126,8 @@ Feature: Setup-only account context
     Given the app is already set up
     And a pending account with a fresh setup link
     When I open the setup link
-    And the setup link is replaced
+    Then I see the account setup dialog for the pending account
+    When the setup link is replaced
     And I complete the setup form with name "Alex Pending" and password "chosen-pass-1"
     Then I see the setup link unavailable page
     And the pending account has no password

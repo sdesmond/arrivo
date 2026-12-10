@@ -37,6 +37,7 @@ describe("GET /account-setup/open", () => {
     expect(response.headers.get("location")).toBe("http://192.168.1.50:4850/account-setup");
     const cookie = response.headers.get("set-cookie")!;
     expect(cookie).toContain(`arrivo_account_setup=${TOKEN}`);
+    expect(cookie).toContain("Path=/api/v1/account-setup;");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Lax");
     expect(cookie).not.toContain("Secure");
@@ -77,6 +78,7 @@ describe("GET /account-setup/open", () => {
     expect(response.status).toBe(303);
     expect(response.headers.get("location")).toBe("http://192.168.1.50:4850/account-setup");
     expect(response.headers.get("set-cookie")).toContain("arrivo_account_setup=;");
+    expect(response.headers.get("set-cookie")).toContain("Path=/api/v1/account-setup;");
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("set-cookie")).not.toContain(TOKEN);

@@ -4,12 +4,11 @@ import { credentialAuthorizations, documents, users } from "../../../src/db/sche
 import { createLocalFileSystemAdapter } from "../../../src/lib/storage/local-filesystem-adapter";
 import { E2E_STORAGE_DIRECTORY } from "../../../scripts/e2e-storage.mjs";
 import { After, Before, Given, Then, When } from "../fixtures";
-import { isSessionCookieName } from "../session-cookie";
+import { isSessionCookieName, storedSession } from "../session-cookie";
 import { withE2EDb } from "../e2e-db";
 import { onboardingClientHeaders, openCredentialLink, recipientContext } from "../onboarding-browser";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
 import { waitForApiResponse } from "../api-response";
-import { waitForServerActionResponse } from "../server-action";
 import { reloadPage } from "../page-reload";
 
 const PASSWORD = "recipient-password-1";
@@ -64,9 +63,13 @@ Then("the recipient must supply Name, password and confirmation for the fixed us
   await recipient.keyboard.press("Escape");
   await recipient.mouse.click(4, 4);
   await expect(dialog).toBeVisible();
-  const response = waitForServerActionResponse(recipient, { pathIncludes: "/account-setup" });
+  // A refused field answers 422, which waitForApiResponse treats as a failure.
+  const refused = recipient.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" && new URL(candidate.url()).pathname === "/api/v1/account-setup/complete"
+  );
   await dialog.getByRole("button", { name: "Save and continue" }).click();
-  await response;
+  expect((await refused).status()).toBe(422);
   await expect(dialog.getByRole("alert")).toHaveText("Name is required.");
   expect((await accountRows(scenario))[0].passwordHash === null).toBe(true);
   expect((await authorizations(scenario.getValue<string>("onboardingAccountId")!))[0].consumedAt === null).toBe(true);
@@ -95,16 +98,17 @@ When("the recipient completes setup and signs in again", async ({ scenario }) =>
   await recipient.getByLabel("Name", { exact: true }).fill("Integrated Recipient");
   await recipient.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await recipient.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
-  const response = waitForServerActionResponse(recipient, {
-    pathIncludes: "/account-setup",
-    expectedStatus: 303,
+  const completion = waitForApiResponse(recipient, {
+    method: "POST",
+    path: "/api/v1/account-setup/complete",
     timeoutMs: 15_000,
   });
   await recipient.getByRole("button", { name: "Save and continue" }).click();
-  await response;
+  await completion;
   await recipient.waitForURL("**/trips");
-  const initialSession = await (await recipient.request.get("/api/auth/session")).json();
-  expect(initialSession.user?.id === scenario.getValue<string>("onboardingAccountId")).toBe(true);
+  // Completion signs in on a database session, not an Auth.js one.
+  expect((await storedSession(recipient))?.userId === scenario.getValue<string>("onboardingAccountId")).toBe(true);
+  expect((await recipient.context().cookies()).some((cookie) => cookie.name.includes("session-token"))).toBe(false);
   await recipient.context().clearCookies();
   await recipient.goto("/sign-in");
   await recipient.getByLabel("Username", { exact: true }).fill(usernameOf(scenario));
@@ -259,7 +263,7 @@ Then(
     const setupCookie = cookies.find((cookie) => cookie.name === "arrivo_account_setup");
     expect(setupCookie).toBeDefined();
     expect(cookies.some((cookie) => isSessionCookieName(cookie.name))).toBe(false);
-    // The browser only sends the cookie under /account-setup; send it by hand so these requests carry the setup context.
+    // The browser only sends the cookie under /api/v1/account-setup; send it by hand so these requests carry the setup context.
     const setupContext = { cookie: `arrivo_account_setup=${setupCookie!.value}` };
     const trip = scenario.currentTrip!;
     for (const path of [
