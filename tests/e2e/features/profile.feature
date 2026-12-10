@@ -280,12 +280,20 @@ Feature: User profile page
     And I should see the sign-in notice "Signed out on all devices"
     And my second device should be signed out
 
-  Scenario: Removing a browser signs it out
+  Scenario: Signing out another browser signs it out
     Given I am on the profile page
     And I am also signed in on a second device
     When I open the Security section
-    And I remove my other browser
+    And I sign out my other browser
     Then my second device should be signed out
+
+  Scenario: An app session shows in the list and can be signed out
+    Given I am on the profile page
+    And an app is also signed in through the API as "Arrivo iPhone"
+    When I open the Security section
+    Then my session list shows "Arrivo iPhone" as an app
+    When I sign out the app "Arrivo iPhone"
+    Then the app "Arrivo iPhone" should be signed out
 
   Scenario: Deleting my account needs my current password
     Given I am on the profile page

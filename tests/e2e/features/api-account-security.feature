@@ -14,37 +14,56 @@ Feature: Account security API
     When I sign out everywhere through the API
     Then the account security API answered 401 with code "unauthenticated"
 
-  Scenario: Removing another user's trusted device answers 204 and deletes nothing
+  Scenario: Listing sessions shows browsers and apps with exactly one current
     Given a signed-in user for the account security API
-    And another user has a trusted device
-    When I remove that device through the API
-    Then the account security API answered 204 with no body
-    And the other user's trusted device still exists
+    And I have another session
+    When I list my sessions through the API
+    Then the session list has my current browser and my other session, newest used first, with one current
+
+  Scenario: Listing sessions without a session is unauthenticated
+    Given a signed-in user for the account security API
+    And I am signed out for the account security API
+    When I list my sessions through the API
+    Then the account security API answered 401 with code "unauthenticated"
+
+  Scenario: Removing another user's session answers 404 and deletes nothing
+    Given a signed-in user for the account security API
+    And another user has a session
+    When I remove that session through the API
+    Then the account security API answered 404 with code "not_found"
+    And the other user's session still exists
     And my session still works
 
-  Scenario: Removing my own other browser answers 204 and keeps my session
+  Scenario: Removing an unknown session answers 404
     Given a signed-in user for the account security API
-    And I have another trusted browser
-    When I remove that device through the API
-    Then the account security API answered 204 with no body
-    And that trusted device is gone
+    When I remove an unknown session through the API
+    Then the account security API answered 404 with code "not_found"
     And my session still works
 
-  Scenario: Removing the current browser signs it out and expires both cookies
+  Scenario: Removing my own other session answers 204, signs it out and keeps my session
     Given a signed-in user for the account security API
-    And this browser is a trusted device
-    When I remove that device through the API
+    And I have another session
+    When I remove that session through the API
+    Then the account security API answered 204 with no body
+    And that session is gone
+    And that session's token is refused by the API
+    And my session still works
+
+  Scenario: Removing the current session signs it out, expires the session cookie and keeps the device cookie
+    Given a signed-in user for the account security API
+    And this browser has a session
+    When I remove that session through the API
     Then the account security API answered 200 with a sign-in redirect
     And the response expires the session cookie
-    And the response expires the device cookie
-    And that trusted device is gone
+    And the response leaves the device cookie alone
+    And that session is gone
     And a follow-up API call is unauthenticated
     And the session I had before is refused by the API
 
-  Scenario: Removing a trusted device without a session is unauthenticated
+  Scenario: Removing a session without a session is unauthenticated
     Given a signed-in user for the account security API
     And I am signed out for the account security API
-    When I remove an unknown device through the API
+    When I remove an unknown session through the API
     Then the account security API answered 401 with code "unauthenticated"
 
   Scenario: Changing the password ends the session and revokes every earlier one
@@ -211,10 +230,10 @@ Feature: Account security API
     And I regenerate my recovery codes through the API with a recovery code
     Then the account security API answered 200 with ten new recovery codes
     And my session still works
-    Given I have another trusted browser
-    When I remove that device through the API
+    Given I have another session
+    When I remove that session through the API
     Then the account security API answered 204 with no body
-    And that trusted device is gone
+    And that session is gone
     And my session still works
     When I turn off MFA through the API with my password and a recovery code
     Then the account security API answered 200 signed out to "/sign-in?notice=mfa-disabled"

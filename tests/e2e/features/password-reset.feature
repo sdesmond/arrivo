@@ -64,10 +64,10 @@ Feature: Administrator password reset
     When the member's "global sign-out" races a reset
     Then fresh authentication survives and the stale browser reaches sign-in without a success notice
 
-  Scenario: Device removal waiting for the account lock cannot remove a post-reset device
+  Scenario: Session removal waiting for the account lock cannot remove a post-reset session
     Given I am signed in as an app "admin"
     And another completed app member exists
-    When the member's "device removal" races a reset
+    When the member's "session removal" races a reset
     Then fresh authentication survives and the stale browser reaches sign-in without a success notice
 
   Scenario: A cross-origin reset submission is rejected

@@ -157,12 +157,12 @@ When(
   }
 );
 
-When("I remove this browser", async ({ page, scenario }) => {
-  // Removing the browser you're on signs it out straight away.
+When("I sign out this browser from the session list", async ({ page, scenario }) => {
+  // Signing out the session you're on ends it straight away; the browser stays trusted for two-factor.
   const response = page.waitForResponse(
-    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/devices/")
+    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/sessions/")
   );
-  await page.getByRole("button", { name: /^Remove .* \(this browser\)$/ }).click();
+  await page.getByRole("button", { name: /^Sign out .* \(this browser\)$/ }).click();
   expect((await response).status()).toBe(200);
   await page.waitForURL("**/sign-in");
   scenario.signOut();
