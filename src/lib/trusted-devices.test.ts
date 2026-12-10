@@ -165,6 +165,17 @@ describe("rememberDevice", () => {
     expect(insertValues).not.toHaveBeenCalled();
   });
 
+  it("labels a device with the name an app gave it instead of its user agent", async () => {
+    mockSelectRows([device()]);
+    const { updateSet } = recordWrites();
+    await rememberDevice({ ...base, label: "Pixel 9", existingToken: "token-1", rememberMfa: false });
+    expect(updateSet).toHaveBeenCalledWith({ lastUsedAt: NOW, label: "Pixel 9" });
+
+    const { insertValues } = recordWrites();
+    await rememberDevice({ ...base, label: "Pixel 9", existingToken: undefined, rememberMfa: false });
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({ label: "Pixel 9" }));
+  });
+
   it("opens a 30-day two-factor window when asked", async () => {
     mockSelectRows([device()]);
     const { updateSet } = recordWrites();

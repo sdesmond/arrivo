@@ -77,6 +77,8 @@ interface RememberDeviceInput {
   sessionVersion: number;
   existingToken: string | undefined;
   userAgent: string | null;
+  /** The name an app gave its device; a browser's is worked out from its user agent. */
+  label?: string;
   rememberMfa: boolean;
   now?: Date;
 }
@@ -88,10 +90,11 @@ export async function rememberDevice({
   sessionVersion,
   existingToken,
   userAgent,
+  label: suppliedLabel,
   rememberMfa,
   now = new Date(),
 }: RememberDeviceInput): Promise<{ token: string; deviceId: string }> {
-  const label = describeUserAgent(userAgent);
+  const label = suppliedLabel ?? describeUserAgent(userAgent);
   const mfaRememberedUntil = rememberMfa ? new Date(now.getTime() + MFA_REMEMBER_MS) : undefined;
 
   const current = await findTrustedDevice(existingToken, { id: userId, sessionVersion });

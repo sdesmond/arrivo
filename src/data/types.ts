@@ -1434,12 +1434,19 @@ export type SignInActionState = { error?: string; mfaRequired?: boolean } | unde
 // The kind of client a database session belongs to. Only the web app signs in this way today.
 export const SessionClient = {
   Web: "web",
+  App: "app",
 } as const;
 export type SessionClient = (typeof SessionClient)[keyof typeof SessionClient];
 
-/** What password sign-in answers: signed in, or a second factor is still owed. */
+/** What sign-in answers: signed in, or a second factor is still owed. A browser gets cookies; an app gets tokens. */
 export interface SignInResult {
   mfaRequired: boolean;
+  /** App sign-in only: the bearer token of the new session. */
+  sessionToken?: string;
+  /** App sign-in only: the token the app sends again to be recognized as this device. */
+  deviceToken?: string;
+  /** App password step only, with `mfaRequired`: the ticket the code step takes in its body. */
+  mfaTicket?: string;
 }
 
 /** The signed-in caller, whichever kind of session carried them. */

@@ -675,6 +675,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Native clients sign in and end sessions through web cookie flows; the admin API has no token auth (story 4).
   evidence: Admin endpoints accept the web session only.
   disposition: 2026-12-06 — deferred to epic 13 (unified sessions), which owns native auth.
+  completed: 2026-12-10 — completed in story 13.9: sign-in, MFA and sign-out accept `client: "app"` and return tokens, and every `/api/v1` route, admin included, accepts an `Authorization: Bearer` session.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/story-refactor-sweep-plan.md`
   summary: The reset-password and setup-link dialogs match a 409 on status alone (story 8).
   evidence: Only 409 `conflict` with `stale` reaches them from these endpoints today.

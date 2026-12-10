@@ -2,7 +2,7 @@ import NextAuth from "next-auth";
 import { NextResponse } from "next/server";
 import { authConfig } from "@/auth.config";
 import { browserUrl } from "@/lib/request-origin";
-import { SESSION_COOKIE } from "@/lib/session-policy";
+import { isAppClientRequest, readBearerToken, SESSION_COOKIE } from "@/lib/session-policy";
 
 // Each entry covers itself and its sub-paths only, so a sibling such as `/setup-link` is not public by accident.
 const PUBLIC_PATHS = [
@@ -27,7 +27,7 @@ function isPublicPath(pathname: string): boolean {
 // requireApiUser() in /api/v1.
 const { auth } = NextAuth(authConfig);
 
-export default auth((req) => {
+const authProxy = auth((req) => {
   const { pathname } = req.nextUrl;
   const isPublic =
     isPublicPath(pathname) ||
@@ -49,5 +49,14 @@ export default auth((req) => {
     return response;
   }
 });
+
+// An app keeps no cookies, so Auth.js has nothing to check or refresh for it, and its csrf and callback-url cookies
+// would be the one thing an app response sets. Everything under /api/v1 is public to this proxy anyway.
+export default function proxy(...args: Parameters<typeof authProxy>): ReturnType<typeof authProxy> {
+  const [request] = args;
+  const isApp = readBearerToken(request.headers) !== undefined || isAppClientRequest(request.headers);
+  if (isApp && request.nextUrl.pathname.startsWith("/api/v1/")) return NextResponse.next();
+  return authProxy(...args);
+}
 
 export const config = { matcher: ["/((?!_next/static|_next/image|favicon.ico).*)"] };

@@ -28,15 +28,73 @@ describe("createSession", () => {
   });
 });
 
+describe("createSession for an app", () => {
+  const app = { client: "app", username: "alice", password: "pw", label: "Pixel 9" };
+
+  it.each([
+    app,
+    { ...app, keepSignedIn: true, deviceToken: "device-token" },
+    { ...app, label: "  Pixel 9  " },
+    { ...app, label: "x".repeat(80) },
+    { ...app, username: "", password: "" },
+  ])("accepts %#", (body) => {
+    expect(createSession.body.safeParse(body).success).toBe(true);
+  });
+
+  it("trims the label", () => {
+    expect(createSession.body.parse({ ...app, label: "  Pixel 9  " })).toMatchObject({ label: "Pixel 9" });
+  });
+
+  it.each([
+    { client: "app", username: "alice", password: "pw" },
+    { ...app, label: "" },
+    { ...app, label: "   " },
+    { ...app, label: "x".repeat(81) },
+    { ...app, label: 9 },
+    { ...app, deviceToken: "" },
+    { ...app, deviceToken: "x".repeat(201) },
+    { ...app, mfaTicket: "forged" },
+  ])("rejects %j", (body) => {
+    expect(createSession.body.safeParse(body).success).toBe(false);
+  });
+
+  it("keeps the web body free of app fields", () => {
+    expect(createSession.body.safeParse({ ...valid, label: "Pixel 9" }).success).toBe(false);
+    expect(createSession.body.safeParse({ ...valid, deviceToken: "t" }).success).toBe(false);
+  });
+});
+
 describe("completeMfaSession", () => {
   const code = { client: "web", code: "123456" };
 
-  it("posts to the session's mfa step and answers 204", () => {
+  it("posts to the session's mfa step and answers 204 only when there is nothing to return", () => {
     expect([completeMfaSession.method, completeMfaSession.path, completeMfaSession.status]).toEqual([
       "POST",
       "/api/v1/auth/session/mfa",
-      204,
+      undefined,
     ]);
+    expect(completeMfaSession.noContentWhenNull).toBe(true);
+  });
+
+  describe("for an app", () => {
+    const app = { client: "app", code: "123456", mfaTicket: "ticket", label: "Pixel 9" };
+
+    it.each([app, { ...app, remember: true, deviceToken: "device-token" }, { ...app, code: "" }])(
+      "accepts %#",
+      (body) => {
+        expect(completeMfaSession.body.safeParse(body).success).toBe(true);
+      }
+    );
+
+    it.each([
+      { client: "app", code: "123456", label: "Pixel 9" },
+      { client: "app", code: "123456", mfaTicket: "ticket" },
+      { ...app, label: "" },
+      { ...app, deviceToken: "" },
+      { ...app, keepSignedIn: true },
+    ])("rejects %j", (body) => {
+      expect(completeMfaSession.body.safeParse(body).success).toBe(false);
+    });
   });
 
   it.each([code, { ...code, remember: true }, { ...code, code: "" }, { ...code, code: "9".repeat(5000) }])(

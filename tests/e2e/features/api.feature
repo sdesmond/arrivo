@@ -163,3 +163,27 @@ Feature: API replay, metadata and cascade guarantees
     Given the signed-in browser cookies return
     When I sign out through the API
     Then the sign-out API refuses the replayed cookie
+
+  Scenario: An app signs in for tokens and uses a trip and an admin endpoint with only its bearer token
+    Given my account is an app admin
+    When the app signs in through the API as "E2E phone"
+    Then the app sign-in answers 200 with a session token, a device token and no cookie
+    And the app reads and writes a trip and reads an admin endpoint with only its bearer token
+    When the app signs out through the API with its bearer token
+    Then the app sign-out answers 200 and sets no cookie
+    And the app's bearer token is refused with 401 unauthenticated
+
+  Scenario: An app with two-factor authentication completes both steps for a working bearer token
+    Given my account is an app admin
+    And my account has two-factor authentication on
+    When the app signs in through the API as "E2E phone"
+    Then the app sign-in answers 200 asking for a second factor with a ticket and no cookie
+    When the app answers the two-factor step through the API as "E2E phone"
+    Then the app sign-in answers 200 with a session token, a device token and no cookie
+    And the app reads and writes a trip and reads an admin endpoint with only its bearer token
+
+  Scenario: A bearer token sent with a browser session cookie is refused
+    Given my account is an app admin
+    When the app signs in through the API as "E2E phone"
+    And a request carries both the app's bearer token and the browser's session cookie
+    Then the API answers 400 bad_request

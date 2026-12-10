@@ -16,9 +16,9 @@ interface ProxyRequest {
 type ProxyHandler = (req: ProxyRequest) => Response | undefined;
 
 // The standalone server puts its own listen address in req.url; the browser's address is in Host.
-function request(path: string, auth: unknown = null) {
+function request(path: string, auth: unknown = null, headers: Record<string, string> = {}) {
   const url = `http://localhost:4850${path}`;
-  const req = { url, headers: new Headers({ host: "192.168.1.50:4850" }), nextUrl: new URL(url), auth };
+  const req = { url, headers: new Headers({ host: "192.168.1.50:4850", ...headers }), nextUrl: new URL(url), auth };
   return (proxy as unknown as ProxyHandler)(req);
 }
 
@@ -120,4 +120,25 @@ it("leaves only versioned API boundary public for JSON authentication", () => {
   expect(request("/api/v1/checklist-items/item")).toBeUndefined();
   expect(request("/api/v1")).toBeUndefined();
   expect(request("/api/v10/items")?.headers.get("location")).toContain("/sign-in");
+});
+
+describe("app requests", () => {
+  // Auth.js's own wrapper is the identity here, so a bypass shows as a response where the wrapper would give none.
+  it.each([
+    ["a bearer token", { authorization: "Bearer app-token" }],
+    ["the app client header", { "x-arrivo-client": "app" }],
+  ])("skips Auth.js for %s under /api/v1", (_label, headers) => {
+    expect(request("/api/v1/auth/session", null, headers)).toBeInstanceOf(Response);
+    expect(request("/api/v1/trips/id", null, headers)).toBeInstanceOf(Response);
+  });
+
+  it.each([
+    ["/api/v10/items", { authorization: "Bearer app-token" }],
+    ["/trips", { authorization: "Bearer app-token" }],
+    ["/api/v1/trips/id", { "x-arrivo-client": "web" }],
+    ["/api/v1/trips/id", { authorization: "Basic abc" }],
+  ])("leaves %s with %j to Auth.js", (path, headers) => {
+    const response = request(path, null, headers);
+    expect(response === undefined || response.headers.get("location") !== null).toBe(true);
+  });
 });

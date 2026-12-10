@@ -37,6 +37,7 @@ import {
   endDatabaseSession,
   resolveSession,
   resolveSessionUser,
+  startAppSession,
   startSession,
 } from "./db-session";
 
@@ -171,6 +172,43 @@ describe("startSession", () => {
   });
 });
 
+describe("startAppSession", () => {
+  it("stores the supplied label under client app and returns the only copy of the token", async () => {
+    const jar = cookieJar();
+    const token = await startAppSession(USER, "Pixel 9", NOW);
+    expect(Buffer.from(token, "base64url")).toHaveLength(32);
+    expect(mocks.insertValues.mock.calls[0][0]).toEqual({
+      userId: "user-1",
+      deviceId: "device-1",
+      client: "app",
+      label: "Pixel 9",
+      tokenHash: sha256(token),
+      sessionVersion: 2,
+      keepSignedIn: true,
+      mfaEnrollmentRequired: false,
+      createdAt: NOW,
+      lastUsedAt: NOW,
+      expiresAt: at(30 * DAY),
+    });
+    expect(jar.set).not.toHaveBeenCalled();
+    expect(mocks.deleteWhere).not.toHaveBeenCalled();
+  });
+
+  it("gives an unticked sign-in 12 hours and records forced enrollment", async () => {
+    await startAppSession({ ...USER, keepSignedIn: false, mfaEnrollmentRequired: true }, "Pixel 9", NOW);
+    expect(mocks.insertValues.mock.calls[0][0]).toMatchObject({
+      keepSignedIn: false,
+      mfaEnrollmentRequired: true,
+      expiresAt: at(12 * HOUR),
+    });
+  });
+
+  it("returns no token when the row cannot be stored", async () => {
+    mocks.insertValues.mockRejectedValue(new Error("db down"));
+    await expect(startAppSession(USER, "Pixel 9", NOW)).rejects.toThrow("db down");
+  });
+});
+
 describe("resolveSession", () => {
   it("returns the account and session version of a live session", async () => {
     await expect(resolveSession("token", NOW)).resolves.toEqual({ id: "user-1", sessionVersion: 2 });
@@ -278,6 +316,29 @@ describe("resolveSessionUser", () => {
     }
   );
 
+  it("resolves a bearer token without reading cookies or Auth.js", async () => {
+    vi.mocked(headers).mockResolvedValue(new Headers({ authorization: "Bearer app-token" }));
+    const jar = cookieJar();
+    await expect(resolveSessionUser()).resolves.toMatchObject({ id: "user-1" });
+    expect(mocks.selectWhere).toHaveBeenCalledTimes(1);
+    expect(jar.get).not.toHaveBeenCalled();
+    expect(mocks.auth).not.toHaveBeenCalled();
+  });
+
+  it("does not fall back to a cookie or Auth.js when the bearer token is dead", async () => {
+    vi.mocked(headers).mockResolvedValue(new Headers({ authorization: "Bearer app-token" }));
+    cookieJar({ arrivo_session: "token" });
+    mocks.selectWhere.mockResolvedValue([]);
+    await expect(resolveSessionUser()).resolves.toBeNull();
+    expect(mocks.auth).not.toHaveBeenCalled();
+  });
+
+  it("ignores an Authorization header that is not a bearer token", async () => {
+    vi.mocked(headers).mockResolvedValue(new Headers({ authorization: "Basic abc" }));
+    cookieJar({ arrivo_session: "token" });
+    await expect(resolveSessionUser()).resolves.toMatchObject({ id: "user-1" });
+  });
+
   it("is signed out with neither", async () => {
     mocks.auth.mockResolvedValue(null);
     await expect(resolveSessionUser()).resolves.toBeNull();
@@ -306,6 +367,21 @@ describe("endDatabaseSession", () => {
     expect(jar.set).not.toHaveBeenCalled();
   });
 
+  it("deletes a bearer session's row and touches no cookie", async () => {
+    vi.mocked(headers).mockResolvedValue(new Headers({ authorization: "Bearer app-token" }));
+    const jar = cookieJar({ arrivo_session: "token" });
+    await endDatabaseSession();
+    expect(mocks.deleteWhere).toHaveBeenCalledTimes(1);
+    expect(jar.get).not.toHaveBeenCalled();
+    expect(jar.set).not.toHaveBeenCalled();
+  });
+
+  it("reports failure when a bearer session's row cannot be deleted", async () => {
+    vi.mocked(headers).mockResolvedValue(new Headers({ authorization: "Bearer app-token" }));
+    mocks.deleteWhere.mockRejectedValue(new Error("db down"));
+    await expect(endDatabaseSession()).rejects.toThrow("db down");
+  });
+
   it("keeps the cookie and reports failure when the row cannot be deleted", async () => {
     const jar = cookieJar({ arrivo_session: "token" });
     mocks.deleteWhere.mockRejectedValue(new Error("db down"));
@@ -322,6 +398,15 @@ describe("endBrowserSession", () => {
     expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith({ redirect: false });
     expect(mocks.deleteWhere.mock.invocationCallOrder[0]).toBeLessThan(jar.set.mock.invocationCallOrder[0]);
     expect(jar.set.mock.invocationCallOrder[0]).toBeLessThan(mocks.signOut.mock.invocationCallOrder[0]);
+  });
+
+  it("ends a bearer session without Auth.js or cookies", async () => {
+    vi.mocked(headers).mockResolvedValue(new Headers({ authorization: "Bearer app-token" }));
+    const jar = cookieJar();
+    await endBrowserSession();
+    expect(mocks.deleteWhere).toHaveBeenCalledTimes(1);
+    expect(mocks.signOut).not.toHaveBeenCalled();
+    expect(jar.set).not.toHaveBeenCalled();
   });
 
   it("ends an Auth.js-only session", async () => {
@@ -367,5 +452,12 @@ describe("abandonBrowserSession", () => {
     ]);
     expect(mocks.deleteWhere).not.toHaveBeenCalled();
     expect(mocks.signOut).not.toHaveBeenCalled();
+  });
+
+  it("sets no cookie for a bearer request", async () => {
+    vi.mocked(headers).mockResolvedValue(new Headers({ authorization: "Bearer app-token" }));
+    const jar = cookieJar({ arrivo_session: "token" });
+    await abandonBrowserSession();
+    expect(jar.set).not.toHaveBeenCalled();
   });
 });
