@@ -265,7 +265,7 @@ The one public endpoint, so a client can discover the API before signing in. It 
 
 ## Sign-in
 
-A signed-in web browser holds one of two cookies. `arrivo_session`, set by the endpoints below, names a session stored on the server. An Auth.js session cookie is still issued by account setup and by `/api/auth/callback/credentials`. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
+A signed-in web browser holds one of two cookies. `arrivo_session`, set by the endpoints below, names a session stored on the server. An Auth.js session cookie is still issued by password reset, admin recovery and `/api/auth/callback/credentials`. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
 
 A server session ends when it expires, on sign-out, when the same browser signs in again, when the browser is removed or the account deleted, and when the account's sessions are revoked (sign out all devices, a password or two-factor change). With `keepSignedIn` it expires 30 days after it was last used (recorded at most once an hour); without, 12 hours after sign-in however much it is used.
 
@@ -320,6 +320,36 @@ On success the response sets `arrivo_session` as [password sign-in](#post-apiv1a
 - 503 `password_policy_unavailable` when the password rules cannot be read. Nothing is written.
 - 429 `locked_out` with `Retry-After` when the sign-in that follows account creation is throttled; the admin exists, so sign in at `/sign-in` once it passes.
 - 409 `conflict` ("Setup is already complete. Sign in to continue.") once any account has finished setup, including a second attempt. Nothing is written and no session is issued.
+
+## Account setup
+
+Finishing an account from an emailed setup link. Opening the link (`/account-setup/open?token=...`, a page route, not part of this API) swaps the token for the `arrivo_account_setup` cookie, `HttpOnly`, `SameSite=Lax` and scoped to `Path=/api/v1/account-setup`, so the browser sends it to these two endpoints and to no other path. Its `Max-Age` never outlives the link. Both endpoints are public: the cookie is the credential, it is revalidated against the database on every request, and every unusable link (missing, malformed, replaced, expired, used, deleted account, or throttled) is the same generic result and clears the cookie. Neither endpoint extends the link. The `X-Arrivo-Client: web` and same-origin checks apply.
+
+### GET /api/v1/account-setup
+
+**Auth** none (the setup cookie) · **`Idempotency-Key`** no · **Success** `200` `AccountSetupStatus`
+
+Reads what the link allows, with `Cache-Control: no-store`. No query fields.
+
+- `{ state: "ready", username, policy }` when the link is usable and the browser is anonymous or signed in as that account. `policy` is the password rules now in force.
+- `{ state: "sign_out_required" }` when another account is signed in on this browser. The cookie is kept.
+- `{ state: "unavailable" }` for any unusable link, with the cookie cleared.
+- 503 `password_policy_unavailable` when the rules cannot be read.
+
+### POST /api/v1/account-setup/complete
+
+**Auth** none (the setup cookie) · **`Idempotency-Key`** no · **Success** `200` `{ signedIn: boolean }`
+
+Saves the name and password, consumes the link and signs the browser in. Body (strict): `client` (`"web"`), `name`, `password` and `confirmPassword`. The strings have no schema limits; each is judged and worded by the checks below, in this order: name, link, signed-in account, password rules, then the hash and the guarded completion.
+
+On success the response sets `arrivo_session` as [password sign-in](#post-apiv1authsession) does with `keepSignedIn: true`, replacing a database session this browser already held, expires any Auth.js session cookie and the setup cookie, and one setup-completed activity event is recorded after the commit. `signedIn` is `false` only when the account was finished but the sign-in that follows was refused (a throttle); send the person to `/sign-in`.
+
+- 422 `validation_failed` with the message under `name` ("Name is required."), `password` (the rule message) or `confirmPassword` ("Confirm your password." or "Passwords do not match."). A refused password also carries `policy`. Nothing is saved and the link stays usable.
+- 404 `not_found` when the link is unusable at this moment, including the loser of two simultaneous completions. Nothing is saved and the cookie is cleared.
+- 409 `conflict` when another account is signed in on this browser. Nothing is saved; read the status again.
+- 503 `password_policy_unavailable` when the rules cannot be read, and 503 `server_error` ("Something went wrong. Try again.") on a transient conflict. The link stays usable.
+
+Ending a blocking session first is client orchestration: read the status, and only if the link is still live call [`DELETE /api/v1/auth/session`](#delete-apiv1authsession), then load the page again.
 
 ## Profile
 
