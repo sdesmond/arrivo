@@ -197,6 +197,18 @@ describe("rememberDevice", () => {
     });
   });
 
+  it("gives a token that matches no row a new device and token", async () => {
+    mockSelectRows([]);
+    const { insertValues, updateSet } = recordWrites();
+
+    const { token, deviceId } = await rememberDevice({ ...base, existingToken: "forgotten", rememberMfa: false });
+
+    expect(deviceId).toBe("device-new");
+    expect(token).not.toBe("forgotten");
+    expect(insertValues).toHaveBeenCalledWith(expect.objectContaining({ tokenHash: hashDeviceToken(token) }));
+    expect(updateSet).not.toHaveBeenCalled();
+  });
+
   it("creates a device for a browser with no token yet", async () => {
     const { insertValues, deleteWhere } = recordWrites();
 

@@ -29,6 +29,7 @@ Feature: Admin API
     Then the admin API answered 200 with a sign-out redirect
     And the admin API response expires the session cookie
     And a follow-up admin API call is unauthenticated
+    And the admin session I had before is refused by the API
     And the admin API account is gone
 
   Scenario: An admin deleting another completed user removes only that account
@@ -289,6 +290,7 @@ Feature: Admin API
     Then the admin API answered 200 with a sign-out redirect
     And the admin API response expires the session cookie
     And a follow-up admin API call is unauthenticated
+    And the admin session I had before is refused by the API
     And reloading the page lands on the sign-in page
     And the admin API account is gone
     And the other member is stored with the role "admin"

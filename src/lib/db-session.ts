@@ -31,6 +31,13 @@ function cookieOptions(secure: boolean, maxAge: number) {
   return { httpOnly: true, sameSite: "lax" as const, path: "/", secure, maxAge };
 }
 
+function expireAuthJsCookies(cookieJar: Awaited<ReturnType<typeof cookies>>): void {
+  for (const { name } of cookieJar.getAll()) {
+    // A browser ignores a __Secure- Set-Cookie that lacks the Secure attribute.
+    if (AUTH_JS_SESSION_COOKIE.test(name)) cookieJar.set(name, "", cookieOptions(name.startsWith("__Secure-"), 0));
+  }
+}
+
 function deleteByToken(token: string) {
   return db.delete(userSessions).where(eq(userSessions.tokenHash, hashSessionToken(token)));
 }
@@ -65,10 +72,7 @@ export async function startSession(
   const secure = isHttpsRequest(requestHeaders);
   const maxAge = user.keepSignedIn ? KEPT_COOKIE_MAX_AGE_SECONDS : SHORT_SESSION_MS / 1000;
   cookieJar.set(SESSION_COOKIE, token, cookieOptions(secure, maxAge));
-  for (const { name } of cookieJar.getAll()) {
-    // A browser ignores a __Secure- Set-Cookie that lacks the Secure attribute.
-    if (AUTH_JS_SESSION_COOKIE.test(name)) cookieJar.set(name, "", cookieOptions(name.startsWith("__Secure-"), 0));
-  }
+  expireAuthJsCookies(cookieJar);
 }
 
 /** The account behind a session token, or null for an unknown, expired or revoked one. Fails closed. */
@@ -149,4 +153,14 @@ export async function endDatabaseSession(): Promise<void> {
 export async function endBrowserSession(): Promise<void> {
   await endDatabaseSession();
   await signOut({ redirect: false });
+}
+
+/**
+ * The fallback when ending a session fails: expires this browser's session cookies and nothing else. For callers whose
+ * session is already dead server-side, since a row left behind would otherwise still be usable.
+ */
+export async function abandonBrowserSession(): Promise<void> {
+  const cookieJar = await cookies();
+  cookieJar.set(SESSION_COOKIE, "", cookieOptions(isHttpsRequest(await headers()), 0));
+  expireAuthJsCookies(cookieJar);
 }

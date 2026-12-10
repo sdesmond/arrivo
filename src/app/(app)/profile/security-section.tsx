@@ -63,8 +63,8 @@ export function ProfileSecuritySection({
   async function handleConfirm(input: SecondFactorInput): Promise<string | undefined> {
     try {
       if (confirmKind === "disable") {
-        const ended = sessionEndedPath(await api(disableMfa, { params: {}, body: input }));
-        if (ended) router.push(ended);
+        // A 200 means two-factor is off and the session is over, whatever the body says.
+        router.push(sessionEndedPath(await api(disableMfa, { params: {}, body: input })) ?? "/sign-in");
         return undefined;
       }
       const result = await api(regenerateRecoveryCodes, { params: {}, body: input });
@@ -73,7 +73,9 @@ export function ProfileSecuritySection({
       setRecoveryCodes(result.recoveryCodes);
       return undefined;
     } catch (failure) {
-      const signInPath = authRedirectPath(failure);
+      // A disable answered 200 with a body that is not JSON throws, but two-factor is off all the same.
+      const disabled = confirmKind === "disable" && failure instanceof ApiClientError && failure.status === 200;
+      const signInPath = disabled ? "/sign-in" : authRedirectPath(failure);
       if (signInPath) {
         router.push(signInPath);
         return undefined;

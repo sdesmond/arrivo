@@ -1,12 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { expect, request, type APIResponse, type Cookie, type Page } from "@playwright/test";
+import { expect, type APIResponse, type Cookie, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
 import { activityEvents, authThrottle, trustedDevices, users } from "../../../src/db/schema";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Given, Then, When } from "../fixtures";
-import { isSessionCookieName } from "../session-cookie";
+import { expectReplayedSessionRefused, expectSessionCookiesExpired } from "../api-support";
 
 interface AccountSecurityState {
   response?: APIResponse;
@@ -23,9 +23,6 @@ function state(page: Page): AccountSecurityState {
   const current = states.get(page);
   if (!current) throw new Error("Account security API state missing");
   return current;
-}
-function isSessionCookie(cookie: { name: string }): boolean {
-  return isSessionCookieName(cookie.name);
 }
 function headers(page: Page) {
   return { "x-arrivo-client": "web", "content-type": "application/json", origin: new URL(page.url()).origin };
@@ -66,17 +63,8 @@ Then("the account security API answered {int} with code {string}", async ({ page
   expect((await response.json()).error.code).toBe(code);
 });
 
-// The proxy re-issues the session cookie on every request, so the response can carry that Set-Cookie before the
-// clearing one. A browser applies the last Set-Cookie per name, so that is the one that must expire the cookie.
 Then("the response expires the session cookie", async ({ page }) => {
-  const lastByName = new Map<string, string>();
-  for (const header of state(page).response!.headersArray()) {
-    if (header.name.toLowerCase() !== "set-cookie") continue;
-    const name = header.value.slice(0, header.value.indexOf("="));
-    if (isSessionCookieName(name)) lastByName.set(name, header.value);
-  }
-  expect(lastByName.size).toBeGreaterThan(0);
-  for (const value of lastByName.values()) expect(value).toMatch(/max-age=0|expires=thu, 01 jan 1970/i);
+  expectSessionCookiesExpired(state(page).response!);
 });
 
 Then("a follow-up API call is unauthenticated", async ({ page }) => {
@@ -89,22 +77,8 @@ Then("a follow-up API call is unauthenticated", async ({ page }) => {
   expect((await response.json()).error.code).toBe("unauthenticated");
 });
 
-// The browser dropped its cookie, so replay the old one as another device would: only the server's revocation (a bumped
-// version, or a removed device) refuses it.
 Then("the session I had before is refused by the API", async ({ page }) => {
-  const sessionCookies = state(page).cookiesBefore.filter(isSessionCookie);
-  expect(sessionCookies.length).toBeGreaterThan(0);
-  const origin = new URL(page.url()).origin;
-  const otherDevice = await request.newContext({
-    baseURL: origin,
-    storageState: { cookies: sessionCookies, origins: [] },
-  });
-  try {
-    const response = await otherDevice.get("/api/v1/me", { headers: { "x-arrivo-client": "web", origin } });
-    expect(response.status()).toBe(401);
-  } finally {
-    await otherDevice.dispose();
-  }
+  await expectReplayedSessionRefused(new URL(page.url()).origin, state(page).cookiesBefore);
 });
 
 async function insertDevice(userId: string, token: string): Promise<string> {
@@ -459,7 +433,9 @@ Then("the account security API answered 200 with ten new recovery codes", async 
 });
 
 When("I turn off MFA through the API with my password and a recovery code", async ({ page, scenario }) => {
-  const [recoveryCode] = scenario.getValue<string[]>(RECOVERY_CODES_KEY)!;
+  // Issued by an enrollment through the API, or seeded by "my account has two-factor authentication on".
+  const recoveryCode =
+    scenario.getValue<string[]>(RECOVERY_CODES_KEY)?.[0] ?? scenario.getValue<string>("mfa:recovery-code")!;
   state(page).response = await post(page, "/api/v1/me/mfa/disable", {
     password: process.env.E2E_PASSWORD!,
     code: recoveryCode,
@@ -483,4 +459,13 @@ When("I delete my account through the API with the password {string}", async ({ 
 Then("reloading the page lands on the sign-in page", async ({ page }) => {
   await page.goto("/profile");
   await expect(page).toHaveURL(/\/sign-in/);
+});
+
+Then("this browser holds a new device cookie", async ({ page }) => {
+  const deviceToken = (cookies: Cookie[]) => cookies.find((cookie) => cookie.name === "arrivo_device")?.value;
+  const before = deviceToken(state(page).cookiesBefore);
+  expect(before).toBeDefined();
+  const after = deviceToken(await page.context().cookies());
+  expect(after).toBeDefined();
+  expect(after).not.toBe(before);
 });

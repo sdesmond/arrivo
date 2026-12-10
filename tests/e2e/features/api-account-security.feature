@@ -55,6 +55,22 @@ Feature: Account security API
     And a follow-up API call is unauthenticated
     And the session I had before is refused by the API
 
+  Scenario: A browser forgotten by a password change signs in as a new browser
+    Given a signed-in user for the account security API
+    When I change my password through the API to "changed-pass-1"
+    And I sign in with the password "changed-pass-1"
+    Then I should be redirected to the trips page
+    And this browser holds a new device cookie
+
+  Scenario: Turning MFA off ends the session and revokes every earlier one
+    Given a signed-in user for the account security API
+    And my account has two-factor authentication on
+    When I turn off MFA through the API with my password and a recovery code
+    Then the account security API answered 200 signed out to "/sign-in?notice=mfa-disabled"
+    And the response expires the session cookie
+    And a follow-up API call is unauthenticated
+    And the session I had before is refused by the API
+
   Scenario: Changing the password while locked out answers 429 with a retry delay
     Given a signed-in user for the account security API
     And the password change is locked for my account

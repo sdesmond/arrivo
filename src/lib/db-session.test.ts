@@ -31,7 +31,14 @@ vi.mock("@/db", () => ({
 }));
 
 import { trustedDevices, userSessions } from "@/db/schema";
-import { endBrowserSession, endDatabaseSession, resolveSession, resolveSessionUser, startSession } from "./db-session";
+import {
+  abandonBrowserSession,
+  endBrowserSession,
+  endDatabaseSession,
+  resolveSession,
+  resolveSessionUser,
+  startSession,
+} from "./db-session";
 
 const NOW = new Date("2026-03-01T12:00:00.000Z");
 const HOUR = 60 * 60 * 1000;
@@ -334,5 +341,31 @@ describe("endBrowserSession", () => {
   it("reports an Auth.js sign-out failure", async () => {
     mocks.signOut.mockRejectedValue(new Error("auth down"));
     await expect(endBrowserSession()).rejects.toThrow("auth down");
+  });
+});
+
+describe("abandonBrowserSession", () => {
+  it("expires the database and every Auth.js session cookie without touching the database or Auth.js", async () => {
+    const jar = cookieJar({
+      arrivo_session: "token",
+      "authjs.session-token": "a",
+      "__Secure-authjs.session-token.0": "b",
+      "authjs.csrf-token": "c",
+      arrivo_device: "d",
+    });
+    vi.mocked(headers).mockResolvedValue(new Headers({ "x-forwarded-proto": "https" }));
+    await abandonBrowserSession();
+    expect(jar.set.mock.calls.map(([name, value]) => [name, value])).toEqual([
+      ["arrivo_session", ""],
+      ["authjs.session-token", ""],
+      ["__Secure-authjs.session-token.0", ""],
+    ]);
+    expect(jar.set.mock.calls.map((call) => [call[2].maxAge, call[2].secure])).toEqual([
+      [0, true],
+      [0, false],
+      [0, true],
+    ]);
+    expect(mocks.deleteWhere).not.toHaveBeenCalled();
+    expect(mocks.signOut).not.toHaveBeenCalled();
   });
 });

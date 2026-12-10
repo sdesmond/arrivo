@@ -372,11 +372,14 @@ When("I add a packing label named {string}", async ({ page }, name: string) => {
       candidate.request().method() === "POST" &&
       /\/api\/v1\/trips\/[^/]+\/packing-items$/.test(new URL(candidate.url()).pathname)
   );
-  await page.keyboard.press("Enter");
+  // On the input, not the keyboard: the closing "List options" menu can take focus back from the new form.
+  await page.getByPlaceholder("New section…").press("Enter");
   expect((await response).ok()).toBe(true);
   await expect(page.locator('[data-packing-kind="label"]').filter({ hasText: name }).first()).toBeVisible({
     timeout: 10_000,
   });
+  // The label shows optimistically, before the form closes: a next add would type into the form that is closing.
+  await expect(page.getByPlaceholder("New section…")).toHaveCount(0);
 });
 
 Then("the packing list should contain {string}", async ({ page }, name: string) => {

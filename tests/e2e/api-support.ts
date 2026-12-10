@@ -1,6 +1,6 @@
 // State and helpers shared by two or more `steps/api-*.steps.ts` files. Holds no steps.
 // Keep anything used by one file in that file; move it here only when a second file needs it.
-import { type APIResponse, type Page } from "@playwright/test";
+import { expect, request, type APIResponse, type Cookie, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { access } from "node:fs/promises";
@@ -15,6 +15,7 @@ import {
   packingItems,
 } from "../../src/db/schema";
 import { withE2EDb } from "./e2e-db";
+import { DATABASE_SESSION_COOKIE, isSessionCookieName } from "./session-cookie";
 
 export interface KeyedResult {
   status: number;
@@ -341,3 +342,33 @@ export function packingListApi(page: Page): PackingListApiState {
   return value;
 }
 export const pullApiFixtures = new WeakMap<Page, { owned: string; foreign: string; responses: KeyedResult[] }>();
+
+// The proxy re-issues the session cookie on every request, so the response can carry that Set-Cookie before the
+// clearing one. A browser applies the last Set-Cookie per name, so that is the one that must expire the cookie.
+export function expectSessionCookiesExpired(response: APIResponse): void {
+  const lastByName = new Map<string, string>();
+  for (const header of response.headersArray()) {
+    if (header.name.toLowerCase() !== "set-cookie") continue;
+    const name = header.value.slice(0, header.value.indexOf("="));
+    if (isSessionCookieName(name)) lastByName.set(name, header.value);
+  }
+  expect([...lastByName.keys()]).toContain(DATABASE_SESSION_COOKIE);
+  for (const value of lastByName.values()) expect(value).toMatch(/max-age=0|expires=thu, 01 jan 1970/i);
+}
+
+// The browser dropped its cookie, so replay the old one as another device would: only the server's revocation (a bumped
+// version, a removed device or a deleted account) refuses it.
+export async function expectReplayedSessionRefused(origin: string, cookies: Cookie[]): Promise<void> {
+  const sessionCookies = cookies.filter((cookie) => isSessionCookieName(cookie.name));
+  expect(sessionCookies.map((cookie) => cookie.name)).toContain(DATABASE_SESSION_COOKIE);
+  const otherDevice = await request.newContext({
+    baseURL: origin,
+    storageState: { cookies: sessionCookies, origins: [] },
+  });
+  try {
+    const response = await otherDevice.get("/api/v1/me", { headers: { "x-arrivo-client": "web", origin } });
+    expect(response.status()).toBe(401);
+  } finally {
+    await otherDevice.dispose();
+  }
+}

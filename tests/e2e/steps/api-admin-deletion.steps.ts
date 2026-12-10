@@ -1,10 +1,10 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Cookie, type Page } from "@playwright/test";
 import { eq } from "drizzle-orm";
 import { users } from "../../../src/db/schema";
 import { apiClient } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Then, When } from "../fixtures";
-import { isSessionCookieName } from "../session-cookie";
+import { expectReplayedSessionRefused, expectSessionCookiesExpired } from "../api-support";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
 import {
   addedAccounts,
@@ -17,6 +17,7 @@ import {
 } from "../api-admin-support";
 
 const PREVIEW_KEY = "api-admin:fingerprint";
+const cookiesBeforeDeletion = new WeakMap<Page, Cookie[]>();
 
 When("I preview deleting my own account through the admin API", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
@@ -30,6 +31,7 @@ When("I preview deleting my own account through the admin API", async ({ page, s
 });
 
 async function deleteOwnAccount(page: Page, accountId: string, fingerprint: string) {
+  cookiesBeforeDeletion.set(page, await page.context().cookies());
   responses
     .get(page)!
     .push(
@@ -75,17 +77,12 @@ Then("the admin API answered 200 with a sign-out redirect", async ({ page }) => 
   expect(await response.json()).toEqual({ signedOut: true, redirectTo: "/sign-in" });
 });
 
-// The proxy re-issues the session cookie on every request, so the response can carry that Set-Cookie before the
-// clearing one. A browser applies the last Set-Cookie per name, so that is the one that must expire the cookie.
 Then("the admin API response expires the session cookie", async ({ page }) => {
-  const lastByName = new Map<string, string>();
-  for (const header of latest(page).headersArray()) {
-    if (header.name.toLowerCase() !== "set-cookie") continue;
-    const name = header.value.slice(0, header.value.indexOf("="));
-    if (isSessionCookieName(name)) lastByName.set(name, header.value);
-  }
-  expect(lastByName.size).toBeGreaterThan(0);
-  for (const value of lastByName.values()) expect(value).toMatch(/max-age=0|expires=thu, 01 jan 1970/i);
+  expectSessionCookiesExpired(latest(page));
+});
+
+Then("the admin session I had before is refused by the API", async ({ page }) => {
+  await expectReplayedSessionRefused(new URL(page.url()).origin, cookiesBeforeDeletion.get(page)!);
 });
 
 Then("a follow-up admin API call is unauthenticated", async ({ page }) => {
