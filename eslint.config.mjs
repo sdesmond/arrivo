@@ -44,7 +44,6 @@ const libImportRestrictions = {
 
 // Temporary until phase 6a: the auth boundary is the only place server actions remain.
 const useServerAllowlist = [
-  "src/app/(auth)/actions.ts",
   "src/app/account-setup/actions.ts",
   "src/app/account-reset/actions.ts",
   "src/app/account-recovery/actions.ts",
@@ -54,7 +53,6 @@ const useServerAllowlist = [
 const serverActionWaitAllowlist = [
   "tests/e2e/server-action.test.ts",
   "tests/e2e/steps/account-setup.steps.ts",
-  "tests/e2e/steps/app-bootstrap.steps.ts",
   "tests/e2e/steps/integrated-onboarding.steps.ts",
   "tests/e2e/steps/password-reset.steps.ts",
 ];

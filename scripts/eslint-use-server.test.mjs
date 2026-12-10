@@ -7,7 +7,6 @@ import { describe, expect, it } from "vitest";
 // Runs the repo's ESLint config against virtual files, so loosening the rule or its allowlist turns the build red.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ALLOWLIST = [
-  "src/app/(auth)/actions.ts",
   "src/app/account-setup/actions.ts",
   "src/app/account-reset/actions.ts",
   "src/app/account-recovery/actions.ts",

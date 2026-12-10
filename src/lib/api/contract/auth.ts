@@ -41,3 +41,21 @@ export const endSession = defineEndpoint<SessionEnded>()({
   params: z.object({}),
   body: z.strictObject({}),
 });
+
+/**
+ * Creates the first admin on a fresh install and signs them in. Public, since no account exists yet. Every field is
+ * unconstrained here: the service judges and words each, so the form shows the same messages the action did.
+ */
+export const createFirstAdmin = defineEndpoint<void>()({
+  method: "POST",
+  path: "/api/v1/setup",
+  params: z.object({}),
+  body: z.strictObject({
+    client: z.literal(SessionClient.Web),
+    username: z.string(),
+    name: z.string(),
+    password: z.string(),
+    confirmPassword: z.string(),
+  }),
+  status: 204,
+});

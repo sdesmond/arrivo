@@ -4,7 +4,6 @@ import { db } from "@/db";
 import { isAppSetupOpen } from "@/lib/app-setup";
 import { PASSWORD_POLICY_UNAVAILABLE_ERROR } from "@/lib/password-policy";
 import { loadPasswordPolicy } from "@/lib/password-policy-store";
-import { setupAdminAction } from "../actions";
 
 export const dynamic = "force-dynamic";
 
@@ -20,7 +19,7 @@ export default async function SetupPage() {
         Let&apos;s get your admin account set up.
       </p>
       {policy ? (
-        <AdminSetupForm action={setupAdminAction} policy={policy} />
+        <AdminSetupForm policy={policy} />
       ) : (
         <p role="alert" style={{ color: "var(--destructive)" }}>
           {PASSWORD_POLICY_UNAVAILABLE_ERROR}

@@ -4,8 +4,9 @@ import { UserRole } from "../../../src/data/types";
 import { activityEvents, users } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
 import { Given, When, Then } from "../fixtures";
-import { waitForServerActionResponse } from "../server-action";
+import { headers as apiHeaders } from "../api-support";
 import { reloadPage } from "../page-reload";
+import { DATABASE_SESSION_COOKIE, storedSession } from "../session-cookie";
 
 const SIGN_UP_USERNAME_KEY = "signUpUsername";
 // Sign-up requires 8+ characters, longer than the seeded E2E_PASSWORD.
@@ -25,18 +26,27 @@ Given("I am on the admin setup page", async ({ page, scenario }) => {
   await page.goto("/setup");
 });
 
+const SETUP_PATH = "/api/v1/setup";
+const SECOND_USERNAME_KEY = "secondSetupUsername";
+const SECOND_STATUS_KEY = "secondSetupStatus";
+
+// Resolves with the response whatever its status; the caller asserts on it.
+function waitForSetupResponse(page: Page) {
+  return page.waitForResponse(
+    (result) => result.request().method() === "POST" && new URL(result.url()).pathname === SETUP_PATH,
+    { timeout: 15_000 }
+  );
+}
+
 async function submitSignUp(page: Page, username: string) {
   await page.getByRole("textbox", { name: "Name", exact: true }).fill("Sign-up Person");
   await page.getByRole("textbox", { name: "Username" }).fill(username);
   await page.getByRole("textbox", { name: "Password", exact: true }).fill(SIGN_UP_PASSWORD);
   await page.getByLabel("Confirm password", { exact: true }).fill(SIGN_UP_PASSWORD);
-  // Auth.js can return a successful 303 after bootstrap; the mutation helper accepts only 2xx.
-  const response = page.waitForResponse(
-    (result) => result.request().method() === "POST" && new URL(result.url()).pathname === "/setup",
-    { timeout: 15_000 }
-  );
+  // A refused setup answers 409 or 422, which the helper that accepts only 2xx would throw on.
+  const response = waitForSetupResponse(page);
   await page.getByRole("button", { name: "Create admin account" }).click();
-  expect((await response).status()).toBeLessThan(400);
+  return response;
 }
 
 async function findUser(username: string) {
@@ -81,6 +91,39 @@ Then("no account was created for that username", async ({ scenario }) => {
 Then("my new account is the app admin", async ({ scenario }) => {
   const username = scenario.getValue<string>(SIGN_UP_USERNAME_KEY)!;
   expect((await findUser(username))?.role).toBe(UserRole.Admin);
+});
+
+Then("my browser holds a database session and no Auth.js session cookie", async ({ page, scenario }) => {
+  const username = scenario.getValue<string>(SIGN_UP_USERNAME_KEY)!;
+  const names = (await page.context().cookies()).map((cookie) => cookie.name);
+  expect(names).toContain(DATABASE_SESSION_COOKIE);
+  expect(names.filter((name) => name.includes("session-token"))).toEqual([]);
+  const created = await findUser(username);
+  expect((await storedSession(page))?.userId).toBe(created.id);
+});
+
+When("a second admin setup is posted", async ({ page, scenario }) => {
+  const username = scenario.uniqueUsername("second");
+  scenario.setValue(SECOND_USERNAME_KEY, username);
+  const response = await page.request.post(SETUP_PATH, {
+    headers: apiHeaders(page),
+    data: {
+      client: "web",
+      username,
+      name: "Second Admin",
+      password: SIGN_UP_PASSWORD,
+      confirmPassword: SIGN_UP_PASSWORD,
+    },
+  });
+  scenario.setValue(SECOND_STATUS_KEY, response.status());
+});
+
+Then("the second setup is refused as already complete", async ({ scenario }) => {
+  expect(scenario.getValue<number>(SECOND_STATUS_KEY)).toBe(409);
+});
+
+Then("no account exists for the second setup", async ({ scenario }) => {
+  expect(await findUser(scenario.getValue<string>(SECOND_USERNAME_KEY)!)).toBeUndefined();
 });
 
 Then("I can sign out and sign back in with my new username", async ({ page, scenario }) => {
@@ -169,9 +212,9 @@ When("I submit admin setup with {string} set to {string}", async ({ page, scenar
   await page.locator("form").evaluate((form) => {
     form.setAttribute("novalidate", "");
   });
-  const response = waitForServerActionResponse(page, { pathIncludes: "/setup", timeoutMs: 15_000 });
+  const response = waitForSetupResponse(page);
   await page.getByRole("button", { name: "Create admin account" }).click();
-  await response;
+  expect((await response).status()).toBe(422);
 });
 
 Then("I see setup error {string}", async ({ page }, error: string) => {
