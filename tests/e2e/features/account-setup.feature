@@ -90,7 +90,7 @@ Feature: Setup-only account context
     When I open the setup link
     And I complete the setup form with name "Alex Pending" and password "chosen-pass-1"
     Then I should be redirected to the trips page
-    And my browser holds a database session and no Auth.js session cookie for the new account
+    And my browser holds a database session for the new account
     And the pending account has the name "Alex Pending" and password "chosen-pass-1"
     And Activity holds a setup completed event for the pending account
     When I open the setup link

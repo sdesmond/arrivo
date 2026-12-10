@@ -66,8 +66,8 @@ function appResult(token: string, user: AuthorizedUser): SignInResult {
 }
 
 /**
- * Password sign-in. Throttling, activity records and the second-factor decision all belong to authorizeCredentials,
- * which /api/auth/callback/credentials runs too. A second factor leaves the ticket in a cookie for the code step, or in
+ * authorizeCredentials handles throttling, activity records, and whether a second factor is needed.
+ * A second factor leaves the ticket in a cookie for the code step, or in
  * the response for an app, which keeps no cookies.
  */
 export async function signInWithPassword(

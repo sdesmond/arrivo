@@ -296,16 +296,12 @@ Then("I see the explicit setup sign-out prompt", async ({ page }) => {
   await expect(page.getByLabel("Password", { exact: true })).toHaveCount(0);
 });
 
-Then(
-  "my browser holds a database session and no Auth.js session cookie for the new account",
-  async ({ page, scenario }) => {
-    const names = (await page.context().cookies()).map((cookie) => cookie.name);
-    expect(names).toContain("arrivo_session");
-    expect(names.filter((name) => name.includes("session-token"))).toEqual([]);
-    expect((await storedSession(page))?.userId).toBe(linkOf(scenario).userId);
-    expect(names).not.toContain(SETUP_COOKIE);
-  }
-);
+Then("my browser holds a database session for the new account", async ({ page, scenario }) => {
+  const names = (await page.context().cookies()).map((cookie) => cookie.name);
+  expect(names).toContain("arrivo_session");
+  expect((await storedSession(page))?.userId).toBe(linkOf(scenario).userId);
+  expect(names).not.toContain(SETUP_COOKIE);
+});
 
 Then("my current account still accesses Trips", async ({ page }) => {
   const response = await page.request.get("/trips", { maxRedirects: 0 });

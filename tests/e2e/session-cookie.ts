@@ -6,9 +6,8 @@ import { withE2EDb } from "./e2e-db";
 
 export const DATABASE_SESSION_COOKIE = "arrivo_session";
 
-/** Either kind of sign-in cookie: a database session, or an Auth.js one (plain, `__Secure-` or chunked). */
 export function isSessionCookieName(name: string): boolean {
-  return name === DATABASE_SESSION_COOKIE || name.includes("session-token");
+  return name === DATABASE_SESSION_COOKIE;
 }
 
 /** The stored session named by the browser's database cookie, if it holds one that the database knows. */

@@ -1,5 +1,4 @@
 import "server-only";
-import { CredentialsSignin } from "@auth/core/errors";
 import bcrypt from "bcryptjs";
 import { eq, sql, type SQL } from "drizzle-orm";
 import { cookies } from "next/headers";
@@ -32,19 +31,19 @@ import {
   rememberDevice,
 } from "./trusted-devices";
 
-export class LockedOutError extends CredentialsSignin {
+export class LockedOutError extends Error {
   code = AuthErrorCode.Locked;
   constructor(readonly retryAfterSeconds: number) {
-    super();
+    super("Sign-in temporarily locked.");
+    this.name = "LockedOutError";
   }
 }
 
-// The ticket rides on the error object to the sign-in service (src/lib/services/auth-session.ts); `code`
-// is the only part that reaches a URL when someone posts to /api/auth/callback/credentials directly.
-export class MfaRequiredError extends CredentialsSignin {
+export class MfaRequiredError extends Error {
   code = AuthErrorCode.MfaRequired;
   constructor(readonly ticket: string) {
-    super();
+    super("Second factor required.");
+    this.name = "MfaRequiredError";
   }
 }
 
@@ -52,7 +51,7 @@ export interface AuthorizedUser {
   id: string;
   name: string | null;
   sessionVersion: number;
-  // Recorded in the session token: its sessions are listed under Profile → Security, where each can be signed out.
+  // Stored with the session. Sessions are listed under Profile → Security, where each can be signed out.
   deviceId: string;
   // "Keep me signed in"; unticked sessions end 12 hours after sign-in (src/lib/session-policy.ts).
   keepSignedIn: boolean;
@@ -293,9 +292,8 @@ async function authorizeSecondFactor(
   return completeSignIn(user, request, { keepSignedIn, rememberMfa }, app);
 }
 
-// The single gate for credential sign-in, including direct POSTs to /api/auth/callback/credentials, so
-// neither the throttle nor the second factor can be skipped by bypassing the sign-in form.
-// `app` is set only by the app sign-in endpoints, never read from `credentials`: those arrive from a public form post.
+// Both password and MFA sign-in requests go through the same credential checks. The sign-in service supplies
+// app session metadata after validating the client.
 export async function authorizeCredentials(
   credentials: Partial<Record<string, unknown>>,
   request: SignInRequest,

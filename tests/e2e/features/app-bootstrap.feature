@@ -9,7 +9,7 @@ Feature: First-run admin setup
     And Username is focused
     When I sign up with a new username
     Then I should be redirected to the trips page
-    And my browser holds a database session and no Auth.js session cookie
+    And my browser holds a database session for the first app admin
     And my new account is the app admin
     And the account creation is recorded once in Activity for my new account
     When I open the shared account menu

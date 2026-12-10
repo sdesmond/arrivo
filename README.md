@@ -87,7 +87,7 @@ Implement the `StorageAdapter` interface (`put`/`del`/`read`) in a new file unde
 ## Tech stack
 
 - [Next.js 16](https://nextjs.org/docs) — App Router, Server Components, Server Actions
-- [NextAuth v5](https://authjs.dev) — Credentials provider, session management
+- Arrivo database sessions — Browser cookies and app bearer tokens
 - [Drizzle ORM](https://orm.drizzle.team) — schema management and type-safe queries
 - [PostgreSQL](https://www.postgresql.org) — primary database
 - [Tailwind CSS v4](https://tailwindcss.com) — utility-first styling

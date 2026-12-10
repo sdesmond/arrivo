@@ -568,7 +568,7 @@ describe("bearer and app clients", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it.each(["arrivo_session=cookie", "authjs.session-token=cookie", "other=1; __Secure-authjs.session-token.0=c"])(
+  it.each(["arrivo_session=cookie"])(
     "refuses a bearer token sent with a session cookie (%s) before anything runs",
     async (cookie) => {
       const response = await route(bearer({ cookie }), context);
@@ -579,8 +579,13 @@ describe("bearer and app clients", () => {
     }
   );
 
-  it("lets a bearer request carry a device cookie", async () => {
-    expect((await route(bearer({ cookie: "arrivo_device=token" }), context)).status).toBe(200);
+  it.each([
+    "arrivo_device=token",
+    "authjs.session-token=cookie",
+    "__Secure-authjs.session-token.0=c",
+    "arrivo_session=",
+  ])("lets a bearer request carry a non-session cookie (%s)", async (cookie) => {
+    expect((await route(bearer({ cookie }), context)).status).toBe(200);
   });
 
   it("does not let the app header skip the checks of a signed-in cookie request", async () => {

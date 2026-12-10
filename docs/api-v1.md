@@ -2,20 +2,20 @@
 
 Every endpoint under `/api/v1`, what it takes, what it returns and how it fails. The contracts in `src/lib/api/contract/*.ts` are the source of truth; `src/lib/api/api-reference.test.ts` fails when a route is added, removed or changes its `Idempotency-Key` support without this page following. Design decisions live in the ADRs: [contracts, replay, deadlines and uploads](decisions/adr-api-contracts.md), [authentication staging](decisions/adr-api-staged-auth.md), [client UUIDs and deletion records](decisions/adr-client-uuids-are-locked-before-the-trip-lock.md), [document scope](decisions/adr-documents-have-one-scope.md). The roadmap is [plans/mobile-api.md](plans/mobile-api.md).
 
-**Who can call it.** The Arrivo web app, with a session cookie, and a native app, with a bearer token from [app sign-in](#app-sign-in). A cookie request must pass the same-origin check below, so another site cannot call it; a bearer request carries no cookie for another site to ride on, so those checks do not apply to it. Every endpoint, the admin ones included, accepts both.
+**Who can call it.** The Arrivo web app, with an `arrivo_session` cookie, and a native app, with a bearer token from [app sign-in](#app-sign-in). Browser requests must pass the same-origin check below. Native bearer requests to protected endpoints are exempt when they carry no nonempty Arrivo session cookie. Every endpoint, the admin ones included, accepts both.
 
 ## Conventions
 
 ### Requests
 
-| Header                 | Required                                                                                            | Notes                                                                                                                                                          |
-| ---------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Session cookie         | Every endpoint except `GET /api/v1/meta` and the [sign-in](#sign-in) endpoints                      | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                          |
-| `Authorization`        | An app's alternative to the session cookie, on the same endpoints                                   | `Bearer <sessionToken>`. An unknown, expired or revoked token is 401 `unauthenticated` with no cookie fallback. Sent with a session cookie: 400 `bad_request`. |
-| `X-Arrivo-Client: web` | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`. A bearer request is exempt.                                                  |
-| Same origin            | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.             |
-| `Content-Type`         | Every non-GET                                                                                       | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`.   |
-| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                                       | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).           |
+| Header                 | Required                                                                                            | Notes                                                                                                                                                                            |
+| ---------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `arrivo_session`       | Every endpoint except `GET /api/v1/meta` and the [sign-in](#sign-in) endpoints                      | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                                            |
+| `Authorization`        | An app's alternative to the session cookie, on the same endpoints                                   | `Bearer <sessionToken>`. An unknown, expired or revoked token is 401 `unauthenticated` with no cookie fallback. Sent with a nonempty `arrivo_session` cookie: 400 `bad_request`. |
+| `X-Arrivo-Client: web` | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`. A bearer request is exempt.                                                                    |
+| Same origin            | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic) | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.                               |
+| `Content-Type`         | Every non-GET                                                                                       | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`.                     |
+| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                                       | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).                             |
 
 - **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON or a non-object body is 400 `bad_request` by default. [Account deletion](#post-apiv1medelete) returns 422 `validation_failed` for these bodies. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
@@ -266,7 +266,7 @@ The one public endpoint, so a client can discover the API before signing in. It 
 
 ## Sign-in
 
-A signed-in web browser may hold either session cookie. `arrivo_session`, set by the endpoints below, names a session stored on the server. The legacy `/api/auth/callback/credentials` route can still issue an Auth.js session cookie. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
+A signed-in web browser uses `arrivo_session`, which names a server-side session. An absent, empty, unknown, expired, or revoked Arrivo session returns 401 `unauthenticated` on protected endpoints without a bearer token. A bearer token sent with a nonempty `arrivo_session` cookie returns 400 `bad_request`.
 
 A server session ends when it expires, on sign-out, when the same browser signs in again, when the browser is removed or the account deleted, and when the account's sessions are revoked (sign out all devices, a password or two-factor change). With `keepSignedIn` it expires 30 days after it was last used (recorded at most once an hour); without, 12 hours after sign-in however much it is used.
 
@@ -278,7 +278,7 @@ Signs in with a password. It needs no session, but the `X-Arrivo-Client: web` an
 
 Body (strict): `client` (`"web"`), `username`, `password` and optionally `keepSignedIn` (default `false`). The strings have no schema limits: empty or oversize ones are refused like any wrong password.
 
-- `mfaRequired: false`: signed in. The response sets `arrivo_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` over HTTPS; `Max-Age` 400 days with `keepSignedIn`, otherwise 12 hours) and expires any Auth.js session cookie. An account that must still enroll in two-factor authentication gets a session limited to enrollment.
+- `mfaRequired: false`: signed in. The response sets `arrivo_session` (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` over HTTPS; `Max-Age` 400 days with `keepSignedIn`, otherwise 12 hours). An account that must still enroll in two-factor authentication gets a session limited to enrollment.
 - `mfaRequired: true`: no session yet. The response sets the `arrivo_mfa` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/api/v1/auth/session/mfa`, `Secure` over HTTPS, five minutes), which [the code step](#post-apiv1authsessionmfa) finishes with.
 
 401 `invalid_credentials` ("Invalid username or password.") for a wrong, empty or oversize username or password. 429 `locked_out` with `Retry-After` after too many failed attempts.
@@ -291,7 +291,7 @@ Finishes a two-factor sign-in with the `arrivo_mfa` cookie set by [password sign
 
 Body (strict): `client` (`"web"`), `code` (a code from the authenticator app or an unused recovery code) and optionally `remember` (default `false`: do not ask this browser for a code for 30 days). `code` has no schema limits: an empty one is refused like any wrong code. `keepSignedIn` is the one chosen at the password step.
 
-On success the response sets `arrivo_session` and expires any Auth.js session cookie, as password sign-in does, and expires `arrivo_mfa`.
+On success the response sets `arrivo_session` as password sign-in does and expires `arrivo_mfa`.
 
 - 401 `sign_in_expired` ("Your sign-in timed out. Enter your username and password again.") when no `arrivo_mfa` cookie arrives. Start again at the password step.
 - 401 `invalid_code` ("That code didn't work. Try again.") for a wrong, empty or used code, or a ticket that is tampered with, past its five minutes, or issued before the account's sessions were revoked. The cookie is kept.
@@ -303,7 +303,7 @@ On success the response sets `arrivo_session` and expires any Auth.js session co
 
 Signs this browser out. Body (strict): `{}`, sent as `application/json`. The same origin and `X-Arrivo-Client: web` checks apply as on every write.
 
-The server session named by `arrivo_session` is deleted and that cookie expired, as is any Auth.js session cookie. A bearer request deletes the session its token names and sets no cookie; reusing the token is 401 `unauthenticated`. Every operation that ends the caller's own session (sign out everywhere, a password or two-factor change, account deletion) does the same for a bearer request. Other browsers stay signed in, and this one stays remembered for two-factor authentication. One sign-out activity event is recorded. `redirectTo` is `/sign-in`; leave with a full page load so no signed-in page stays cached.
+Sign-out deletes the server session named by `arrivo_session` and expires the cookie. A bearer request deletes the session its token names and sets no cookie; reusing the token is 401 `unauthenticated`. Every operation that ends the caller's own session (sign out everywhere, a password or two-factor change, account deletion) does the same for a bearer request. Other browsers stay signed in, and this one stays remembered for two-factor authentication. One sign-out activity event is recorded. `redirectTo` is `/sign-in`; leave with a full page load so no signed-in page stays cached.
 
 401 `unauthenticated` without a live session, so a repeat answers 401: treat it as signed out. A 500 records nothing and the session may still be live, so retry; a 401 on retry means it ended.
 
@@ -326,7 +326,7 @@ Creates the first admin on a fresh install and signs them in. It needs no sessio
 
 Body (strict): `client` (`"web"`), `username`, `name`, `password` and `confirmPassword`. The strings have no schema limits; each is judged and worded by the checks below, in this order.
 
-On success the response sets `arrivo_session` as [password sign-in](#post-apiv1authsession) does with `keepSignedIn: true` (and expires any Auth.js session cookie), the account is the app admin, and one account-created activity event is recorded. If that sign-in fails after the account was created (a throttle, a database error), the admin exists and the call answers as the sign-in does; sign in at `/sign-in`.
+On success the response sets `arrivo_session` as [password sign-in](#post-apiv1authsession) does with `keepSignedIn: true`, the account is the app admin, and one account-created activity event is recorded. If that sign-in fails after the account was created (a throttle, a database error), the admin exists and the call answers as the sign-in does; sign in at `/sign-in`.
 
 - 422 `validation_failed` with the message under the field: `username` (the format message, or "That username is taken."), `name` ("Name is required.") or `password` (the rule message, "Confirm your password." or "Passwords do not match."). A refused password also carries `policy`, the rules now in force. Nothing is written.
 - 503 `password_policy_unavailable` when the password rules cannot be read. Nothing is written.
@@ -354,7 +354,7 @@ Reads what the link allows, with `Cache-Control: no-store`. No query fields.
 
 Saves the name and password, consumes the link and signs the browser in. Body (strict): `client` (`"web"`), `name`, `password` and `confirmPassword`. The strings have no schema limits; each is judged and worded by the checks below, in this order: name, link, signed-in account, password rules, then the hash and the guarded completion.
 
-On success the response sets `arrivo_session` as [password sign-in](#post-apiv1authsession) does with `keepSignedIn: true`, replacing a database session this browser already held, expires any Auth.js session cookie and the setup cookie, and one setup-completed activity event is recorded after the commit. `signedIn` is `false` only when the account was finished but the sign-in that follows was refused (a throttle); send the person to `/sign-in`.
+On success the response sets `arrivo_session` as [password sign-in](#post-apiv1authsession) does with `keepSignedIn: true` and replaces any database session this browser already held. It also expires the setup cookie. Arrivo records one setup-completed activity event after the commit. `signedIn` is `false` only when the account was finished but the sign-in that follows was refused (a throttle); send the person to `/sign-in`.
 
 - 422 `validation_failed` with the message under `name` ("Name is required."), `password` (the rule message) or `confirmPassword` ("Confirm your password." or "Passwords do not match."). A refused password also carries `policy`. Nothing is saved and the link stays usable.
 - 404 `not_found` when the link is unusable at this moment, including the loser of two simultaneous completions. Nothing is saved and the cookie is cleared.
@@ -499,7 +499,7 @@ Sign-in and session controls for the signed-in user's own account.
 
 None of these endpoints accepts `Idempotency-Key`: sending one returns 400 `bad_request`, as on every endpoint that does not say **yes**. A repeat after a session-ending call is a plain 401, and a replay of a recovery-code response would have to store the plaintext codes.
 
-**Ending the session.** The calls here that end the caller's session, and an admin [deleting their own account](#post-apiv1adminusersiddelete), delete this browser's server session and expire `arrivo_session` and any Auth.js session cookie. They do so after the change has committed, so a failure while ending the session is logged and does not change the answer: still `200` `{ signedOut: true, redirectTo }`, with the cookies expired. [Sign-out](#delete-apiv1authsession) differs: it changes nothing else, so it answers 500 and leaves the browser signed in.
+**Ending the session.** The calls here that end the caller's session, and an admin [deleting their own account](#post-apiv1adminusersiddelete), delete this browser's server session and expire `arrivo_session`. They do so after the change has committed, so a failure while ending the session is logged and does not change the answer: still `200` `{ signedOut: true, redirectTo }`, with the Arrivo cookie expired for browser requests. [Sign-out](#delete-apiv1authsession) differs: it changes nothing else, so it answers 500 and leaves the browser signed in.
 
 **Attempt budget.** Password change, account deletion, MFA confirm, recovery codes and MFA disable each keep a per-account budget of failed attempts. A request made while the budget is spent returns 429 `locked_out` with `Retry-After` seconds before anything is read. Each attempt is also counted just before its password or code is checked, so when several arrive at once, the ones that find the budget spent at that point return the same 429 and write nothing, after the steps before the check have run. A correct attempt clears the count.
 

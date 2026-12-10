@@ -87,8 +87,7 @@ must stay complete — the full suite (`npm run test:e2e`) is the user-initiated
 `src/app/api/**` file all turn the build red until you register it in `feature-map.mjs` (under a
 feature, or in `SHARED_GLOBS` if it's cross-cutting). Every `src/app/api/v1/**` route must match a
 `FEATURE_MAP` entry (shared or ignored is not enough), and the routes outside v1 are a fixed list in
-that test. Lint rejects `"use server"` in `src` outside the four auth-boundary `actions.ts` files
-listed in `eslint.config.mjs`: server actions are the auth exception, temporary until phase 6a.
+that test. Lint rejects `"use server"` throughout `src`.
 
 ### E2E Database Setup
 
@@ -210,14 +209,14 @@ Before starting any new development task, you MUST ask the user whether they wan
 - Coverage is enforced (`test:coverage`): maintain ≥95% lines/functions, ≥90% branches across `src/lib/**` and `src/components/arrivo/**`, but treat those thresholds as backstops rather than the trigger for adding tests
 - Excluded from coverage (see `vitest.config.mts`): `src/app/**`, `src/components/ui/**`, `src/components/providers/**`, `src/components/arrivo/trip-rail.tsx`, `src/components/arrivo/trips-mobile-tabs.tsx`, `src/lib/auth-helpers.ts`, `src/lib/queries.ts`, `src/lib/server-now.ts`
 - E2E tests run against the `arrivo_e2e` database — `global-setup.ts` seeds it fresh before each run; do not assume any pre-existing state in step definitions
-- E2E runs against a production build, not `next dev`: `scripts/run-e2e.mjs` builds into `.next-e2e`, then every E2E app (port 3001, bootstrap 3002, password-policy apps) runs `next start` on that build with its own `DATABASE_URL` and storage (`scripts/e2e-server.mjs`). `waitForServerActionResponse` (`tests/e2e/server-action.ts`) is for auth step files only, part of the auth exception temporary until phase 6a; lint rejects the import elsewhere. A step that waits on a server action must not rely on reading its whole response: the router aborts the streamed payload once applied
+- E2E runs against a production build, not `next dev`: `scripts/run-e2e.mjs` builds into `.next-e2e`, then every E2E app (port 3001, bootstrap 3002, password-policy apps) runs `next start` on that build with its own `DATABASE_URL` and storage (`scripts/e2e-server.mjs`).
 
 <!-- bmad:context -->
 <!-- Verified 2026-10-16 against ba7407c. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
 
 ## Arrivo
 
-Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Tailwind v4, Base UI + shadcn, Drizzle on Postgres, Auth.js v5. Node 22 (Dockerfile).
+Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Tailwind v4, Base UI + shadcn, Drizzle on Postgres. Node 22 (Dockerfile).
 
 ## Policy
 
@@ -227,7 +226,7 @@ Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Ta
 
 - `page.tsx` is the Server Component (data, auth); `page-client.tsx` is the `"use client"` half. Keep that split in `src/app/(app)/trips/**`.
 - DB schema `src/db/schema.ts`.
-- Writes and client reads go through `/api/v1`: a thin `src/app/api/v1/**/route.ts` calls `apiRoute(contract, handler)`, logic lives in `src/lib/services/`, and client code calls it with `api` or `useApiMutation` (`src/lib/api/`). The only server actions are the auth boundary's `actions.ts` files listed in `eslint.config.mjs`, temporary until phase 6a.
+- Writes and client reads go through `/api/v1`: a thin `src/app/api/v1/**/route.ts` calls `apiRoute(contract, handler)`, logic lives in `src/lib/services/`, and client code calls it with `api` or `useApiMutation` (`src/lib/api/`).
 - `/api/v1` contracts are `src/lib/api/contract/*.ts`, documented in `docs/api-v1.md`. Changing an endpoint (fields, limits, errors, roles) means updating that page in the same change; `api-reference.test.ts` catches added, removed and replay-mismatched routes but not field details.
 - Every `src/db/schema.ts` change ships with a generated migration in the same change: `npm run db:generate`, review the SQL (renames come out as drop+add), commit `drizzle/`. Never edit an applied migration. CI fails on drift.
 

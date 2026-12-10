@@ -786,6 +786,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   evidence: `signOutAction` leaves the device row active, so a session cookie re-issued by an in-flight request stays valid. Not observed.
   disposition: 2026-12-07 — deferred: narrow window, and phase 6a's database sessions remove it. Fixing now means deleting the device, which also forgets "don't ask for a code".
   update: 2026-12-08 — closed for database sessions by `DELETE /api/v1/auth/session` (story 13.3); Auth.js fallback sessions keep a replayable cookie until story 13.11 retires Auth.js.
+  completed: 2026-12-10 on story 13.11. Arrivo no longer accepts Auth.js session cookies.
 
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
   summary: Put the repeat-E2E-failure rule in `AGENTS.md`; as a `bmad-build` fact it binds only build runs.
@@ -827,4 +828,8 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
   summary: `AGENTS.md` still says "four auth-boundary `actions.ts` files" and lists app-bootstrap steps among the server-action waits; three action files remain.
   evidence: This change removed `src/app/(auth)/actions.ts`; edits to agent-context files are deferred by the review rules.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-retire-auth-js-and-the-last-server-actions-plan.md`
+  summary: App Activity scenario "Rescinding a pending invitation records one private Activity row" missed its Created invitation row under broad affected E2E load.
+  evidence: The persisted invitation audit row passed the database assertions. Concurrent scenarios displaced it from the first unfiltered page. The assertion now selects the scenario actor before checking the row.
 

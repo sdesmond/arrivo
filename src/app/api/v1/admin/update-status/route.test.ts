@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), isAppAdmin: vi.fn(), getAvailableUpdate: vi.fn() }));
-vi.mock("@/auth", () => ({ auth: mocks.auth }));
+const mocks = vi.hoisted(() => ({ resolveSessionUser: vi.fn(), isAppAdmin: vi.fn(), getAvailableUpdate: vi.fn() }));
+vi.mock("@/lib/db-session", () => ({ resolveSessionUser: mocks.resolveSessionUser }));
 vi.mock("@/lib/app-roles", () => ({ isAppAdmin: mocks.isAppAdmin }));
 vi.mock("@/lib/update-check", () => ({ getAvailableUpdate: mocks.getAvailableUpdate }));
 
@@ -21,7 +21,7 @@ function get() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.auth.mockResolvedValue({ user: { id: "current-user" } });
+  mocks.resolveSessionUser.mockResolvedValue({ id: "current-user" });
   mocks.isAppAdmin.mockResolvedValue(true);
 });
 
@@ -43,7 +43,7 @@ it("refuses a member 403 without checking for updates", async () => {
 });
 
 it("refuses a signed-out caller 401 without checking for updates", async () => {
-  mocks.auth.mockResolvedValue(null);
+  mocks.resolveSessionUser.mockResolvedValue(null);
   const response = await get();
   expect(response.status).toBe(401);
   expect((await response.json()).error.code).toBe("unauthenticated");

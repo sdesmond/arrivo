@@ -42,9 +42,6 @@ const libImportRestrictions = {
   ],
 };
 
-// The helper is only imported by its own test.
-const serverActionWaitAllowlist = ["tests/e2e/server-action.test.ts"];
-
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -113,26 +110,6 @@ const eslintConfig = defineConfig([
         {
           selector: "ExpressionStatement[directive='use server']",
           message: 'Add an /api/v1 route. "use server" is prohibited in src.',
-        },
-      ],
-    },
-  },
-  {
-    files: ["tests/e2e/**/*.ts"],
-    ignores: serverActionWaitAllowlist,
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: blobImportRestrictions.paths,
-          patterns: [
-            ...blobImportRestrictions.patterns,
-            {
-              regex: "(^|/)server-action(\\.[jt]s)?$",
-              message:
-                "Wait on the /api/v1 request with waitForApiResponse; server-action waits are for auth E2E only.",
-            },
-          ],
         },
       ],
     },
