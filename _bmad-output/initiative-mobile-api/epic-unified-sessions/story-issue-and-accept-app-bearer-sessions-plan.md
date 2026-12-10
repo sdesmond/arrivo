@@ -3,7 +3,7 @@ title: "Issue and accept app bearer sessions"
 type: "feature"
 ticket: "9"
 created: "2026-12-10"
-status: "in-review"
+status: "built"
 baseline_revision: "81d293689245162bdb27340cfd7bd5f5ee216ce9"
 route: "full"
 route_source: "auto"
@@ -109,4 +109,6 @@ Review lenses not run as subagents (none authorized in this session); the diff w
 - `npx vitest run src/lib src/app/api/v1/auth src/data` -- expected: pass
 - `npm run test:e2e:affected` -- expected: api scenarios pass on the production build
 
-**Build-validator result:** Pending
+**Build-validator result:** PASS. Lint pass; TypeScript pass; production build pass; coverage pass (607 files, 9761 tests; lines 97.8%, branches 95.1%, functions 98.1%); affected E2E pass (full suite, shared session files changed, 1456 scenarios, 0 failed).
+
+**Branch:** `story/13-9-app-bearer-sessions`; PR base `feature/api-v1`.
