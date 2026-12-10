@@ -6,10 +6,10 @@ import { format, parseISO } from "date-fns";
 import { SecondFactorDialog } from "./second-factor-dialog";
 import { Section } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
-import { type MfaStatus, type SecondFactorInput, type TrustedDeviceSummary } from "@/data/types";
+import { type MfaStatus, type SecondFactorInput, type SessionSummary } from "@/data/types";
 import { MfaEnrollment } from "./mfa-enrollment";
 import { RecoveryCodesDialog } from "./recovery-codes-dialog";
-import { TrustedDevicesList } from "./trusted-devices-list";
+import { SessionsList } from "./sessions-list";
 import { api, ApiClientError } from "@/lib/api/client";
 import { authRedirectPath, sessionEndedPath } from "@/lib/api/auth-redirect";
 import { disableMfa, regenerateRecoveryCodes, signOutEverywhere } from "@/lib/api/contract/account-security";
@@ -18,7 +18,7 @@ import { useApiMutation } from "@/lib/api/use-api-mutation";
 interface ProfileSecuritySectionProps {
   status: MfaStatus;
   mfaRequired?: boolean;
-  devices: TrustedDeviceSummary[];
+  sessions: SessionSummary[];
   encryptionConfigured: boolean;
 }
 
@@ -28,7 +28,7 @@ const TEXT_STYLE: React.CSSProperties = { fontSize: "calc(13px * var(--font-scal
 
 export function ProfileSecuritySection({
   status,
-  devices,
+  sessions,
   encryptionConfigured,
   mfaRequired,
 }: ProfileSecuritySectionProps) {
@@ -132,12 +132,11 @@ export function ProfileSecuritySection({
         )}
       </Section>
 
-      <Section title="Your browsers">
+      <Section title="Browsers and apps">
         <p style={TEXT_STYLE}>
-          Browsers you&apos;ve signed in from. Failed sign-ins elsewhere never lock you out of these. Remove any you
-          don&apos;t recognize; removing one signs it out.
+          Everywhere you&apos;re signed in, browsers and apps together. Sign out any you don&apos;t recognize.
         </p>
-        <TrustedDevicesList devices={devices} />
+        <SessionsList sessions={sessions} />
       </Section>
 
       <Section title="Sessions">

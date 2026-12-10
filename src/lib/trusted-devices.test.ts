@@ -1,6 +1,5 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { PgDialect } from "drizzle-orm/pg-core";
 
 const { db, schema } = vi.hoisted(() => ({
   db: { select: vi.fn(), update: vi.fn(), insert: vi.fn(), delete: vi.fn() },
@@ -22,10 +21,8 @@ vi.mock("@/db/schema", () => schema);
 import {
   describeUserAgent,
   findTrustedDevice,
-  forgetTrustedDevice,
   hashDeviceToken,
   isMfaRemembered,
-  listTrustedDevices,
   readDeviceToken,
   rememberDevice,
   type TrustedDeviceRow,
@@ -229,74 +226,5 @@ describe("rememberDevice", () => {
       expect.objectContaining({ mfaRememberedUntil: new Date(NOW.getTime() + 30 * DAY_MS) })
     );
     expect(deleteWhere).toHaveBeenCalledOnce();
-  });
-});
-
-describe("listing and forgetting", () => {
-  it("lists current devices, newest first, marking this browser and live remember windows", async () => {
-    const orderBy = vi.fn().mockResolvedValue([
-      device({ mfaRememberedUntil: new Date(NOW.getTime() + DAY_MS) }),
-      device({
-        id: "device-2",
-        tokenHash: hashDeviceToken("token-2"),
-        label: "Safari on iPhone",
-        lastUsedAt: new Date("2026-10-01T08:00:00Z"),
-        mfaRememberedUntil: new Date(NOW.getTime() - DAY_MS),
-      }),
-    ]);
-    db.select.mockReturnValueOnce({
-      from: () => ({ innerJoin: () => ({ where: () => ({ orderBy }) }) }),
-    });
-
-    await expect(listTrustedDevices("user-1", "token-1", NOW)).resolves.toEqual([
-      {
-        id: "device-1",
-        label: "Chrome on macOS",
-        lastUsedAt: NOW.toISOString(),
-        mfaRememberedUntil: new Date(NOW.getTime() + DAY_MS).toISOString(),
-        isCurrent: true,
-      },
-      { id: "device-2", label: "Safari on iPhone", lastUsedAt: "2026-10-01T08:00:00.000Z", isCurrent: false },
-    ]);
-  });
-
-  it("marks nothing as this browser without a token", async () => {
-    db.select.mockReturnValueOnce({
-      from: () => ({ innerJoin: () => ({ where: () => ({ orderBy: vi.fn().mockResolvedValue([device()]) }) }) }),
-    });
-    const [summary] = await listTrustedDevices("user-1", undefined, NOW);
-    expect(summary.isCurrent).toBe(false);
-  });
-
-  it("forgets a device only for its owner and says whether it was this browser", async () => {
-    const returning = vi.fn().mockResolvedValue([{ tokenHash: hashDeviceToken("token-1") }]);
-    db.delete.mockReturnValue({ where: vi.fn(() => ({ returning })) });
-
-    await expect(forgetTrustedDevice("user-1", "device-1", "token-1")).resolves.toEqual({ wasCurrent: true });
-    expect(db.delete).toHaveBeenCalledWith(schema.trustedDevices);
-    await expect(forgetTrustedDevice("user-1", "device-1", "other-token")).resolves.toEqual({ wasCurrent: false });
-    await expect(forgetTrustedDevice("user-1", "device-1", undefined)).resolves.toEqual({ wasCurrent: false });
-  });
-
-  it("reports nothing current when no row matched", async () => {
-    db.delete.mockReturnValue({ where: vi.fn(() => ({ returning: vi.fn().mockResolvedValue([]) })) });
-    await expect(forgetTrustedDevice("user-1", "missing", "token-1")).resolves.toEqual({ wasCurrent: false });
-  });
-
-  it("uses the supplied executor and retains the device ownership restriction", async () => {
-    const returning = vi.fn().mockResolvedValue([{ tokenHash: hashDeviceToken("token-1") }]);
-    const where = vi.fn((condition) => {
-      const query = new PgDialect().sqlToQuery(condition);
-      expect(query.sql).toContain(" and ");
-      expect(query.params).toEqual(["td.id", "device-1", "td.user_id", "user-1"]);
-      return { returning };
-    });
-    const transaction = { delete: vi.fn(() => ({ where })) };
-    await expect(forgetTrustedDevice("user-1", "device-1", "token-1", transaction as never)).resolves.toEqual({
-      wasCurrent: true,
-    });
-    expect(transaction.delete).toHaveBeenCalledWith(schema.trustedDevices);
-    expect(where).toHaveBeenCalledOnce();
-    expect(db.delete).not.toHaveBeenCalled();
   });
 });

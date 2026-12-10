@@ -5,13 +5,22 @@ import {
   type MfaEnrollmentStart,
   type RecoveryCodesIssued,
   type SessionEnded,
+  type SessionSummary,
 } from "@/data/types";
 import { isWithinSignInPasswordLimit } from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 
-/** Signs the user out on every device, this one included. The response clears the session cookie. */
-const deviceParams = z.object({ id: z.uuid().toLowerCase() });
+const sessionParams = z.object({ id: z.uuid().toLowerCase() });
 
+/** Lists the caller's live sessions, browsers and apps together, most recently used first; one is `isCurrent`. */
+export const listSessions = defineEndpoint<SessionSummary[]>()({
+  method: "GET",
+  path: "/api/v1/me/sessions",
+  params: z.object({}),
+  body: z.strictObject({}),
+});
+
+/** Signs the user out on every device, this one included. The response clears the session cookie. */
 export const signOutEverywhere = defineEndpoint<SessionEnded>()({
   method: "DELETE",
   path: "/api/v1/me/sessions",
@@ -20,13 +29,13 @@ export const signOutEverywhere = defineEndpoint<SessionEnded>()({
 });
 
 /**
- * Removes one of the caller's trusted browsers. Removing the browser making the request ends this session (200); any
- * other id, foreign or unknown included, answers 204 without saying who owns it.
+ * Signs one of the caller's sessions out. Signing out the session making the request ends it (200); another session
+ * answers 204. An unknown id or another user's answers 404.
  */
-export const removeTrustedDevice = defineEndpoint<SessionEnded | null>()({
+export const removeSession = defineEndpoint<SessionEnded | null>()({
   method: "DELETE",
-  path: "/api/v1/me/devices/:id",
-  params: deviceParams,
+  path: "/api/v1/me/sessions/:id",
+  params: sessionParams,
   body: z.strictObject({}),
   noContentWhenNull: true,
 });

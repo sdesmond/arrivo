@@ -20,7 +20,7 @@ const KEPT_IDLE_MS = 30 * 24 * 60 * 60 * 1000;
 const KEPT_COOKIE_MAX_AGE_SECONDS = 400 * 24 * 60 * 60;
 const TOUCH_INTERVAL_MS = 60 * 60 * 1000;
 
-function hashSessionToken(token: string): string {
+export function hashSessionToken(token: string): string {
   return createHash("sha256").update(token).digest("hex");
 }
 

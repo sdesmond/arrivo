@@ -42,13 +42,7 @@ const MFA_OFF = { enabled: false, recoveryCodesRemaining: 0 };
 describe("ProfilePageClient", () => {
   it("shows the Account section by default, with the profile fields first", () => {
     render(
-      <ProfilePageClient
-        user={baseUser}
-        mfaStatus={MFA_OFF}
-        trustedDevices={[]}
-        encryptionConfigured
-        sharedOwnedTrips={[]}
-      />
+      <ProfilePageClient user={baseUser} mfaStatus={MFA_OFF} sessions={[]} encryptionConfigured sharedOwnedTrips={[]} />
     );
     expect(screen.getByLabelText("Profile sections")).toBeInTheDocument();
     expect(screen.getByDisplayValue("Test User")).toBeInTheDocument();
@@ -56,13 +50,7 @@ describe("ProfilePageClient", () => {
 
   it("renders one Account tab first and no Identity tab", () => {
     render(
-      <ProfilePageClient
-        user={baseUser}
-        mfaStatus={MFA_OFF}
-        trustedDevices={[]}
-        encryptionConfigured
-        sharedOwnedTrips={[]}
-      />
+      <ProfilePageClient user={baseUser} mfaStatus={MFA_OFF} sessions={[]} encryptionConfigured sharedOwnedTrips={[]} />
     );
     const nav = screen.getByRole("tablist", { name: "Profile sections" });
     expect(nav).toBeInTheDocument();
@@ -78,13 +66,7 @@ describe("ProfilePageClient", () => {
 
   it("Account tab is selected by default", () => {
     render(
-      <ProfilePageClient
-        user={baseUser}
-        mfaStatus={MFA_OFF}
-        trustedDevices={[]}
-        encryptionConfigured
-        sharedOwnedTrips={[]}
-      />
+      <ProfilePageClient user={baseUser} mfaStatus={MFA_OFF} sessions={[]} encryptionConfigured sharedOwnedTrips={[]} />
     );
     expect(screen.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
   });
@@ -92,13 +74,7 @@ describe("ProfilePageClient", () => {
   it("clicking Traveler tab shows all three sub-sections", async () => {
     const user = userEvent.setup();
     render(
-      <ProfilePageClient
-        user={baseUser}
-        mfaStatus={MFA_OFF}
-        trustedDevices={[]}
-        encryptionConfigured
-        sharedOwnedTrips={[]}
-      />
+      <ProfilePageClient user={baseUser} mfaStatus={MFA_OFF} sessions={[]} encryptionConfigured sharedOwnedTrips={[]} />
     );
     await user.click(screen.getByRole("tab", { name: "Traveler" }));
     expect(screen.getByText("Loyalty Numbers")).toBeInTheDocument();
@@ -109,13 +85,7 @@ describe("ProfilePageClient", () => {
   it("clicking Preferences tab shows preferences and hides Account", async () => {
     const user = userEvent.setup();
     render(
-      <ProfilePageClient
-        user={baseUser}
-        mfaStatus={MFA_OFF}
-        trustedDevices={[]}
-        encryptionConfigured
-        sharedOwnedTrips={[]}
-      />
+      <ProfilePageClient user={baseUser} mfaStatus={MFA_OFF} sessions={[]} encryptionConfigured sharedOwnedTrips={[]} />
     );
     await user.click(screen.getByRole("tab", { name: "Preferences" }));
     expect(screen.getByRole("button", { name: "Month/Day" })).toBeInTheDocument();
@@ -125,13 +95,7 @@ describe("ProfilePageClient", () => {
   it("clicking Appearance tab shows the theme selector", async () => {
     const user = userEvent.setup();
     render(
-      <ProfilePageClient
-        user={baseUser}
-        mfaStatus={MFA_OFF}
-        trustedDevices={[]}
-        encryptionConfigured
-        sharedOwnedTrips={[]}
-      />
+      <ProfilePageClient user={baseUser} mfaStatus={MFA_OFF} sessions={[]} encryptionConfigured sharedOwnedTrips={[]} />
     );
     await user.click(screen.getByRole("tab", { name: "Appearance" }));
     expect(screen.getByTestId("theme-select")).toBeInTheDocument();
@@ -140,13 +104,7 @@ describe("ProfilePageClient", () => {
   it("clicking Security tab shows two-factor status and the sign-out-everywhere control", async () => {
     const user = userEvent.setup();
     render(
-      <ProfilePageClient
-        user={baseUser}
-        mfaStatus={MFA_OFF}
-        trustedDevices={[]}
-        encryptionConfigured
-        sharedOwnedTrips={[]}
-      />
+      <ProfilePageClient user={baseUser} mfaStatus={MFA_OFF} sessions={[]} encryptionConfigured sharedOwnedTrips={[]} />
     );
     await user.click(screen.getByRole("tab", { name: "Security" }));
     expect(screen.getByText("Two-factor authentication is off.")).toBeInTheDocument();
@@ -159,7 +117,7 @@ describe("ProfilePageClient", () => {
       <ProfilePageClient
         user={baseUser}
         mfaStatus={MFA_OFF}
-        trustedDevices={[]}
+        sessions={[]}
         encryptionConfigured
         sharedOwnedTrips={[]}
         passwordPolicy={{ ...DEFAULT_PASSWORD_POLICY, minNumbers: 1 }}
@@ -174,13 +132,7 @@ describe("ProfilePageClient", () => {
   it("says the password rules are unavailable in the dialog when the page could not load them", async () => {
     const user = userEvent.setup();
     render(
-      <ProfilePageClient
-        user={baseUser}
-        mfaStatus={MFA_OFF}
-        trustedDevices={[]}
-        encryptionConfigured
-        sharedOwnedTrips={[]}
-      />
+      <ProfilePageClient user={baseUser} mfaStatus={MFA_OFF} sessions={[]} encryptionConfigured sharedOwnedTrips={[]} />
     );
     await user.click(screen.getByRole("button", { name: "Change password" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Password rules are unavailable");
@@ -192,7 +144,7 @@ describe("ProfilePageClient", () => {
       <ProfilePageClient
         user={baseUser}
         mfaStatus={MFA_OFF}
-        trustedDevices={[]}
+        sessions={[]}
         encryptionConfigured
         sharedOwnedTrips={[]}
         passwordPolicy={DEFAULT_PASSWORD_POLICY}
@@ -208,7 +160,7 @@ describe("ProfilePageClient", () => {
       <ProfilePageClient
         user={baseUser}
         mfaStatus={MFA_OFF}
-        trustedDevices={[]}
+        sessions={[]}
         encryptionConfigured
         sharedOwnedTrips={[]}
         passwordPolicy={DEFAULT_PASSWORD_POLICY}
@@ -224,7 +176,7 @@ describe("ProfilePageClient", () => {
       <ProfilePageClient
         user={baseUser}
         mfaStatus={MFA_OFF}
-        trustedDevices={[]}
+        sessions={[]}
         encryptionConfigured
         sharedOwnedTrips={[]}
         passwordPolicy={DEFAULT_PASSWORD_POLICY}
@@ -253,7 +205,7 @@ describe("ProfilePageClient", () => {
       <ProfilePageClient
         user={baseUser}
         mfaStatus={MFA_OFF}
-        trustedDevices={[]}
+        sessions={[]}
         encryptionConfigured
         sharedOwnedTrips={[
           {
@@ -278,7 +230,7 @@ it("passes effective MFA requirement through to Security", async () => {
     <ProfilePageClient
       user={baseUser}
       mfaStatus={{ enabled: true, recoveryCodesRemaining: 10 }}
-      trustedDevices={[]}
+      sessions={[]}
       encryptionConfigured
       sharedOwnedTrips={[]}
       mfaRequired

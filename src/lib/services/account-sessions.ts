@@ -1,9 +1,9 @@
 import "server-only";
-import { cookies } from "next/headers";
-import { SignInNotice, type Actor, type SessionEnded } from "@/data/types";
+import { SignInNotice, type Actor, type SessionEnded, type SessionSummary } from "@/data/types";
+import { ApiError } from "@/lib/api/errors";
 import { endApiSession } from "@/lib/api/session";
 import { bumpSessionVersion, lockCurrentSecurityVersion } from "@/lib/session-version";
-import { DEVICE_COOKIE, forgetTrustedDevice } from "@/lib/trusted-devices";
+import { currentSessionTokenHash, deleteUserSession, listUserSessions } from "@/lib/user-sessions";
 import { guarded, revokedSession } from "@/lib/services/account-security-internal";
 
 /**
@@ -20,18 +20,24 @@ export async function signOutEverywhere(actor: Actor): Promise<SessionEnded> {
   return endApiSession(`/sign-in?notice=${SignInNotice.SignedOutEverywhere}`);
 }
 
+/** The caller's live sessions, browsers and apps together, most recently used first, with the current one marked. */
+export async function listSessions(actor: Actor): Promise<SessionSummary[]> {
+  return listUserSessions(actor.userId, await currentSessionTokenHash());
+}
+
 /**
- * Removes the caller's own trusted browser under the version lock; a missing or foreign id deletes nothing. Removing
- * the browser making the request ends this session too, and answers with where to go; any other id answers `null`.
+ * Signs one of the caller's own sessions out under the version lock. An unknown id and another user's answer the same
+ * 404 and delete nothing. Signing out the session making the request also ends it and answers where to go; any other
+ * id answers `null`. The `arrivo_device` cookie stays: the browser remains trusted for throttling and two-factor.
  */
-export async function removeTrustedDevice(actor: Actor, deviceId: string): Promise<SessionEnded | null> {
-  const cookieJar = await cookies();
+export async function removeSession(actor: Actor, sessionId: string): Promise<SessionEnded | null> {
+  const currentHash = await currentSessionTokenHash();
   const outcome = await guarded(async (transaction) => {
-    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) return null;
-    return forgetTrustedDevice(actor.userId, deviceId, cookieJar.get(DEVICE_COOKIE)?.value, transaction);
+    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) return "revoked";
+    return deleteUserSession(actor.userId, sessionId, currentHash, transaction);
   });
-  if (!outcome) throw revokedSession();
+  if (outcome === "revoked") throw revokedSession();
+  if (!outcome) throw new ApiError({ status: 404, code: "not_found", message: "Session not found." });
   if (!outcome.wasCurrent) return null;
-  cookieJar.delete(DEVICE_COOKIE);
   return endApiSession("/sign-in");
 }

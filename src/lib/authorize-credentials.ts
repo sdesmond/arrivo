@@ -52,7 +52,7 @@ export interface AuthorizedUser {
   id: string;
   name: string | null;
   sessionVersion: number;
-  // Recorded in the session token: removing this browser under Profile → Security signs it out.
+  // Recorded in the session token: its sessions are listed under Profile → Security, where each can be signed out.
   deviceId: string;
   // "Keep me signed in"; unticked sessions end 12 hours after sign-in (src/lib/session-policy.ts).
   keepSignedIn: boolean;
@@ -92,7 +92,7 @@ type UserRow = {
 };
 
 // Every successful sign-in remembers the browser (OWASP device cookies): it then gets its own failure budget, and it
-// shows under Profile → Security as one of "Your browsers". `rememberMfa` is the code step's 30-day opt-in.
+// is only remembered for throttling and two-factor. `rememberMfa` is the code step's 30-day opt-in.
 async function completeSignIn(
   user: UserRow,
   request: SignInRequest,

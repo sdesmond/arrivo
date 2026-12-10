@@ -57,7 +57,7 @@ const OFF = { enabled: false, recoveryCodesRemaining: 0 };
 
 async function openDialog(name: string) {
   const user = userEvent.setup();
-  render(<ProfileSecuritySection status={ON} devices={[]} encryptionConfigured />);
+  render(<ProfileSecuritySection status={ON} sessions={[]} encryptionConfigured />);
   await user.click(screen.getByRole("button", { name }));
   return user;
 }
@@ -72,26 +72,30 @@ describe("ProfileSecuritySection", () => {
   beforeEach(() => vi.clearAllMocks());
 
   it("describes the off state in text and offers setup", () => {
-    render(<ProfileSecuritySection status={OFF} devices={[]} encryptionConfigured />);
+    render(<ProfileSecuritySection status={OFF} sessions={[]} encryptionConfigured />);
     expect(screen.getByText("Two-factor authentication is off.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Finish enrollment" })).toBeInTheDocument();
   });
 
   it("describes the on state with its date and remaining codes", () => {
-    render(<ProfileSecuritySection status={ON} devices={[]} encryptionConfigured />);
+    render(<ProfileSecuritySection status={ON} sessions={[]} encryptionConfigured />);
     expect(screen.getByText(/is on \(since Oct 1, 2026\)\. 1 recovery code left\./)).toBeInTheDocument();
   });
 
   it("pluralizes remaining codes and tolerates a missing date", () => {
     render(
-      <ProfileSecuritySection status={{ enabled: true, recoveryCodesRemaining: 4 }} devices={[]} encryptionConfigured />
+      <ProfileSecuritySection
+        status={{ enabled: true, recoveryCodesRemaining: 4 }}
+        sessions={[]}
+        encryptionConfigured
+      />
     );
     expect(screen.getByText(/is on\. 4 recovery codes left\./)).toBeInTheDocument();
   });
 
   it("shows codes after enrollment, then signs in again once saved", async () => {
     const user = userEvent.setup();
-    render(<ProfileSecuritySection status={OFF} devices={[]} encryptionConfigured />);
+    render(<ProfileSecuritySection status={OFF} sessions={[]} encryptionConfigured />);
     await user.click(screen.getByRole("button", { name: "Finish enrollment" }));
     expect(screen.getByText("Codes: aaaaa-bbbbb")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "I saved these" }));
@@ -213,28 +217,43 @@ describe("ProfileSecuritySection", () => {
   });
 
   it("explains that two-factor needs the server's encryption key instead of offering setup", () => {
-    render(<ProfileSecuritySection status={OFF} devices={[]} encryptionConfigured={false} />);
+    render(<ProfileSecuritySection status={OFF} sessions={[]} encryptionConfigured={false} />);
     expect(screen.getByText(/needs DATA_ENCRYPTION_KEY set on the server/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Finish enrollment" })).not.toBeInTheDocument();
   });
 
-  it("lists your browsers", () => {
+  it("lists browsers and apps together", () => {
     render(
       <ProfileSecuritySection
         status={OFF}
-        devices={[
-          { id: "device-1", label: "Firefox on Linux", lastUsedAt: "2026-10-21T12:00:00.000Z", isCurrent: true },
+        sessions={[
+          {
+            id: "session-1",
+            label: "Firefox on Linux",
+            client: "web",
+            lastUsedAt: "2026-10-21T12:00:00.000Z",
+            isCurrent: true,
+          },
+          {
+            id: "session-2",
+            label: "Arrivo iOS",
+            client: "app",
+            lastUsedAt: "2026-10-20T12:00:00.000Z",
+            isCurrent: false,
+          },
         ]}
         encryptionConfigured
       />
     );
-    expect(screen.getByRole("list", { name: "Your browsers" })).toHaveTextContent("Firefox on Linux");
+    const list = screen.getByRole("list", { name: "Your sessions" });
+    expect(list).toHaveTextContent("Firefox on Linux");
+    expect(list).toHaveTextContent("Arrivo iOS");
   });
 
   it("signs out all devices", async () => {
     api.mockResolvedValue({ signedOut: true, redirectTo: "/sign-in?notice=signed-out-everywhere" });
     const user = userEvent.setup();
-    render(<ProfileSecuritySection status={OFF} devices={[]} encryptionConfigured />);
+    render(<ProfileSecuritySection status={OFF} sessions={[]} encryptionConfigured />);
     await user.click(screen.getByRole("button", { name: "Sign out all devices" }));
     expect(api).toHaveBeenCalledExactlyOnceWith(signOutEverywhere, { params: {}, body: {} });
     expect(router.push).toHaveBeenCalledWith("/sign-in?notice=signed-out-everywhere");
@@ -246,7 +265,7 @@ it("explains required MFA and prevents disabling", () => {
   render(
     <ProfileSecuritySection
       status={{ enabled: true, recoveryCodesRemaining: 10 }}
-      devices={[]}
+      sessions={[]}
       encryptionConfigured
       mfaRequired
     />
