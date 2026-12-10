@@ -1412,8 +1412,7 @@ export interface PullTemplatesResult {
 
 // ── Account security ─────────────────────────────────────────────────────────
 
-// `code` values on the CredentialsSignin errors thrown from authorize(). They appear in Auth.js error URLs,
-// so they must never carry anything secret.
+// Codes for the typed errors thrown during credential verification.
 export const AuthErrorCode = {
   Locked: "locked",
   MfaRequired: "mfa_required",

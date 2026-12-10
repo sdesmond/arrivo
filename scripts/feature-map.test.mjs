@@ -172,24 +172,14 @@ describe("feature-map consistency", async () => {
   const importsHelper = (stepPath, helper) =>
     new RegExp(`from "\\.\\./${helper}"`).test(readFileSync(join(ROOT, stepPath), "utf8"));
 
-  it.each(["api-response", "server-action"])(
-    "lists tests/e2e/%s.ts on every entry whose step files import it",
-    (name) => {
-      const helper = `tests/e2e/${name}.ts`;
-      const unlisted = FEATURE_MAP.filter(
-        (feature) =>
-          feature.sourceGlobs.some((glob) => glob.startsWith("tests/e2e/steps/") && importsHelper(glob, name)) &&
-          !matchesAnyGlob(helper, feature.sourceGlobs)
-      ).map((feature) => feature.tag);
-      expect(unlisted, `Add ${helper} to these entries in tests/e2e/feature-map.mjs: ${unlisted.join(", ")}`).toEqual(
-        []
-      );
-    }
-  );
-
-  it("runs only the features that list the server-action wait helper, not the full suite", () => {
-    const scope = mapChangedFilesToTags(["tests/e2e/server-action.ts"], { FEATURE_MAP, SHARED_GLOBS, IGNORE_GLOBS });
-    expect(scope.mode).toBe("tags");
+  it.each(["api-response"])("lists tests/e2e/%s.ts on every entry whose step files import it", (name) => {
+    const helper = `tests/e2e/${name}.ts`;
+    const unlisted = FEATURE_MAP.filter(
+      (feature) =>
+        feature.sourceGlobs.some((glob) => glob.startsWith("tests/e2e/steps/") && importsHelper(glob, name)) &&
+        !matchesAnyGlob(helper, feature.sourceGlobs)
+    ).map((feature) => feature.tag);
+    expect(unlisted, `Add ${helper} to these entries in tests/e2e/feature-map.mjs: ${unlisted.join(", ")}`).toEqual([]);
   });
 
   it("runs the SQLSTATE walk wherever the modules that call it are reached", () => {
@@ -261,7 +251,6 @@ describe("feature-map consistency", async () => {
   // The app talks to the server through `/api/v1`. Every v1 route needs a feature of its own (shared or ignored is not
   // enough), and the routes outside v1 are a closed list.
   const NON_V1_ROUTES = [
-    "src/app/api/auth/[...nextauth]/route.ts",
     "src/app/api/health/route.ts",
     "src/app/api/storage/[...path]/route.ts",
     "src/app/api/trips/[tripId]/events/route.ts",

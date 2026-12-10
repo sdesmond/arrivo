@@ -94,7 +94,6 @@ const CREDENTIALS = [
   ...SIGN_IN,
   "src/lib/authorize-credentials.ts",
   "src/lib/auth-throttle.ts",
-  "src/lib/auth-logger.ts",
   "src/lib/mfa.ts",
   "src/lib/mfa-store.ts",
   "src/lib/trusted-devices.ts",
@@ -717,7 +716,6 @@ export const FEATURE_MAP = [
   entry("app-activity", [
     ...SIGN_OUT,
     "src/components/arrivo/mfa-code-form.tsx",
-    "tests/e2e/server-action.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
     "src/lib/sql-state.ts",
@@ -1873,7 +1871,6 @@ export const SHARED_GLOBS = [
   "src/lib/trip-tints.ts",
   "src/proxy.ts",
   "src/instrumentation.ts",
-  "src/auth*",
   // App shell + API + cross-cutting orchestration
   "src/app/layout.tsx",
   "src/app/page.tsx",
@@ -1881,7 +1878,6 @@ export const SHARED_GLOBS = [
   "src/app/(app)/layout.tsx",
   "src/app/(auth)/layout.tsx",
   // Other API routes are mapped to the features that call them.
-  "src/app/api/auth/**",
   "src/app/(app)/trips/page-client.tsx",
   "src/app/(app)/trips/[tripId]/page-client.tsx",
   "src/app/(app)/trips/[tripId]/page.tsx",

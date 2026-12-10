@@ -1,25 +1,16 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-// Auth.js's wrapper only attaches req.auth; the proxy's own routing is what's under test. next/server is mocked
-// globally (vitest.setup.mts), so requests are the plain shape the proxy reads.
-vi.mock("next-auth", () => ({ default: () => ({ auth: (handler: unknown) => handler }) }));
-
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
 import proxy, { config } from "./proxy";
 
-interface ProxyRequest {
-  url: string;
-  headers: Headers;
-  nextUrl: URL;
-  auth: unknown;
-}
-type ProxyHandler = (req: ProxyRequest) => Response | undefined;
+vi.unmock("next/server");
 
-// The standalone server puts its own listen address in req.url; the browser's address is in Host.
-function request(path: string, auth: unknown = null, headers: Record<string, string> = {}) {
-  const url = `http://localhost:4850${path}`;
-  const req = { url, headers: new Headers({ host: "192.168.1.50:4850", ...headers }), nextUrl: new URL(url), auth };
-  return (proxy as unknown as ProxyHandler)(req);
+function request(path: string, headers: Record<string, string> = {}) {
+  return proxy(
+    new NextRequest(`http://localhost:4850${path}`, {
+      headers: { host: "arrivo.test:4850", ...headers },
+    })
+  );
 }
 
 describe("proxy", () => {
@@ -27,24 +18,33 @@ describe("proxy", () => {
     vi.stubEnv("NEXTAUTH_URL", "");
     vi.stubEnv("AUTH_URL", "");
   });
+  afterEach(() => vi.unstubAllEnvs());
 
-  it("sends a signed-out visitor to sign-in on the address their browser used", () => {
-    expect(request("/trips")?.headers.get("location")).toBe("http://192.168.1.50:4850/sign-in");
+  it.each([
+    "",
+    "arrivo_session=",
+    "authjs.session-token=legacy",
+    "__Secure-authjs.session-token.0=legacy",
+    "arrivo_account_setup=token",
+  ])("redirects a protected page without an Arrivo session (%j)", (cookie) => {
+    expect(request("/trips", { cookie }).headers.get("location")).toBe("http://arrivo.test:4850/sign-in");
   });
 
-  it.each(["/trips", "/api/storage/x.jpg", "/api/users/me/events", "/account-settings"])(
-    "keeps %s closed to a visitor holding only the account-setup cookie",
-    (path) => {
-      const url = `http://localhost:4850${path}`;
-      const req = {
-        url,
-        headers: new Headers({ host: "192.168.1.50:4850", cookie: "arrivo_account_setup=token" }),
-        nextUrl: new URL(url),
-        auth: null,
-      };
-      expect((proxy as unknown as ProxyHandler)(req)?.headers.get("location")).toBe("http://192.168.1.50:4850/sign-in");
-    }
-  );
+  it("lets an Arrivo session reach the page for validation", () => {
+    expect(request("/trips", { cookie: "arrivo_session=token" }).headers.get("location")).toBeNull();
+  });
+
+  it("prefers the configured browser origin", () => {
+    vi.stubEnv("AUTH_URL", "https://configured.example");
+    expect(request("/trips", { "x-forwarded-host": "other.example" }).headers.get("location")).toBe(
+      "https://configured.example/sign-in"
+    );
+  });
+
+  it("uses the forwarded browser origin without a configured origin", () => {
+    const response = request("/trips", { "x-forwarded-host": "arrivo.example", "x-forwarded-proto": "https" });
+    expect(response.headers.get("location")).toBe("https://arrivo.example/sign-in");
+  });
 
   it.each([
     "/account-setup",
@@ -53,59 +53,35 @@ describe("proxy", () => {
     "/account-reset/open",
     "/account-recovery",
     "/account-recovery/open",
-  ])("leaves %s public and marks it uncacheable with no referrer", (path) => {
-    const response = request(path) as Response;
+  ])("keeps %s public with link privacy headers", (path) => {
+    const response = request(path);
+    expect(response.headers.get("location")).toBeNull();
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("referrer-policy")).toBe("no-referrer");
-  });
-
-  it.each([
-    "/account-setup-admin",
-    "/account-setupx",
-    "/account-resetx",
-    "/account-recoveryx",
-    "/setup-link",
-    "/sign-in-old",
-    "/sign-upgrade",
-  ])("does not treat %s as public just because it starts with a public path", (path) => {
-    expect(request(path)?.headers.get("location")).toBe("http://192.168.1.50:4850/sign-in");
-  });
-
-  it.each(["/account-setup/", "/sign-in/", "/api/auth/callback/credentials"])("leaves nested %s public", (path) => {
-    expect(request(path)?.headers.get("location") ?? null).toBeNull();
-  });
-
-  it.each([
-    ["lets a database session cookie through for the page to judge", "token", true],
-    ["treats an expired, empty database cookie as signed out", "", false],
-  ])("%s", (_label, value, allowed) => {
-    const url = "http://localhost:4850/trips";
-    const req = {
-      url,
-      headers: new Headers({ host: "192.168.1.50:4850" }),
-      nextUrl: new URL(url),
-      auth: null,
-      cookies: { get: (name: string) => (name === "arrivo_session" ? { name, value } : undefined) },
-    };
-    expect((proxy as unknown as ProxyHandler)(req) === undefined).toBe(allowed);
-  });
-
-  it("lets a signed-in visitor through", () => {
-    expect(request("/trips", { user: { id: "user-1" } })).toBeUndefined();
   });
 
   it.each([
     "/sign-in",
     "/setup",
     "/sign-up",
-    "/api/auth/session",
     "/api/health",
-    "/_next/data/x.json",
+    "/api/v1",
+    "/api/v1/trips/id",
+    "/_next/webpack-hmr",
     "/favicon.svg",
     "/icon.svg",
-  ])("leaves %s public", (path) => {
-    expect(request(path)).toBeUndefined();
-  });
+  ])("leaves %s public", (path) => expect(request(path).headers.get("location")).toBeNull());
+
+  it.each([
+    "/api/v10/items",
+    "/api/storage/x.jpg",
+    "/api/users/me/events",
+    "/setup-link",
+    "/account-recoveryx",
+    "/sign-in-old",
+  ])("keeps %s protected", (path) =>
+    expect(request(path, { authorization: "Bearer app-token" }).headers.get("location")).toContain("/sign-in")
+  );
 
   it("skips static assets entirely", () => {
     const matcher = new RegExp(`^${config.matcher[0]}$`);
@@ -113,32 +89,5 @@ describe("proxy", () => {
     expect(matcher.test("/_next/static/chunk.js")).toBe(false);
     expect(matcher.test("/_next/image")).toBe(false);
     expect(matcher.test("/favicon.ico")).toBe(false);
-  });
-});
-
-it("leaves only versioned API boundary public for JSON authentication", () => {
-  expect(request("/api/v1/checklist-items/item")).toBeUndefined();
-  expect(request("/api/v1")).toBeUndefined();
-  expect(request("/api/v10/items")?.headers.get("location")).toContain("/sign-in");
-});
-
-describe("app requests", () => {
-  // Auth.js's own wrapper is the identity here, so a bypass shows as a response where the wrapper would give none.
-  it.each([
-    ["a bearer token", { authorization: "Bearer app-token" }],
-    ["the app client header", { "x-arrivo-client": "app" }],
-  ])("skips Auth.js for %s under /api/v1", (_label, headers) => {
-    expect(request("/api/v1/auth/session", null, headers)).toBeInstanceOf(Response);
-    expect(request("/api/v1/trips/id", null, headers)).toBeInstanceOf(Response);
-  });
-
-  it.each([
-    ["/api/v10/items", { authorization: "Bearer app-token" }],
-    ["/trips", { authorization: "Bearer app-token" }],
-    ["/api/v1/trips/id", { "x-arrivo-client": "web" }],
-    ["/api/v1/trips/id", { authorization: "Basic abc" }],
-  ])("leaves %s with %j to Auth.js", (path, headers) => {
-    const response = request(path, null, headers);
-    expect(response === undefined || response.headers.get("location") !== null).toBe(true);
   });
 });

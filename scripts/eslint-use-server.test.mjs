@@ -27,6 +27,10 @@ describe('the "use server" lint rule', { timeout: 60_000 }, () => {
     ["a file-level directive in a .cjs file", "src/lib/save.cjs", FILE_LEVEL],
     ["the former recovery action", "src/app/account-recovery/actions.ts", FILE_LEVEL],
     ["the former reset action", "src/app/account-reset/actions.ts", FILE_LEVEL],
+    ["the former sign-in action", "src/app/sign-in/actions.ts", FILE_LEVEL],
+    ["the former sign-up action", "src/app/sign-up/actions.ts", FILE_LEVEL],
+    ["the former setup action", "src/app/setup/actions.ts", FILE_LEVEL],
+    ["the former account setup action", "src/app/account-setup/actions.ts", FILE_LEVEL],
     ["an inline directive", "src/app/(app)/trips/page.tsx", INLINE],
   ])("rejects %s", async (_label, filePath, source) => {
     const errors = await directiveErrors(source, filePath);

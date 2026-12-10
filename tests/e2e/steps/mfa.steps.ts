@@ -109,7 +109,6 @@ When("I sign in with my password", async ({ page, scenario }) => {
 Then("the code step left a database session and no ticket", async ({ page }) => {
   const names = (await page.context().cookies()).map((cookie) => cookie.name);
   expect(names).toContain(DATABASE_SESSION_COOKIE);
-  expect(names.some((name) => name.includes("session-token"))).toBe(false);
   expect(names).not.toContain(TICKET_COOKIE);
   expect(await storedSession(page)).toBeDefined();
 });

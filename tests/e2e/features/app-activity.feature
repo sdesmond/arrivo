@@ -50,10 +50,10 @@ Feature: App activity
     When I open the app Activity page
     Then the Activity table lists a Failed sign-in row for that unknown username
 
-  Scenario: A rejected direct credentials callback is recorded without an actor
+  Scenario: A rejected password API request is recorded without an actor
     Given the current account is an app admin
     And I am on the sign-in page
-    When wrong credentials for my account are posted directly to the sign-in callback
+    When wrong credentials for my account are posted to the password sign-in API
     Then 1 failed sign-in is recorded against my account
     When I sign in with my password
     Then I should be redirected to the trips page
@@ -63,7 +63,7 @@ Feature: App activity
   Scenario: A forged second-factor ticket is recorded with an unavailable identity
     Given the current account is an app admin
     And I am on the sign-in page
-    When a forged second-factor ticket is posted directly to the sign-in callback
+    When a forged second-factor ticket is used with the MFA sign-in API
     Then 1 failed sign-in is recorded with no identity
     When I sign in with my password
     Then I should be redirected to the trips page
@@ -126,14 +126,14 @@ Feature: App activity
   Scenario: Created trip activity shows identity and ID without its name
     Given I am signed in as an app "admin"
     When I create a private trip for Activity
-    And I open the app Activity page
+    And I open Activity filtered to my trip changes
     Then Activity lists one "Created trip" row for that trip without its name
 
   Scenario: Itinerary edits share one private Activity summary
     Given I am signed in as an app "admin"
     And a private itinerary exists for Activity
     When I add two private itinerary notes for Activity
-    And I open the app Activity page
+    And I open Activity filtered to my trip changes
     Then Activity lists one "Updated trip" row for that trip without its name
 
   Scenario: Budget and reservation edits share one private Activity summary
@@ -141,7 +141,7 @@ Feature: App activity
     And a private itinerary exists for Activity
     When I add a private expense for Activity
     And I add a private reservation for Activity
-    And I open the app Activity page
+    And I open Activity filtered to my trip changes
     Then Activity lists one "Updated trip" row for that trip without its name
     And Activity shows no expense amount or reservation provider
 

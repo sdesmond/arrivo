@@ -13,9 +13,7 @@ const firstValue = (header: string | null) => header?.split(",")[0].trim() || un
 
 // Absolute URL for `path` on the address the browser used. The standalone server puts its own listen
 // address in req.url (e.g. 0.0.0.0:4850), so a redirect built from it sends LAN and proxied users to
-// the wrong host. An explicit NEXTAUTH_URL / AUTH_URL wins: only Auth.js's own wrapper rewrites req.url
-// to it, so plain route handlers must read it from the environment. Otherwise trust the Host and
-// X-Forwarded-* headers, as AUTH_TRUST_HOST already does for Auth.js.
+// the wrong host. An explicit NEXTAUTH_URL or AUTH_URL wins, followed by forwarded headers and Host.
 export function browserUrl(path: string, request: RequestLike, env: OriginEnv = process.env): URL {
   const configured = trustedLinkOrigin(env);
   if (configured) return new URL(path, configured);
@@ -44,7 +42,7 @@ export function trustedLinkOrigin(env: OriginEnv = process.env): string | undefi
   return undefined;
 }
 
-// Mirrors Auth.js: cookies are Secure only when the browser reached us over HTTPS, so plain-HTTP LAN installs work.
+// HTTPS requests get Secure cookies. Plain-HTTP LAN installs use regular cookies.
 export function isHttpsRequest(headers: Headers, env: OriginEnv = process.env): boolean {
   const forwardedProto = firstValue(headers.get("x-forwarded-proto"));
   if (forwardedProto) return forwardedProto === "https";

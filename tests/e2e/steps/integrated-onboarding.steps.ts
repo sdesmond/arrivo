@@ -106,9 +106,7 @@ When("the recipient completes setup and signs in again", async ({ scenario }) =>
   await recipient.getByRole("button", { name: "Save and continue" }).click();
   await completion;
   await recipient.waitForURL("**/trips");
-  // Completion signs in on a database session, not an Auth.js one.
   expect((await storedSession(recipient))?.userId === scenario.getValue<string>("onboardingAccountId")).toBe(true);
-  expect((await recipient.context().cookies()).some((cookie) => cookie.name.includes("session-token"))).toBe(false);
   await recipient.context().clearCookies();
   await recipient.goto("/sign-in");
   await recipient.getByLabel("Username", { exact: true }).fill(usernameOf(scenario));

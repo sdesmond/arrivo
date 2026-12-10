@@ -10,19 +10,10 @@ const mocks = vi.hoisted(() => ({
   identityRows: vi.fn(),
   recordActivity: vi.fn(),
 }));
-vi.mock("@/lib/authorize-credentials", async () => {
-  class LockedOutError extends Error {
-    constructor(readonly retryAfterSeconds: number) {
-      super();
-    }
-  }
-  class MfaRequiredError extends Error {
-    constructor(readonly ticket: string) {
-      super();
-    }
-  }
-  return { authorizeCredentials: mocks.authorizeCredentials, LockedOutError, MfaRequiredError };
-});
+vi.mock("@/lib/authorize-credentials", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/authorize-credentials")>()),
+  authorizeCredentials: mocks.authorizeCredentials,
+}));
 vi.mock("@/lib/db-session", () => ({
   startSession: mocks.startSession,
   startAppSession: mocks.startAppSession,

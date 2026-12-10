@@ -3,7 +3,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ user: vi.fn(), isAdmin: vi.fn(), read: vi.fn(), database: {} }));
 vi.mock("@/db", () => ({ db: mocks.database }));
-vi.mock("@/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/activity-queries", async (original) => ({
   ...(await original<typeof import("@/lib/activity-queries")>()),
   readActivityPage: mocks.read,

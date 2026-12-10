@@ -24,6 +24,7 @@ import {
 } from "../activity-seed";
 import { After, Given, When, Then } from "../fixtures";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
+import { headers } from "../api-support";
 import { waitForApiResponse } from "../api-response";
 import { UNKNOWN_USERNAME_KEY, WRONG_PASSWORD } from "../sign-in-attempts";
 import { reloadPage } from "../page-reload";
@@ -121,15 +122,6 @@ async function activityRows(condition: SQL | undefined): Promise<ActivityRow[]> 
   return withE2EDb((database) => database.select().from(activityEvents).where(condition));
 }
 
-async function postToCredentialsCallback(page: Page, fields: Record<string, string>) {
-  const csrf = (await (await page.request.get("/api/auth/csrf")).json()) as { csrfToken: string };
-  const response = await page.request.post("/api/auth/callback/credentials", {
-    form: { csrfToken: csrf.csrfToken, json: "true", ...fields },
-    maxRedirects: 0,
-  });
-  expect(response.status()).toBeLessThan(500);
-}
-
 async function expectActivityRow(page: Page, texts: string[]) {
   const table = page.getByRole("table", { name: "Recent app activity" });
   // Rows are written after the response, so one can land just after the first load.
@@ -149,14 +141,34 @@ Given("I remember my current username", async ({ scenario }) => {
   scenario.setValue<RememberedIdentity>(ORIGINAL_IDENTITY_KEY, { id: user.id, username: user.username });
 });
 
-When("wrong credentials for my account are posted directly to the sign-in callback", async ({ page, scenario }) => {
+When("wrong credentials for my account are posted to the password sign-in API", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
-  await postToCredentialsCallback(page, { username: user.username, password: WRONG_PASSWORD });
+  const response = await page.request.post("/api/v1/auth/session", {
+    data: { client: "web", username: user.username, password: WRONG_PASSWORD },
+    headers: headers(page),
+  });
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("invalid_credentials");
 });
 
-When("a forged second-factor ticket is posted directly to the sign-in callback", async ({ page, scenario }) => {
+When("a forged second-factor ticket is used with the MFA sign-in API", async ({ page, scenario }) => {
   scenario.setValue(FAILURE_WINDOW_KEY, new Date());
-  await postToCredentialsCallback(page, { mfaTicket: "forged.ticket", code: "123456" });
+  const path = "/api/v1/auth/session/mfa";
+  await page.context().addCookies([
+    {
+      name: "arrivo_mfa",
+      value: "forged.ticket",
+      domain: new URL(page.url()).hostname,
+      path,
+      httpOnly: true,
+    },
+  ]);
+  const response = await page.request.post(path, {
+    data: { client: "web", code: "123456" },
+    headers: headers(page),
+  });
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("invalid_code");
   scenario.setValue(FAILURE_WINDOW_END_KEY, new Date());
 });
 
@@ -418,6 +430,11 @@ When("I add two private itinerary notes for Activity", async ({ page, scenario }
   }
 });
 
+When("I open Activity filtered to my trip changes", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  await page.goto(`/admin/activity?${new URLSearchParams({ actor: user.id })}`);
+});
+
 Then("Activity lists one {string} row for that trip without its name", async ({ page, scenario }, action: string) => {
   const trip = scenario.currentTrip!;
   const user = await scenario.ensureCurrentUser();
@@ -630,6 +647,7 @@ Then(
       expect(JSON.stringify(event)).not.toContain(invitee.id);
       expect(JSON.stringify(event)).not.toContain(invitee.username);
     }
+    await page.goto(`/admin/activity?${new URLSearchParams({ actor: actor.id })}`);
     await expectActivityRow(page, [action, actor.username, trip.id]);
     const table = page.getByRole("table", { name: "Recent app activity" });
     const row = table.getByRole("row").filter({ hasText: action }).filter({ hasText: trip.id });

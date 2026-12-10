@@ -2,14 +2,13 @@ import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { cookies, headers } from "next/headers";
-import { auth, signOut } from "@/auth";
 import { db } from "@/db";
 import { trustedDevices, userSessions, users } from "@/db/schema";
 import { SessionClient, type SessionUser } from "@/data/types";
 import type { AuthorizedUser } from "./authorize-credentials";
 import { readMfaPolicy } from "./mfa-policy";
 import { isHttpsRequest } from "./request-origin";
-import { AUTH_JS_SESSION_COOKIE, readBearerToken, SESSION_COOKIE, SHORT_SESSION_MS } from "./session-policy";
+import { readBearerToken, SESSION_COOKIE, SHORT_SESSION_MS } from "./session-policy";
 import { describeUserAgent } from "./trusted-devices";
 
 // Database sessions: a random token in an httpOnly cookie, of which only the SHA-256 is stored. The row's expiry is
@@ -26,13 +25,6 @@ export function hashSessionToken(token: string): string {
 
 function cookieOptions(secure: boolean, maxAge: number) {
   return { httpOnly: true, sameSite: "lax" as const, path: "/", secure, maxAge };
-}
-
-function expireAuthJsCookies(cookieJar: Awaited<ReturnType<typeof cookies>>): void {
-  for (const { name } of cookieJar.getAll()) {
-    // A browser ignores a __Secure- Set-Cookie that lacks the Secure attribute.
-    if (AUTH_JS_SESSION_COOKIE.test(name)) cookieJar.set(name, "", cookieOptions(name.startsWith("__Secure-"), 0));
-  }
 }
 
 function deleteByToken(token: string) {
@@ -62,7 +54,7 @@ async function insertSession(
   return { token, maxAgeSeconds: user.keepSignedIn ? KEPT_COOKIE_MAX_AGE_SECONDS : SHORT_SESSION_MS / 1000 };
 }
 
-/** Signs this browser in: stores a session, sets its cookie and expires any Auth.js session cookie. */
+/** Signs this browser in: stores a session, and sets its cookie. */
 export async function startSession(
   user: AuthorizedUser,
   client: SessionClient,
@@ -81,7 +73,6 @@ export async function startSession(
     now
   );
   cookieJar.set(SESSION_COOKIE, token, cookieOptions(isHttpsRequest(requestHeaders), maxAgeSeconds));
-  expireAuthJsCookies(cookieJar);
 }
 
 /** Signs an app in: stores a session under the app's own label and returns its token, which only the app holds. */
@@ -110,8 +101,7 @@ export async function resolveSession(token: string, now = new Date()): Promise<S
     if (!session || session.expiresAt <= now || session.sessionVersion !== session.userSessionVersion) return null;
 
     const user: SessionUser = { id: session.userId, sessionVersion: session.sessionVersion };
-    // Only a session restricted at sign-in is re-checked, as the jwt callback in src/auth.ts does: turning the policy
-    // on later must not restrict sessions that already exist.
+    // Only a session restricted at sign-in is rechecked. Turning on MFA policy later leaves existing sessions unrestricted.
     if (session.mfaEnrollmentRequired) {
       const policy = await readMfaPolicy(db, session.userId);
       if (policy.sessionVersion !== session.sessionVersion || policy.enrolled) return null;
@@ -140,22 +130,18 @@ async function slide(session: { id: string; deviceId: string }, now: Date): Prom
   }
 }
 
-/**
- * The one answer to "who is calling". A bearer token is the app's session; the database cookie is authoritative: when it is present and invalid there is no
- * fallback. Without it, an Auth.js session still counts.
- */
+/** Resolves a bearer session first, then a browser session when no bearer was supplied. */
 export async function resolveSessionUser(): Promise<SessionUser | null> {
   // An app sends only a bearer token: there is no cookie to fall back to, so an invalid one is simply signed out.
   const bearer = readBearerToken(await headers());
   if (bearer) return resolveSession(bearer);
   // An empty value is a cookie expired earlier in this same request, not a session.
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (token) return resolveSession(token);
-  return (await auth())?.user ?? null;
+  return token ? resolveSession(token) : null;
 }
 
-/** Deletes this browser's database session, if it has one, and expires its cookie. */
-export async function endDatabaseSession(): Promise<void> {
+/** Revokes the current session and expires its cookie for browser requests. */
+export async function endBrowserSession(): Promise<void> {
   // An app's session is its token: the row goes and there is no cookie to expire.
   const bearer = readBearerToken(await headers());
   if (bearer) return void (await deleteByToken(bearer));
@@ -167,23 +153,11 @@ export async function endDatabaseSession(): Promise<void> {
 }
 
 /**
- * Ends the session this browser is signed in with: the database one, then any Auth.js one it falls back to. A row
- * that cannot be deleted throws, leaving the browser signed in.
- */
-export async function endBrowserSession(): Promise<void> {
-  await endDatabaseSession();
-  // A bearer request has no Auth.js session to end, and signOut would set cookies.
-  if (readBearerToken(await headers())) return;
-  await signOut({ redirect: false });
-}
-
-/**
- * The fallback when ending a session fails: expires this browser's session cookies and nothing else. For callers whose
+ * The fallback when ending a session fails: expires this browser's Arrivo session cookie. For callers whose
  * session is already dead server-side, since a row left behind would otherwise still be usable.
  */
 export async function abandonBrowserSession(): Promise<void> {
   if (readBearerToken(await headers())) return;
   const cookieJar = await cookies();
   cookieJar.set(SESSION_COOKIE, "", cookieOptions(isHttpsRequest(await headers()), 0));
-  expireAuthJsCookies(cookieJar);
 }

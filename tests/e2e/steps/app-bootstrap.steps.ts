@@ -93,11 +93,10 @@ Then("my new account is the app admin", async ({ scenario }) => {
   expect((await findUser(username))?.role).toBe(UserRole.Admin);
 });
 
-Then("my browser holds a database session and no Auth.js session cookie", async ({ page, scenario }) => {
+Then("my browser holds a database session for the first app admin", async ({ page, scenario }) => {
   const username = scenario.getValue<string>(SIGN_UP_USERNAME_KEY)!;
   const names = (await page.context().cookies()).map((cookie) => cookie.name);
   expect(names).toContain(DATABASE_SESSION_COOKIE);
-  expect(names.filter((name) => name.includes("session-token"))).toEqual([]);
   const created = await findUser(username);
   expect((await storedSession(page))?.userId).toBe(created.id);
 });

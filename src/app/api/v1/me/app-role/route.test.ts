@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ auth: vi.fn(), isAppAdmin: vi.fn() }));
-vi.mock("@/auth", () => ({ auth: mocks.auth }));
+const mocks = vi.hoisted(() => ({ resolveSessionUser: vi.fn(), isAppAdmin: vi.fn() }));
+vi.mock("@/lib/db-session", () => ({ resolveSessionUser: mocks.resolveSessionUser }));
 vi.mock("@/lib/app-roles", () => ({ isAppAdmin: mocks.isAppAdmin }));
 
 import { GET } from "./route";
@@ -18,7 +18,7 @@ function get() {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.auth.mockResolvedValue({ user: { id: "current-user" } });
+  mocks.resolveSessionUser.mockResolvedValue({ id: "current-user" });
 });
 
 it.each([true, false])("returns only the caller's current admin flag (%s) without caching", async (isAdmin) => {
@@ -34,12 +34,12 @@ it.each([
   ["a signed-out caller", null, 401, "unauthenticated"],
   [
     "a session owing MFA enrollment",
-    { user: { id: "current-user", mfaEnrollmentRequired: true } },
+    { id: "current-user", mfaEnrollmentRequired: true },
     403,
     "mfa_enrollment_required",
   ],
 ] as const)("refuses %s without reading the role", async (_label, session, status, code) => {
-  mocks.auth.mockResolvedValue(session);
+  mocks.resolveSessionUser.mockResolvedValue(session);
   const response = await get();
   expect(response.status).toBe(status);
   expect((await response.json()).error.code).toBe(code);

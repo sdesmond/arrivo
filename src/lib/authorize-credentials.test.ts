@@ -79,7 +79,7 @@ const SIGNED_IN = {
 };
 
 function request(headers: Record<string, string> = {}) {
-  return new Request("http://localhost/api/auth/callback/credentials", { headers });
+  return new Request("http://localhost/api/v1/auth/session", { method: "POST", headers });
 }
 
 const eventsOfType = (type: string) =>
@@ -775,5 +775,21 @@ describe("authorizeCredentials � app sign-in", () => {
       expect.objectContaining({ existingToken: "app-device-token", label: "Pixel 9", rememberMfa: true })
     );
     expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+});
+
+it("keeps typed lockout and MFA error payloads", async () => {
+  const { LockedOutError, MfaRequiredError } = await import("./authorize-credentials");
+  expect(new LockedOutError(30)).toBeInstanceOf(Error);
+  expect(new LockedOutError(30)).toMatchObject({
+    name: "LockedOutError",
+    code: AuthErrorCode.Locked,
+    retryAfterSeconds: 30,
+  });
+  expect(new MfaRequiredError("ticket")).toBeInstanceOf(Error);
+  expect(new MfaRequiredError("ticket")).toMatchObject({
+    name: "MfaRequiredError",
+    code: AuthErrorCode.MfaRequired,
+    ticket: "ticket",
   });
 });

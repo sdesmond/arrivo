@@ -6,6 +6,13 @@ Feature: Authentication
     And I submit the sign-in form
     Then I should be redirected to the trips page
 
+  Scenario: Legacy cookie alone does not authenticate
+    Given I am on the sign-in page
+    And my browser holds only a legacy session cookie
+    When I open a protected profile page
+    Then I should be redirected to the sign-in page
+    And the profile API refuses my legacy session cookie
+
   Scenario: User sees an error with invalid credentials
     Given I am on the sign-in page
     When I enter an incorrect password
@@ -31,7 +38,7 @@ Feature: Authentication
 
   Scenario: Parallel wrong passwords cannot exceed the sign-in failure budget
     Given I am on the sign-in page
-    When ten wrong passwords for my account are posted to the sign-in callback at once
+    When ten wrong passwords for my account are posted to the password sign-in API at once
     Then no more of those passwords were checked than the failure budget allows
     And the rest were refused as locked out
 
