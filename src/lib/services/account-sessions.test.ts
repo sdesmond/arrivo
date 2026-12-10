@@ -26,7 +26,9 @@ const mocks = vi.hoisted(() => {
     lockCurrentSecurityVersion: vi.fn(),
     bumpSessionVersion: vi.fn(),
     endApiSession: vi.fn(),
-    forgetTrustedDevice: vi.fn(),
+    currentSessionTokenHash: vi.fn(),
+    listUserSessions: vi.fn(),
+    deleteUserSession: vi.fn(),
     checkThrottle: vi.fn(),
     reserveAttempt: vi.fn(),
     clearFailures: vi.fn(),
@@ -71,14 +73,15 @@ vi.mock("@/lib/session-version", () => ({
 }));
 vi.mock("@/lib/request-deadline", () => ({ guardTransactionDeadline: mocks.guardTransactionDeadline }));
 vi.mock("@/lib/api/session", () => ({ endApiSession: mocks.endApiSession }));
-vi.mock("@/lib/trusted-devices", () => ({
-  DEVICE_COOKIE: "arrivo_device",
-  forgetTrustedDevice: mocks.forgetTrustedDevice,
+vi.mock("@/lib/user-sessions", () => ({
+  currentSessionTokenHash: mocks.currentSessionTokenHash,
+  listUserSessions: mocks.listUserSessions,
+  deleteUserSession: mocks.deleteUserSession,
 }));
 import { cookies } from "next/headers";
 import { db } from "@/db";
 import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
-import { removeTrustedDevice, signOutEverywhere } from "./account-sessions";
+import { listSessions, removeSession, signOutEverywhere } from "./account-sessions";
 
 const ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.SignedOutEverywhere}` };
 
@@ -122,71 +125,62 @@ it("refuses an actor without a session version", async () => {
   expect(mocks.bumpSessionVersion).not.toHaveBeenCalled();
 });
 
-describe("removeTrustedDevice", () => {
+describe("listSessions", () => {
+  it("lists the actor's sessions marking the one this request signs in with", async () => {
+    mocks.currentSessionTokenHash.mockResolvedValue("hash-1");
+    mocks.listUserSessions.mockResolvedValue([{ id: "session-1" }]);
+    await expect(listSessions({ userId: "user-1", sessionVersion: 2 })).resolves.toEqual([{ id: "session-1" }]);
+    expect(mocks.listUserSessions).toHaveBeenCalledExactlyOnceWith("user-1", "hash-1");
+  });
+});
+
+describe("removeSession", () => {
   const actor = { userId: "user-1", sessionVersion: 2 };
   const SIGNED_OUT = { signedOut: true, redirectTo: "/sign-in" };
 
-  function mockCookieJar(token?: string) {
-    const jar = { get: vi.fn(() => (token ? { value: token } : undefined)), delete: vi.fn(), set: vi.fn() };
-    vi.mocked(cookies).mockResolvedValue(jar as never);
-    return jar;
-  }
+  beforeEach(() => mocks.currentSessionTokenHash.mockResolvedValue("hash-1"));
 
-  it("removes another browser under the lock and leaves this session alone", async () => {
-    const jar = mockCookieJar("this-token");
-    mocks.forgetTrustedDevice.mockResolvedValue({ wasCurrent: false });
-    await expect(removeTrustedDevice(actor, "device-2")).resolves.toBeNull();
+  it("signs out another session under the lock and leaves this one alone", async () => {
+    mocks.deleteUserSession.mockResolvedValue({ wasCurrent: false });
+    await expect(removeSession(actor, "session-2")).resolves.toBeNull();
     expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
-    expect(mocks.forgetTrustedDevice).toHaveBeenCalledExactlyOnceWith(
-      "user-1",
-      "device-2",
-      "this-token",
-      mocks.transaction
-    );
-    expect(jar.delete).not.toHaveBeenCalled();
+    expect(mocks.deleteUserSession).toHaveBeenCalledExactlyOnceWith("user-1", "session-2", "hash-1", mocks.transaction);
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
 
-  it("expires the device cookie and ends the session when this browser removes itself", async () => {
-    const jar = mockCookieJar("this-token");
-    mocks.forgetTrustedDevice.mockResolvedValue({ wasCurrent: true });
+  it("ends this session and answers where to go when it removes itself, keeping the device cookie", async () => {
+    const jar = { get: vi.fn(), delete: vi.fn(), set: vi.fn() };
+    vi.mocked(cookies).mockResolvedValue(jar as never);
+    mocks.deleteUserSession.mockResolvedValue({ wasCurrent: true });
     mocks.endApiSession.mockResolvedValue(SIGNED_OUT);
-    await expect(removeTrustedDevice(actor, "device-1")).resolves.toEqual(SIGNED_OUT);
-    expect(jar.delete).toHaveBeenCalledExactlyOnceWith("arrivo_device");
+    await expect(removeSession(actor, "session-1")).resolves.toEqual(SIGNED_OUT);
     expect(mocks.endApiSession).toHaveBeenCalledExactlyOnceWith("/sign-in");
+    expect(jar.delete).not.toHaveBeenCalled();
   });
 
-  it("answers null for an unknown or foreign id, since the delete is scoped to the actor", async () => {
-    mockCookieJar();
-    mocks.forgetTrustedDevice.mockResolvedValue({ wasCurrent: false });
-    await expect(removeTrustedDevice(actor, "someone-elses")).resolves.toBeNull();
-    expect(mocks.forgetTrustedDevice).toHaveBeenCalledWith("user-1", "someone-elses", undefined, mocks.transaction);
+  it("answers 404 for an unknown or foreign id, since the delete is scoped to the actor", async () => {
+    mocks.deleteUserSession.mockResolvedValue(null);
+    await expect(removeSession(actor, "someone-elses")).rejects.toMatchObject({ status: 404, code: "not_found" });
+    expect(mocks.deleteUserSession).toHaveBeenCalledWith("user-1", "someone-elses", "hash-1", mocks.transaction);
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
 
   it("answers 401 and deletes nothing when the session was revoked after authentication", async () => {
-    const jar = mockCookieJar("this-token");
     mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
-    await expect(removeTrustedDevice(actor, "device-1")).rejects.toMatchObject({
-      status: 401,
-      code: "unauthenticated",
-    });
-    expect(mocks.forgetTrustedDevice).not.toHaveBeenCalled();
-    expect(jar.delete).not.toHaveBeenCalled();
+    await expect(removeSession(actor, "session-1")).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
+    expect(mocks.deleteUserSession).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
 
-  it("keeps the cookie and session when the commit fails", async () => {
-    const jar = mockCookieJar("this-token");
-    mocks.forgetTrustedDevice.mockResolvedValue({ wasCurrent: true });
+  it("keeps the session when the commit fails", async () => {
+    mocks.deleteUserSession.mockResolvedValue({ wasCurrent: true });
     const failing = vi.spyOn(db, "transaction").mockImplementationOnce((async (
       callback: (transaction: unknown) => Promise<unknown>
     ) => {
       await callback(mocks.transaction);
       throw new Error("commit failed");
     }) as never);
-    await expect(removeTrustedDevice(actor, "device-1")).rejects.toThrow("commit failed");
-    expect(jar.delete).not.toHaveBeenCalled();
+    await expect(removeSession(actor, "session-1")).rejects.toThrow("commit failed");
     expect(mocks.endApiSession).not.toHaveBeenCalled();
     failing.mockRestore();
   });
@@ -203,7 +197,7 @@ describe("request deadline", () => {
 
   it.each([
     ["signOutEverywhere", () => signOutEverywhere(actor)],
-    ["removeTrustedDevice", () => removeTrustedDevice(actor, "device-1")],
+    ["removeSession", () => removeSession(actor, "session-1")],
   ])("%s commits only inside the deadline guard", async (_name, run) => {
     mocks.guardTransactionDeadline.mockRejectedValue(new RequestDeadlineError());
     await expect(run()).rejects.toBeInstanceOf(RequestDeadlineError);

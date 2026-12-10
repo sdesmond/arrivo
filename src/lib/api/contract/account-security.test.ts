@@ -5,8 +5,9 @@ import {
   confirmMfaEnrollment,
   deleteAccount,
   disableMfa,
+  listSessions,
   regenerateRecoveryCodes,
-  removeTrustedDevice,
+  removeSession,
   signOutEverywhere,
   startMfaEnrollment,
 } from "./account-security";
@@ -19,18 +20,26 @@ it("declares DELETE /api/v1/me/sessions with an empty strict body", () => {
   expect(signOutEverywhere.params.safeParse({}).success).toBe(true);
 });
 
-it("declares DELETE /api/v1/me/devices/:id, answering 200 or 204", () => {
-  expect(removeTrustedDevice.method).toBe("DELETE");
-  expect(removeTrustedDevice.path).toBe("/api/v1/me/devices/:id");
-  expect(removeTrustedDevice.noContentWhenNull).toBe(true);
-  expect(removeTrustedDevice.status).toBeUndefined();
-  expect(removeTrustedDevice.params.parse({ id: "11111111-1111-4111-8111-11111111111A" })).toEqual({
+it("declares GET /api/v1/me/sessions with no params or query", () => {
+  expect(listSessions.method).toBe("GET");
+  expect(listSessions.path).toBe("/api/v1/me/sessions");
+  expect(listSessions.params.safeParse({}).success).toBe(true);
+  expect(listSessions.body.safeParse({}).success).toBe(true);
+  expect(listSessions.body.safeParse({ all: true }).success).toBe(false);
+});
+
+it("declares DELETE /api/v1/me/sessions/:id, answering 200 or 204", () => {
+  expect(removeSession.method).toBe("DELETE");
+  expect(removeSession.path).toBe("/api/v1/me/sessions/:id");
+  expect(removeSession.noContentWhenNull).toBe(true);
+  expect(removeSession.status).toBeUndefined();
+  expect(removeSession.params.parse({ id: "11111111-1111-4111-8111-11111111111A" })).toEqual({
     id: "11111111-1111-4111-8111-11111111111a",
   });
-  expect(removeTrustedDevice.params.safeParse({ id: "device-1" }).success).toBe(false);
-  expect(removeTrustedDevice.params.safeParse({}).success).toBe(false);
-  expect(removeTrustedDevice.body.safeParse({}).success).toBe(true);
-  expect(removeTrustedDevice.body.safeParse({ force: true }).success).toBe(false);
+  expect(removeSession.params.safeParse({ id: "session-1" }).success).toBe(false);
+  expect(removeSession.params.safeParse({}).success).toBe(false);
+  expect(removeSession.body.safeParse({}).success).toBe(true);
+  expect(removeSession.body.safeParse({ force: true }).success).toBe(false);
 });
 
 it("declares PUT /api/v1/me/password with a strict two-password body", () => {

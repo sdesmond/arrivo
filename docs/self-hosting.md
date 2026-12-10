@@ -110,7 +110,7 @@ a fresh account setup or password reset link afterward; previously copied URLs k
   applies. Set `AUTH_MAX_FAILURES` or `AUTH_IP_MAX_FAILURES` to change the thresholds.
 - **Your browsers**: every browser that signs in successfully is recognized, and failed sign-ins from
   anywhere else never lock its owner out there (it gets its own five-guess limit instead). Users see these
-  under **Profile → Security** and can remove any they don't recognize, which also signs that browser out.
+  under **Profile → Security**, listed with the apps signed in to the account, and can sign out any session they don't recognize.
 - **Keep me signed in**: ticked at sign-in, a session lasts 30 days from the last visit; unticked, it ends
   12 hours after signing in.
 - **Requiring two-factor authentication**: admins can require it for everyone under **Admin → Security**,

@@ -643,8 +643,8 @@ export const trustedDevices = pgTable(
 );
 
 // Database sign-in sessions (src/lib/db-session.ts); Auth.js's own `sessions` table above is unused. Only the SHA-256
-// of the cookie's token is stored. Valid while unexpired and sessionVersion matches the user's; removing the browser
-// or the account removes the row.
+// of the cookie's token is stored. Valid while unexpired and sessionVersion matches the user's; signing the session out
+// or removing the account removes the row.
 export const userSessions = pgTable(
   "user_sessions",
   {

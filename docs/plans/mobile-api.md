@@ -268,20 +268,20 @@ These rules cost little now and avoid breaking contracts later:
 
 Resource-style; the exact paths get settled in each slice's story.
 
-| slice                  | replaces (actions file)                                              | main resources                                                                                                                                |
-| ---------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| Pilot: trip checklists | `trips/[tripId]/actions.ts` (8 checklist actions)                    | `/trips/:id/checklists`, `/checklists/:id`, `/checklists/:id/items`, `/checklist-items/:id`                                                   |
-| Trip notes             | trip + event note actions (7)                                        | `/trips/:id/notes`, `/notes/:id`, `/trips/:id/notes/order`, `/events/:id/note`                                                                |
-| Itinerary              | events, days, reorder (10)                                           | `/days/:id/events`, `/events/:id`, `/days/:id/order`, `/trips/:id/days`, `/days/:id`                                                          |
-| Documents & covers     | upload/add/rename/remove/attach/promote, covers (9)                  | `/trips/:id/documents` (multipart), `/events/:id/documents`, `/documents/:id`, `/trips/:id/cover`                                             |
-| Sharing                | share dialog, invitations, contributors, leave (14 across two files) | `/trips/:id/collaborators`, `/trips/:id/invitations`, `/invitations/:id/{accept,decline,resend,dismiss}`, `/users/invitable`                  |
-| Trips & packing        | `trips/actions.ts` trip + packing items (≈13), `packing-actions.ts`  | `/trips`, `/trips/:id`, `/trips/:id/packing-items`, `/packing-items/:id`, `/trips/:id/packing/order`                                          |
-| Packing templates      | `packing/actions.ts`, `packing/[templateId]/actions.ts` (8)          | `/packing-templates`, `/packing-templates/:id/items`, ...                                                                                     |
-| Reservations & budget  | `reservations/actions.ts`, `budget/actions.ts` (7)                   | `/trips/:id/reservations`, `/reservations/:id`, `/trips/:id/expenses`, `/expenses/:id`, `/trips/:id/expenses/recalculate`                     |
-| Locations & routing    | location search actions (3), existing routing handlers               | `/locations/search`, `/locations/retrieve`, `/trips/:id/routing/*` (move under v1)                                                            |
-| Profile                | `profile/actions.ts` (10), `avatar-actions.ts` (2)                   | `/me`, `/me/avatar`, `/me/loyalty-numbers`, `/me/wishlist`, `/me/companions`                                                                  |
-| Account security       | `security-actions.ts` (6), `changePassword`, `deleteAccount`         | `/me/mfa`, `/me/mfa/confirm`, `/me/mfa/recovery-codes`, `/me/sessions` (sign out everywhere), `/me/devices/:id`, `/me/password`, `DELETE /me` |
-| Admin                  | `admin/*/actions.ts` (26)                                            | `/admin/users...`, `/admin/security/...`, `/admin/activity...`, `GET /admin/overview/:metric`                                                 |
+| slice                  | replaces (actions file)                                              | main resources                                                                                                                                 |
+| ---------------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pilot: trip checklists | `trips/[tripId]/actions.ts` (8 checklist actions)                    | `/trips/:id/checklists`, `/checklists/:id`, `/checklists/:id/items`, `/checklist-items/:id`                                                    |
+| Trip notes             | trip + event note actions (7)                                        | `/trips/:id/notes`, `/notes/:id`, `/trips/:id/notes/order`, `/events/:id/note`                                                                 |
+| Itinerary              | events, days, reorder (10)                                           | `/days/:id/events`, `/events/:id`, `/days/:id/order`, `/trips/:id/days`, `/days/:id`                                                           |
+| Documents & covers     | upload/add/rename/remove/attach/promote, covers (9)                  | `/trips/:id/documents` (multipart), `/events/:id/documents`, `/documents/:id`, `/trips/:id/cover`                                              |
+| Sharing                | share dialog, invitations, contributors, leave (14 across two files) | `/trips/:id/collaborators`, `/trips/:id/invitations`, `/invitations/:id/{accept,decline,resend,dismiss}`, `/users/invitable`                   |
+| Trips & packing        | `trips/actions.ts` trip + packing items (≈13), `packing-actions.ts`  | `/trips`, `/trips/:id`, `/trips/:id/packing-items`, `/packing-items/:id`, `/trips/:id/packing/order`                                           |
+| Packing templates      | `packing/actions.ts`, `packing/[templateId]/actions.ts` (8)          | `/packing-templates`, `/packing-templates/:id/items`, ...                                                                                      |
+| Reservations & budget  | `reservations/actions.ts`, `budget/actions.ts` (7)                   | `/trips/:id/reservations`, `/reservations/:id`, `/trips/:id/expenses`, `/expenses/:id`, `/trips/:id/expenses/recalculate`                      |
+| Locations & routing    | location search actions (3), existing routing handlers               | `/locations/search`, `/locations/retrieve`, `/trips/:id/routing/*` (move under v1)                                                             |
+| Profile                | `profile/actions.ts` (10), `avatar-actions.ts` (2)                   | `/me`, `/me/avatar`, `/me/loyalty-numbers`, `/me/wishlist`, `/me/companions`                                                                   |
+| Account security       | `security-actions.ts` (6), `changePassword`, `deleteAccount`         | `/me/mfa`, `/me/mfa/confirm`, `/me/mfa/recovery-codes`, `/me/sessions` (sign out everywhere), `/me/sessions/:id`, `/me/password`, `DELETE /me` |
+| Admin                  | `admin/*/actions.ts` (26)                                            | `/admin/users...`, `/admin/security/...`, `/admin/activity...`, `GET /admin/overview/:metric`                                                  |
 
 The admin overview `refresh*` actions are reads. They become `GET` endpoints, superseding
 `docs/decisions/adr-overview-metrics-refresh-through-per-metric-server-actions-without-persistence.md`.
@@ -360,7 +360,7 @@ _6a. One session system for web and phone, auth on `/api/v1`, Auth.js retired._
   | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
   | `id` uuid pk                               |                                                                                                                          |
   | `user_id` uuid → users cascade             |                                                                                                                          |
-  | `device_id` uuid → trusted_devices cascade | removing a device under Profile → Security ends its sessions                                                             |
+  | `device_id` uuid → trusted_devices cascade | signing out a session under Profile → Security deletes that session row; the device row stays                            |
   | `token_hash` text unique                   | SHA-256 of a 32-byte random token; the token itself is never stored                                                      |
   | `client` text                              | `web` or `app`                                                                                                           |
   | `label` text                               | browser description or "Arrivo for iOS · Sam's iPhone"                                                                   |

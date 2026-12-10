@@ -1,8 +1,15 @@
-import { expect, type BrowserContext, type Page, type Request } from "@playwright/test";
+import {
+  expect,
+  request,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  type Request,
+} from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { collaborators, invitations, trips } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
-import { Given, When, Then } from "../fixtures";
+import { After, Given, When, Then } from "../fixtures";
 import type { ScenarioUserRecord } from "../scenario-fixture";
 import { waitForApiResponse } from "../api-response";
 import { reloadPage } from "../page-reload";
@@ -491,21 +498,73 @@ Then("my second device should be signed out", async ({ scenario }) => {
   }
 });
 
-When("I remove my other browser", async ({ page }) => {
+When("I sign out my other browser", async ({ page }) => {
   // The list was rendered before the second device signed in.
   await reloadPage(page);
   await page.getByRole("tab", { name: "Security" }).click();
   const otherBrowser = page
-    .getByRole("list", { name: "Your browsers" })
+    .getByRole("list", { name: "Your sessions" })
     .getByRole("listitem")
     .filter({ hasNotText: "This browser" });
   await expect(otherBrowser).toHaveCount(1);
   const response = page.waitForResponse(
-    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/devices/")
+    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/sessions/")
   );
-  await otherBrowser.getByRole("button", { name: /^Remove / }).click();
+  await otherBrowser.getByRole("button", { name: /^Sign out / }).click();
   expect((await response).status()).toBe(204);
   await expect(otherBrowser).toHaveCount(0);
+});
+
+// An app signs in over the API with its own request context (no browser cookies), so it holds a bearer session.
+const appSessions = new WeakMap<Page, { api: APIRequestContext; tokens: Map<string, string> }>();
+
+After(async ({ page }) => {
+  await appSessions.get(page)?.api.dispose();
+  appSessions.delete(page);
+});
+
+Given("an app is also signed in through the API as {string}", async ({ page, scenario }, label: string) => {
+  const user = await scenario.ensureCurrentUser();
+  const api = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+    storageState: { cookies: [], origins: [] },
+  });
+  const response = await api.post("/api/v1/auth/session", {
+    headers: { "content-type": "application/json", "x-arrivo-client": "app" },
+    data: { client: "app", username: user.username, password: process.env.E2E_PASSWORD!, label },
+  });
+  expect(response.status()).toBe(200);
+  appSessions.set(page, { api, tokens: new Map([[label, (await response.json()).sessionToken]]) });
+});
+
+function sessionRow(page: Page, label: string) {
+  return page.getByRole("list", { name: "Your sessions" }).getByRole("listitem").filter({ hasText: label });
+}
+
+Then("my session list shows {string} as an app", async ({ page }, label: string) => {
+  // The list was rendered before the app signed in.
+  await reloadPage(page);
+  await page.getByRole("tab", { name: "Security" }).click();
+  const row = sessionRow(page, label);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("App");
+});
+
+When("I sign out the app {string}", async ({ page }, label: string) => {
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/sessions/")
+  );
+  await sessionRow(page, label)
+    .getByRole("button", { name: `Sign out ${label}` })
+    .click();
+  expect((await response).status()).toBe(204);
+  await expect(sessionRow(page, label)).toHaveCount(0);
+});
+
+Then("the app {string} should be signed out", async ({ page }, label: string) => {
+  const { api, tokens } = appSessions.get(page)!;
+  const response = await api.get("/api/v1/me", { headers: { authorization: `Bearer ${tokens.get(label)}` } });
+  expect(response.status()).toBe(401);
 });
 
 const SHARED_TRIP_COLLABORATORS_KEY = "sharedTripCollaborators";

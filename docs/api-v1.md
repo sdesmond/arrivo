@@ -503,17 +503,23 @@ None of these endpoints accepts `Idempotency-Key`: sending one returns 400 `bad_
 
 **Attempt budget.** Password change, account deletion, MFA confirm, recovery codes and MFA disable each keep a per-account budget of failed attempts. A request made while the budget is spent returns 429 `locked_out` with `Retry-After` seconds before anything is read. Each attempt is also counted just before its password or code is checked, so when several arrive at once, the ones that find the budget spent at that point return the same 429 and write nothing, after the steps before the check have run. A correct attempt clears the count.
 
+### GET /api/v1/me/sessions
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` array of `{ id: string, label: string, client: "web" | "app", lastUsedAt: string, isCurrent: boolean }`
+
+Lists the caller's live sessions, browsers and apps together, most recently used first. `label` is what the session was named at sign-in: the browser and system for a browser, the name the app sent for an app. `lastUsedAt` is an ISO 8601 timestamp. Exactly one entry has `isCurrent: true`, the session this request signs in with (its bearer token or `arrivo_session` cookie). Sessions that expired or were revoked by a sign-out everywhere are left out. A request with no session returns 401 `unauthenticated`.
+
 ### DELETE /api/v1/me/sessions
 
 **Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ signedOut: true, redirectTo: string }`
 
 Signs the user out on every device, this one included: it invalidates every session issued before the call, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=signed-out-everywhere`; a client navigates there. Body: `{}`. A session that was already revoked, or is revoked while the request runs, returns 401 `unauthenticated` and changes nothing, as does a request with no session. After a success every call with an earlier session, from any device, returns 401 `unauthenticated`, so there is nothing to repeat.
 
-### DELETE /api/v1/me/devices/:id
+### DELETE /api/v1/me/sessions/:id
 
 **Auth** signed in · **`Idempotency-Key`** no · **Success** `204` no body, or `200` `{ signedOut: true, redirectTo: string }`
 
-Removes one of the caller's own trusted browsers. `:id` is the device UUID from the browser list. Removing the browser making the request also ends this session: the response is `200`, expires the `arrivo_device` and session cookies (`Set-Cookie`), and `redirectTo` is `/sign-in`; a client navigates there. Any other id answers `204` and leaves this session signed in. A missing, already-removed or another user's id is also `204` and deletes nothing, so the answer never shows who owns an id. Body: `{}`. An `:id` that is not a UUID returns 422 `validation_failed`. A session that was revoked, or is revoked while the request runs, returns 401 `unauthenticated` and removes nothing, as does a request with no session.
+Signs one of the caller's own sessions out, a browser or an app. `:id` is the `id` from [`GET /api/v1/me/sessions`](#get-apiv1mesessions). Signing out the session making the request also ends it: the response is `200`, a cookie session's `arrivo_session` cookie is expired (`Set-Cookie`; a bearer request gets none), and `redirectTo` is `/sign-in`; a client navigates there. Any other id of the caller's answers `204` and that session's next request returns 401 `unauthenticated`. An unknown id or another user's returns 404 `not_found` and deletes nothing, the same answer for both. The `arrivo_device` cookie and the browser's trust are untouched: the browser still skips the failed-sign-in lockout and a remembered two-factor window. Body: `{}`. An `:id` that is not a UUID returns 422 `validation_failed`. A session that was revoked, or is revoked while the request runs, returns 401 `unauthenticated` and removes nothing, as does a request with no session.
 
 ### PUT /api/v1/me/password
 

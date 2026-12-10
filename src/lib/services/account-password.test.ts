@@ -32,7 +32,6 @@ const mocks = vi.hoisted(() => {
     lockCurrentSecurityVersion: vi.fn(),
     bumpSessionVersion: vi.fn(),
     endApiSession: vi.fn(),
-    forgetTrustedDevice: vi.fn(),
     checkThrottle: vi.fn(),
     reserveAttempt: vi.fn(),
     clearFailures: vi.fn(),
@@ -82,7 +81,6 @@ vi.mock("@/lib/request-deadline", () => ({ guardTransactionDeadline: mocks.guard
 vi.mock("@/lib/api/session", () => ({ endApiSession: mocks.endApiSession }));
 vi.mock("@/lib/trusted-devices", () => ({
   DEVICE_COOKIE: "arrivo_device",
-  forgetTrustedDevice: mocks.forgetTrustedDevice,
 }));
 import { cookies } from "next/headers";
 import { db } from "@/db";

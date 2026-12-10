@@ -58,7 +58,7 @@ describe("enrollment allowlist", () => {
 
   it.each([
     "/src/app/api/v1/me/sessions/route.ts",
-    "/src/app/api/v1/me/devices/[id]/route.ts",
+    "/src/app/api/v1/me/sessions/[id]/route.ts",
     "/src/app/api/v1/me/password/route.ts",
     "/src/app/api/v1/me/delete/route.ts",
     "/src/app/api/v1/me/mfa/recovery-codes/route.ts",

@@ -1472,11 +1472,12 @@ export interface SecondFactorInput {
   code: string;
 }
 
-export interface TrustedDeviceSummary {
+/** One signed-in session of the account: a browser or an app. `isCurrent` marks the one making the request. */
+export interface SessionSummary {
   id: string;
   label: string;
+  client: SessionClient;
   lastUsedAt: string;
-  mfaRememberedUntil?: string;
   isCurrent: boolean;
 }
 

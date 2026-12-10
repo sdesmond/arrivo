@@ -3,7 +3,7 @@ import { expect, type Page } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
-import { activityEvents, trustedDevices, trips, users } from "../../../src/db/schema";
+import { activityEvents, trustedDevices, trips, userSessions, users } from "../../../src/db/schema";
 import { CredentialAuthorizationPurpose } from "../../../src/data/types";
 import {
   issueCredentialAuthorization,
@@ -428,8 +428,11 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
   await page.goto("/profile");
   await page.getByRole("tab", { name: "Security" }).click();
   const deviceId = randomUUID();
+  const sessionId = randomUUID();
   const tokenHash = createHash("sha256").update(randomUUID()).digest("hex");
+  const sessionTokenHash = createHash("sha256").update(randomUUID()).digest("hex");
   const deviceLabel = "Reset race browser";
+  const expiresAt = new Date(Date.now() + 60 * 60_000);
 
   await withE2EDb(async (database) => {
     const [account] = await database
@@ -442,6 +445,18 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
       tokenHash,
       label: deviceLabel,
       sessionVersion: account.sessionVersion,
+    });
+    await database.insert(userSessions).values({
+      id: sessionId,
+      userId: target.id,
+      deviceId,
+      client: "web",
+      label: deviceLabel,
+      tokenHash: sessionTokenHash,
+      sessionVersion: account.sessionVersion,
+      keepSignedIn: false,
+      mfaEnrollmentRequired: false,
+      expiresAt,
     });
     // Render the target at the old version before taking the lock.
     await reloadPage(page);
@@ -459,14 +474,14 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
         pid: number;
       }[];
       // Both actions are API calls that lose the race with a 401.
-      const raceEndpoint = action === "global sign-out" ? "/api/v1/me/sessions" : `/api/v1/me/devices/${deviceId}`;
+      const raceEndpoint = action === "global sign-out" ? "/api/v1/me/sessions" : `/api/v1/me/sessions/${sessionId}`;
       actionResponse = page.waitForResponse(
         (response) => response.request().method() === "DELETE" && response.url().endsWith(raceEndpoint),
         { timeout: 20_000 }
       );
       await page
         .getByRole("button", {
-          name: action === "global sign-out" ? "Sign out all devices" : `Remove ${deviceLabel}`,
+          name: action === "global sign-out" ? "Sign out all devices" : `Sign out ${deviceLabel}`,
           exact: true,
         })
         .click();
@@ -479,17 +494,30 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
       });
       expect(result.ok).toBe(true);
       // Reuse the selected ID so an unguarded stale delete has an observable effect.
+      const freshDeviceId = randomUUID();
       await transaction.insert(trustedDevices).values({
-        id: deviceId,
+        id: freshDeviceId,
         userId: target.id,
         tokenHash,
         label: deviceLabel,
         sessionVersion: account.sessionVersion + 1,
       });
+      await transaction.insert(userSessions).values({
+        id: sessionId,
+        userId: target.id,
+        deviceId: freshDeviceId,
+        client: "web",
+        label: deviceLabel,
+        tokenHash: sessionTokenHash,
+        sessionVersion: account.sessionVersion + 1,
+        keepSignedIn: false,
+        mfaEnrollmentRequired: false,
+        expiresAt,
+      });
     });
     await actionResponse;
     scenario.setValue("securityRaceVersion", account.sessionVersion + 1);
-    scenario.setValue("securityRaceDevice", deviceId);
+    scenario.setValue("securityRaceSession", sessionId);
   });
 });
 
@@ -506,8 +534,8 @@ Then(
       expect(account.sessionVersion).toBe(scenario.getValue<number>("securityRaceVersion"));
       const [device] = await database
         .select()
-        .from(trustedDevices)
-        .where(eq(trustedDevices.id, scenario.getValue<string>("securityRaceDevice")!));
+        .from(userSessions)
+        .where(eq(userSessions.id, scenario.getValue<string>("securityRaceSession")!));
       expect(device).toMatchObject({ userId: member(scenario).id, sessionVersion: account.sessionVersion });
     });
   }

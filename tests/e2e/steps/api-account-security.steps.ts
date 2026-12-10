@@ -1,8 +1,8 @@
 import { createHash, randomUUID } from "node:crypto";
-import { expect, type APIResponse, type Cookie, type Page } from "@playwright/test";
+import { expect, request, type APIResponse, type Cookie, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
-import { activityEvents, authThrottle, trustedDevices, users } from "../../../src/db/schema";
+import { activityEvents, authThrottle, trustedDevices, userSessions, users } from "../../../src/db/schema";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
 import { Given, Then, When } from "../fixtures";
@@ -13,9 +13,9 @@ interface AccountSecurityState {
   /** The responses of a burst of parallel requests. */
   burst?: APIResponse[];
   cookiesBefore: Cookie[];
-  /** The trusted device a scenario removes, and who owns it. */
-  deviceId?: string;
-  deviceOwnerId?: string;
+  /** The session a scenario removes, and the token that authenticates it when the test made the row. */
+  sessionId?: string;
+  sessionToken?: string;
 }
 const RECOVERY_CODES_KEY = "api-mfa:recovery-codes";
 const states = new WeakMap<Page, AccountSecurityState>();
@@ -81,58 +81,106 @@ Then("the session I had before is refused by the API", async ({ page }) => {
   await expectReplayedSessionRefused(new URL(page.url()).origin, state(page).cookiesBefore);
 });
 
-async function insertDevice(userId: string, token: string): Promise<string> {
+/** A session row of the user's with a token the test knows, on its own device row. */
+async function insertSession(userId: string, token: string): Promise<string> {
   const deviceId = randomUUID();
-  await withE2EDb((database) =>
-    database.insert(trustedDevices).values({
+  const sessionId = randomUUID();
+  await withE2EDb(async (database) => {
+    const [account] = await database
+      .select({ sessionVersion: users.sessionVersion })
+      .from(users)
+      .where(eq(users.id, userId));
+    await database.insert(trustedDevices).values({
       id: deviceId,
       userId,
+      tokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+      label: "Account security API app",
+      sessionVersion: account.sessionVersion,
+    });
+    await database.insert(userSessions).values({
+      id: sessionId,
+      userId,
+      deviceId,
+      client: "app",
+      label: "Account security API app",
       tokenHash: createHash("sha256").update(token).digest("hex"),
-      label: "Account security API browser",
-      sessionVersion: 0,
-    })
-  );
-  return deviceId;
+      sessionVersion: account.sessionVersion,
+      keepSignedIn: false,
+      mfaEnrollmentRequired: false,
+      expiresAt: new Date(Date.now() + 60 * 60_000),
+      lastUsedAt: new Date(Date.now() - 60_000),
+    });
+  });
+  return sessionId;
 }
-async function deviceExists(deviceId: string): Promise<boolean> {
+async function sessionExists(sessionId: string): Promise<boolean> {
   const rows = await withE2EDb((database) =>
-    database.select({ id: trustedDevices.id }).from(trustedDevices).where(eq(trustedDevices.id, deviceId))
+    database.select({ id: userSessions.id }).from(userSessions).where(eq(userSessions.id, sessionId))
   );
   return rows.length > 0;
 }
 
-Given("another user has a trusted device", async ({ page, scenario }) => {
+Given("another user has a session", async ({ page, scenario }) => {
   const { user } = await scenario.materialize({ user: { mother: "default", setCurrent: false } });
-  state(page).deviceId = await insertDevice(user!.id, randomUUID());
-  state(page).deviceOwnerId = user!.id;
+  state(page).sessionToken = randomUUID();
+  state(page).sessionId = await insertSession(user!.id, state(page).sessionToken!);
 });
 
-Given("I have another trusted browser", async ({ page, scenario }) => {
+Given("I have another session", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
-  state(page).deviceId = await insertDevice(user.id, randomUUID());
+  state(page).sessionToken = randomUUID();
+  state(page).sessionId = await insertSession(user.id, state(page).sessionToken!);
 });
 
-// Sign-in already remembered this browser and named that device in the session token. A second device with a swapped
-// cookie would leave the token's own device active, so removing it would not revoke the session.
-Given("this browser is a trusted device", async ({ page, scenario }) => {
+// Signing in made exactly one session for this browser; it is the one the request signs in with.
+Given("this browser has a session", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
-  const devices = await withE2EDb((database) =>
-    database.select({ id: trustedDevices.id }).from(trustedDevices).where(eq(trustedDevices.userId, user.id))
+  const sessions = await withE2EDb((database) =>
+    database.select({ id: userSessions.id }).from(userSessions).where(eq(userSessions.userId, user.id))
   );
-  expect(devices).toHaveLength(1);
-  state(page).deviceId = devices[0].id;
+  expect(sessions).toHaveLength(1);
+  state(page).sessionId = sessions[0].id;
 });
 
-When("I remove that device through the API", async ({ page }) => {
+When("I list my sessions through the API", async ({ page }) => {
   state(page).response = await (
     await apiClient(page)
-  ).delete(`/api/v1/me/devices/${state(page).deviceId}`, { headers: headers(page), data: {} });
+  ).get("/api/v1/me/sessions", { headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin } });
 });
 
-When("I remove an unknown device through the API", async ({ page }) => {
+Then(
+  "the session list has my current browser and my other session, newest used first, with one current",
+  async ({ page }) => {
+    const response = state(page).response!;
+    expect(response.status()).toBe(200);
+    const sessions = await response.json();
+    expect(sessions).toEqual([
+      expect.objectContaining({
+        client: "web",
+        isCurrent: true,
+        lastUsedAt: expect.any(String),
+        label: expect.any(String),
+      }),
+      expect.objectContaining({
+        id: state(page).sessionId,
+        client: "app",
+        label: "Account security API app",
+        isCurrent: false,
+      }),
+    ]);
+  }
+);
+
+When("I remove that session through the API", async ({ page }) => {
   state(page).response = await (
     await apiClient(page)
-  ).delete(`/api/v1/me/devices/${randomUUID()}`, { headers: headers(page), data: {} });
+  ).delete(`/api/v1/me/sessions/${state(page).sessionId}`, { headers: headers(page), data: {} });
+});
+
+When("I remove an unknown session through the API", async ({ page }) => {
+  state(page).response = await (
+    await apiClient(page)
+  ).delete(`/api/v1/me/sessions/${randomUUID()}`, { headers: headers(page), data: {} });
 });
 
 Then("the account security API answered 204 with no body", async ({ page }) => {
@@ -147,23 +195,37 @@ Then("the account security API answered 200 with a sign-in redirect", async ({ p
   expect(await response.json()).toEqual({ signedOut: true, redirectTo: "/sign-in" });
 });
 
-Then("the response expires the device cookie", async ({ page }) => {
-  const header = state(page)
+Then("the response leaves the device cookie alone", async ({ page }) => {
+  const deviceCookies = state(page)
     .response!.headersArray()
     .filter(
       (candidate) => candidate.name.toLowerCase() === "set-cookie" && candidate.value.startsWith("arrivo_device=")
-    )
-    .at(-1);
-  expect(header).toBeDefined();
-  expect(header!.value).toMatch(/max-age=0|expires=thu, 01 jan 1970/i);
+    );
+  expect(deviceCookies).toEqual([]);
 });
 
-Then("the other user's trusted device still exists", async ({ page }) => {
-  expect(await deviceExists(state(page).deviceId!)).toBe(true);
+Then("the other user's session still exists", async ({ page }) => {
+  expect(await sessionExists(state(page).sessionId!)).toBe(true);
 });
 
-Then("that trusted device is gone", async ({ page }) => {
-  expect(await deviceExists(state(page).deviceId!)).toBe(false);
+Then("that session is gone", async ({ page }) => {
+  expect(await sessionExists(state(page).sessionId!)).toBe(false);
+});
+
+// An app holds only its token: a request with both a bearer token and a cookie is a 400, so use a cookie-less client.
+Then("that session's token is refused by the API", async ({ page }) => {
+  const appClient = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+    storageState: { cookies: [], origins: [] },
+  });
+  try {
+    const response = await appClient.get("/api/v1/me", {
+      headers: { authorization: `Bearer ${state(page).sessionToken}` },
+    });
+    expect(response.status()).toBe(401);
+  } finally {
+    await appClient.dispose();
+  }
 });
 
 Then("my session still works", async ({ page }) => {

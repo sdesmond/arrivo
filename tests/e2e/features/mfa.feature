@@ -75,10 +75,10 @@ Feature: Two-factor authentication
     And I sign in with my password
     Then I should be redirected to the trips page
     When I open my profile's Security section
-    And I remove this browser
+    And I sign out this browser from the session list
     Then I should be redirected to the sign-in page
     When I sign in with my password
-    Then I should be asked for an authentication code
+    Then I should be redirected to the trips page
 
   Scenario: Optional enrollment stays available without a requirement
     Given I am on the profile page
