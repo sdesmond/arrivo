@@ -265,7 +265,7 @@ The one public endpoint, so a client can discover the API before signing in. It 
 
 ## Sign-in
 
-A signed-in web browser holds one of two cookies. `arrivo_session`, set by the endpoints below, names a session stored on the server. An Auth.js session cookie is still issued by first-admin setup and account setup, and by `/api/auth/callback/credentials`. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
+A signed-in web browser holds one of two cookies. `arrivo_session`, set by the endpoints below, names a session stored on the server. An Auth.js session cookie is still issued by account setup and by `/api/auth/callback/credentials`. When `arrivo_session` is present it alone decides: an unknown, expired or revoked one is 401 `unauthenticated`, whatever other cookie arrives with it.
 
 A server session ends when it expires, on sign-out, when the same browser signs in again, when the browser is removed or the account deleted, and when the account's sessions are revoked (sign out all devices, a password or two-factor change). With `keepSignedIn` it expires 30 days after it was last used (recorded at most once an hour); without, 12 hours after sign-in however much it is used.
 
@@ -305,6 +305,21 @@ Signs this browser out. Body (strict): `{}`, sent as `application/json`. The sam
 The server session named by `arrivo_session` is deleted and that cookie expired, as is any Auth.js session cookie. Other browsers stay signed in, and this one stays remembered for two-factor authentication. One sign-out activity event is recorded. `redirectTo` is `/sign-in`; leave with a full page load so no signed-in page stays cached.
 
 401 `unauthenticated` without a live session, so a repeat answers 401: treat it as signed out. A 500 records nothing and the session may still be live, so retry; a 401 on retry means it ended.
+
+### POST /api/v1/setup
+
+**Auth** none · **`Idempotency-Key`** no · **Success** `204`
+
+Creates the first admin on a fresh install and signs them in. It needs no session, but the `X-Arrivo-Client: web` and same-origin checks apply and the `Content-Type` must be `application/json`, otherwise 403 `forbidden`. There is no per-user request budget: the first account is one-shot.
+
+Body (strict): `client` (`"web"`), `username`, `name`, `password` and `confirmPassword`. The strings have no schema limits; each is judged and worded by the checks below, in this order.
+
+On success the response sets `arrivo_session` as [password sign-in](#post-apiv1authsession) does with `keepSignedIn: true` (and expires any Auth.js session cookie), the account is the app admin, and one account-created activity event is recorded. If that sign-in fails after the account was created (a throttle, a database error), the admin exists and the call answers as the sign-in does; sign in at `/sign-in`.
+
+- 422 `validation_failed` with the message under the field: `username` (the format message, or "That username is taken."), `name` ("Name is required.") or `password` (the rule message, "Confirm your password." or "Passwords do not match."). A refused password also carries `policy`, the rules now in force. Nothing is written.
+- 503 `password_policy_unavailable` when the password rules cannot be read. Nothing is written.
+- 429 `locked_out` with `Retry-After` when the sign-in that follows account creation is throttled; the admin exists, so sign in at `/sign-in` once it passes.
+- 409 `conflict` ("Setup is already complete. Sign in to continue.") once any account has finished setup, including a second attempt. Nothing is written and no session is issued.
 
 ## Profile
 

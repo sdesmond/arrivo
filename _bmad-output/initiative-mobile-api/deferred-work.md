@@ -810,3 +810,20 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: `packing-tab` "Ungrouped items render below labeled sections" timed out waiting for the section POST.
   evidence: 2026-12-08, once in the full suite (1450 passed). "I add a packing label named" sent Enter to the focused element, which the closing "List options" menu can reclaim (inferred from the code, not traced).
   completed: 2026-12-08 on `story/13-4-end-sessions-on-user-sessions`: the step presses Enter on the section input.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
+  summary: `POST /api/v1/setup` has no name length cap and no per-IP rate limit.
+  evidence: The old action had neither and the intent excludes a per-user budget, but the route is public while setup is open, so an anonymous caller can post oversized names or many hashing requests.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
+  summary: Setup maps any unique violation from `bootstrapFirstAccount` to "That username is taken."
+  evidence: Pre-existing in the action; the app-state row lock means only the username index can collide on a fresh app, so this is unverified for any other constraint.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
+  summary: A null character in the setup `name` is not refused with 422 like other free-text endpoints, so it likely reaches Postgres and answers 500.
+  evidence: The old action did not refuse it either; unverified against Postgres here.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
+  summary: `AGENTS.md` still says "four auth-boundary `actions.ts` files" and lists app-bootstrap steps among the server-action waits; three action files remain.
+  evidence: This change removed `src/app/(auth)/actions.ts`; edits to agent-context files are deferred by the review rules.
+
