@@ -15,13 +15,15 @@ import {
   type ThrottleTarget,
 } from "@/lib/auth-throttle";
 import { validateCredentialAuthorization, type CredentialAuthorizationDatabase } from "@/lib/credential-authorizations";
+import { credentialLinkCookie } from "@/lib/credential-link-cookie";
 
 // Limited, setup-only browser context. The cookie carries the raw setup token so every request revalidates it by
 // digest in the database: replacing the link, expiry or deleting the account revokes it with no cookie-side state.
 // It is not an Auth.js session; nothing but this module reads it.
 export const ACCOUNT_SETUP_COOKIE = "arrivo_account_setup";
-// Only the setup page, its exchange route and its server actions read the cookie, so the browser sends it nowhere else.
-export const ACCOUNT_SETUP_COOKIE_PATH = "/account-setup";
+// Only the setup status and completion endpoints read the cookie, so the browser sends it nowhere else.
+export const ACCOUNT_SETUP_COOKIE_PATH = "/api/v1/account-setup";
+export const accountSetupLinkCookie = credentialLinkCookie(ACCOUNT_SETUP_COOKIE, ACCOUNT_SETUP_COOKIE_PATH);
 
 export type AccountSetupContext =
   { status: "ready"; account: CredentialAuthorizationAccount } | { status: "unavailable" };
@@ -29,23 +31,10 @@ export type AccountSetupContext =
 const UNAVAILABLE: AccountSetupContext = { status: "unavailable" };
 const realClock: CredentialSecurityClock = () => new Date();
 
-function cookieAttributes(maxAgeSeconds: number, https: boolean): string {
-  return `Path=${ACCOUNT_SETUP_COOKIE_PATH}; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`;
-}
-
 /** Set-Cookie value that never outlives the link: Max-Age is the remaining lifetime, floored to whole seconds. */
-export function accountSetupCookie(
-  token: string,
-  expiresAt: string,
-  { https, now = new Date() }: { https: boolean; now?: Date }
-): string {
-  const remainingSeconds = Math.max(0, Math.floor((new Date(expiresAt).getTime() - now.getTime()) / 1000));
-  return `${ACCOUNT_SETUP_COOKIE}=${token}; ${cookieAttributes(remainingSeconds, https)}`;
-}
+export const accountSetupCookie = accountSetupLinkCookie.set;
 
-export function clearedAccountSetupCookie(https: boolean): string {
-  return `${ACCOUNT_SETUP_COOKIE}=; ${cookieAttributes(0, https)}`;
-}
+export const clearedAccountSetupCookie = accountSetupLinkCookie.clear;
 
 interface ResolveOptions {
   headers: Headers;

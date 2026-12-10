@@ -112,8 +112,16 @@ export interface BootstrapAccountValues {
   currency?: string | null;
 }
 
-export type AccountSetupActionState =
-  { error: string; field: "name" | "password" | "confirmPassword"; name: string; policy?: PasswordPolicy } | undefined;
+/** What the setup page learns from its link: the form to show, the sign-out prompt, or the generic dead end. */
+export type AccountSetupStatus =
+  | { state: "ready"; username: string; policy: PasswordPolicy }
+  | { state: "sign_out_required" }
+  | { state: "unavailable" };
+
+/** What finishing setup answers. `signedIn` is false when only the sign-in after the commit was refused. */
+export interface AccountSetupResult {
+  signedIn: boolean;
+}
 
 export type BootstrapResult = { ok: true; userId: string; username: string } | { ok: false; reason: "closed" };
 
