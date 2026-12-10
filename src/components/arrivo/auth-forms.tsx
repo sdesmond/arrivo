@@ -1,25 +1,30 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { SessionClient, SignInNotice, type PasswordPolicy, type SignInActionState } from "@/data/types";
-import { api } from "@/lib/api/client";
-import { createSession } from "@/lib/api/contract/auth";
+import { api, ApiClientError } from "@/lib/api/client";
+import { createFirstAdmin, createSession } from "@/lib/api/contract/auth";
 import { USERNAME_MAX_LENGTH, USERNAME_MIN_LENGTH } from "@/lib/username";
 import { clampSignInPassword } from "@/lib/validation-limits";
 import { AuthSubmitButton } from "./auth-submit-button";
 import { MfaCodeForm, signInError } from "./mfa-code-form";
 import { PasswordRequirements } from "./password-requirements";
 
-type ActionState = { error?: string; policy?: PasswordPolicy } | undefined;
 interface SignInFormProps {
   notice?: string;
   /** Defaults to a full load of /trips, so nothing rendered while signed out is kept. */
   onSignedIn?: () => void;
 }
 interface AdminSetupFormProps {
-  action: (prev: ActionState, formData: FormData) => Promise<ActionState>;
-  /** Rules read by the server page; a failed submission returns the current ones. */
+  /** Rules read by the server page; a refused password returns the current ones. */
   policy: PasswordPolicy;
+  /** Defaults to a full load of /trips, so nothing rendered while signed out is kept. */
+  onCreated?: () => void;
+}
+
+interface SetupFailure {
+  error: string;
+  policy?: PasswordPolicy;
 }
 
 const NOTICE_TEXT: Record<SignInNotice, string> = {
@@ -176,22 +181,49 @@ function SignInSteps({ notice, onSignedIn, onRestart }: SignInStepsProps) {
   );
 }
 
-export function AdminSetupForm({ action, policy }: AdminSetupFormProps) {
-  const [state, formAction] = useActionState(action, undefined);
+export function AdminSetupForm({ policy, onCreated = loadTrips }: AdminSetupFormProps) {
+  const [failure, setFailure] = useState<SetupFailure>();
+  const [pending, setPending] = useState(false);
   const [password, setPassword] = useState("");
-  const activePolicy = state?.policy ?? policy;
-  const hasError = !!state?.error;
+  const hydrated = useHydrated();
+  const activePolicy = failure?.policy ?? policy;
+  const hasError = !!failure;
   const usernameRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     usernameRef.current?.focus();
   }, []);
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    setFailure(undefined);
+    setPending(true);
+    try {
+      await api(createFirstAdmin, {
+        params: {},
+        body: {
+          client: SessionClient.Web,
+          username: String(formData.get("username") ?? ""),
+          name: String(formData.get("name") ?? ""),
+          password: String(formData.get("password") ?? ""),
+          confirmPassword: String(formData.get("confirmPassword") ?? ""),
+        },
+      });
+      // Signed in: the button stays busy until the browser has left the page.
+      return onCreated();
+    } catch (error) {
+      setFailure({ error: signInError(error), policy: error instanceof ApiClientError ? error.policy : undefined });
+    }
+    setPending(false);
+  }
+
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    // `method="post"`: a native submit must never put the password in the URL.
+    <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-4">
       {hasError && (
         <p id="form-error" role="alert" aria-live="polite" style={{ color: "var(--destructive)" }}>
-          {state!.error}
+          {failure.error}
         </p>
       )}
       {[
@@ -234,7 +266,7 @@ export function AdminSetupForm({ action, policy }: AdminSetupFormProps) {
           )}
         </div>
       ))}
-      <AuthSubmitButton label="Create admin account" />
+      <AuthSubmitButton label="Create admin account" pending={pending} disabled={!hydrated} />
     </form>
   );
 }

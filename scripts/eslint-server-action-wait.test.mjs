@@ -9,7 +9,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ALLOWLIST = [
   "tests/e2e/server-action.test.ts",
   "tests/e2e/steps/account-setup.steps.ts",
-  "tests/e2e/steps/app-bootstrap.steps.ts",
   "tests/e2e/steps/integrated-onboarding.steps.ts",
   "tests/e2e/steps/password-reset.steps.ts",
 ];
