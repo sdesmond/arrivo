@@ -134,11 +134,14 @@ describe("completeAdminRecovery", () => {
       username: "root",
       recoveryCodes: ["aaaaa-bbbbb"],
     });
-    expect(consume.mock.calls[0][1]).toEqual({ token: TOKEN, purpose: "recovery" });
+    expect(consume).toHaveBeenCalledWith(database, { token: TOKEN, purpose: "recovery" }, expect.any(Function), clock, {
+      guardDeadline: true,
+    });
     const update = queries.find((query) => query.text.startsWith('update "users"'))!;
     expect(update.text).toContain('"session_version"');
     expect(update.text).toContain("totp_pending_secret = null");
     expect(update.params).toEqual(expect.arrayContaining(["hashed", pending, "user-1", "admin"]));
+    expect(queries.find((query) => query.text.startsWith('delete from "user_sessions"'))?.params).toEqual(["user-1"]);
     expect(queries.some((query) => query.text.startsWith('delete from "trusted_devices"'))).toBe(true);
     expect(replaceRecoveryCodes).toHaveBeenCalledWith(expect.anything(), "user-1");
   });

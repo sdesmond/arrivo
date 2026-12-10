@@ -16,6 +16,7 @@ import {
   type ValidateCredentialAuthorizationResult,
 } from "@/data/types";
 import { lockAppAndUsersForUpdate } from "@/lib/account-lifecycle-locks";
+import { guardTransactionDeadline } from "@/lib/request-deadline";
 import type { DbTransaction } from "@/lib/row-locks";
 import { isRetryableTransactionError } from "@/lib/sql-state";
 import { isUuid } from "@/lib/validation-limits";
@@ -188,10 +189,11 @@ export async function consumeCredentialAuthorization(
   database: CredentialAuthorizationDatabase,
   input: CredentialAuthorizationInput,
   complete: (transaction: DbTransaction, account: CredentialAuthorizationAccount) => Promise<void>,
-  clock: CredentialSecurityClock = realClock
+  clock: CredentialSecurityClock = realClock,
+  options?: { guardDeadline: true }
 ): Promise<ConsumeCredentialAuthorizationResult> {
   if (!validInput(input)) return invalid();
-  return withTransaction(database, async (transaction) => {
+  async function consume(transaction: DbTransaction) {
     const initial = await readAuthorization(transaction, input);
     if (!usable(initial, clock())) return invalid();
     const scope = await lockAppAndUsersForUpdate(transaction, [initial.userId]);
@@ -213,5 +215,8 @@ export async function consumeCredentialAuthorization(
         : [CredentialAuthorizationPurpose.Reset, CredentialAuthorizationPurpose.Recovery];
     await invalidate(transaction, row.userId, purposes, now);
     return { ok: true as const };
-  });
+  }
+  return withTransaction(database, (transaction) =>
+    options?.guardDeadline ? guardTransactionDeadline(transaction, () => consume(transaction)) : consume(transaction)
+  );
 }

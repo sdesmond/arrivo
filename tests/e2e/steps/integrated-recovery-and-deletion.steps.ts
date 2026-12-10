@@ -79,6 +79,8 @@ Given("the account owner has an outstanding reset link and recovery link", async
 
 async function expectSignInRedirect(scenario: Scenario) {
   const { page } = scenario.getValue<LiveSession>(SESSION_KEY)!;
+  const response = await page.request.get("/api/v1/me", { headers: { "X-Arrivo-Client": "web" } });
+  expect(response.status()).toBe(401);
   await page.goto("/trips");
   await expect(page).toHaveURL(/\/sign-in/);
 }

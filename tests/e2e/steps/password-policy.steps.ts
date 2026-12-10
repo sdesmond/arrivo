@@ -314,7 +314,8 @@ const FLOWS: Record<string, FlowDriver> = {
     submit: (page) => page.getByRole("button", { name: "Reset password" }),
   },
   recovery: {
-    postPath: "/account-recovery",
+    postPath: "/api/v1/admin-recovery/complete",
+    refusedStatus: 422,
     async open(policyApp, page) {
       await page.goto(await policyApp.app.issueLink("recovery", user(policyApp, "admin")));
       await expect(page).toHaveURL(/\/account-recovery$/);

@@ -34,7 +34,7 @@ async function usable(fixture: CredentialAuthorizationFixture, token: string) {
 async function credentials(fixture: CredentialAuthorizationFixture) {
   return fixture.database().transaction(async (transaction) => {
     const snapshot: unknown[] = [];
-    for (const table of ["users", "trusted_devices", "mfa_recovery_codes", "sessions"]) {
+    for (const table of ["users", "trusted_devices", "mfa_recovery_codes", "user_sessions"]) {
       snapshot.push(await transaction.execute(sql.raw(`select * from ${table} order by 1`)));
     }
     return JSON.stringify(snapshot);

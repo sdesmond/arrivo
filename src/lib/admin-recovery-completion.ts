@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
-import { authThrottle, credentialAuthorizations, trustedDevices, users } from "@/db/schema";
+import { authThrottle, credentialAuthorizations, trustedDevices, userSessions, users } from "@/db/schema";
 import {
   CredentialAuthorizationPurpose,
   UserRole,
@@ -97,6 +97,7 @@ export async function completeAdminRecovery(
           where ${users.id} = ${account.userId} and ${users.role} = ${UserRole.Admin} and ${users.passwordHash} is not null
           returning ${users.id}`);
         if (updated.length !== 1) throw new AccountUnavailable();
+        await transaction.execute(sql`delete from ${userSessions} where ${userSessions.userId} = ${account.userId}`);
         await transaction.execute(
           sql`delete from ${trustedDevices} where ${trustedDevices.userId} = ${account.userId}`
         );
@@ -114,7 +115,8 @@ export async function completeAdminRecovery(
           recoveryCodes: await replaceRecoveryCodes(transaction, account.userId),
         };
       },
-      clock
+      clock,
+      { guardDeadline: true }
     );
     if (!result.ok && result.reason === "retry") return { ok: false, reason: "retry" };
     return result.ok && completed ? { ok: true, ...completed } : { ok: false, reason: "unavailable" };

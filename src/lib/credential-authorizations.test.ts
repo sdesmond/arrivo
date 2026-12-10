@@ -4,6 +4,8 @@ import { describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
 import type { SQL } from "drizzle-orm";
 import type { CredentialAuthorizationPurpose, CredentialIssuanceAuthority } from "@/data/types";
+import { runWithRequestDeadline } from "@/lib/request-deadline";
+import { RequestDeadlineError } from "@/lib/services/request-deadline-error";
 import {
   issueCredentialAuthorization,
   issueCredentialAuthorizationInTransaction,
@@ -37,6 +39,7 @@ function fake(
     failure?: unknown;
     failInsert?: boolean;
     afterLock?: () => void;
+    afterInvalidate?: () => void;
   } = {}
 ) {
   const accounts = [
@@ -102,6 +105,7 @@ function fake(
         .forEach((row) => {
           row.invalidatedAt = timestamp as Date;
         });
+      options.afterInvalidate?.();
     }
     return [];
   });
@@ -301,6 +305,49 @@ describe("credential authorizations", () => {
     expect(
       (await validateCredentialAuthorization(fixture.database, { token: issued.token, purpose: "setup" }, clock)).ok
     ).toBe(true);
+  });
+  it("rolls back credentials and both links when the deadline expires after the callback", async () => {
+    const options: { completed: boolean; role: string; afterInvalidate?: () => void } = {
+      completed: true,
+      role: "admin",
+    };
+    const fixture = fake(options);
+    const reset = await issue(fixture, "reset");
+    const recovery = await issue(fixture, "recovery", { kind: "trusted-operator" });
+    const callback = vi.fn(async () => {
+      fixture.accounts[1].passwordHash = "replacement";
+    });
+    let now = 100;
+    const performanceClock = vi.spyOn(performance, "now").mockImplementation(() => now);
+    options.afterInvalidate = () => {
+      now += 1_000;
+    };
+    fixture.statements.length = 0;
+    try {
+      await expect(
+        runWithRequestDeadline(1_000, () =>
+          consumeCredentialAuthorization(
+            fixture.database,
+            { token: recovery.token, purpose: "recovery" },
+            callback,
+            clock,
+            { guardDeadline: true }
+          )
+        )
+      ).rejects.toBeInstanceOf(RequestDeadlineError);
+      expect(fixture.statements[0]).toContain("statement_timeout");
+      expect(callback).toHaveBeenCalledOnce();
+      expect(fixture.accounts[1].passwordHash).toBe("hash");
+      expect(
+        (await validateCredentialAuthorization(fixture.database, { token: recovery.token, purpose: "recovery" }, clock))
+          .ok
+      ).toBe(true);
+      expect(
+        (await validateCredentialAuthorization(fixture.database, { token: reset.token, purpose: "reset" }, clock)).ok
+      ).toBe(true);
+    } finally {
+      performanceClock.mockRestore();
+    }
   });
   it("checks purpose, account eligibility and expiry again after waiting for lock", async () => {
     const fixture = fake();

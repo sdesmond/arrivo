@@ -15,38 +15,23 @@ import {
   reserveAttempt,
   type ThrottleTarget,
 } from "@/lib/auth-throttle";
+import { credentialLinkCookie } from "@/lib/credential-link-cookie";
 import { validateCredentialAuthorization, type CredentialAuthorizationDatabase } from "@/lib/credential-authorizations";
 
 // Limited, recovery-only browser context. The cookie carries the raw recovery token so every request revalidates it by
 // digest in the database: replacing the link, expiry or deleting the account revokes it with no cookie-side state.
-// It is not an Auth.js session; nothing but this module reads it.
+// The cookie grants access only to the recovery flow.
 export const ADMIN_RECOVERY_COOKIE = "arrivo_admin_recovery";
-// Only the recovery page, its exchange route and its server actions read the cookie, so the browser sends it nowhere else.
-export const ADMIN_RECOVERY_COOKIE_PATH = "/account-recovery";
+// Only the recovery API handles requests carrying this cookie.
+export const ADMIN_RECOVERY_COOKIE_PATH = "/api/v1/admin-recovery";
 
 export type AdminRecoveryContext =
-  { status: "ready"; account: CredentialAuthorizationAccount } | { status: "unavailable" };
+  { status: "ready"; account: CredentialAuthorizationAccount } | { status: "unavailable" } | { status: "retry" };
 
 const UNAVAILABLE: AdminRecoveryContext = { status: "unavailable" };
 const realClock: CredentialSecurityClock = () => new Date();
 
-function cookieAttributes(maxAgeSeconds: number, https: boolean): string {
-  return `Path=${ADMIN_RECOVERY_COOKIE_PATH}; Max-Age=${maxAgeSeconds}; HttpOnly; SameSite=Lax${https ? "; Secure" : ""}`;
-}
-
-/** Set-Cookie value that never outlives the link: Max-Age is the remaining lifetime, floored to whole seconds. */
-export function adminRecoveryCookie(
-  token: string,
-  expiresAt: string,
-  { https, now = new Date() }: { https: boolean; now?: Date }
-): string {
-  const remainingSeconds = Math.max(0, Math.floor((new Date(expiresAt).getTime() - now.getTime()) / 1000));
-  return `${ADMIN_RECOVERY_COOKIE}=${token}; ${cookieAttributes(remainingSeconds, https)}`;
-}
-
-export function clearedAdminRecoveryCookie(https: boolean): string {
-  return `${ADMIN_RECOVERY_COOKIE}=; ${cookieAttributes(0, https)}`;
-}
+export const adminRecoveryLinkCookie = credentialLinkCookie(ADMIN_RECOVERY_COOKIE, ADMIN_RECOVERY_COOKIE_PATH);
 
 interface ResolveOptions {
   headers: Headers;
@@ -85,7 +70,7 @@ export async function resolveAdminRecoveryContext(
   );
   if (!validated.ok && validated.reason === "invalid") return UNAVAILABLE;
   await refundAttempt(failureTargets, clock());
-  if (!validated.ok) return UNAVAILABLE;
+  if (!validated.ok) return validated.reason === "retry" ? { status: "retry" } : UNAVAILABLE;
 
   if (attempt) {
     const digest = createHash("sha256").update(token).digest("hex");

@@ -17,8 +17,7 @@ vi.mock("@/lib/auth-throttle", async () => {
 
 import {
   ADMIN_RECOVERY_COOKIE,
-  adminRecoveryCookie,
-  clearedAdminRecoveryCookie,
+  adminRecoveryLinkCookie,
   ADMIN_RECOVERY_COOKIE_PATH,
   resolveAdminRecoveryContext,
 } from "./admin-recovery-session";
@@ -36,31 +35,33 @@ const headers = (init: Record<string, string> = {}) => new Headers({ "x-forwarde
 
 describe("cookie helpers", () => {
   it("builds a limited cookie that never outlives the link", () => {
-    const cookie = adminRecoveryCookie(TOKEN, account.expiresAt, { https: false, now: NOW });
+    const cookie = adminRecoveryLinkCookie.set(TOKEN, account.expiresAt, { https: false, now: NOW });
     expect(cookie).toContain(`${ADMIN_RECOVERY_COOKIE}=${TOKEN}`);
     expect(cookie).toContain("Max-Age=86400");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Lax");
-    expect(cookie).toContain("Path=/account-recovery;");
-    expect(ADMIN_RECOVERY_COOKIE_PATH).toBe("/account-recovery");
+    expect(cookie).toContain("Path=/api/v1/admin-recovery;");
+    expect(ADMIN_RECOVERY_COOKIE_PATH).toBe("/api/v1/admin-recovery");
     expect(cookie).not.toContain("Secure");
   });
 
   it("marks the cookie Secure over HTTPS and clamps Max-Age to the remaining lifetime", () => {
-    const cookie = adminRecoveryCookie(TOKEN, "2026-10-27T12:00:30.900Z", { https: true, now: NOW });
+    const cookie = adminRecoveryLinkCookie.set(TOKEN, "2026-10-27T12:00:30.900Z", { https: true, now: NOW });
     expect(cookie).toContain("Secure");
     expect(cookie).toContain("Max-Age=30");
   });
 
   it("expires immediately when the link is already past expiry", () => {
-    expect(adminRecoveryCookie(TOKEN, "2026-10-27T11:00:00Z", { https: false, now: NOW })).toContain("Max-Age=0");
+    expect(adminRecoveryLinkCookie.set(TOKEN, "2026-10-27T11:00:00Z", { https: false, now: NOW })).toContain(
+      "Max-Age=0"
+    );
   });
 
   it("clears the cookie with the same attributes", () => {
-    const cookie = clearedAdminRecoveryCookie(true);
+    const cookie = adminRecoveryLinkCookie.clear(true);
     expect(cookie).toContain(`${ADMIN_RECOVERY_COOKIE}=;`);
     expect(cookie).toContain("Max-Age=0");
-    expect(cookie).toContain("Path=/account-recovery;");
+    expect(cookie).toContain("Path=/api/v1/admin-recovery;");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("Secure");
   });
@@ -124,7 +125,7 @@ describe("resolveAdminRecoveryContext", () => {
   it("gives back the IP attempt for a transient validation failure", async () => {
     validate.mockResolvedValue({ ok: false, reason: "retry" });
     expect(await resolveAdminRecoveryContext(TOKEN, { headers: headers(), clock })).toEqual({
-      status: "unavailable",
+      status: "retry",
     });
     expect(refundAttempt).toHaveBeenCalledWith([expect.objectContaining({ key: "recovery-ip:203.0.113.9" })], NOW);
   });
