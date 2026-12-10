@@ -57,6 +57,14 @@ export interface AuthorizedUser {
   // "Keep me signed in"; unticked sessions end 12 hours after sign-in (src/lib/session-policy.ts).
   keepSignedIn: boolean;
   mfaEnrollmentRequired?: boolean;
+  // An app sign-in only: the app holds the token itself, where a browser's lives in its cookie.
+  deviceToken?: string;
+}
+
+/** An app signs in without cookies: its device token and the name it gave itself come from the request body. */
+export interface AppSignIn {
+  label: string;
+  deviceToken?: string;
 }
 
 // Only the headers are read, so callers need no real request.
@@ -88,23 +96,27 @@ type UserRow = {
 async function completeSignIn(
   user: UserRow,
   request: SignInRequest,
-  { keepSignedIn, rememberMfa }: { keepSignedIn: boolean; rememberMfa: boolean }
+  { keepSignedIn, rememberMfa }: { keepSignedIn: boolean; rememberMfa: boolean },
+  app?: AppSignIn
 ): Promise<AuthorizedUser> {
   const { token, deviceId } = await rememberDevice({
     userId: user.id,
     sessionVersion: user.sessionVersion,
-    existingToken: readDeviceToken(request.headers.get("cookie")),
+    existingToken: deviceTokenOf(request, app),
     userAgent: request.headers.get("user-agent"),
+    ...(app ? { label: app.label } : {}),
     rememberMfa,
   });
-  // Every caller is a route handler or a server action, so cookies can be set here.
-  (await cookies()).set(DEVICE_COOKIE, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: isHttpsRequest(request.headers),
-    path: "/",
-    maxAge: DEVICE_COOKIE_MAX_AGE_SECONDS,
-  });
+  // Every other caller is a route handler or a server action, so cookies can be set here.
+  if (!app) {
+    (await cookies()).set(DEVICE_COOKIE, token, {
+      httpOnly: true,
+      sameSite: "lax",
+      secure: isHttpsRequest(request.headers),
+      path: "/",
+      maxAge: DEVICE_COOKIE_MAX_AGE_SECONDS,
+    });
+  }
   // Last, once the sign-in has succeeded; never throws and runs after the response.
   recordActivity({ type: ActivityEventType.SignIn, actor: { id: user.id, username: user.username } });
   return {
@@ -113,7 +125,13 @@ async function completeSignIn(
     sessionVersion: user.sessionVersion,
     deviceId,
     keepSignedIn,
+    ...(app ? { deviceToken: token } : {}),
   };
+}
+
+// An app names its device in the body; a browser's token rides in its cookie.
+function deviceTokenOf(request: SignInRequest, app: AppSignIn | undefined): string | undefined {
+  return app ? app.deviceToken : readDeviceToken(request.headers.get("cookie"));
 }
 
 // Failed sign-ins name the account that was attempted, never an authenticated actor. Nothing but the canonical
@@ -161,14 +179,20 @@ function booleanField(value: unknown): boolean {
   return value === true || value === "true" || value === "on";
 }
 
-async function authorizePassword(username: string, password: string, keepSignedIn: boolean, request: SignInRequest) {
+async function authorizePassword(
+  username: string,
+  password: string,
+  keepSignedIn: boolean,
+  request: SignInRequest,
+  app?: AppSignIn
+) {
   const [user] = await db
     .select(userColumns)
     .from(users)
     .where(sql`lower(${users.username}) = ${normalizeUsername(username)}`);
   // A browser the owner signed in from before gets its own failure budget, so guesses from anywhere else
   // (which count against the username and IP) can't lock them out there.
-  const device = user ? await findTrustedDevice(readDeviceToken(request.headers.get("cookie")), user) : null;
+  const device = user ? await findTrustedDevice(deviceTokenOf(request, app), user) : null;
   const targets = device
     ? [accountTarget("device", device.id)]
     : signInTargets(username, clientIpFromHeaders(request.headers));
@@ -201,7 +225,7 @@ async function authorizePassword(username: string, password: string, keepSignedI
   }
   const policy = await readMfaPolicy(db, user.id);
   if (policy.sessionVersion !== user.sessionVersion || policy.enrolled !== !!user.mfaEnabledAt) return null;
-  const result = await completeSignIn(user, request, { keepSignedIn, rememberMfa: false });
+  const result = await completeSignIn(user, request, { keepSignedIn, rememberMfa: false }, app);
   if (policy.required && !policy.enrolled) result.mfaEnrollmentRequired = true;
   return result;
 }
@@ -210,7 +234,8 @@ async function authorizeSecondFactor(
   ticket: string,
   code: string | undefined,
   rememberMfa: boolean,
-  request: SignInRequest
+  request: SignInRequest,
+  app?: AppSignIn
 ) {
   const verified = verifyMfaTicket(ticket);
   if (!verified) {
@@ -265,18 +290,26 @@ async function authorizeSecondFactor(
   }
 
   await clearFailures([target]);
-  return completeSignIn(user, request, { keepSignedIn, rememberMfa });
+  return completeSignIn(user, request, { keepSignedIn, rememberMfa }, app);
 }
 
 // The single gate for credential sign-in, including direct POSTs to /api/auth/callback/credentials, so
 // neither the throttle nor the second factor can be skipped by bypassing the sign-in form.
+// `app` is set only by the app sign-in endpoints, never read from `credentials`: those arrive from a public form post.
 export async function authorizeCredentials(
   credentials: Partial<Record<string, unknown>>,
-  request: SignInRequest
+  request: SignInRequest,
+  app?: AppSignIn
 ): Promise<AuthorizedUser | null> {
   const ticket = stringField(credentials.mfaTicket);
   if (ticket) {
-    return authorizeSecondFactor(ticket, stringField(credentials.code), booleanField(credentials.remember), request);
+    return authorizeSecondFactor(
+      ticket,
+      stringField(credentials.code),
+      booleanField(credentials.remember),
+      request,
+      app
+    );
   }
 
   const username = stringField(credentials.username);
@@ -290,5 +323,5 @@ export async function authorizeCredentials(
     recordRejection(undefined);
     return null;
   }
-  return authorizePassword(username, password, booleanField(credentials.keepSignedIn), request);
+  return authorizePassword(username, password, booleanField(credentials.keepSignedIn), request, app);
 }

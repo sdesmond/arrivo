@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { service, signOut, requireApiUser } = vi.hoisted(() => ({
   service: vi.fn(),
@@ -122,4 +122,45 @@ it("refuses an Idempotency-Key", async () => {
 it("answers 500 when the session cannot be ended", async () => {
   signOut.mockRejectedValue(new Error("db down"));
   expect((await end()).status).toBe(500);
+});
+
+describe("an app", () => {
+  const APP_BODY = { client: "app", username: "alice", password: "pw", label: "Pixel 9" };
+  const tokens = { mfaRequired: false, sessionToken: "s", deviceToken: "d" };
+  const appCall = (headers: Record<string, string> = {}, body: unknown = APP_BODY) =>
+    call({ "x-arrivo-client": "app", "sec-fetch-site": "", ...headers }, body);
+
+  it("signs in with no web headers or origin metadata, answered 200 with tokens and no cookie", async () => {
+    service.mockResolvedValue(tokens);
+    const response = await appCall();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(tokens);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(requireApiUser).not.toHaveBeenCalled();
+    expect(service).toHaveBeenCalledWith(APP_BODY, expect.any(Headers));
+  });
+
+  it("needs a label", async () => {
+    expect((await appCall({}, { client: "app", username: "alice", password: "pw" })).status).toBe(422);
+    expect(service).not.toHaveBeenCalled();
+  });
+
+  it("still refuses a browser's cross-site post without the app header", async () => {
+    const response = await call({ "sec-fetch-site": "cross-site", "x-arrivo-client": "" }, APP_BODY);
+    expect(response.status).toBe(403);
+    expect(service).not.toHaveBeenCalled();
+  });
+
+  it("signs out with only its bearer token, setting no cookie", async () => {
+    const response = await end({ authorization: "Bearer app-token", "x-arrivo-client": "", "sec-fetch-site": "" });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(signOut).toHaveBeenCalledExactlyOnceWith({ userId: "user-1" });
+  });
+
+  it("refuses a bearer token sent with a session cookie", async () => {
+    const response = await end({ authorization: "Bearer app-token", cookie: "arrivo_session=cookie" });
+    expect(response.status).toBe(400);
+    expect(signOut).not.toHaveBeenCalled();
+  });
 });

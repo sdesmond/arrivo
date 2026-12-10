@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { service, requireApiUser } = vi.hoisted(() => ({ service: vi.fn(), requireApiUser: vi.fn() }));
 vi.mock("@/lib/services/auth-session", () => ({ signInWithMfaCode: service }));
@@ -26,7 +26,7 @@ const call = (headers: Record<string, string> = {}, body: unknown = BODY) =>
 
 beforeEach(() => {
   vi.clearAllMocks();
-  service.mockResolvedValue(undefined);
+  service.mockResolvedValue(null);
 });
 
 it("finishes a sign-in for a caller who has no session, answering 204", async () => {
@@ -68,4 +68,31 @@ it("answers a lockout 429 with Retry-After", async () => {
 it("refuses a ticket sent in the body", async () => {
   expect((await call({}, { ...BODY, mfaTicket: "forged" })).status).toBe(422);
   expect(service).not.toHaveBeenCalled();
+});
+
+describe("an app", () => {
+  const APP_BODY = { client: "app", code: "123456", mfaTicket: "ticket", label: "Pixel 9" };
+  // No web headers or origin metadata, and no cookie.
+  const appCall = (body: unknown = APP_BODY) => call({ "x-arrivo-client": "app", "sec-fetch-site": "" }, body);
+
+  it("is answered 200 with its tokens and no cookie", async () => {
+    const tokens = { mfaRequired: false, sessionToken: "s", deviceToken: "d" };
+    service.mockResolvedValue(tokens);
+    const response = await appCall();
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(tokens);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(service).toHaveBeenCalledWith(APP_BODY, expect.any(Headers));
+  });
+
+  it("needs the ticket and a label in the body", async () => {
+    expect((await appCall({ client: "app", code: "123456", label: "Pixel 9" })).status).toBe(422);
+    expect((await appCall({ client: "app", code: "123456", mfaTicket: "ticket" })).status).toBe(422);
+    expect(service).not.toHaveBeenCalled();
+  });
+
+  it("still refuses a non-JSON post", async () => {
+    expect((await call({ "x-arrivo-client": "app", "content-type": "text/plain" }, APP_BODY)).status).toBe(403);
+    expect(service).not.toHaveBeenCalled();
+  });
 });

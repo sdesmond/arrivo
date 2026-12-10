@@ -673,3 +673,107 @@ describe("mandatory enrollment at sign-in", () => {
     await expect(authorizeCredentials({ username: "alice", password: "pw" }, request())).rejects.toThrow("unavailable");
   });
 });
+
+describe("authorizeCredentials � app sign-in", () => {
+  const APP = { label: "Pixel 9", deviceToken: "app-device-token" };
+  const MFA_USER = { ...USER, mfaEnabledAt: new Date(), totpSecret: "enc", totpLastStep: 10 };
+  // The app header carries no cookies, but a stray one must not be read as the app's device.
+  const stray = () => request({ cookie: "arrivo_device=cookie-token", "user-agent": "Firefox/131" });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.checkThrottle.mockResolvedValue({ locked: false });
+    mocks.selectWhere.mockResolvedValue([USER]);
+    mocks.compare.mockResolvedValue(true);
+    mocks.findTrustedDevice.mockResolvedValue(null);
+    mocks.reserveAttempt.mockResolvedValue({ locked: false });
+    mocks.readMfaPolicy.mockResolvedValue({ required: false, enrolled: false, sessionVersion: 2 });
+    mocks.rememberDevice.mockResolvedValue({ token: "app-device-token", deviceId: "device-9" });
+    vi.mocked(cookies).mockResolvedValue({ set: mocks.cookieSet, get: vi.fn(), delete: vi.fn() } as never);
+  });
+
+  it("takes the device token and label from the app, sets no cookie, and returns the token", async () => {
+    await expect(authorizeCredentials({ username: "alice", password: "pw" }, stray(), APP)).resolves.toEqual({
+      ...SIGNED_IN,
+      keepSignedIn: false,
+      deviceToken: "app-device-token",
+    });
+    expect(mocks.rememberDevice).toHaveBeenCalledWith({
+      userId: "user-1",
+      sessionVersion: 2,
+      existingToken: "app-device-token",
+      userAgent: "Firefox/131",
+      label: "Pixel 9",
+      rememberMfa: false,
+    });
+    expect(mocks.findTrustedDevice).toHaveBeenCalledWith("app-device-token", USER);
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("gives a new device a token when the app has none", async () => {
+    mocks.rememberDevice.mockResolvedValue({ token: "fresh-token", deviceId: "device-10" });
+    const result = await authorizeCredentials({ username: "alice", password: "pw" }, stray(), { label: "Pixel 9" });
+    expect(result).toMatchObject({ deviceId: "device-10", deviceToken: "fresh-token" });
+    expect(mocks.rememberDevice).toHaveBeenCalledWith(expect.objectContaining({ existingToken: undefined }));
+  });
+
+  it("never offers a deviceToken to a browser sign-in", async () => {
+    const result = await authorizeCredentials({ username: "alice", password: "pw" }, stray());
+    expect(result).not.toHaveProperty("deviceToken");
+  });
+
+  it("does not take an app's device or label from the credentials a form post can supply", async () => {
+    await authorizeCredentials(
+      { username: "alice", password: "pw", client: "app", label: "Forged", deviceToken: "forged" },
+      stray()
+    );
+    expect(mocks.rememberDevice).toHaveBeenCalledWith(
+      expect.objectContaining({ existingToken: "cookie-token", userAgent: "Firefox/131" })
+    );
+    expect(mocks.rememberDevice.mock.calls[0][0]).not.toHaveProperty("label");
+    expect(mocks.cookieSet).toHaveBeenCalled();
+  });
+
+  it("limits a known app device by its own key and skips the code once it is remembered", async () => {
+    mocks.selectWhere.mockResolvedValue([MFA_USER]);
+    mocks.readMfaPolicy.mockResolvedValue({ required: true, enrolled: true, sessionVersion: 2 });
+    mocks.findTrustedDevice.mockResolvedValue({
+      id: "device-1",
+      userId: "user-1",
+      tokenHash: "hash",
+      label: "Pixel 9",
+      sessionVersion: 2,
+      mfaRememberedUntil: new Date(Date.now() + 60_000),
+      createdAt: new Date(),
+      lastUsedAt: new Date(),
+    });
+    await expect(authorizeCredentials({ username: "alice", password: "pw" }, stray(), APP)).resolves.toMatchObject({
+      deviceToken: "app-device-token",
+    });
+    expect(targetKeys(mocks.checkThrottle.mock.calls[0])).toEqual(["device:device-1"]);
+  });
+
+  it("asks an unremembered app for the code and hands the ticket up", async () => {
+    mocks.selectWhere.mockResolvedValue([MFA_USER]);
+    mocks.createMfaTicket.mockReturnValue("signed-ticket");
+    await expect(authorizeCredentials({ username: "alice", password: "pw" }, stray(), APP)).rejects.toMatchObject({
+      code: AuthErrorCode.MfaRequired,
+      ticket: "signed-ticket",
+    });
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+
+  it("finishes the code step with the app's device, label and no cookie", async () => {
+    mocks.verifyMfaTicket.mockReturnValue({ userId: "user-1", keepSignedIn: true, sessionVersion: 2 });
+    mocks.selectWhere.mockResolvedValue([MFA_USER]);
+    mocks.readMfaPolicy.mockResolvedValue({ required: true, enrolled: true, sessionVersion: 2 });
+    mocks.verifySecondFactor.mockResolvedValue(true);
+    await expect(
+      authorizeCredentials({ mfaTicket: "t", code: "123456", remember: true }, stray(), APP)
+    ).resolves.toEqual({ ...SIGNED_IN, keepSignedIn: true, deviceToken: "app-device-token" });
+    expect(mocks.rememberDevice).toHaveBeenCalledWith(
+      expect.objectContaining({ existingToken: "app-device-token", label: "Pixel 9", rememberMfa: true })
+    );
+    expect(mocks.cookieSet).not.toHaveBeenCalled();
+  });
+});
