@@ -4,10 +4,10 @@ import * as navigation from "next/navigation";
 import userEvent from "@testing-library/user-event";
 
 const { ReadonlyURLSearchParams } = await vi.importActual<typeof navigation>("next/navigation");
-const { signOutAction } = vi.hoisted(() => ({ signOutAction: vi.fn() }));
+const { signOutAndLeave } = vi.hoisted(() => ({ signOutAndLeave: vi.fn() }));
 const fetchRole = vi.fn<typeof fetch>();
 const roleResponse = (isAdmin: boolean) => Response.json({ isAdmin });
-vi.mock("@/app/(auth)/actions", () => ({ signOutAction }));
+vi.mock("@/lib/api/sign-out", () => ({ signOutAndLeave }));
 import { AccountMenu } from "./account-menu";
 
 describe("AccountMenu", () => {
@@ -142,12 +142,12 @@ describe("AccountMenu", () => {
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(trigger).toHaveFocus());
   });
-  it("submits the sign-out action from Log out", async () => {
+  it("signs out from Log out", async () => {
     render(<AccountMenu isAdmin={false} trigger={<button>Account</button>} side="top" />);
     screen.getByRole("button", { name: "Account" }).focus();
     await userEvent.keyboard("{Enter}");
     await userEvent.click(screen.getByRole("menuitem", { name: "Log out" }));
-    await waitFor(() => expect(signOutAction).toHaveBeenCalled());
+    await waitFor(() => expect(signOutAndLeave).toHaveBeenCalledOnce());
   });
   it("drops stale admin authority on the next navigation", async () => {
     const pathname = vi.spyOn(navigation, "usePathname").mockReturnValue("/trips");

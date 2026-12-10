@@ -40,8 +40,13 @@ Then("I should see a sign-in error message", async ({ page }) => {
 });
 
 When("I sign out", async ({ page, scenario }) => {
-  await page.getByRole("button", { name: "Account menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Log out", exact: true }).click();
+  const logOut = page.getByRole("menuitem", { name: "Log out", exact: true });
+  // The trigger is server-rendered, so a click before hydration opens nothing; retry until the menu is up.
+  await expect(async () => {
+    if (!(await logOut.isVisible())) await page.getByRole("button", { name: "Account menu", exact: true }).click();
+    await expect(logOut).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await logOut.click();
   await page.waitForURL("**/sign-in");
   scenario.signOut();
 });

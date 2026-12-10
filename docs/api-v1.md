@@ -50,7 +50,7 @@ A failure is always this envelope:
 | 401    | `invalid_code`                | The [two-factor code step](#post-apiv1authsessionmfa) refused the code or the ticket.                                                                                                         |
 | 401    | `sign_in_expired`             | The [two-factor code step](#post-apiv1authsessionmfa) received no ticket; sign in with the password again.                                                                                    |
 | 403    | `forbidden`                   | Failed the origin or content-type check, the caller is a trip member without the needed role (`requiredRole` says which), or an admin endpoint was called by a non-admin (no `requiredRole`). |
-| 403    | `mfa_enrollment_required`     | The session is limited to MFA enrollment, which only `POST /api/v1/me/mfa` and `POST /api/v1/me/mfa/confirm` accept.                                                                          |
+| 403    | `mfa_enrollment_required`     | The session is limited to MFA enrollment, which only `POST /api/v1/me/mfa`, `POST /api/v1/me/mfa/confirm` and `DELETE /api/v1/auth/session` accept.                                           |
 | 404    | `not_found`                   | The resource does not exist, or belongs to a trip the caller is not a member of. The two are deliberately indistinguishable.                                                                  |
 | 409    | `conflict`                    | The write lost a race or would overwrite newer state: a stale order list, a reused client id with different content, a recently deleted id, a busy retry.                                     |
 | 409    | `confirmation_required`       | The write would destroy content; resend with the confirmation flag the endpoint names.                                                                                                        |
@@ -296,6 +296,16 @@ On success the response sets `arrivo_session` and expires any Auth.js session co
 - 401 `invalid_code` ("That code didn't work. Try again.") for a wrong, empty or used code, or a ticket that is tampered with, past its five minutes, or issued before the account's sessions were revoked. The cookie is kept.
 - 429 `locked_out` with `Retry-After` after too many wrong codes.
 
+### DELETE /api/v1/auth/session
+
+**Auth** signed in, or a session limited to MFA enrollment · **`Idempotency-Key`** no · **Success** `200` `{ signedOut: true, redirectTo: string }`
+
+Signs this browser out. Body (strict): `{}`, sent as `application/json`. The same origin and `X-Arrivo-Client: web` checks apply as on every write.
+
+The server session named by `arrivo_session` is deleted and that cookie expired, as is any Auth.js session cookie. Other browsers stay signed in, and this one stays remembered for two-factor authentication. One sign-out activity event is recorded. `redirectTo` is `/sign-in`; leave with a full page load so no signed-in page stays cached.
+
+401 `unauthenticated` without a live session, so a repeat answers 401: treat it as signed out. A 500 records nothing and the session may still be live, so retry; a 401 on retry means it ended.
+
 ## Profile
 
 The signed-in user's own account fields. There is no id in the path: the session names the user. Free-text fields on these endpoints (names, travel document fields, loyalty and wishlist text, companion username) refuse a null character (`\u0000`) with 422 `validation_failed` under that field.
@@ -437,7 +447,7 @@ Success returns 200 with `{ "signedOut": true, "redirectTo": "/sign-in" }` and e
 
 **Auth** signed in, or a session limited to MFA enrollment · **`Idempotency-Key`** no · **Success** `200` `{ secret: string, qrDataUrl: string }`
 
-Starts two-factor setup. Body: `{}`. Stores a new pending secret (replacing any earlier one) and returns it as a base32 `secret` with a `qrDataUrl` PNG data URL for an authenticator app; nothing is on until [confirm](#post-apiv1memfaconfirm). This is one of exactly two endpoints a session that still owes MFA enrollment can call; every other `/api/v1` route answers that session 403 `mfa_enrollment_required`. Refusals write nothing: a server without `DATA_ENCRYPTION_KEY`, or an account that already has two-factor on, returns 409 `conflict`; an unreadable policy returns 503 `mfa_policy_unavailable`; a revoked session returns 401 `unauthenticated`, as does a request with no session. The secret is never logged.
+Starts two-factor setup. Body: `{}`. Stores a new pending secret (replacing any earlier one) and returns it as a base32 `secret` with a `qrDataUrl` PNG data URL for an authenticator app; nothing is on until [confirm](#post-apiv1memfaconfirm). This is one of exactly three endpoints a session that still owes MFA enrollment can call, with [confirm](#post-apiv1memfaconfirm) and [sign-out](#delete-apiv1authsession); every other `/api/v1` route answers that session 403 `mfa_enrollment_required`. Refusals write nothing: a server without `DATA_ENCRYPTION_KEY`, or an account that already has two-factor on, returns 409 `conflict`; an unreadable policy returns 503 `mfa_policy_unavailable`; a revoked session returns 401 `unauthenticated`, as does a request with no session. The secret is never logged.
 
 ### POST /api/v1/me/mfa/confirm
 

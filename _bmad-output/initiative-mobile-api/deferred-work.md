@@ -779,6 +779,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Plain sign-out can be undone by a request that answers after it (retro RT-2).
   evidence: `signOutAction` leaves the device row active, so a session cookie re-issued by an in-flight request stays valid. Not observed.
   disposition: 2026-12-07 — deferred: narrow window, and phase 6a's database sessions remove it. Fixing now means deleting the device, which also forgets "don't ask for a code".
+  update: 2026-12-08 — closed for database sessions by `DELETE /api/v1/auth/session` (story 13.3); Auth.js fallback sessions keep a replayable cookie until story 13.11 retires Auth.js.
 
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
   summary: Put the repeat-E2E-failure rule in `AGENTS.md`; as a `bmad-build` fact it binds only build runs.
@@ -793,3 +794,9 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-sign-in-with-a-password-on-a-database-session-plan.md`
   summary: `trip-cover-overflow` "User removes a photo cover and menu items update" failed once under full-suite load; investigate if it repeats.
   evidence: 2026-12-08 on `story/13-1-password-sign-in-database-session`, 1445 passed and 1 failed: the "Edit Cover" menu item was not found within 5000 ms after the trigger step, and the page snapshot showed the menu closed. The `@feat:trip-cover-overflow` run alone then passed 7 of 7. No cause established.
+  completed: 2026-12-08 on `story/13-3-sign-out-api`: it failed again in the full suite, so it was investigated. The menu was closed in the snapshot after the trigger step, which fits a lost click (before hydration, or while the last menu was closing; inferred, not traced). `openCoverOptionsMenu` now retries the open.
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-sign-out-through-the-api-plan.md`
+  summary: `mfa.feature` "A recovery code signs in only once" and "Don't ask for a code on this browser skips it next time" fail at "I sign out" because the account menu does not open; investigate.
+  evidence: 2026-12-08, the first failed once in the full suite (1448 passed). `--grep=@feat:mfa(?!-)` then failed one or both in 5 of 5 runs with the story's changes and 3 of 3 with them stashed (baseline `c4d49c9c`): 30 s timeout waiting for the "Log out" menu item. Both pass in a small targeted run. No cause established.
+  completed: 2026-12-08 on `story/13-3-sign-out-api`: the server-rendered account-menu trigger was clicked before hydration; "I sign out" now retries the open. `@feat:mfa` passed 14 of 14 three times.

@@ -155,3 +155,11 @@ Feature: API replay, metadata and cascade guarantees
       | audience  |
       | anonymous |
       | signed-in |
+
+  Scenario: Signing out through the API ends the session for a replayed cookie
+    Given I remember the signed-in browser cookies
+    When I sign out through the API
+    Then the sign-out API says to go to sign-in
+    Given the signed-in browser cookies return
+    When I sign out through the API
+    Then the sign-out API refuses the replayed cookie

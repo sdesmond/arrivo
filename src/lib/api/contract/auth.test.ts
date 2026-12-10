@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { completeMfaSession, createSession } from "./auth";
+import { completeMfaSession, createSession, endSession } from "./auth";
 
 const valid = { client: "web", username: "alice", password: "pw" };
 
@@ -55,5 +55,20 @@ describe("completeMfaSession", () => {
     { ...code, mfaTicket: "forged" },
   ])("rejects %j", (body) => {
     expect(completeMfaSession.body.safeParse(body).success).toBe(false);
+  });
+});
+
+describe("endSession", () => {
+  it("deletes the session and always answers with a body", () => {
+    expect([endSession.method, endSession.path, endSession.status]).toEqual([
+      "DELETE",
+      "/api/v1/auth/session",
+      undefined,
+    ]);
+  });
+
+  it("takes an empty object only", () => {
+    expect(endSession.body.safeParse({}).success).toBe(true);
+    expect(endSession.body.safeParse({ client: "web" }).success).toBe(false);
   });
 });

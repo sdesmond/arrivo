@@ -3,7 +3,6 @@ import * as navigation from "next/navigation";
 import userEvent from "@testing-library/user-event";
 import { render, screen } from "@testing-library/react";
 
-vi.mock("@/app/(auth)/actions", () => ({ signOutAction: vi.fn() }));
 beforeEach(() =>
   vi.stubGlobal(
     "fetch",

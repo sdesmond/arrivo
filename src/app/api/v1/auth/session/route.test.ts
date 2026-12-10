@@ -1,12 +1,16 @@
 // @vitest-environment node
 import { beforeEach, expect, it, vi } from "vitest";
 
-const { service, requireApiUser } = vi.hoisted(() => ({ service: vi.fn(), requireApiUser: vi.fn() }));
-vi.mock("@/lib/services/auth-session", () => ({ signInWithPassword: service }));
+const { service, signOut, requireApiUser } = vi.hoisted(() => ({
+  service: vi.fn(),
+  signOut: vi.fn(),
+  requireApiUser: vi.fn(),
+}));
+vi.mock("@/lib/services/auth-session", () => ({ signInWithPassword: service, signOutCurrentSession: signOut }));
 vi.mock("@/lib/api/auth", () => ({ requireApiUser, requireApiAdmin: vi.fn() }));
 
 import { ApiError, LockedOutError } from "@/lib/api/errors";
-import { POST } from "./route";
+import { DELETE, POST } from "./route";
 
 const BODY = { client: "web", username: "alice", password: "pw", keepSignedIn: false };
 const call = (headers: Record<string, string> = {}, body: unknown = BODY) =>
@@ -27,6 +31,8 @@ const call = (headers: Record<string, string> = {}, body: unknown = BODY) =>
 beforeEach(() => {
   vi.clearAllMocks();
   service.mockResolvedValue({ mfaRequired: false });
+  requireApiUser.mockResolvedValue({ userId: "user-1" });
+  signOut.mockResolvedValue({ signedOut: true, redirectTo: "/sign-in" });
 });
 
 it("signs in a caller who has no session, passing the body and request headers on", async () => {
@@ -65,4 +71,55 @@ it("answers bad credentials 401 and a lockout 429 with Retry-After", async () =>
 it("refuses an unknown client", async () => {
   expect((await call({}, { ...BODY, client: "ios" })).status).toBe(422);
   expect(service).not.toHaveBeenCalled();
+});
+
+const end = (headers: Record<string, string> = {}) =>
+  DELETE(
+    new Request("http://arrivo.test/api/v1/auth/session", {
+      method: "DELETE",
+      headers: {
+        "content-type": "application/json",
+        "x-arrivo-client": "web",
+        "sec-fetch-site": "same-origin",
+        ...headers,
+      },
+      body: "{}",
+    }),
+    { params: Promise.resolve({}) }
+  );
+
+it("signs out the caller, including a session that still owes enrollment, and answers where to go", async () => {
+  const response = await end();
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ signedOut: true, redirectTo: "/sign-in" });
+  expect(requireApiUser).toHaveBeenCalledExactlyOnceWith({ allowEnrollment: true });
+  expect(signOut).toHaveBeenCalledExactlyOnceWith({ userId: "user-1" });
+});
+
+it("answers 401 without a session and ends nothing", async () => {
+  requireApiUser.mockRejectedValue(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));
+  const response = await end();
+  expect(response.status).toBe(401);
+  expect((await response.json()).error.code).toBe("unauthenticated");
+  expect(signOut).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["cross-site", { "sec-fetch-site": "cross-site" }],
+  ["non-JSON", { "content-type": "text/plain" }],
+])("refuses a %s sign-out", async (_label, headers) => {
+  const response = await end(headers);
+  expect(response.status).toBe(403);
+  expect((await response.json()).error.code).toBe("forbidden");
+  expect(signOut).not.toHaveBeenCalled();
+});
+
+it("refuses an Idempotency-Key", async () => {
+  expect((await end({ "idempotency-key": "retry-1" })).status).toBe(400);
+  expect(signOut).not.toHaveBeenCalled();
+});
+
+it("answers 500 when the session cannot be ended", async () => {
+  signOut.mockRejectedValue(new Error("db down"));
+  expect((await end()).status).toBe(500);
 });

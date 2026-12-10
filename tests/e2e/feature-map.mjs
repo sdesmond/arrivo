@@ -81,6 +81,14 @@ const SIGN_IN = [
   "src/lib/api/contract/auth.ts",
 ];
 
+// Sign-out through the API, reached by the features whose steps log out.
+const SIGN_OUT = [
+  "src/lib/api/sign-out.ts",
+  "src/app/api/v1/auth/session/route.ts",
+  "src/lib/services/auth-session.ts",
+  "src/lib/api/contract/auth.ts",
+];
+
 // Credential checks behind sign-in, MFA, and the profile Security tab.
 const CREDENTIALS = [
   ...SIGN_IN,
@@ -106,6 +114,7 @@ export const FEATURE_MAP = [
     "api",
     [
       ...API_CORE,
+      ...SIGN_OUT,
       "src/app/api/v1/meta/**",
       "src/lib/services/trip-cascade.ts",
       "src/lib/services/deletion-records.ts",
@@ -115,7 +124,7 @@ export const FEATURE_MAP = [
       "src/lib/services/packing.ts",
       "src/lib/services/trips.ts",
     ],
-    [...API_SHARED_STEMS, "api-cascade-replay", "api-itinerary-replay", "api-day-order", "api-trip-notes"]
+    [...API_SHARED_STEMS, "api-auth", "api-cascade-replay", "api-itinerary-replay", "api-day-order", "api-trip-notes"]
   ),
   entry(
     "api-checklists",
@@ -289,6 +298,7 @@ export const FEATURE_MAP = [
     ]
   ),
   entry("mfa-policy", [
+    ...SIGN_OUT,
     "src/components/arrivo/mfa-code-form.tsx",
     "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
@@ -669,6 +679,7 @@ export const FEATURE_MAP = [
     "src/lib/api/contract/admin.ts",
   ]),
   entry("app-activity", [
+    ...SIGN_OUT,
     "src/components/arrivo/mfa-code-form.tsx",
     "tests/e2e/server-action.ts",
     "src/lib/api/admin-failure.ts",
@@ -744,6 +755,7 @@ export const FEATURE_MAP = [
     "src/components/arrivo/update-notice.tsx",
   ]),
   entry("account-menu", [
+    ...SIGN_OUT,
     "tests/e2e/api-response.ts",
     "src/components/arrivo/account-menu.tsx",
     "src/components/arrivo/admin-section-nav.tsx",
@@ -769,6 +781,7 @@ export const FEATURE_MAP = [
     "src/lib/route-cache-retention.ts",
   ]),
   entry("auth", [
+    ...SIGN_OUT,
     "tests/e2e/api-response.ts",
     "src/lib/sql-state.ts",
     "tests/e2e/sign-in-attempts.ts",
@@ -783,6 +796,7 @@ export const FEATURE_MAP = [
     "src/lib/error-utils.ts",
   ]),
   entry("app-bootstrap", [
+    ...SIGN_OUT,
     "tests/e2e/server-action.ts",
     "src/lib/sql-state.ts",
     ...PASSWORD_RULES,
@@ -884,6 +898,7 @@ export const FEATURE_MAP = [
     "tests/e2e/deletion-http-fixture.ts",
   ]),
   entry("mfa", [
+    ...SIGN_OUT,
     "src/lib/sql-state.ts",
     "tests/e2e/api-response.ts",
     "src/components/arrivo/auth-forms.tsx",
@@ -1313,6 +1328,7 @@ export const FEATURE_MAP = [
     "src/lib/services/profile.ts",
   ]),
   entry("profile", [
+    ...SIGN_OUT,
     "src/lib/sql-state.ts",
     "tests/e2e/api-response.ts",
     ...PASSWORD_RULES,

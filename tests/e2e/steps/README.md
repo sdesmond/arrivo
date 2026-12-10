@@ -22,6 +22,7 @@ Steps for `api.feature` live in `api-<resource>.steps.ts`, one per API resource 
 - Packing: `api-packing-items`, `-packing-create`, `-packing-order`, `-packing-lists`, `-packing-template-save`, `-packing-template-pull`, `-packing-templates`.
 - Reservations and deletion records: `api-reservation-read`, `api-cascade-replay`.
 - Cookies and API metadata: `api-session`.
+- Sign-out: `api-auth`.
 
 Rules:
 

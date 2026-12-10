@@ -38,6 +38,12 @@ Feature: Mandatory two-factor enrollment
     When the admin removes the policy member MFA requirement
     Then the enrolled policy member still needs MFA in a fresh browser
 
+  Scenario: A session that still owes enrollment can sign out
+    When the admin requires MFA for the policy member
+    And the "new" browser signs in as the unenrolled policy member
+    And the "new" browser signs out from the enrollment page
+    Then the "new" browser is signed out and its old session is refused
+
   Scenario: Admin can require their own enrollment at next sign-in
     When the admin requires MFA for everyone
     Then the "admin" browser still has private app access

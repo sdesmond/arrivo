@@ -5,7 +5,7 @@ import { resolveSessionUser } from "@/lib/db-session";
 import { AdminForbiddenError, ApiError } from "./errors";
 /**
  * Resolves the signed-in caller. A session still owing MFA enrollment is refused unless the route opts in with
- * `allowEnrollment`, which only the two enrollment endpoints do.
+ * `allowEnrollment`, which only the two enrollment endpoints and sign-out do.
  */
 export async function requireApiUser({ allowEnrollment = false }: { allowEnrollment?: boolean } = {}): Promise<Actor> {
   const user = await resolveSessionUser();

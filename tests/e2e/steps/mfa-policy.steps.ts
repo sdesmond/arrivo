@@ -3,6 +3,7 @@ import { Secret, TOTP } from "otpauth";
 import { Given, When, Then, type PolicyAppRegistry } from "../fixtures";
 import { cloneSecurityPolicyUserMother, type SecurityPolicyUser } from "../security-policy-fixture";
 import { waitForApiResponse } from "../api-response";
+import { DATABASE_SESSION_COOKIE } from "../session-cookie";
 
 const secrets = new WeakMap<PolicyAppRegistry, string>();
 const recoveryCodes = new WeakMap<PolicyAppRegistry, string>();
@@ -301,6 +302,32 @@ When("the {string} browser signs out and signs in again", async ({ policyApp }, 
   await expect(page).toHaveURL(/\/sign-in$/);
   await passwordSignIn(page, account(policyApp));
   await expect(page).toHaveURL(/\/trips$/);
+});
+
+const enrollmentSessions = new WeakMap<PolicyAppRegistry, string>();
+
+When("the {string} browser signs out from the enrollment page", async ({ policyApp }, label: string) => {
+  const page = policyApp.browser(label);
+  const cookie = (await page.context().cookies()).find((candidate) => candidate.name === DATABASE_SESSION_COOKIE);
+  enrollmentSessions.set(policyApp, cookie!.value);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/, { timeout: 120_000 });
+});
+
+Then("the {string} browser is signed out and its old session is refused", async ({ policyApp }, label: string) => {
+  const page = policyApp.browser(label);
+  const response = await page.request.post("/api/v1/me/mfa", {
+    headers: {
+      "x-arrivo-client": "web",
+      origin: new URL(page.url()).origin,
+      cookie: `${DATABASE_SESSION_COOKIE}=${enrollmentSessions.get(policyApp)}`,
+    },
+    data: {},
+  });
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("unauthenticated");
+  await page.goto("/mfa-enrollment");
+  await expect(page).toHaveURL(/\/sign-in$/);
 });
 
 When("a fresh browser signs in using a mandatory MFA recovery code", async ({ policyApp }) => {

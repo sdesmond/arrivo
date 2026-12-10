@@ -2,7 +2,13 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import { cookies } from "next/headers";
 
-const mocks = vi.hoisted(() => ({ authorizeCredentials: vi.fn(), startSession: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  authorizeCredentials: vi.fn(),
+  startSession: vi.fn(),
+  endBrowserSession: vi.fn(),
+  identityRows: vi.fn(),
+  recordActivity: vi.fn(),
+}));
 vi.mock("@/lib/authorize-credentials", async () => {
   class LockedOutError extends Error {
     constructor(readonly retryAfterSeconds: number) {
@@ -16,12 +22,16 @@ vi.mock("@/lib/authorize-credentials", async () => {
   }
   return { authorizeCredentials: mocks.authorizeCredentials, LockedOutError, MfaRequiredError };
 });
-vi.mock("@/lib/db-session", () => ({ startSession: mocks.startSession }));
-vi.mock("@/db", () => ({ db: {} }));
+vi.mock("@/lib/db-session", () => ({
+  startSession: mocks.startSession,
+  endBrowserSession: mocks.endBrowserSession,
+}));
+vi.mock("@/lib/activity", () => ({ recordActivity: mocks.recordActivity }));
+vi.mock("@/db", () => ({ db: { select: () => ({ from: () => ({ where: mocks.identityRows }) }) } }));
 
 import { LockedOutError as CredentialsLockedOutError, MfaRequiredError } from "@/lib/authorize-credentials";
 import { LockedOutError } from "@/lib/api/errors";
-import { signInWithMfaCode, signInWithPassword } from "./auth-session";
+import { signInWithMfaCode, signInWithPassword, signOutCurrentSession } from "./auth-session";
 
 const BODY = { client: "web", username: "alice", password: "pw", keepSignedIn: true } as const;
 const USER = { id: "user-1", name: "Alice", sessionVersion: 2, deviceId: "device-1", keepSignedIn: true };
@@ -35,6 +45,8 @@ beforeEach(() => {
   vi.mocked(cookies).mockResolvedValue({ get: jarGet, set: jarSet } as never);
   jarGet.mockReturnValue({ name: "arrivo_mfa", value: "signed-ticket" });
   mocks.authorizeCredentials.mockResolvedValue(USER);
+  mocks.endBrowserSession.mockResolvedValue(undefined);
+  mocks.identityRows.mockResolvedValue([{ id: "user-1", username: "alice" }]);
 });
 
 it("checks the credentials against this request and starts a database session", async () => {
@@ -157,4 +169,33 @@ it("answers a code lockout with the existing message and the wait, keeping the t
 it("passes other code step failures through", async () => {
   mocks.authorizeCredentials.mockRejectedValue(new Error("db down"));
   await expect(signInWithMfaCode(CODE_BODY, new Headers())).rejects.toThrow("db down");
+});
+
+const ENDED = { signedOut: true, redirectTo: "/sign-in" };
+
+it("ends the browser session, then records the sign-out with the account's identity", async () => {
+  await expect(signOutCurrentSession({ userId: "user-1" })).resolves.toEqual(ENDED);
+  expect(mocks.recordActivity).toHaveBeenCalledExactlyOnceWith({
+    type: "sign_out",
+    actor: { id: "user-1", username: "alice" },
+  });
+  expect(mocks.endBrowserSession.mock.invocationCallOrder[0]).toBeLessThan(
+    mocks.recordActivity.mock.invocationCallOrder[0]
+  );
+});
+
+it("records nothing when the session cannot be ended", async () => {
+  mocks.endBrowserSession.mockRejectedValue(new Error("db down"));
+  await expect(signOutCurrentSession({ userId: "user-1" })).rejects.toThrow("db down");
+  expect(mocks.recordActivity).not.toHaveBeenCalled();
+});
+
+it.each([
+  ["the lookup fails", () => mocks.identityRows.mockRejectedValue(new Error("db down"))],
+  ["the account row is gone", () => mocks.identityRows.mockResolvedValue([])],
+])("still signs out, with an unavailable actor, when %s", async (_label, arrange) => {
+  arrange();
+  await expect(signOutCurrentSession({ userId: "user-1" })).resolves.toEqual(ENDED);
+  expect(mocks.endBrowserSession).toHaveBeenCalledOnce();
+  expect(mocks.recordActivity).toHaveBeenCalledExactlyOnceWith({ type: "sign_out", actor: null });
 });
