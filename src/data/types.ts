@@ -340,8 +340,10 @@ export type RegenerateSetupLinkOutcome =
   | { ok: true; userId: string; username: string; token: string; expiresAt: string; actor: ActivityIdentity }
   | { ok: false; reason: Exclude<RegenerateSetupLinkFailure, "origin-unavailable"> };
 export type PasswordResetIssuanceOutcome = RegenerateSetupLinkOutcome;
-export type PasswordResetActionState =
-  { error: string; field: "password" | "confirmPassword"; policy?: PasswordPolicy } | undefined;
+export type PasswordResetStatus = { state: "ready"; policy: PasswordPolicy } | { state: "unavailable" };
+export interface PasswordResetCompletion {
+  reset: true;
+}
 export interface SetupLinkTargetState {
   userId: string;
   state: "unfinished" | "completed" | "missing";

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 // Runs the repo's ESLint config against virtual files, so loosening the restriction or its allowlist turns the build red.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ALLOWLIST = ["tests/e2e/server-action.test.ts", "tests/e2e/steps/password-reset.steps.ts"];
+const ALLOWLIST = ["tests/e2e/server-action.test.ts"];
 const importFrom = (specifier) =>
   `import { waitForServerActionResponse } from "${specifier}";\n\nexport const wait = waitForServerActionResponse;\n`;
 
@@ -21,6 +21,7 @@ async function importErrors(source, filePath) {
 describe("the server-action wait import restriction", { timeout: 60_000 }, () => {
   it.each([
     ["a non-auth step file", "tests/e2e/steps/app-activity.steps.ts", importFrom("../server-action")],
+    ["the password reset steps", "tests/e2e/steps/password-reset.steps.ts", importFrom("../server-action")],
     ["an E2E helper", "tests/e2e/api-support.ts", importFrom("./server-action")],
     ["an import with an extension", "tests/e2e/steps/trips.steps.ts", importFrom("../server-action.ts")],
     ["an import with a .js extension", "tests/e2e/steps/trips.steps.ts", importFrom("../server-action.js")],

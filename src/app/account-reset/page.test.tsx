@@ -1,64 +1,46 @@
-// @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { renderToStaticMarkup } from "react-dom/server";
+import { act, render, screen } from "@testing-library/react";
+import { beforeEach, expect, it, vi } from "vitest";
 import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
-
-const mocks = vi.hoisted(() => ({
-  get: vi.fn(),
-  resolve: vi.fn(),
-  loadPolicy: vi.fn(),
-  redirect: vi.fn((path: string) => {
-    throw new Error(`redirect:${path}`);
-  }),
-}));
-vi.mock("next/headers", () => ({
-  cookies: async () => ({ get: mocks.get }),
-  headers: async () => new Headers(),
-}));
-vi.mock("next/navigation", () => ({ redirect: mocks.redirect }));
-vi.mock("@/db", () => ({ db: {} }));
-vi.mock("@/lib/password-reset-session", () => ({
-  PASSWORD_RESET_COOKIE: "reset",
-  resolvePasswordResetContext: mocks.resolve,
-}));
-vi.mock("@/lib/password-policy-store", () => ({ loadPasswordPolicy: mocks.loadPolicy }));
-vi.mock("./actions", () => ({ completePasswordResetAction: vi.fn() }));
-vi.mock("./form", () => ({
-  PasswordResetForm: ({ policy }: { policy: { minLength: number } }) => `form:${policy.minLength}`,
-}));
-
+import { ApiClientError } from "@/lib/api/client";
+import { getPasswordReset } from "@/lib/api/contract/password-reset";
 import PasswordResetPage from "./page";
 
-const render = async () => renderToStaticMarkup(await PasswordResetPage());
+const { api } = vi.hoisted(() => ({ api: vi.fn() }));
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api,
+}));
 
-describe("PasswordResetPage", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mocks.get.mockReturnValue({ value: "cookie-token" });
-    mocks.resolve.mockResolvedValue({ status: "ready" });
-    mocks.loadPolicy.mockResolvedValue(DEFAULT_PASSWORD_POLICY);
-  });
+beforeEach(() => {
+  api.mockReset();
+});
 
-  it("passes the current rules to the form for a ready link", async () => {
-    expect(await render()).toContain("form:8");
-  });
+it("loads link status and renders the form with the current rules", async () => {
+  api.mockResolvedValue({ state: "ready", policy: { ...DEFAULT_PASSWORD_POLICY, minLength: 12 } });
+  render(<PasswordResetPage />);
+  expect(screen.getByRole("status")).toHaveTextContent("Checking your reset link");
+  expect(await screen.findByRole("list")).toHaveTextContent("12 to 20 characters");
+  expect(api).toHaveBeenCalledWith(getPasswordReset, { params: {}, body: {} });
+});
 
-  it("says the rules are unavailable, without a form, when they cannot be read", async () => {
-    mocks.loadPolicy.mockResolvedValue(undefined);
-    const html = await render();
-    expect(html).toContain("Password rules are unavailable");
-    expect(html).not.toContain("form:");
-  });
+it("says the rules are unavailable without showing a form", async () => {
+  api.mockRejectedValue(new ApiClientError(503, "password_policy_unavailable", "Password rules are unavailable."));
+  render(<PasswordResetPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("Password rules are unavailable");
+  expect(screen.queryByLabelText("Password", { exact: true })).not.toBeInTheDocument();
+});
 
-  it("does not read the rules for an unusable link", async () => {
-    mocks.resolve.mockResolvedValue({ status: "unavailable" });
-    mocks.get.mockReturnValue(undefined);
-    expect(await render()).toContain("Reset link unavailable");
-    expect(mocks.loadPolicy).not.toHaveBeenCalled();
-  });
+it("shows the generic unavailable page for an unusable link", async () => {
+  api.mockResolvedValue({ state: "unavailable" });
+  render(<PasswordResetPage />);
+  expect(await screen.findByRole("heading", { name: "Reset link unavailable" })).toHaveFocus();
+});
 
-  it("drops a stale cookie through the exchange route", async () => {
-    mocks.resolve.mockResolvedValue({ status: "unavailable" });
-    await expect(render()).rejects.toThrow("redirect:/account-reset/open");
-  });
+it("ignores a stale status response from a superseded effect", async () => {
+  const stale = Promise.withResolvers<{ state: "unavailable" }>();
+  api.mockReturnValueOnce(stale.promise).mockResolvedValue({ state: "ready", policy: DEFAULT_PASSWORD_POLICY });
+  render(<PasswordResetPage />, { reactStrictMode: true });
+  expect(await screen.findByRole("heading", { name: "Reset password" })).toBeVisible();
+  await act(async () => stale.resolve({ state: "unavailable" }));
+  expect(screen.getByRole("heading", { name: "Reset password" })).toBeVisible();
 });

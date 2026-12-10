@@ -123,6 +123,15 @@ const ACCOUNT_SETUP_FLOW = [
   "src/components/arrivo/account-setup-sign-out.tsx",
 ];
 
+const PASSWORD_RESET_FLOW = [
+  "src/lib/credential-link-cookie.ts",
+  "src/lib/password-reset-session.ts",
+  "src/lib/services/password-reset.ts",
+  "src/lib/api/contract/password-reset.ts",
+  "src/app/api/v1/password-reset/**",
+  "src/app/account-reset/**",
+];
+
 export const FEATURE_MAP = [
   // Replay, metadata and cascade guarantees that cut across areas. Cascade deletion reaches every parent type.
   entry(
@@ -391,7 +400,7 @@ export const FEATURE_MAP = [
     "src/lib/services/app-setup.ts",
     "src/lib/api/contract/auth.ts",
     "src/app/(auth)/setup/**",
-    "src/app/account-reset/**",
+    ...PASSWORD_RESET_FLOW,
     "src/app/account-recovery/**",
     "src/lib/clipboard.ts",
     "tests/e2e/security-policy-fixture.ts",
@@ -513,7 +522,7 @@ export const FEATURE_MAP = [
   ]),
   entry("password-reset", [
     "src/components/arrivo/mfa-code-form.tsx",
-    "tests/e2e/server-action.ts",
+    "tests/e2e/steps/password-reset.steps.ts",
     "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
@@ -543,7 +552,7 @@ export const FEATURE_MAP = [
     "src/lib/services/profile.ts",
     "src/lib/credential-authorizations.ts",
     "src/lib/password-reset*.ts",
-    "src/app/account-reset/**",
+    ...PASSWORD_RESET_FLOW,
     "src/components/arrivo/reset-password-dialog.tsx",
     "src/components/arrivo/app-users-list.tsx",
     "src/lib/services/admin-users.ts",
@@ -844,7 +853,6 @@ export const FEATURE_MAP = [
     "tests/e2e/role-service-fixture.ts",
   ]),
   entry("integrated-recovery-and-deletion", [
-    "tests/e2e/server-action.ts",
     "tests/e2e/api-response.ts",
     "src/lib/api/admin-failure.ts",
     "src/lib/services/revalidate-safely.ts",
@@ -874,7 +882,7 @@ export const FEATURE_MAP = [
     "src/app/api/v1/admin/users/**",
     "src/lib/api/contract/admin.ts",
     "src/components/arrivo/delete-account-dialog.tsx",
-    "src/app/account-reset/**",
+    ...PASSWORD_RESET_FLOW,
     "src/app/account-recovery/**",
     "src/lib/clipboard.ts",
     "src/app/(app)/admin/activity/page.tsx",
