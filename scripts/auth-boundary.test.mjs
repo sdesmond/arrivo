@@ -5,13 +5,12 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
-// Every export of a "use server" file is a callable endpoint, and lint allows any function in the three auth files. This
-// pins the four actions that are the auth boundary, so a fifth turns the build red. Temporary until phase 6a.
+// Every export of a "use server" file is a callable endpoint, and lint allows any function in the two auth files. This
+// pins the two actions that are the auth boundary, so a third turns the build red. Temporary until phase 6a.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const AUTH_ACTIONS = {
   "src/app/account-recovery/actions.ts": ["completeAdminRecoveryAction"],
   "src/app/account-reset/actions.ts": ["completePasswordResetAction"],
-  "src/app/account-setup/actions.ts": ["completeAccountSetupAction", "signOutAndContinueSetupAction"],
 };
 
 /** The names a module exports at runtime; types are erased, so they are left out. */

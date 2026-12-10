@@ -6,12 +6,7 @@ import { describe, expect, it } from "vitest";
 
 // Runs the repo's ESLint config against virtual files, so loosening the restriction or its allowlist turns the build red.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ALLOWLIST = [
-  "tests/e2e/server-action.test.ts",
-  "tests/e2e/steps/account-setup.steps.ts",
-  "tests/e2e/steps/integrated-onboarding.steps.ts",
-  "tests/e2e/steps/password-reset.steps.ts",
-];
+const ALLOWLIST = ["tests/e2e/server-action.test.ts", "tests/e2e/steps/password-reset.steps.ts"];
 const importFrom = (specifier) =>
   `import { waitForServerActionResponse } from "${specifier}";\n\nexport const wait = waitForServerActionResponse;\n`;
 

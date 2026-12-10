@@ -6,11 +6,7 @@ import { describe, expect, it } from "vitest";
 
 // Runs the repo's ESLint config against virtual files, so loosening the rule or its allowlist turns the build red.
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const ALLOWLIST = [
-  "src/app/account-setup/actions.ts",
-  "src/app/account-reset/actions.ts",
-  "src/app/account-recovery/actions.ts",
-];
+const ALLOWLIST = ["src/app/account-reset/actions.ts", "src/app/account-recovery/actions.ts"];
 const FILE_LEVEL = '"use server";\n\nexport async function save() {}\n';
 const INLINE = 'export function build() {\n  return async function save() {\n    "use server";\n  };\n}\n';
 
@@ -30,7 +26,7 @@ describe('the "use server" lint rule', { timeout: 60_000 }, () => {
     ["a file-level directive in a .mts file", "src/lib/save.mts", FILE_LEVEL],
     ["a file-level directive in a .cts file", "src/lib/save.cts", FILE_LEVEL],
     ["a file-level directive in a .cjs file", "src/lib/save.cjs", FILE_LEVEL],
-    ["a file beside an allowlisted one", "src/app/account-setup/more-actions.ts", FILE_LEVEL],
+    ["a file beside an allowlisted one", "src/app/account-reset/more-actions.ts", FILE_LEVEL],
     ["an inline directive", "src/app/(app)/trips/page.tsx", INLINE],
   ])("rejects %s, naming the allowlist", async (_label, filePath, source) => {
     const errors = await directiveErrors(source, filePath);
