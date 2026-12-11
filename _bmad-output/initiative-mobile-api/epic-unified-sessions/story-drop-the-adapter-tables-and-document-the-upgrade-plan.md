@@ -3,7 +3,7 @@ title: "Drop the adapter tables and document the upgrade"
 type: "chore"
 ticket: "12"
 created: "2026-12-10"
-status: "built"
+status: done
 baseline_revision: "4e0b8662751814c3e1f541b45ab578cc439d36d1"
 route: "full"
 route_source: "auto"

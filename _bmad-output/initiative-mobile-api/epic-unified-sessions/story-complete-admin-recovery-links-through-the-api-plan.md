@@ -3,7 +3,7 @@ title: "Complete admin recovery links through the API"
 type: "feature"
 ticket: "8"
 created: "2026-12-10"
-status: "built"
+status: done
 baseline_revision: "480e8b578a3f2f9afe5c1157dac19be2589bc232"
 route: "full"
 route_source: "auto"

@@ -3,7 +3,7 @@ title: "Security review of database sessions and auth endpoints"
 type: "verification"
 ticket: 13
 created: "2026-12-10"
-status: "in-review"
+status: done
 baseline_revision: "6020fc7ad7c1a072fa4dee880fc083a182ca7e86"
 ---
 

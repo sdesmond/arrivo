@@ -3,7 +3,7 @@ title: "Create the first admin through the API"
 type: "feature"
 ticket: "5"
 created: "2026-12-09"
-status: "built"
+status: done
 baseline_revision: "d773bb41682b47abbddec60784aded6ff72882cc"
 route: "full"
 route_source: "auto"

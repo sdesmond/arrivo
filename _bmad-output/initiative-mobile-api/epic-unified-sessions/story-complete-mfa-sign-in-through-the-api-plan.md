@@ -3,7 +3,7 @@ title: "Complete MFA sign-in through the API"
 type: "feature"
 ticket: "2"
 created: "2026-12-08"
-status: "built"
+status: done
 baseline_revision: "695532680d40000363ae767bbe6edd4d9fb530d5"
 route: "full"
 route_source: "auto"
