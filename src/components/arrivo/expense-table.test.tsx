@@ -19,6 +19,7 @@ vi.mock("next/navigation", () => ({
 
 function makeExpense(overrides: Partial<Expense> = {}): Expense {
   return {
+    version: 1,
     id: "expense-1",
     tripId: "trip-1",
     category: ExpenseCategory.Misc,
@@ -30,11 +31,12 @@ function makeExpense(overrides: Partial<Expense> = {}): Expense {
 }
 
 function makeEvent(overrides: Partial<TripEvent> = {}): TripEvent {
-  return { id: "event-1", name: "City Tour", position: 0, ...overrides };
+  return { version: 1, id: "event-1", name: "City Tour", position: 0, ...overrides };
 }
 
 function makeReservation(overrides: Partial<Reservation> = {}): Reservation {
   return {
+    version: 1,
     id: "res-1",
     tripId: "trip-1",
     type: ReservationType.Lodging,

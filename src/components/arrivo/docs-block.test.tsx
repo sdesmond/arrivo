@@ -13,8 +13,8 @@ vi.mock("./event-doc-row", () => ({
 }));
 
 const docs: Document[] = [
-  { id: "d1", name: "Itinerary.pdf", kind: "pdf", scope: "event" },
-  { id: "d2", name: "Hotels.pdf", kind: "pdf", scope: "event" },
+  { version: 1, id: "d1", name: "Itinerary.pdf", kind: "pdf", scope: "event" },
+  { version: 1, id: "d2", name: "Hotels.pdf", kind: "pdf", scope: "event" },
 ];
 
 describe("DocsBlock", () => {

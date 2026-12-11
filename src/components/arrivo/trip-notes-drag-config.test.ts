@@ -13,7 +13,7 @@ vi.mock("@dnd-kit/sortable", () => ({
 }));
 
 function buildNote(id: string): TripNote {
-  return { id, tripId: "trip-1", position: 0 };
+  return { version: 1, id, tripId: "trip-1", position: 0 };
 }
 
 describe("sameNoteOrder", () => {

@@ -61,7 +61,7 @@ vi.mock("@dnd-kit/utilities", () => ({
 }));
 
 function buildNote(overrides: Partial<TripNote> = {}): TripNote {
-  return { id: "note-1", tripId: "trip-1", position: 0, title: "Note 1", ...overrides };
+  return { version: 1, id: "note-1", tripId: "trip-1", position: 0, title: "Note 1", ...overrides };
 }
 
 function getDndProps<T>(): T {

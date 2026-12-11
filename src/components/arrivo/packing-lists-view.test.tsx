@@ -35,14 +35,41 @@ const baseProps = {
 };
 
 const lists: TripPackingList[] = [
-  { id: "list-1", tripId: "trip-1", name: "Carry-On", position: 0 },
-  { id: "list-2", tripId: "trip-1", name: "Checked Bag", position: 1 },
+  { version: 1, id: "list-1", tripId: "trip-1", name: "Carry-On", position: 0 },
+  { version: 1, id: "list-2", tripId: "trip-1", name: "Checked Bag", position: 1 },
 ];
 
 const items: PackingItem[] = [
-  { id: "item-1", name: "Passport", done: false, tripId: "trip-1", listId: "list-1", position: 0, isLabel: false },
-  { id: "item-2", name: "Charger", done: false, tripId: "trip-1", listId: "list-1", position: 1, isLabel: false },
-  { id: "item-3", name: "Socks", done: false, tripId: "trip-1", listId: "list-2", position: 0, isLabel: false },
+  {
+    version: 1,
+    id: "item-1",
+    name: "Passport",
+    done: false,
+    tripId: "trip-1",
+    listId: "list-1",
+    position: 0,
+    isLabel: false,
+  },
+  {
+    version: 1,
+    id: "item-2",
+    name: "Charger",
+    done: false,
+    tripId: "trip-1",
+    listId: "list-1",
+    position: 1,
+    isLabel: false,
+  },
+  {
+    version: 1,
+    id: "item-3",
+    name: "Socks",
+    done: false,
+    tripId: "trip-1",
+    listId: "list-2",
+    position: 0,
+    isLabel: false,
+  },
 ];
 
 describe("PackingListsView — empty state", () => {
@@ -268,7 +295,7 @@ describe("PackingListsView — new list form", () => {
       <PackingListsView
         {...baseProps}
         onCreateList={onCreateList}
-        packingLists={[{ id: "new-list-id", tripId: "trip-1", name: "Toiletries", position: 0 }]}
+        packingLists={[{ version: 1, id: "new-list-id", tripId: "trip-1", name: "Toiletries", position: 0 }]}
         packingItems={[]}
       />
     );

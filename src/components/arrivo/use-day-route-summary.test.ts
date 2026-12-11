@@ -13,15 +13,15 @@ import { useDayRouteSummary } from "./use-day-route-summary";
 
 function makeEvents(): TripEvent[] {
   return [
-    { id: "hotel", name: "Hotel", position: 0, locationLat: 48.85, locationLng: 2.35 },
-    { id: "museum", name: "Museum", position: 1, locationLat: 48.86, locationLng: 2.36 },
+    { version: 1, id: "hotel", name: "Hotel", position: 0, locationLat: 48.85, locationLng: 2.35 },
+    { version: 1, id: "museum", name: "Museum", position: 1, locationLat: 48.86, locationLng: 2.36 },
   ];
 }
 
 function makeZeroCoordEvents(): TripEvent[] {
   return [
-    { id: "origin", name: "Origin", position: 0, locationLat: 0, locationLng: 0 },
-    { id: "destination", name: "Destination", position: 1, locationLat: 0, locationLng: 1 },
+    { version: 1, id: "origin", name: "Origin", position: 0, locationLat: 0, locationLng: 0 },
+    { version: 1, id: "destination", name: "Destination", position: 1, locationLat: 0, locationLng: 1 },
   ];
 }
 

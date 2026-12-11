@@ -111,12 +111,7 @@ vi.mock("next/link", () => ({
 
 function buildDetail(overrides: Partial<TripDetailPayload> = {}): TripDetailPayload {
   return {
-    trip: {
-      id: "trip-1",
-      name: "Summer Getaway",
-      status: "draft",
-      ...overrides.trip,
-    },
+    trip: { version: 1, id: "trip-1", name: "Summer Getaway", status: "draft", ...overrides.trip },
     days: [{ id: "day-1", dayNumber: 1, label: "Day 1", events: [] }],
     unscheduledEvents: [],
     docs: [],
@@ -144,7 +139,13 @@ describe("TripCoverControls", () => {
     render(
       <TripDetailHero
         detail={buildDetail({
-          trip: { id: "trip-1", name: "Summer Getaway", status: "draft", coverImageUrl: "graphic:foo/bar/baz" },
+          trip: {
+            version: 1,
+            id: "trip-1",
+            name: "Summer Getaway",
+            status: "draft",
+            coverImageUrl: "graphic:foo/bar/baz",
+          },
         })}
         nowISO="2026-07-01T00:00:00Z"
         dateFormat="MM/DD/YYYY"
@@ -162,6 +163,7 @@ describe("TripCoverControls", () => {
       <TripDetailHero
         detail={buildDetail({
           trip: {
+            version: 1,
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
@@ -184,6 +186,7 @@ describe("TripCoverControls", () => {
       <TripDetailHero
         detail={buildDetail({
           trip: {
+            version: 1,
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
@@ -243,6 +246,7 @@ describe("TripCoverControls", () => {
       <TripDetailHero
         detail={buildDetail({
           trip: {
+            version: 1,
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
@@ -272,6 +276,7 @@ describe("TripCoverControls", () => {
       <TripDetailHero
         detail={buildDetail({
           trip: {
+            version: 1,
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
@@ -301,6 +306,7 @@ describe("TripCoverControls", () => {
       <TripDetailHero
         detail={buildDetail({
           trip: {
+            version: 1,
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
@@ -353,6 +359,7 @@ describe("TripCoverControls", () => {
         detail={buildDetail({
           accessRole: "viewer",
           trip: {
+            version: 1,
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
@@ -381,6 +388,7 @@ describe("TripCoverControls", () => {
       <TripDetailHero
         detail={buildDetail({
           trip: {
+            version: 1,
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
@@ -409,7 +417,7 @@ describe("TripCoverControls", () => {
     const user = userEvent.setup();
     render(
       <TripCoverControls
-        trip={{ id: "trip-1", name: "Trip", status: "draft", coverImageUrl: "https://example.com/old" }}
+        trip={{ version: 1, id: "trip-1", name: "Trip", status: "draft", coverImageUrl: "https://example.com/old" }}
         canEdit
       />
     );
@@ -429,7 +437,7 @@ describe("TripCoverControls", () => {
     const user = userEvent.setup();
     render(
       <TripCoverControls
-        trip={{ id: "trip-1", name: "Trip", status: "draft", coverImageUrl: "https://example.com/old" }}
+        trip={{ version: 1, id: "trip-1", name: "Trip", status: "draft", coverImageUrl: "https://example.com/old" }}
         canEdit
       />
     );
@@ -442,7 +450,7 @@ describe("TripCoverControls", () => {
   });
   it("closes picker explicitly and clears optional attribution on URL selection", async () => {
     const user = userEvent.setup();
-    render(<TripCoverControls trip={{ id: "trip-1", name: "Trip", status: "draft" }} canEdit />);
+    render(<TripCoverControls trip={{ version: 1, id: "trip-1", name: "Trip", status: "draft" }} canEdit />);
     await user.click(screen.getByRole("button", { name: "Edit Cover" }));
     await user.click(screen.getByRole("button", { name: "close-picker" }));
     expect(screen.queryByTestId("cover-image-picker")).not.toBeInTheDocument();

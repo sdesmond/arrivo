@@ -15,6 +15,7 @@ import { useRouteForEvent } from "./use-route-for-event";
 
 function makeEvent(overrides: Partial<TripEvent> = {}): TripEvent {
   return {
+    version: 1,
     id: "event-1",
     name: "Louvre Museum",
     position: 0,

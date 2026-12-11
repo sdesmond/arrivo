@@ -151,6 +151,7 @@ function getCurrencyOption(code: string) {
 }
 
 const baseTrip: Trip = {
+  version: 1,
   id: "trip-1",
   name: "Tokyo Adventure",
   status: "upcoming",
@@ -800,6 +801,7 @@ describe("TripEditSheet", () => {
   describe("currency change confirmation", () => {
     const today = new Date().toISOString().slice(0, 10);
     const mismatchedExpense: Expense = {
+      version: 1,
       id: "expense-1",
       tripId: "trip-1",
       category: "food",

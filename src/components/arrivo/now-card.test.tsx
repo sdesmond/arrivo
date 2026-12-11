@@ -84,6 +84,7 @@ import { CollaboratorRole, type Trip, type TripEvent } from "@/data/types";
 const NOW_ISO = "2026-05-13T12:00:00.000Z";
 
 const linkedEventNow: TripEvent = {
+  version: 1,
   id: "linked-1",
   tripId: "trip-1",
   name: "Check-in — Hotel Avenida Palace",
@@ -94,6 +95,7 @@ const linkedEventNow: TripEvent = {
 };
 
 const linkedEventNextUp: TripEvent = {
+  version: 1,
   id: "linked-2",
   tripId: "trip-1",
   name: "Check-in — Hotel Avenida Palace",
@@ -108,6 +110,7 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 }
 
 const activeTrip: Trip = {
+  version: 1,
   id: "trip-1",
   name: "Tokyo Adventure",
   status: "active",
@@ -116,11 +119,12 @@ const activeTrip: Trip = {
 };
 
 const todayEvents: TripEvent[] = [
-  { id: "ev-1", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 },
-  { id: "ev-2", name: "Dinner", startAt: "2026-05-13T19:00:00Z", position: 1 },
+  { version: 1, id: "ev-1", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 },
+  { version: 1, id: "ev-2", name: "Dinner", startAt: "2026-05-13T19:00:00Z", position: 1 },
 ];
 
 const upcomingTrip: Trip = {
+  version: 1,
   id: "trip-2",
   name: "Paris Trip",
   status: "upcoming",
@@ -223,6 +227,7 @@ describe("NowCard", () => {
 
   it("renders PAST TRIP label for past trips", () => {
     const pastTrip: Trip = {
+      version: 1,
       id: "trip-3",
       name: "Rome Vacation",
       status: "past",
@@ -270,7 +275,7 @@ describe("NowCard", () => {
     render(
       <NowCard
         trip={activeTrip}
-        todayEvents={[{ id: "ev-1", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 }]}
+        todayEvents={[{ version: 1, id: "ev-1", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 }]}
         dateFormat="MM/DD/YYYY"
       />,
       { wrapper: Wrapper }
@@ -300,7 +305,7 @@ describe("NowCard", () => {
       render(
         <NowCard
           trip={activeTrip}
-          todayEvents={[{ id: "ev-5", name: "Brunch", startAt: "2026-05-13T11:30:00Z", position: 0 }]}
+          todayEvents={[{ version: 1, id: "ev-5", name: "Brunch", startAt: "2026-05-13T11:30:00Z", position: 0 }]}
           dateFormat="MM/DD/YYYY"
         />,
         { wrapper: Wrapper }
@@ -315,7 +320,7 @@ describe("NowCard", () => {
 
   it("renders next event when no current event exists", () => {
     const futureEvents: TripEvent[] = [
-      { id: "ev-3", name: "Future Event", startAt: "2026-05-13T14:00:00Z", position: 0 },
+      { version: 1, id: "ev-3", name: "Future Event", startAt: "2026-05-13T14:00:00Z", position: 0 },
     ];
     render(<NowCard trip={activeTrip} todayEvents={futureEvents} dateFormat="MM/DD/YYYY" />, { wrapper: Wrapper });
     expect(screen.getByText("Next Event")).toBeInTheDocument();
@@ -329,6 +334,7 @@ describe("NowCard", () => {
     });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -343,7 +349,7 @@ describe("NowCard", () => {
 
   it("does not render a DistanceTimePill for a Freeform next event with no coordinates", () => {
     const freeformEvents: TripEvent[] = [
-      { id: "ev-freeform", name: "Shopping", startAt: "2026-05-13T14:00:00Z", position: 0 },
+      { version: 1, id: "ev-freeform", name: "Shopping", startAt: "2026-05-13T14:00:00Z", position: 0 },
     ];
     render(<NowCard trip={activeTrip} todayEvents={freeformEvents} dateFormat="MM/DD/YYYY" />, { wrapper: Wrapper });
     expect(screen.getByText("Shopping")).toBeInTheDocument();
@@ -357,6 +363,7 @@ describe("NowCard", () => {
     });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -381,6 +388,7 @@ describe("NowCard", () => {
     });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -405,6 +413,7 @@ describe("NowCard", () => {
     mockUseRouteForEvent.mockReturnValue({ routeResult: { status: "unavailable" }, geolocationStatus: null });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -432,6 +441,7 @@ describe("NowCard", () => {
     });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -458,6 +468,7 @@ describe("NowCard", () => {
     });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -474,6 +485,7 @@ describe("NowCard", () => {
     mockUseRouteForEvent.mockReturnValue({ routeResult: { status: "unavailable" }, geolocationStatus: null });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -489,6 +501,7 @@ describe("NowCard", () => {
   it("uses one route lookup for the next event when both summary rows have coordinates", () => {
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-current",
         name: "Museum Visit",
         startAt: "2026-05-13T10:00:00Z",
@@ -498,6 +511,7 @@ describe("NowCard", () => {
         locationLng: 2.34,
       },
       {
+        version: 1,
         id: "ev-next",
         name: "Dinner",
         startAt: "2026-05-13T19:00:00Z",
@@ -518,6 +532,7 @@ describe("NowCard", () => {
     mockUseRouteForEvent.mockReturnValue({ routeResult: null, geolocationStatus: null });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -544,6 +559,7 @@ describe("NowCard", () => {
     });
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",
@@ -579,8 +595,8 @@ describe("NowCard", () => {
         trip={activeTrip}
         todayEvents={todayEvents}
         summaryEvents={[
-          { id: "ev-current", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 },
-          { id: "ev-future-day", name: "Temple Tour", startAt: "2026-05-14T14:00:00Z", position: 1 },
+          { version: 1, id: "ev-current", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 },
+          { version: 1, id: "ev-future-day", name: "Temple Tour", startAt: "2026-05-14T14:00:00Z", position: 1 },
         ]}
         dateFormat="MM/DD/YYYY"
       />,
@@ -598,13 +614,14 @@ describe("NowCard", () => {
         trip={activeTrip}
         todayEvents={[
           {
+            version: 1,
             id: "ev-current",
             name: "Museum Visit",
             startAt: "2026-05-13T10:00:00Z",
             endAt: "2026-05-13T12:30:00Z",
             position: 0,
           },
-          { id: "ev-next", name: "Dinner", startAt: "2026-05-13T19:00:00Z", position: 1 },
+          { version: 1, id: "ev-next", name: "Dinner", startAt: "2026-05-13T19:00:00Z", position: 1 },
         ]}
         dateFormat="MM/DD/YYYY"
       />,
@@ -642,13 +659,13 @@ describe("NowCard", () => {
   });
 
   it("shows 'No dates' when startDate and endDate are missing", () => {
-    const tripNoDates: Trip = { id: "trip-4", name: "No Date Trip", status: "active" };
+    const tripNoDates: Trip = { version: 1, id: "trip-4", name: "No Date Trip", status: "active" };
     render(<NowCard trip={tripNoDates} todayEvents={[]} dateFormat="MM/DD/YYYY" />, { wrapper: Wrapper });
     expect(screen.getByText("No dates")).toBeInTheDocument();
   });
 
   it("does not render event section when events have no startAt", () => {
-    const eventsNoStart: TripEvent[] = [{ id: "ev-4", name: "Open-ended", position: 0 }];
+    const eventsNoStart: TripEvent[] = [{ version: 1, id: "ev-4", name: "Open-ended", position: 0 }];
     render(<NowCard trip={activeTrip} todayEvents={eventsNoStart} dateFormat="MM/DD/YYYY" />, { wrapper: Wrapper });
     expect(screen.queryByText("Open-ended")).not.toBeInTheDocument();
   });
@@ -685,7 +702,13 @@ describe("NowCard", () => {
   });
 
   it("manual event preferred when chronologically current alongside Linked Event", () => {
-    const manualEvent: TripEvent = { id: "ev-manual", name: "Breakfast", startAt: "2026-05-13T10:00:00Z", position: 0 };
+    const manualEvent: TripEvent = {
+      version: 1,
+      id: "ev-manual",
+      name: "Breakfast",
+      startAt: "2026-05-13T10:00:00Z",
+      position: 0,
+    };
     const linkedEvent: TripEvent = { ...linkedEventNow, startAt: "2026-05-13T13:00:00Z" };
     render(<NowCard trip={activeTrip} todayEvents={[manualEvent, linkedEvent]} dateFormat="MM/DD/YYYY" />, {
       wrapper: Wrapper,
@@ -706,6 +729,7 @@ describe("NowCard", () => {
 
   it("renders same-day Linked Event with flat aria-label (no separator in name)", () => {
     const sameDayLinked: TripEvent = {
+      version: 1,
       id: "linked-same",
       tripId: "trip-1",
       name: "Hotel Avenida Palace",
@@ -724,6 +748,7 @@ describe("NowCard", () => {
 
   it("renders Linked Event with fallback aria-label when startAt is missing", () => {
     const noStartLinked: TripEvent = {
+      version: 1,
       id: "linked-no-start",
       tripId: "trip-1",
       name: "Check-in — Hotel Avenida Palace",
@@ -761,6 +786,7 @@ describe("NowCard", () => {
   describe("geo-hint pill", () => {
     const locatedEvents: TripEvent[] = [
       {
+        version: 1,
         id: "ev-located",
         name: "Louvre Museum",
         startAt: "2026-05-13T14:00:00Z",

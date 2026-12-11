@@ -178,3 +178,12 @@ Then("the created trip is listed once", async ({ page }) => {
   const matching = (current.listed ?? []).filter((entry) => entry.trip.id === current.tripId);
   expect(matching).toHaveLength(1);
 });
+
+Then("the created trip is still at version 1 after its cover was saved", async ({ page }) => {
+  const { tripId } = state(page);
+  const [row] = await withE2EDb((database) =>
+    database.select({ cover: trips.coverImageUrl, version: trips.version }).from(trips).where(eq(trips.id, tripId))
+  );
+  expect(row.cover).toBeTruthy();
+  expect(row.version).toBe(1);
+});

@@ -27,8 +27,8 @@ import { MobileUnscheduledTab } from "./mobile-unscheduled-tab";
 import type { Trip } from "@/data/types";
 
 const unscheduledTrips: Trip[] = [
-  { id: "trip-1", name: "Dream Trip", status: "upcoming" },
-  { id: "trip-2", name: "Bucket List", status: "upcoming" },
+  { version: 1, id: "trip-1", name: "Dream Trip", status: "upcoming" },
+  { version: 1, id: "trip-2", name: "Bucket List", status: "upcoming" },
 ];
 
 describe("MobileUnscheduledTab", () => {
@@ -51,12 +51,13 @@ describe("MobileUnscheduledTab", () => {
       <MobileUnscheduledTab
         trips={[
           {
+            version: 1,
             id: "trip-3",
             name: "Booked Trip",
             status: "upcoming",
             startDate: "2026-08-01",
             endDate: "2026-08-03",
-            docs: [{ id: "doc-1", name: "Boarding Pass", kind: "pdf", size: "1 MB", scope: "trip" }],
+            docs: [{ version: 1, id: "doc-1", name: "Boarding Pass", kind: "pdf", size: "1 MB", scope: "trip" }],
           },
         ]}
         dateFormat="MM/DD/YYYY"

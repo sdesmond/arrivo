@@ -143,6 +143,7 @@ export const trips = pgTable("trips", {
   transitMode: text("transit_mode"),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+  version: integer("version").notNull().default(1),
 });
 
 export const routeCache = pgTable(
@@ -180,6 +181,7 @@ export const days = pgTable(
     subtitle: text("subtitle"),
     weather: text("weather"),
     travelSummary: text("travel_summary"),
+    version: integer("version").notNull().default(1),
   },
   (table) => [unique().on(table.tripId, table.dayNumber)]
 );
@@ -207,6 +209,7 @@ export const events = pgTable(
     position: integer("position").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.dayId, table.position)]
 );
@@ -235,6 +238,7 @@ export const reservations = pgTable("reservations", {
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+  version: integer("version").notNull().default(1),
 });
 
 export const expenses = pgTable(
@@ -261,6 +265,7 @@ export const expenses = pgTable(
     note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.tripId), index().on(table.eventId), index().on(table.reservationId)]
 );
@@ -280,6 +285,7 @@ export const documents = pgTable(
     url: text("url"),
     previewLines: jsonb("preview_lines"),
     addedAt: timestamp("added_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   // The storage route finds a kept document's trip by file URL once its event is gone.
   (table) => [index().on(table.url)]
@@ -380,6 +386,7 @@ export const tripPackingLists = pgTable(
     name: text("name").notNull(),
     position: integer("position").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.tripId, table.position)]
 );
@@ -397,6 +404,7 @@ export const packingItems = pgTable("packing_items", {
   isLabel: boolean("is_label").default(false).notNull(),
   position: integer("position").notNull(),
   labelId: uuid("label_id").references((): AnyPgColumn => packingItems.id, { onDelete: "set null" }),
+  version: integer("version").notNull().default(1),
 });
 
 export const itineraryChecklists = pgTable(
@@ -412,6 +420,7 @@ export const itineraryChecklists = pgTable(
     title: text("title"),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.dayId, table.position)]
 );
@@ -428,6 +437,7 @@ export const checklistItems = pgTable(
     content: text("content").notNull(),
     isChecked: boolean("is_checked").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.checklistId, table.createdAt)]
 );
@@ -445,6 +455,7 @@ export const itineraryNotes = pgTable(
     content: text("content").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.dayId, table.position)]
 );
@@ -463,6 +474,7 @@ export const notes = pgTable(
     body: text("body"),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.tripId, table.position)]
 );

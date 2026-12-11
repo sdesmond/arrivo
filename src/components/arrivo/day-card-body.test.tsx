@@ -150,14 +150,15 @@ const day: DayItinerary = {
   dayNumber: 1,
   date: "2026-06-01",
   label: "Day 1",
-  events: [{ id: "event-1", name: "Museum", position: 0 }],
+  events: [{ version: 1, id: "event-1", name: "Museum", position: 0 }],
   notes: [{ id: "note-1", content: "Tickets", position: 1 }],
-  checklists: [{ id: "checklist-1", tripDayId: "day-1", position: 2, items: [] }],
+  checklists: [{ version: 1, id: "checklist-1", tripDayId: "day-1", position: 2, items: [] }],
 };
 
 // Conflicts are only queried for events that have coordinates and both times.
 const timedStops = [
   {
+    version: 1,
     id: "event-1",
     name: "Museum",
     position: 0,
@@ -167,6 +168,7 @@ const timedStops = [
     endAt: "2026-06-01T09:30:00Z",
   },
   {
+    version: 1,
     id: "event-2",
     name: "Cafe",
     position: 1,
@@ -184,6 +186,7 @@ const linkedOnlyDay: DayItinerary = {
   label: "Day 2",
   events: [
     {
+      version: 1,
       id: "linked-event-1",
       name: "Check-in — Torel Avantgarde",
       linkedReservationId: "reservation-1",
@@ -204,8 +207,8 @@ describe("DayCardBody", () => {
     const locatedDay: DayItinerary = {
       ...day,
       events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
       ],
     };
     const { rerender } = render(
@@ -238,8 +241,8 @@ describe("DayCardBody", () => {
     const locatedDay: DayItinerary = {
       ...day,
       events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
       ],
     };
     render(
@@ -260,8 +263,8 @@ describe("DayCardBody", () => {
     const locatedDay: DayItinerary = {
       ...day,
       events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
       ],
     };
 
@@ -301,8 +304,8 @@ describe("DayCardBody", () => {
     const locatedDay: DayItinerary = {
       ...day,
       events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
       ],
     };
 
@@ -348,8 +351,8 @@ describe("DayCardBody", () => {
     const locatedDay: DayItinerary = {
       ...day,
       events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
       ],
     };
 
@@ -398,8 +401,8 @@ describe("DayCardBody", () => {
     const zeroCoordDay: DayItinerary = {
       ...day,
       events: [
-        { id: "event-1", name: "Origin", position: 0, locationLat: 0, locationLng: 0 },
-        { id: "event-2", name: "Destination", position: 1, locationLat: 0, locationLng: 1 },
+        { version: 1, id: "event-1", name: "Origin", position: 0, locationLat: 0, locationLng: 0 },
+        { version: 1, id: "event-2", name: "Destination", position: 1, locationLat: 0, locationLng: 1 },
       ],
     };
 
@@ -525,8 +528,8 @@ describe("DayCardBody", () => {
     const locatedDay: DayItinerary = {
       ...day,
       events: [
-        { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "event-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
       ],
     };
 
@@ -737,7 +740,10 @@ describe("DayCardBody", () => {
       <DayCardBody
         day={{
           ...day,
-          checklists: [...day.checklists!, { id: "checklist-2", tripDayId: "day-1", position: 3, items: [] }],
+          checklists: [
+            ...day.checklists!,
+            { version: 1, id: "checklist-2", tripDayId: "day-1", position: 3, items: [] },
+          ],
         }}
         onUpdateEvent={vi.fn()}
         onDeleteEvent={vi.fn()}
@@ -766,7 +772,7 @@ describe("DayCardBody", () => {
     const [, ...rest] = day.checklists!;
     rerender(
       <DayCardBody
-        day={{ ...day, checklists: [...rest, { id: draftId, tripDayId: "day-1", position: 3, items: [] }] }}
+        day={{ ...day, checklists: [...rest, { version: 1, id: draftId, tripDayId: "day-1", position: 3, items: [] }] }}
         {...base}
       />
     );
@@ -819,7 +825,10 @@ describe("DayCardBody", () => {
 
     const [, ...rest] = day.events!;
     rerender(
-      <DayCardBody day={{ ...day, events: [...rest, { id: draftId, name: "typed content", position: 3 }] }} {...base} />
+      <DayCardBody
+        day={{ ...day, events: [...rest, { version: 1, id: draftId, name: "typed content", position: 3 }] }}
+        {...base}
+      />
     );
 
     expect(screen.getByTestId("has-draft")).toHaveTextContent("draft-absent");

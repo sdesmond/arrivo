@@ -84,6 +84,7 @@ export function ReservationCostChip({
         toast.error("Couldn't convert currency — try again.");
       }
       setExpense({
+        version: 1,
         id: createResult.id,
         tripId,
         reservationId,

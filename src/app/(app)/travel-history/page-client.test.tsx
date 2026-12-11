@@ -63,7 +63,7 @@ vi.mock("@/components/arrivo/delete-trip-alert-dialog", () => ({
 
 const entries: TripListEntry[] = [
   {
-    trip: { id: "trip-1", name: "Tokyo", status: "past", startDate: "2026-06-01", endDate: "2026-06-05" },
+    trip: { version: 1, id: "trip-1", name: "Tokyo", status: "past", startDate: "2026-06-01", endDate: "2026-06-05" },
     todayEvents: [],
     summaryEvents: [],
   },

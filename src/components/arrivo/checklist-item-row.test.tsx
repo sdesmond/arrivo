@@ -6,7 +6,7 @@ import { ChecklistItemRow } from "./checklist-item-row";
 import { TripEditAccessProvider } from "./trip-edit-access";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 
-const item: ChecklistEntry = { id: "item-1", checklistId: "cl-1", content: "Sunscreen", isChecked: false };
+const item: ChecklistEntry = { version: 1, id: "item-1", checklistId: "cl-1", content: "Sunscreen", isChecked: false };
 
 describe("ChecklistItemRow", () => {
   it("toggles the item from its checkbox", async () => {
@@ -98,7 +98,7 @@ it("toggles a checked item from its uncheck button", () => {
   const onToggle = vi.fn();
   render(
     <ChecklistItemRow
-      item={{ id: "checked", checklistId: "list", content: "Passport", isChecked: true }}
+      item={{ version: 1, id: "checked", checklistId: "list", content: "Passport", isChecked: true }}
       onToggle={onToggle}
     />
   );

@@ -84,9 +84,11 @@ jobs:
       # migrated schema to one that drizzle-kit builds straight from schema.ts.
       - name: Migrated schema matches schema.ts
         run: |
-          pg() { docker run --rm --network host -e PGPASSWORD=arrivo postgres:17-alpine "$@"; }
+          pg() { docker run --rm -i --network host -e PGPASSWORD=arrivo postgres:17-alpine "$@"; }
           pg psql -h localhost -U arrivo -d arrivo -c "create database arrivo_push"
           DATABASE_URL=postgres://arrivo:arrivo@localhost:5432/arrivo_push npx drizzle-kit push --force </dev/null
+          # drizzle-kit push builds tables and columns only; the row-version trigger lives in a hand-written migration.
+          pg psql -h localhost -U arrivo -d arrivo_push -v ON_ERROR_STOP=1 -f - < drizzle/0021_row_version_trigger.sql
           # pg_dump 17 adds a random restrict token per dump; the drizzle schema holds only the journal.
           dump() { pg pg_dump -s --no-owner --no-privileges -N drizzle -h localhost -U arrivo -d "$1" | grep -v '^.\(un\)\?restrict'; }
           dump arrivo > migrated.sql

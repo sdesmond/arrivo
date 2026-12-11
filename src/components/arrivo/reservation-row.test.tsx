@@ -185,6 +185,7 @@ vi.mock("@/components/arrivo/cost-dialog", () => ({
 }));
 
 const populatedReservation: Reservation = {
+  version: 1,
   id: "res-1",
   tripId: "trip-1",
   type: ReservationType.Lodging,
@@ -200,6 +201,7 @@ const populatedReservation: Reservation = {
   endLocationLat: 48.8566,
   endLocationLng: 2.3522,
   expense: {
+    version: 1,
     id: "expense-1",
     tripId: "trip-1",
     reservationId: "res-1",
@@ -214,6 +216,7 @@ const populatedReservation: Reservation = {
 };
 
 const emptyReservation: Reservation = {
+  version: 1,
   id: "res-2",
   tripId: "trip-1",
   type: ReservationType.Other,
@@ -221,6 +224,7 @@ const emptyReservation: Reservation = {
 };
 
 const populatedFlightReservation: Reservation = {
+  version: 1,
   id: "res-3",
   tripId: "trip-1",
   type: ReservationType.Flight,
@@ -235,6 +239,7 @@ const withDocReservation: Reservation = {
   ...populatedReservation,
   documents: [
     {
+      version: 1,
       id: "doc-1",
       name: "confirmation.pdf",
       kind: "pdf",

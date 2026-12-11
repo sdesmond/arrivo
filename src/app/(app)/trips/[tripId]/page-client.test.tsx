@@ -268,11 +268,7 @@ vi.mock("./use-trip-detail-handlers", () => ({
 }));
 
 const baseDetail: TripDetailPayload = {
-  trip: {
-    id: "trip-1",
-    name: "Tokyo",
-    status: "upcoming",
-  },
+  trip: { version: 1, id: "trip-1", name: "Tokyo", status: "upcoming" },
   days: [],
   unscheduledEvents: [],
   docs: [],
@@ -638,7 +634,7 @@ describe("TripDetailClient", () => {
       <TripDetailClient
         detail={{
           ...baseDetail,
-          unscheduledEvents: [{ id: "event-1", name: "Displaced dinner", position: 0 }],
+          unscheduledEvents: [{ version: 1, id: "event-1", name: "Displaced dinner", position: 0 }],
         }}
         nowISO="2026-05-24T12:00:00.000Z"
         dateFormat="MM/DD/YYYY"
@@ -672,8 +668,8 @@ describe("TripDetailClient", () => {
         detail={{
           ...baseDetail,
           docs: [
-            { id: "doc-1", name: "Trip doc", scope: "trip", kind: "pdf" },
-            { id: "doc-2", name: "Event doc", scope: "event", kind: "pdf" },
+            { version: 1, id: "doc-1", name: "Trip doc", scope: "trip", kind: "pdf" },
+            { version: 1, id: "doc-2", name: "Event doc", scope: "event", kind: "pdf" },
           ],
         }}
         nowISO="2026-05-24T12:00:00.000Z"
@@ -689,7 +685,14 @@ describe("TripDetailClient", () => {
       <TripDetailClient
         detail={{
           ...baseDetail,
-          trip: { id: "trip-1", name: "Tokyo", status: "upcoming", startDate: "2026-05-20", endDate: "2026-05-30" },
+          trip: {
+            version: 1,
+            id: "trip-1",
+            name: "Tokyo",
+            status: "upcoming",
+            startDate: "2026-05-20",
+            endDate: "2026-05-30",
+          },
         }}
         nowISO="2026-05-24T12:00:00.000Z"
         dateFormat="MM/DD/YYYY"
@@ -1037,9 +1040,16 @@ describe("TripDetailClient", () => {
         <TripDetailClient
           detail={{
             ...baseDetail,
-            trip: { id: "trip-1", name: "Tokyo", status: "upcoming", budget: { currency: "USD", total: 1000 } },
+            trip: {
+              version: 1,
+              id: "trip-1",
+              name: "Tokyo",
+              status: "upcoming",
+              budget: { currency: "USD", total: 1000 },
+            },
             expenses: [
               {
+                version: 1,
                 id: "expense-1",
                 tripId: "trip-1",
                 category: "misc",
@@ -1064,9 +1074,16 @@ describe("TripDetailClient", () => {
         <TripDetailClient
           detail={{
             ...baseDetail,
-            trip: { id: "trip-1", name: "Tokyo", status: "upcoming", budget: { currency: "USD", total: 1000 } },
+            trip: {
+              version: 1,
+              id: "trip-1",
+              name: "Tokyo",
+              status: "upcoming",
+              budget: { currency: "USD", total: 1000 },
+            },
             expenses: [
               {
+                version: 1,
                 id: "expense-1",
                 tripId: "trip-1",
                 category: "misc",
@@ -1093,9 +1110,16 @@ describe("TripDetailClient", () => {
         <TripDetailClient
           detail={{
             ...baseDetail,
-            trip: { id: "trip-1", name: "Tokyo", status: "upcoming", budget: { currency: "USD", total: 1000 } },
+            trip: {
+              version: 1,
+              id: "trip-1",
+              name: "Tokyo",
+              status: "upcoming",
+              budget: { currency: "USD", total: 1000 },
+            },
             expenses: [
               {
+                version: 1,
                 id: "expense-1",
                 tripId: "trip-1",
                 category: "misc",
@@ -1122,9 +1146,16 @@ describe("TripDetailClient", () => {
         <TripDetailClient
           detail={{
             ...baseDetail,
-            trip: { id: "trip-1", name: "Tokyo", status: "upcoming", budget: { currency: "USD", total: 1000 } },
+            trip: {
+              version: 1,
+              id: "trip-1",
+              name: "Tokyo",
+              status: "upcoming",
+              budget: { currency: "USD", total: 1000 },
+            },
             expenses: [
               {
+                version: 1,
                 id: "expense-1",
                 tripId: "trip-1",
                 category: "misc",

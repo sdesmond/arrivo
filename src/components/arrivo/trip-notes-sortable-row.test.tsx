@@ -22,7 +22,7 @@ vi.mock("@dnd-kit/utilities", () => ({
 }));
 
 function buildNote(overrides: Partial<TripNote> = {}): TripNote {
-  return { id: "note-1", tripId: "trip-1", position: 0, title: "Pack sunscreen", ...overrides };
+  return { version: 1, id: "note-1", tripId: "trip-1", position: 0, title: "Pack sunscreen", ...overrides };
 }
 
 function renderRow(overrides: Partial<React.ComponentProps<typeof SortableTripNoteRow>> = {}) {

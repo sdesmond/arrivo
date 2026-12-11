@@ -6,6 +6,7 @@ import { TripNotesDragOverlay } from "./trip-notes-drag-overlay";
 describe("TripNotesDragOverlay", () => {
   it("shows the note title and body preview, hidden from assistive tech", () => {
     const note: TripNote = {
+      version: 1,
       id: "note-1",
       tripId: "trip-1",
       position: 0,

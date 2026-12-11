@@ -7,10 +7,10 @@ it("opens a list and shows only non-label item counts", async () => {
   const onOpen = vi.fn();
   render(
     <PackingListOverview
-      packingLists={[{ id: "list", tripId: "trip", name: "Bag", position: 0 }]}
+      packingLists={[{ version: 1, id: "list", tripId: "trip", name: "Bag", position: 0 }]}
       packingItems={[
-        { name: "Socks", done: false, listId: "list" },
-        { name: "Clothes", done: false, isLabel: true, listId: "list" },
+        { version: 1, name: "Socks", done: false, listId: "list" },
+        { version: 1, name: "Clothes", done: false, isLabel: true, listId: "list" },
       ]}
       onOpen={onOpen}
       onCreated={vi.fn()}
@@ -27,7 +27,7 @@ it("opens a list and shows only non-label item counts", async () => {
 it("gives list controls 44px targets", async () => {
   render(
     <PackingListOverview
-      packingLists={[{ id: "list", tripId: "trip", name: "Bag", position: 0 }]}
+      packingLists={[{ version: 1, id: "list", tripId: "trip", name: "Bag", position: 0 }]}
       packingItems={[]}
       onOpen={vi.fn()}
       onCreated={vi.fn()}
@@ -62,8 +62,8 @@ it("deletes an empty list without asking", async () => {
   const onDeleteList = vi.fn(async () => {});
   render(
     <PackingListOverview
-      packingLists={[{ id: "list", tripId: "trip", name: "Bag", position: 0 }]}
-      packingItems={[{ name: "Clothes", done: false, isLabel: true, listId: "list" }]}
+      packingLists={[{ version: 1, id: "list", tripId: "trip", name: "Bag", position: 0 }]}
+      packingItems={[{ version: 1, name: "Clothes", done: false, isLabel: true, listId: "list" }]}
       onOpen={vi.fn()}
       onCreated={vi.fn()}
       onCreateList={vi.fn()}
@@ -80,8 +80,8 @@ it("confirms before deleting a list that has items", async () => {
   const onDeleteList = vi.fn(async () => {});
   render(
     <PackingListOverview
-      packingLists={[{ id: "list", tripId: "trip", name: "Bag", position: 0 }]}
-      packingItems={[{ name: "Socks", done: false, listId: "list" }]}
+      packingLists={[{ version: 1, id: "list", tripId: "trip", name: "Bag", position: 0 }]}
+      packingItems={[{ version: 1, name: "Socks", done: false, listId: "list" }]}
       onOpen={vi.fn()}
       onCreated={vi.fn()}
       onCreateList={vi.fn()}
@@ -99,7 +99,7 @@ it("shows a committed rename immediately while the save is still in flight", asy
   const onRenameList = vi.fn(() => new Promise<void>(() => {}));
   render(
     <PackingListOverview
-      packingLists={[{ id: "list", tripId: "trip", name: "Bag", position: 0 }]}
+      packingLists={[{ version: 1, id: "list", tripId: "trip", name: "Bag", position: 0 }]}
       packingItems={[]}
       onOpen={vi.fn()}
       onCreated={vi.fn()}
@@ -127,7 +127,10 @@ it("ends the rename override when the stored name changes", async () => {
     onDeleteList: vi.fn(),
   };
   const { rerender } = render(
-    <PackingListOverview {...props} packingLists={[{ id: "list", tripId: "trip", name: "Bag", position: 0 }]} />
+    <PackingListOverview
+      {...props}
+      packingLists={[{ version: 1, id: "list", tripId: "trip", name: "Bag", position: 0 }]}
+    />
   );
   await userEvent.click(screen.getByRole("button", { name: 'Rename "Bag"' }));
   const input = screen.getByRole("textbox", { name: "Packing list name" });
@@ -135,7 +138,10 @@ it("ends the rename override when the stored name changes", async () => {
   await userEvent.type(input, "Mine{Enter}");
   expect(screen.getByRole("button", { name: 'Open "Mine"' })).toBeInTheDocument();
   rerender(
-    <PackingListOverview {...props} packingLists={[{ id: "list", tripId: "trip", name: "Theirs", position: 0 }]} />
+    <PackingListOverview
+      {...props}
+      packingLists={[{ version: 1, id: "list", tripId: "trip", name: "Theirs", position: 0 }]}
+    />
   );
   expect(screen.getByRole("button", { name: 'Open "Theirs"' })).toBeInTheDocument();
 });
@@ -144,7 +150,7 @@ it("lets a viewer open a list without rename or delete controls", () => {
   render(
     <TripEditAccessProvider canEdit={false}>
       <PackingListOverview
-        packingLists={[{ id: "list", tripId: "trip", name: "Bag", position: 0 }]}
+        packingLists={[{ version: 1, id: "list", tripId: "trip", name: "Bag", position: 0 }]}
         packingItems={[]}
         onOpen={vi.fn()}
         onCreated={vi.fn()}

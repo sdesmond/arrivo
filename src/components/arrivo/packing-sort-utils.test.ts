@@ -15,11 +15,11 @@ import {
 // ---------------------------------------------------------------------------
 
 function item(id: string, position: number | undefined, labelId?: string | null, isLabel?: boolean): PackingItem {
-  return { id, name: id, done: false, position, labelId: labelId ?? null, isLabel: isLabel ?? false };
+  return { version: 1, id, name: id, done: false, position, labelId: labelId ?? null, isLabel: isLabel ?? false };
 }
 
 function label(id: string | undefined, position: number | undefined): PackingItem {
-  return { id, name: `Label-${id ?? "undef"}`, done: false, position, labelId: null, isLabel: true };
+  return { version: 1, id, name: `Label-${id ?? "undef"}`, done: false, position, labelId: null, isLabel: true };
 }
 
 // ---------------------------------------------------------------------------
@@ -54,9 +54,9 @@ describe("groupPackingItems", () => {
 
   it("Bug #5: produces deterministic (stable) order when all positions are undefined", () => {
     const items: PackingItem[] = [
-      { id: "x", name: "x", done: false, position: undefined, labelId: null, isLabel: false },
-      { id: "y", name: "y", done: false, position: undefined, labelId: null, isLabel: false },
-      { id: "z", name: "z", done: false, position: undefined, labelId: null, isLabel: false },
+      { version: 1, id: "x", name: "x", done: false, position: undefined, labelId: null, isLabel: false },
+      { version: 1, id: "y", name: "y", done: false, position: undefined, labelId: null, isLabel: false },
+      { version: 1, id: "z", name: "z", done: false, position: undefined, labelId: null, isLabel: false },
     ];
     // Should not throw and should return all three items
     const { ungroupedItems } = groupPackingItems(items);
@@ -67,8 +67,8 @@ describe("groupPackingItems", () => {
 
   it("keeps all items ungrouped when there are no labels", () => {
     const items: PackingItem[] = [
-      { id: "passport", name: "Passport", done: false, position: 1, labelId: null, isLabel: false },
-      { id: "adapter", name: "Adapter", done: false, position: 0, labelId: null, isLabel: false },
+      { version: 1, id: "passport", name: "Passport", done: false, position: 1, labelId: null, isLabel: false },
+      { version: 1, id: "adapter", name: "Adapter", done: false, position: 0, labelId: null, isLabel: false },
     ];
 
     const { sections, ungroupedItems } = groupPackingItems(items);
@@ -93,9 +93,9 @@ describe("groupPackingItems", () => {
     const items: PackingItem[] = [
       undefinedLabel,
       gearLabel,
-      { id: "orphan", name: "Orphan", done: false, position: undefined, labelId: null },
-      { id: "tent", name: "Tent", done: false, position: 2, labelId: "gear", isLabel: false },
-      { id: "map", name: "Map", done: false, position: 3, labelId: null, isLabel: false },
+      { version: 1, id: "orphan", name: "Orphan", done: false, position: undefined, labelId: null },
+      { version: 1, id: "tent", name: "Tent", done: false, position: 2, labelId: "gear", isLabel: false },
+      { version: 1, id: "map", name: "Map", done: false, position: 3, labelId: null, isLabel: false },
     ];
 
     const { sections, ungroupedItems } = groupPackingItems(items);
@@ -128,8 +128,8 @@ describe("containerKeyOfItem", () => {
     // item that arrived without an id) and verify that looking up a child of that section returns
     // a non-null key rather than null, so computeReorder gets a usable value.
     const itemsWithLabel: PackingItem[] = [
-      { id: "lbl-undef", name: "Label", done: false, position: 0, labelId: null, isLabel: true },
-      { id: "child2", name: "child2", done: false, position: 1, labelId: "lbl-undef", isLabel: false },
+      { version: 1, id: "lbl-undef", name: "Label", done: false, position: 0, labelId: null, isLabel: true },
+      { version: 1, id: "child2", name: "child2", done: false, position: 1, labelId: "lbl-undef", isLabel: false },
     ];
     const grouped = groupPackingItems(itemsWithLabel);
     // Mutate the label id to undefined after grouping to simulate the corrupt-data scenario

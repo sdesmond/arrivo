@@ -38,11 +38,7 @@ const detail: TripDetailPayload = {
   reservations: [],
   expenses: [],
   notes: [],
-  trip: {
-    id: "trip-1",
-    name: "Tokyo",
-    status: "upcoming",
-  },
+  trip: { version: 1, id: "trip-1", name: "Tokyo", status: "upcoming" },
   unscheduledEvents: [],
 };
 
@@ -50,9 +46,9 @@ function withPacking(): TripDetailPayload {
   return {
     ...detail,
     packingItems: [
-      { id: "pack-1", name: "Socks", done: false, listId: null },
-      { id: "pack-2", name: "Hat", done: false },
-      { id: "pack-3", name: "Boots", done: false, listId: "list-1" },
+      { version: 1, id: "pack-1", name: "Socks", done: false, listId: null },
+      { version: 1, id: "pack-2", name: "Hat", done: false },
+      { version: 1, id: "pack-3", name: "Boots", done: false, listId: "list-1" },
     ],
   };
 }
@@ -62,7 +58,7 @@ function detailWithChecklist(checklistId: string): TripDetailPayload {
     ...detail,
     days: detail.days.map((day) => ({
       ...day,
-      checklists: [{ id: checklistId, tripDayId: day.id ?? "", position: 0, items: [] }],
+      checklists: [{ version: 1, id: checklistId, tripDayId: day.id ?? "", position: 0, items: [] }],
     })),
   };
 }
@@ -824,7 +820,9 @@ it.each([true, false])("patches the opposite of stored checked state %s and refr
   const { api } = await import("@/lib/api/client");
   vi.mocked(api).mockResolvedValue({});
   const payload = detailWithChecklist("list");
-  payload.days[0].checklists![0].items = [{ id: "item", checklistId: "list", content: "Passport", isChecked: stored }];
+  payload.days[0].checklists![0].items = [
+    { version: 1, id: "item", checklistId: "list", content: "Passport", isChecked: stored },
+  ];
   const { result } = renderHook(() => useTripDetailHandlers(payload));
   await act(async () => {
     result.current.handleToggleChecklistItem("item");
@@ -839,7 +837,9 @@ it("surfaces API failure without refreshing", async () => {
   const { api, ApiClientError } = await import("@/lib/api/client");
   vi.mocked(api).mockRejectedValue(new ApiClientError(403, "forbidden", "View access only"));
   const payload = detailWithChecklist("list");
-  payload.days[0].checklists![0].items = [{ id: "item", checklistId: "list", content: "Passport", isChecked: false }];
+  payload.days[0].checklists![0].items = [
+    { version: 1, id: "item", checklistId: "list", content: "Passport", isChecked: false },
+  ];
   const { result } = renderHook(() => useTripDetailHandlers(payload));
   await act(async () => {
     result.current.handleToggleChecklistItem("item");
@@ -852,7 +852,9 @@ beforeEach(() => vi.clearAllMocks());
 
 it("composes checklist optimism into displayed days", () => {
   const payload = detailWithChecklist("list");
-  payload.days[0].checklists![0].items = [{ id: "item", checklistId: "list", content: "Passport", isChecked: false }];
+  payload.days[0].checklists![0].items = [
+    { version: 1, id: "item", checklistId: "list", content: "Passport", isChecked: false },
+  ];
   const { result } = renderHook(() => useTripDetailHandlers(payload));
   act(() => {
     result.current.handleToggleChecklistItem("item");
@@ -863,7 +865,9 @@ it("sends checklist item add, edit and delete to the item endpoints", async () =
   const { api } = await import("@/lib/api/client");
   vi.mocked(api).mockResolvedValue({});
   const payload = detailWithChecklist("list");
-  payload.days[0].checklists![0].items = [{ id: "item", checklistId: "list", content: "Passport", isChecked: false }];
+  payload.days[0].checklists![0].items = [
+    { version: 1, id: "item", checklistId: "list", content: "Passport", isChecked: false },
+  ];
   const { result } = renderHook(() => useTripDetailHandlers(payload));
   await act(async () => {
     result.current.handleAddChecklistItem("list", "Charger");
@@ -889,7 +893,7 @@ it("sends checklist item add, edit and delete to the item endpoints", async () =
   );
 });
 
-const editedEvent = { id: "event-1", tripId: "trip-1", dayId: "day-1", name: "Dinner", position: 0 };
+const editedEvent = { version: 1, id: "event-1", tripId: "trip-1", dayId: "day-1", name: "Dinner", position: 0 };
 it.each([
   [{ name: "Supper" }, { name: "Dinner" }],
   [{ note: "Window" }, { note: undefined }],

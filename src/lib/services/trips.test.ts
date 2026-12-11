@@ -30,6 +30,7 @@ const mocks = vi.hoisted(() => ({
   detail: vi.fn(),
   transaction: vi.fn(),
   dbUpdate: vi.fn(),
+  execute: vi.fn(),
   idempotent: vi.fn(),
   lockIds: vi.fn(),
   createInTransaction: vi.fn(),
@@ -431,6 +432,8 @@ function stubCreate(): void {
   mocks.now.mockReturnValue(new Date("2026-05-13T12:00:00.000Z"));
   const transaction = {
     select: () => ({ from: () => ({ where: async () => selectResults.shift() ?? [] }) }),
+    execute: mocks.execute,
+    update: mocks.dbUpdate,
   };
   mocks.transaction.mockImplementation(async (work: (tx: unknown) => unknown) => work(transaction));
   mocks.idempotent.mockImplementation(
@@ -505,6 +508,10 @@ it("creates the trip under the client id, then records, covers and revalidates a
   });
   expect(mocks.dbUpdate).toHaveBeenCalledWith(trips);
   expect(mocks.set).toHaveBeenCalledWith({ coverImageUrl: "https://images.example/a.jpg", coverPhotographer: "Ann" });
+  // The creation-time cover fill must not raise the row version, and the flag is set before the update.
+  expect(mocks.execute).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(mocks.execute.mock.calls[0][0])).toContain("arrivo.keep_version");
+  expect(mocks.execute.mock.invocationCallOrder[0]).toBeLessThan(mocks.dbUpdate.mock.invocationCallOrder[0]);
   expect(mocks.revalidate).toHaveBeenCalledWith("/trips");
 });
 
@@ -597,6 +604,7 @@ it("skips the cover save when none is generated", async () => {
   selectResults = [[], [], [storedRow]];
   await createTrip(actor, { id: newId, name: "Paris" });
   expect(mocks.dbUpdate).not.toHaveBeenCalled();
+  expect(mocks.execute).not.toHaveBeenCalled();
 });
 
 it("returns the stored response of a replay without effects", async () => {

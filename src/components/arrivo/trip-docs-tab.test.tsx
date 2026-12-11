@@ -41,6 +41,7 @@ vi.mock("./doc-row", () => ({
 }));
 
 const makeDoc = (id: string, name?: string): Document => ({
+  version: 1,
   id,
   name: name ?? `Doc ${id}`,
   kind: "pdf",

@@ -197,6 +197,7 @@ export function DayCardDnd({
                 entry.draftKind === ItineraryItemType.Checklist ? (
                   <ChecklistItem
                     checklist={{
+                      version: 1,
                       id: "draft",
                       tripDayId: dayId ?? "",
                       position: draftInsertAtPosition ?? 0,
@@ -215,7 +216,7 @@ export function DayCardDnd({
                   />
                 ) : (
                   <PlaceRow
-                    place={{ id: "draft", name: "", position: 0 }}
+                    place={{ version: 1, id: "draft", name: "", position: 0 }}
                     defaultCurrency={defaultExpenseCurrency}
                     dayDate={dayDate}
                     isDraft

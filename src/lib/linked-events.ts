@@ -26,6 +26,7 @@ export function deriveLinkedEvents(reservations: Reservation[]): TripEvent[] {
 
     if (isSameLocalDay) {
       linkedEvents.push({
+        version: reservation.version,
         id: `linked-${reservation.id}`,
         tripId: reservation.tripId,
         name: providerSuffix,
@@ -40,6 +41,7 @@ export function deriveLinkedEvents(reservations: Reservation[]): TripEvent[] {
 
     if (reservation.startAt) {
       linkedEvents.push({
+        version: reservation.version,
         id: `linked-${reservation.id}-start`,
         tripId: reservation.tripId,
         name: `${anchorLabels.start} — ${providerSuffix}`,
@@ -52,6 +54,7 @@ export function deriveLinkedEvents(reservations: Reservation[]): TripEvent[] {
 
     if (reservation.endAt) {
       linkedEvents.push({
+        version: reservation.version,
         id: `linked-${reservation.id}-end`,
         tripId: reservation.tripId,
         name: `${anchorLabels.end} — ${providerSuffix}`,

@@ -24,12 +24,7 @@ import type { Checklist } from "@/data/types";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 import { IconSize } from "@/lib/size-tokens";
 
-const BASE_CHECKLIST: Checklist = {
-  id: "cl-1",
-  tripDayId: "day-1",
-  position: 0,
-  items: [],
-};
+const BASE_CHECKLIST: Checklist = { version: 1, id: "cl-1", tripDayId: "day-1", position: 0, items: [] };
 
 const CHECKLIST_WITH_TITLE: Checklist = {
   ...BASE_CHECKLIST,
@@ -39,24 +34,24 @@ const CHECKLIST_WITH_TITLE: Checklist = {
 const CHECKLIST_WITH_ITEMS: Checklist = {
   ...BASE_CHECKLIST,
   items: [
-    { id: "item-1", checklistId: "cl-1", content: "Sunscreen", isChecked: false },
-    { id: "item-2", checklistId: "cl-1", content: "Passport", isChecked: false },
+    { version: 1, id: "item-1", checklistId: "cl-1", content: "Sunscreen", isChecked: false },
+    { version: 1, id: "item-2", checklistId: "cl-1", content: "Passport", isChecked: false },
   ],
 };
 
 const CHECKLIST_PARTIAL_CHECKED: Checklist = {
   ...BASE_CHECKLIST,
   items: [
-    { id: "item-1", checklistId: "cl-1", content: "Sunscreen", isChecked: true },
-    { id: "item-2", checklistId: "cl-1", content: "Passport", isChecked: false },
+    { version: 1, id: "item-1", checklistId: "cl-1", content: "Sunscreen", isChecked: true },
+    { version: 1, id: "item-2", checklistId: "cl-1", content: "Passport", isChecked: false },
   ],
 };
 
 const CHECKLIST_ALL_CHECKED: Checklist = {
   ...BASE_CHECKLIST,
   items: [
-    { id: "item-1", checklistId: "cl-1", content: "Sunscreen", isChecked: true },
-    { id: "item-2", checklistId: "cl-1", content: "Passport", isChecked: true },
+    { version: 1, id: "item-1", checklistId: "cl-1", content: "Sunscreen", isChecked: true },
+    { version: 1, id: "item-2", checklistId: "cl-1", content: "Passport", isChecked: true },
   ],
 };
 
@@ -120,7 +115,7 @@ describe("ChecklistItem — collapsed state", () => {
   it("uses singular 'item' when count is 1", () => {
     const single: Checklist = {
       ...BASE_CHECKLIST,
-      items: [{ id: "i1", checklistId: "cl-1", content: "x", isChecked: false }],
+      items: [{ version: 1, id: "i1", checklistId: "cl-1", content: "x", isChecked: false }],
     };
     render(<ChecklistItem checklist={single} />);
     expect(screen.getByText("Checklist · item")).toBeInTheDocument();

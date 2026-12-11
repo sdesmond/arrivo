@@ -5,6 +5,7 @@ import { dbEventToType } from "@/lib/db-mappers";
 import { eventResponse } from "./events";
 
 const row = {
+  version: 4,
   id: "123e4567-e89b-42d3-a456-426614174000",
   tripId: "123e4567-e89b-42d3-a456-426614174001",
   dayId: "123e4567-e89b-42d3-a456-426614174002",
@@ -47,4 +48,13 @@ it("rejects a field the event update never sends", () => {
   const body = JSON.parse(JSON.stringify(dbEventToType(row)));
   expect(eventResponse.schema.safeParse({ ...body, docs: [] }).success).toBe(false);
   expect(eventResponse.schema.safeParse({ ...body, position: "3" }).success).toBe(false);
+});
+
+it("carries the row version and refuses a body without it", () => {
+  const body = JSON.parse(JSON.stringify(dbEventToType(row)));
+  expect(body.version).toBe(4);
+  const withoutVersion = { ...body };
+  delete withoutVersion.version;
+  expect(eventResponse.schema.safeParse(withoutVersion).success).toBe(false);
+  expect(eventResponse.schema.safeParse({ ...body, version: "4" }).success).toBe(false);
 });

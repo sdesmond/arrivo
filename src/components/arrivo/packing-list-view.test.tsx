@@ -131,11 +131,11 @@ vi.mock("./delete-packing-section-alert-dialog", () => ({
 }));
 
 const groupedItems: PackingItem[] = [
-  { id: "ungrouped-1", name: "Passport", done: false, position: 0, labelId: null },
-  { id: "label-1", name: "Documents", done: false, position: 1, isLabel: true, labelId: null },
-  { id: "item-1", name: "Phone charger", done: false, position: 2, labelId: "label-1" },
-  { id: "label-2", name: "Clothes", done: false, position: 3, isLabel: true, labelId: null },
-  { id: "item-2", name: "Socks", done: false, position: 4, labelId: "label-2" },
+  { version: 1, id: "ungrouped-1", name: "Passport", done: false, position: 0, labelId: null },
+  { version: 1, id: "label-1", name: "Documents", done: false, position: 1, isLabel: true, labelId: null },
+  { version: 1, id: "item-1", name: "Phone charger", done: false, position: 2, labelId: "label-1" },
+  { version: 1, id: "label-2", name: "Clothes", done: false, position: 3, isLabel: true, labelId: null },
+  { version: 1, id: "item-2", name: "Socks", done: false, position: 4, labelId: "label-2" },
 ];
 
 function createToggleItemHandler() {
@@ -255,7 +255,7 @@ describe("PackingListView", () => {
     rerender(
       <PackingListView
         {...props}
-        items={[{ id: "label-new", name: "Camping", isLabel: true, done: false, position: 0 }]}
+        items={[{ version: 1, id: "label-new", name: "Camping", isLabel: true, done: false, position: 0 }]}
       />
     );
     expect(screen.getByText("Camping")).toBeInTheDocument();
@@ -393,7 +393,7 @@ describe("PackingListView", () => {
   });
 
   it('renders checkbox button with aria-checked="true" for checked item', () => {
-    const checkedItems: PackingItem[] = [{ id: "item-1", name: "Sunscreen", done: true, position: 0 }];
+    const checkedItems: PackingItem[] = [{ version: 1, id: "item-1", name: "Sunscreen", done: true, position: 0 }];
     render(
       <PackingListView
         tripId="trip-1"
@@ -474,7 +474,7 @@ describe("PackingListView", () => {
   it("announces uncheck via aria-live region", async () => {
     const user = userEvent.setup();
     const onToggleItem = createToggleItemHandler();
-    const checkedItems: PackingItem[] = [{ id: "item-1", name: "Sunscreen", done: true, position: 0 }];
+    const checkedItems: PackingItem[] = [{ version: 1, id: "item-1", name: "Sunscreen", done: true, position: 0 }];
     const { container } = render(
       <PackingListView
         tripId="trip-1"
@@ -593,7 +593,7 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "item-1", name: "Passport", done: false, position: 0 }]}
+        items={[{ version: 1, id: "item-1", name: "Passport", done: false, position: 0 }]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={createRemoveItemHandler()}
         onToggleItem={createToggleItemHandler()}
@@ -633,7 +633,7 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "item-1", name: "Passport", done: false, position: 0 }]}
+        items={[{ version: 1, id: "item-1", name: "Passport", done: false, position: 0 }]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={createRemoveItemHandler()}
         onToggleItem={createToggleItemHandler()}
@@ -656,9 +656,9 @@ describe("PackingListView", () => {
 
   it("renders strikethrough on label when all items beneath it are checked", () => {
     const allDoneItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: true, position: 1, labelId: "label-1" },
-      { id: "item-2", name: "Visa", done: true, position: 2, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: true, position: 1, labelId: "label-1" },
+      { version: 1, id: "item-2", name: "Visa", done: true, position: 2, labelId: "label-1" },
     ];
 
     render(
@@ -678,9 +678,9 @@ describe("PackingListView", () => {
 
   it("removes strikethrough from label when any item beneath it is unchecked", () => {
     const partialDoneItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: true, position: 1, labelId: "label-1" },
-      { id: "item-2", name: "Visa", done: false, position: 2, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: true, position: 1, labelId: "label-1" },
+      { version: 1, id: "item-2", name: "Visa", done: false, position: 2, labelId: "label-1" },
     ];
 
     render(
@@ -699,7 +699,9 @@ describe("PackingListView", () => {
   });
 
   it("does not render strikethrough on label with no items", () => {
-    const emptySection: PackingItem[] = [{ id: "label-1", name: "Documents", done: false, position: 0, isLabel: true }];
+    const emptySection: PackingItem[] = [
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true },
+    ];
 
     render(
       <PackingListView
@@ -767,7 +769,7 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "item-1", name: "Passport", done: false, position: 0 }]}
+        items={[{ version: 1, id: "item-1", name: "Passport", done: false, position: 0 }]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={createRemoveItemHandler()}
         onToggleItem={createToggleItemHandler()}
@@ -787,7 +789,7 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "item-1", name: "Passport", done: false, position: 0 }]}
+        items={[{ version: 1, id: "item-1", name: "Passport", done: false, position: 0 }]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={createRemoveItemHandler()}
         onToggleItem={createToggleItemHandler()}
@@ -812,7 +814,7 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "item-1", name: "Passport", done: false, position: 0 }]}
+        items={[{ version: 1, id: "item-1", name: "Passport", done: false, position: 0 }]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={createRemoveItemHandler()}
         onToggleItem={createToggleItemHandler()}
@@ -838,7 +840,7 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "label-1", name: "Documents", done: false, position: 0, isLabel: true }]}
+        items={[{ version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true }]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={createRemoveItemHandler()}
         onToggleItem={createToggleItemHandler()}
@@ -858,7 +860,7 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "label-1", name: "Documents", done: false, position: 0, isLabel: true }]}
+        items={[{ version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true }]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={onRemoveItem}
         onToggleItem={createToggleItemHandler()}
@@ -876,8 +878,8 @@ describe("PackingListView", () => {
 
   it("contextual add form appears after section items", () => {
     const sectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -899,8 +901,8 @@ describe("PackingListView", () => {
     const onAddItem = createAddItemHandler();
     const user = userEvent.setup();
     const sectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -926,8 +928,8 @@ describe("PackingListView", () => {
     const onAddItem = createAddItemHandler();
     const user = userEvent.setup();
     const sectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -955,8 +957,8 @@ describe("PackingListView", () => {
 
   it("contextual add form appears in ungrouped area", () => {
     const ungroupedItems: PackingItem[] = [
-      { id: "item-1", name: "Passport", done: false, position: 0 },
-      { id: "item-2", name: "Sunscreen", done: false, position: 1 },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 0 },
+      { version: 1, id: "item-2", name: "Sunscreen", done: false, position: 1 },
     ];
 
     render(
@@ -980,7 +982,7 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "item-1", name: "Passport", done: false, position: 0 }]}
+        items={[{ version: 1, id: "item-1", name: "Passport", done: false, position: 0 }]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={createRemoveItemHandler()}
         onToggleItem={createToggleItemHandler()}
@@ -1260,8 +1262,8 @@ describe("PackingListView", () => {
         })
     );
     const sectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
     const { container } = render(
       <PackingListView
@@ -1383,7 +1385,7 @@ describe("PackingListView", () => {
     rerender(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "new-item", name: "Passport", done: false, position: 0 }]}
+        items={[{ version: 1, id: "new-item", name: "Passport", done: false, position: 0 }]}
         onAddItem={onAddItem}
         onRemoveItem={createRemoveItemHandler()}
         onToggleItem={createToggleItemHandler()}
@@ -1399,9 +1401,9 @@ describe("PackingListView", () => {
 
   it("keeps a same-section optimistic reorder visible before server props refresh", () => {
     const sameSectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
-      { id: "item-2", name: "Phone charger", done: false, position: 2, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "item-2", name: "Phone charger", done: false, position: 2, labelId: "label-1" },
     ];
     const { container } = render(
       <PackingListView
@@ -1428,9 +1430,9 @@ describe("PackingListView", () => {
 
   it("keeps the optimistic order when the parent re-renders with an equal items array until the server order arrives", () => {
     const stored = (): PackingItem[] => [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
-      { id: "item-2", name: "Phone charger", done: false, position: 2, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "item-2", name: "Phone charger", done: false, position: 2, labelId: "label-1" },
     ];
     const renderView = (items: PackingItem[]) => (
       <PackingListView
@@ -1458,9 +1460,9 @@ describe("PackingListView", () => {
 
     rerender(
       renderView([
-        { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-        { id: "item-2", name: "Phone charger", done: false, position: 1, labelId: "label-1" },
-        { id: "item-1", name: "Passport", done: false, position: 2, labelId: "label-1" },
+        { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+        { version: 1, id: "item-2", name: "Phone charger", done: false, position: 1, labelId: "label-1" },
+        { version: 1, id: "item-1", name: "Passport", done: false, position: 2, labelId: "label-1" },
       ])
     );
     expect(rowNames()).toEqual(["Documents", "Phone charger", "Passport"]);
@@ -1649,7 +1651,9 @@ describe("PackingListView", () => {
     render(
       <PackingListView
         tripId="trip-1"
-        items={[{ id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null }]}
+        items={[
+          { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+        ]}
         onAddItem={createAddItemHandler()}
         onRemoveItem={onRemoveItem}
         onRemoveSection={onRemoveSection}

@@ -125,6 +125,14 @@ Deletes are idempotent: deleting a row that is already gone succeeds (204) once 
 
 Ordering endpoints replace the whole order with the list sent. The list must name exactly the items there now; a missing, extra or foreign id means the client's view is stale, and the answer is 409 `conflict` so it refreshes instead of overwriting another editor's change.
 
+### Row versions
+
+Every trip-content row carries `version`, an integer that starts at 1: the `Trip`, `DayRecord`, `TripEvent`, `Reservation`, `Expense`, `Document`, `TripPackingList`, `PackingItem`, `Checklist`, `ChecklistItem`, `Note` (a day note) and `TripNote` returned by every endpoint and by the trip snapshot. Other rows (collaborators, invitations, templates) have none.
+
+A database trigger raises `version` by exactly 1 when a row's content changes, whichever path wrote it, including indirect ones: a trip date change that renumbers days, an expense conversion, a reservation that widens the trip, a removed packing section, an ownership transfer. These leave it unchanged: a write that stores the same values, a change of `position` alone (day, packing and note ordering), and `updated_at` alone. The cover the server fills in right after a trip is created does not count either, so a new trip stays at 1 until someone edits it.
+
+Each row versions itself: toggling a checklist item raises the item's version, not its checklist's. Nothing checks the number yet; later entries will accept it as `If-Match`. Because the snapshot `ETag` hashes the payload, a version change also changes the tag.
+
 ## Types
 
 The response bodies, as defined in `src/data/types.ts`. Optional fields (`?`) are omitted when empty. Some types carry more optional fields than listed here (for example `TripEvent.docs`); these endpoints do not fill them.
@@ -132,6 +140,7 @@ The response bodies, as defined in `src/data/types.ts`. Optional fields (`?`) ar
 ```ts
 interface TripEvent {
   id: string;
+  version: number; // row version, see Row versions
   tripId?: string;
   dayId?: string;
   name: string;
@@ -150,6 +159,7 @@ interface TripEvent {
 
 interface DayRecord {
   id: string;
+  version: number; // row version, see Row versions
   tripId: string;
   dayNumber: number; // 1-based
   date?: string; // YYYY-MM-DD, when the trip has dates
@@ -167,6 +177,7 @@ interface DayItemOrder {
 interface Note {
   // a note on a day's timeline
   id: string;
+  version: number; // row version, see Row versions
   tripDayId: string;
   position: number;
   content: string;
@@ -177,6 +188,7 @@ interface Note {
 interface TripNote {
   // a note on the trip's Notes tab
   id: string;
+  version: number; // row version, see Row versions
   tripId: string;
   position: number;
   title?: string;
@@ -192,6 +204,7 @@ interface TripNoteOrder {
 
 interface Checklist {
   id: string;
+  version: number; // row version, see Row versions
   tripDayId: string;
   position: number;
   title?: string;
@@ -202,6 +215,7 @@ interface Checklist {
 
 interface ChecklistItem {
   id: string;
+  version: number; // row version, see Row versions
   checklistId: string;
   content: string;
   isChecked: boolean;
@@ -210,6 +224,7 @@ interface ChecklistItem {
 
 interface Document {
   id: string;
+  version: number; // row version, see Row versions
   name: string;
   kind: "pdf" | "image" | "doc";
   size?: string; // display string, e.g. "1.2 MB"

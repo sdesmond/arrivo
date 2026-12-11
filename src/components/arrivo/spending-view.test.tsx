@@ -6,7 +6,7 @@ import { ExpenseCategory, SpendingDateRange } from "@/data/types";
 import type { SpendingSummary, Trip } from "@/data/types";
 
 function makeTrip(overrides: Partial<Trip> = {}): Trip {
-  return { id: "trip-1", status: "past", name: "Trip", ...overrides };
+  return { version: 1, id: "trip-1", status: "past", name: "Trip", ...overrides };
 }
 
 function makeSummary(overrides: Partial<SpendingSummary> = {}): SpendingSummary {

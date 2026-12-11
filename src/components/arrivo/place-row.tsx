@@ -205,6 +205,7 @@ export function PlaceRow({
         toast.error("Couldn't convert currency — try again.");
       }
       setExpense({
+        version: 1,
         id: createResult.id,
         tripId: place.tripId,
         eventId: place.id,

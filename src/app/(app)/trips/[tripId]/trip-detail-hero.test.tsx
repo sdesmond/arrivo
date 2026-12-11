@@ -15,12 +15,7 @@ vi.mock("next/link", () => ({
 
 function buildDetail(overrides: Partial<TripDetailPayload> = {}): TripDetailPayload {
   return {
-    trip: {
-      id: "trip-1",
-      name: "Summer Getaway",
-      status: "draft",
-      ...overrides.trip,
-    },
+    trip: { version: 1, id: "trip-1", name: "Summer Getaway", status: "draft", ...overrides.trip },
     days: [{ id: "day-1", dayNumber: 1, label: "Day 1", events: [] }],
     unscheduledEvents: [],
     docs: [],
@@ -64,6 +59,7 @@ describe("TripDetailHero", () => {
   it("shows the date-derived count for a scheduled trip", () => {
     const detail = buildDetail({
       trip: {
+        version: 1,
         id: "trip-1",
         name: "Scheduled Trip",
         status: "upcoming",
@@ -95,6 +91,7 @@ describe("TripDetailHero", () => {
         detail={buildDetail({
           accessRole: "viewer",
           trip: {
+            version: 1,
             id: "trip-1",
             name: "Summer Getaway",
             status: "draft",
