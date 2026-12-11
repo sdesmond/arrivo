@@ -173,6 +173,14 @@ Feature: API replay, metadata and cascade guarantees
     Then the app sign-out answers 200 and sets no cookie
     And the app's bearer token is refused with 401 unauthenticated
 
+  Scenario: An app reads metadata, signs in and edits an event, and both bodies match the OpenAPI schemas
+    Given a scenario-owned event for the OpenAPI schema check
+    When the app reads the API metadata before signing in
+    And the app signs in through the API as "E2E phone"
+    And the app edits that event through the API
+    Then the app's metadata body matches the OpenAPI schema "ApiMeta" and advertises app sessions
+    And the app's event body matches the OpenAPI schema "TripEvent" and shows the edit
+
   Scenario: An app with two-factor authentication completes both steps for a working bearer token
     Given my account is an app admin
     And my account has two-factor authentication on

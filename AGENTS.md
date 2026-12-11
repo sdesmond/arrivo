@@ -228,6 +228,7 @@ Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Ta
 - DB schema `src/db/schema.ts`.
 - Writes and client reads go through `/api/v1`: a thin `src/app/api/v1/**/route.ts` calls `apiRoute(contract, handler)`, logic lives in `src/lib/services/`, and client code calls it with `api` or `useApiMutation` (`src/lib/api/`).
 - `/api/v1` contracts are `src/lib/api/contract/*.ts`, documented in `docs/api-v1.md`. Changing an endpoint (fields, limits, errors, roles) means updating that page in the same change; `api-reference.test.ts` catches added, removed and replay-mismatched routes but not field details.
+- A contract, `apiRoute` option or response schema change makes `docs/openapi.json` stale: run `npm run api:openapi` and commit it, or `openapi.test.ts` fails. Response schemas live in `src/lib/api/response/` (server-only, checked in tests and the E2E build); a new JSON endpoint needs one or a line in `response/pending.ts`, which may only shrink.
 - Every `src/db/schema.ts` change ships with a generated migration in the same change: `npm run db:generate`, review the SQL (renames come out as drop+add), commit `drizzle/`. Never edit an applied migration. CI fails on drift.
 
 ## Conventions that differ from defaults

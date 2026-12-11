@@ -722,6 +722,12 @@ export type EventUpdateIntent = Pick<TripEvent, "id"> &
     >
   >;
 
+/** Public `GET /api/v1/meta` body. */
+export interface ApiMeta {
+  apiVersion: number;
+  capabilities: readonly string[];
+}
+
 export interface TripEvent {
   // ── Identity ──────────────────────────────────────────────────────────────
   id: string;

@@ -63,7 +63,7 @@ function scanRouteSource(source: string): Offender[] {
 const EXEMPT: Record<string, { reason: string; handlers: string[] }> = {
   "src/app/api/v1/meta/route.ts": {
     reason:
-      "Public unauthenticated GET that lets clients discover the API version before signing in; apiRoute is auth-first and POST-only.",
+      "Public unauthenticated GET that lets clients discover the API version and capabilities before signing in; apiRoute is auth-first, so it checks its own response.",
     handlers: ["GET"],
   },
   "src/app/api/v1/maps/static/route.ts": {

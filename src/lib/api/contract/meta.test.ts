@@ -1,7 +1,13 @@
 import { expect, it } from "vitest";
-import { API_META } from "./meta";
+import { API_META, getMeta } from "./meta";
 
 it("exposes only the API version and capabilities", () => {
-  expect(API_META).toEqual({ apiVersion: 1, capabilities: ["idempotency-key", "sharing-invitations"] });
+  expect(API_META).toEqual({ apiVersion: 1, capabilities: ["idempotency-key", "sharing-invitations", "app-sessions"] });
   expect(Object.keys(API_META)).toEqual(["apiVersion", "capabilities"]);
+});
+
+it("is a GET with no params and no query", () => {
+  expect(`${getMeta.method} ${getMeta.path}`).toBe("GET /api/v1/meta");
+  expect(getMeta.params.parse({})).toEqual({});
+  expect(getMeta.body.parse({})).toEqual({});
 });

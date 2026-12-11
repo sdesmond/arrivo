@@ -88,9 +88,8 @@ describe("docs/api-v1.md", () => {
     expect(sections.size).toBeGreaterThan(20);
   });
 
-  it("names every contract endpoint as a route, and only the meta route has no contract", () => {
-    const withoutMeta = routes.map((route) => route.key).filter((key) => key !== "GET /api/v1/meta");
-    expect(contractKeys()).toEqual(withoutMeta);
+  it("names every contract endpoint as a route", () => {
+    expect(contractKeys()).toEqual(routes.map((route) => route.key));
   });
 
   it("documents every route and nothing that is not one", () => {

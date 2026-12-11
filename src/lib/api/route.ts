@@ -7,10 +7,13 @@ import { requireApiAdmin, requireApiUser } from "./auth";
 import { assertJsonContentType, assertWebMutation, assertWebRead } from "./csrf";
 import { ApiError, errorResponse } from "./errors";
 import { concretePath, parseIdempotencyKey } from "./idempotency";
+import { checkResponse, type ResponseSchema } from "./response/define-response";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
 import { carriesSessionCookie, isAppClientRequest, readBearerToken } from "@/lib/session-policy";
 import { REQUEST_DEADLINE_MS, UPLOAD_DEADLINE_MS, runWithRequestDeadline } from "@/lib/request-deadline";
-interface ApiRouteOptions {
+interface ApiRouteOptions<Result> {
+  /** Checked against the body in unit tests and the E2E build; see `checkResponse`. */
+  response?: ResponseSchema<Result>;
   /** Opt in to `Idempotency-Key` replay; a keyed request to any other handler is rejected. */
   idempotent?: { expiryMs?: number };
   /** GET only: send a strong `ETag` hashed from the serialized result and answer 304 on a matching `If-None-Match`. */
@@ -26,8 +29,9 @@ interface ApiRouteOptions {
  * For sign-in, which has no session yet. The origin check still runs (it is the login CSRF guard) and only JSON is
  * accepted; there is no actor and no per-user rate limit, so the handler must throttle guessing itself.
  */
-interface PublicRouteOptions {
+interface PublicRouteOptions<Result> {
   public: true;
+  response?: ResponseSchema<Result>;
   requireJsonBody?: true;
   /** Browser-only: `X-Arrivo-Client: app` is refused 422 on `client`, as a body and header that disagree are. */
   webOnly?: true;
@@ -95,19 +99,19 @@ async function readMultipart(
 export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodType>(
   endpoint: Endpoint<Result, Params, Body>,
   handler: (input: PublicRouteInput<Params, Body>) => Promise<Result>,
-  options: PublicRouteOptions
+  options: PublicRouteOptions<Result>
 ): RouteHandler;
 export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodType>(
   endpoint: Endpoint<Result, Params, Body>,
   handler: (input: SessionRouteInput<Params, Body>) => Promise<Result>,
-  options?: ApiRouteOptions
+  options?: ApiRouteOptions<Result>
 ): RouteHandler;
 export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodType>(
   endpoint: Endpoint<Result, Params, Body>,
   handler:
     | ((input: PublicRouteInput<Params, Body>) => Promise<Result>)
     | ((input: SessionRouteInput<Params, Body>) => Promise<Result>),
-  options: ApiRouteOptions & { public?: true; webOnly?: true } = {}
+  options: ApiRouteOptions<Result> & { public?: true; webOnly?: true } = {}
 ): RouteHandler {
   function invalidJson(message: string): ApiError {
     return options.requireJsonBody
@@ -207,6 +211,7 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
           });
       if (endpoint.status === 204 || (endpoint.noContentWhenNull && result === null))
         return new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
+      if (options.response) checkResponse(options.response, result, `${endpoint.method} ${endpoint.path}`);
       if (options.etag && endpoint.method === "GET") {
         const serialized = JSON.stringify(result);
         const etag = `"${createHash("sha256").update(serialized).digest("hex")}"`;
