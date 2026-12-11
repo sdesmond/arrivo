@@ -77,6 +77,7 @@ it("answers 503 for status or completion when policy cannot be read, keeping the
   expect(mocks.set).not.toHaveBeenCalled();
   expect(mocks.hash).not.toHaveBeenCalled();
   expect(mocks.complete).not.toHaveBeenCalled();
+  expect(mocks.record).not.toHaveBeenCalled();
 });
 
 it("answers 404 for unusable links before loading rules or writing", async () => {

@@ -3,12 +3,7 @@ import bcrypt from "bcryptjs";
 import QRCode from "qrcode";
 import { cookies } from "next/headers";
 import type { z } from "zod";
-import {
-  ActivityEventType,
-  type AdminRecoveryCompletion,
-  type AdminRecoveryStatus,
-  type PasswordPolicy,
-} from "@/data/types";
+import { ActivityEventType, type AdminRecoveryCompletion, type AdminRecoveryStatus } from "@/data/types";
 import { db } from "@/db";
 import { recordActivity } from "@/lib/activity";
 import { completeAdminRecovery, startAdminRecoveryEnrollment } from "@/lib/admin-recovery-completion";
@@ -16,15 +11,10 @@ import { adminRecoveryLinkCookie, resolveAdminRecoveryContext } from "@/lib/admi
 import type { completeAdminRecovery as completeEndpoint } from "@/lib/api/contract/admin-recovery";
 import { ApiError } from "@/lib/api/errors";
 import { totpUri } from "@/lib/mfa";
-import {
-  PASSWORD_BCRYPT_COST,
-  PASSWORD_POLICY_UNAVAILABLE_ERROR,
-  failedPasswordField,
-  validateNewPassword,
-} from "@/lib/password-policy";
-import { readPasswordPolicy } from "@/lib/password-policy-store";
+import { PASSWORD_BCRYPT_COST, failedPasswordField, validateNewPassword } from "@/lib/password-policy";
 import { isHttpsRequest } from "@/lib/request-origin";
 import { fieldRefusal } from "./account-security-internal";
+import { loadCredentialLinkPolicy } from "./credential-link-policy";
 
 const CODE_ERROR = "That code didn't work. Check your authenticator app and try again.";
 const RETRY_MESSAGE = "Something went wrong. Try again.";
@@ -44,24 +34,12 @@ async function readLink(headers: Headers, attempt?: "submit") {
   return context.status === "ready" ? token : undefined;
 }
 
-async function currentPolicy(): Promise<PasswordPolicy> {
-  try {
-    return await readPasswordPolicy(db);
-  } catch {
-    throw new ApiError({
-      status: 503,
-      code: "password_policy_unavailable",
-      message: PASSWORD_POLICY_UNAVAILABLE_ERROR,
-    });
-  }
-}
-
 export async function getAdminRecoveryStatus(headers: Headers): Promise<AdminRecoveryStatus> {
   const token = await readLink(headers);
   if (token) {
     const enrollment = await startAdminRecoveryEnrollment(db, token);
     if (enrollment.ok) {
-      const policy = await currentPolicy();
+      const policy = await loadCredentialLinkPolicy();
       const { secret, username } = enrollment;
       const qrDataUrl = await QRCode.toDataURL(totpUri(username, secret), { margin: 1, width: 200 });
       return { state: "ready", policy, secret, qrDataUrl };
@@ -96,7 +74,7 @@ export async function finishAdminRecovery(
   const token = await readLink(headers, "submit");
   if (!token) return rejectUnavailableLink(headers);
 
-  const policy = await currentPolicy();
+  const policy = await loadCredentialLinkPolicy();
   const error = validateNewPassword(password, confirmPassword, policy);
   if (error) throw fieldRefusal(failedPasswordField(password, policy), error, policy);
 

@@ -2,27 +2,17 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import type { z } from "zod";
-import {
-  ActivityEventType,
-  type PasswordPolicy,
-  type PasswordResetCompletion,
-  type PasswordResetStatus,
-} from "@/data/types";
+import { ActivityEventType, type PasswordResetCompletion, type PasswordResetStatus } from "@/data/types";
 import { db } from "@/db";
 import { recordActivity } from "@/lib/activity";
 import type { completePasswordReset as completePasswordResetEndpoint } from "@/lib/api/contract/password-reset";
 import { ApiError } from "@/lib/api/errors";
-import {
-  PASSWORD_BCRYPT_COST,
-  PASSWORD_POLICY_UNAVAILABLE_ERROR,
-  failedPasswordField,
-  validateNewPassword,
-} from "@/lib/password-policy";
-import { readPasswordPolicy } from "@/lib/password-policy-store";
+import { PASSWORD_BCRYPT_COST, failedPasswordField, validateNewPassword } from "@/lib/password-policy";
 import { completePasswordReset } from "@/lib/password-reset";
 import { passwordResetLinkCookie, resolvePasswordResetContext } from "@/lib/password-reset-session";
 import { isHttpsRequest } from "@/lib/request-origin";
 import { fieldRefusal } from "./account-security-internal";
+import { loadCredentialLinkPolicy } from "./credential-link-policy";
 
 async function clearResetCookie(headers: Headers) {
   (await cookies()).set(
@@ -38,20 +28,8 @@ async function readLink(headers: Headers, attempt?: "submit") {
   return context.status === "ready" ? token : undefined;
 }
 
-async function currentPolicy(): Promise<PasswordPolicy> {
-  try {
-    return await readPasswordPolicy(db);
-  } catch {
-    throw new ApiError({
-      status: 503,
-      code: "password_policy_unavailable",
-      message: PASSWORD_POLICY_UNAVAILABLE_ERROR,
-    });
-  }
-}
-
 export async function getPasswordResetStatus(headers: Headers): Promise<PasswordResetStatus> {
-  if (await readLink(headers)) return { state: "ready", policy: await currentPolicy() };
+  if (await readLink(headers)) return { state: "ready", policy: await loadCredentialLinkPolicy() };
   await clearResetCookie(headers);
   return { state: "unavailable" };
 }
@@ -68,7 +46,7 @@ export async function finishPasswordReset(
   const token = await readLink(headers, "submit");
   if (!token) return rejectUnavailableLink(headers);
 
-  const policy = await currentPolicy();
+  const policy = await loadCredentialLinkPolicy();
   const error = validateNewPassword(password, confirmPassword, policy);
   if (error) throw fieldRefusal(failedPasswordField(password, policy), error, policy);
 

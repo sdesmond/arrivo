@@ -2,7 +2,7 @@ import "server-only";
 import bcrypt from "bcryptjs";
 import { cookies } from "next/headers";
 import type { z } from "zod";
-import { ActivityEventType, type AccountSetupResult, type AccountSetupStatus, type PasswordPolicy } from "@/data/types";
+import { ActivityEventType, type AccountSetupResult, type AccountSetupStatus } from "@/data/types";
 import { db } from "@/db";
 import { recordActivity } from "@/lib/activity";
 import { completeAccountSetup as commitAccountSetup } from "@/lib/account-setup-completion";
@@ -15,37 +15,16 @@ import {
 import type { completeAccountSetup as completeAccountSetupEndpoint } from "@/lib/api/contract/account-setup";
 import { ApiError, LockedOutError } from "@/lib/api/errors";
 import { resolveSessionUser } from "@/lib/db-session";
-import {
-  PASSWORD_BCRYPT_COST,
-  PASSWORD_POLICY_UNAVAILABLE_ERROR,
-  validateNewPassword,
-  failedPasswordField,
-} from "@/lib/password-policy";
-import { readPasswordPolicy } from "@/lib/password-policy-store";
+import { PASSWORD_BCRYPT_COST, validateNewPassword, failedPasswordField } from "@/lib/password-policy";
 import { isHttpsRequest } from "@/lib/request-origin";
 import { fieldRefusal } from "./account-security-internal";
+import { loadCredentialLinkPolicy } from "./credential-link-policy";
 import { signInWithPassword } from "./auth-session";
 
 type ReadyContext = Extract<AccountSetupContext, { status: "ready" }>;
 
 async function clearSetupCookie(requestHeaders: Headers): Promise<void> {
   (await cookies()).set(ACCOUNT_SETUP_COOKIE, "", accountSetupLinkCookie.clearOptions(isHttpsRequest(requestHeaders)));
-}
-
-function rulesUnavailable(): ApiError {
-  return new ApiError({
-    status: 503,
-    code: "password_policy_unavailable",
-    message: PASSWORD_POLICY_UNAVAILABLE_ERROR,
-  });
-}
-
-async function currentRules(): Promise<PasswordPolicy> {
-  try {
-    return await readPasswordPolicy(db);
-  } catch {
-    throw rulesUnavailable();
-  }
 }
 
 // The one answer for every unusable link, so nothing hints at which accounts exist.
@@ -72,7 +51,7 @@ export async function getAccountSetupStatus(requestHeaders: Headers): Promise<Ac
   const { account } = link.context;
   const userId = (await resolveSessionUser())?.id;
   if (userId && userId !== account.userId) return { state: "sign_out_required" };
-  return { state: "ready", username: account.username, policy: await currentRules() };
+  return { state: "ready", username: account.username, policy: await loadCredentialLinkPolicy() };
 }
 
 /**
@@ -103,7 +82,7 @@ export async function finishAccountSetup(
       message: "This setup link is for another account. Sign out to continue.",
     });
 
-  const policy = await currentRules();
+  const policy = await loadCredentialLinkPolicy();
   const passwordError = validateNewPassword(password, confirmPassword, policy);
   if (passwordError) throw fieldRefusal(failedPasswordField(password, policy), passwordError, policy);
 

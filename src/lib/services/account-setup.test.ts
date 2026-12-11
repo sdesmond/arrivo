@@ -104,12 +104,13 @@ describe("getAccountSetupStatus", () => {
     expect(jarSet.mock.calls[0][2]).toMatchObject({ secure: true });
   });
 
-  it("answers 503 when the rules cannot be read", async () => {
+  it("answers 503 and keeps the cookie when the rules cannot be read", async () => {
     mocks.readPolicy.mockRejectedValue(new Error("down"));
     expect(await refusal(getAccountSetupStatus(headers))).toMatchObject({
       status: 503,
       code: "password_policy_unavailable",
     });
+    expect(jarSet).not.toHaveBeenCalled();
   });
 });
 
@@ -168,7 +169,9 @@ describe("finishAccountSetup", () => {
       status: 503,
       code: "password_policy_unavailable",
     });
+    expect(mocks.hash).not.toHaveBeenCalled();
     expect(mocks.commitAccountSetup).not.toHaveBeenCalled();
+    expect(jarSet).not.toHaveBeenCalled();
   });
 
   it("answers 404 and clears the cookie when the link is unusable", async () => {
