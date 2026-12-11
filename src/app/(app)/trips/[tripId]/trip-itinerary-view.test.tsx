@@ -182,8 +182,8 @@ describe("TripItineraryView", () => {
     const user = userEvent.setup();
     const props = buildProps([dayOne]);
     props.unscheduledEvents = [
-      { id: "event-1", name: "Displaced museum", displacedDate: "2026-06-03", position: 0 },
-      { id: "event-2", name: "Displaced dinner", displacedDate: "2026-06-03", position: 1 },
+      { version: 1, id: "event-1", name: "Displaced museum", displacedDate: "2026-06-03", position: 0 },
+      { version: 1, id: "event-2", name: "Displaced dinner", displacedDate: "2026-06-03", position: 1 },
     ];
     render(<TripItineraryView {...props} />);
 

@@ -3,16 +3,12 @@ import type { LocatedItemPin, Reservation, TripEvent } from "@/data/types";
 import { getBrowserMapboxToken, getLocatedItemPins, separateNearbyPins, transformMapboxUrl } from "./map-helpers";
 
 function makeEvent(overrides: Partial<TripEvent> = {}): TripEvent {
-  return {
-    id: "event-1",
-    name: "Louvre Museum",
-    position: 0,
-    ...overrides,
-  };
+  return { version: 1, id: "event-1", name: "Louvre Museum", position: 0, ...overrides };
 }
 
 function makeReservation(overrides: Partial<Reservation> = {}): Reservation {
   return {
+    version: 1,
     id: "reservation-1",
     tripId: "trip-1",
     type: "lodging",

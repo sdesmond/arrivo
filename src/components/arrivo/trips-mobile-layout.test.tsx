@@ -53,17 +53,35 @@ import type { Trip, TripListEntry } from "@/data/types";
 const NOW_ISO = "2026-05-13T12:00:00.000Z";
 
 const activeEntry: TripListEntry = {
-  trip: { id: "trip-active", name: "Active Japan", status: "active", startDate: "2026-05-10", endDate: "2026-05-20" },
+  trip: {
+    version: 1,
+    id: "trip-active",
+    name: "Active Japan",
+    status: "active",
+    startDate: "2026-05-10",
+    endDate: "2026-05-20",
+  },
   todayEvents: [],
   summaryEvents: [],
 };
 
 const upcomingTrips: Trip[] = [
-  { id: "trip-upcoming-1", name: "Paris Trip", status: "upcoming", startDate: "2026-06-01", endDate: "2026-06-10" },
+  {
+    version: 1,
+    id: "trip-upcoming-1",
+    name: "Paris Trip",
+    status: "upcoming",
+    startDate: "2026-06-01",
+    endDate: "2026-06-10",
+  },
 ];
 
 const unscheduledEntries: TripListEntry[] = [
-  { trip: { id: "trip-unsched-1", name: "Dream Trip", status: "upcoming" }, todayEvents: [], summaryEvents: [] },
+  {
+    trip: { version: 1, id: "trip-unsched-1", name: "Dream Trip", status: "upcoming" },
+    todayEvents: [],
+    summaryEvents: [],
+  },
 ];
 
 function Wrapper({ children }: { children: React.ReactNode }) {

@@ -74,6 +74,7 @@ export function dbTripToType(row: typeof trips.$inferSelect, options?: { role?: 
   const isViewer = options?.role === "viewer";
   return {
     id: row.id,
+    version: row.version,
     name: row.name,
     startDate: row.startDate ?? undefined,
     endDate: row.endDate ?? undefined,
@@ -126,6 +127,7 @@ export function dbUserToType(row: typeof users.$inferSelect): UserProfile {
 export function dbEventToType(row: typeof events.$inferSelect): TripEvent {
   return {
     id: row.id,
+    version: row.version,
     tripId: row.tripId,
     dayId: row.dayId ?? undefined,
     name: row.name,
@@ -148,6 +150,7 @@ export function dbDocToType(row: typeof documents.$inferSelect): Document {
   }
   return {
     id: row.id,
+    version: row.version,
     name: row.name,
     kind: row.kind as Document["kind"],
     size: row.size ?? undefined,
@@ -161,6 +164,7 @@ export function dbDocToType(row: typeof documents.$inferSelect): Document {
 export function dbReservationToType(row: typeof reservations.$inferSelect): Reservation {
   return {
     id: row.id,
+    version: row.version,
     tripId: row.tripId,
     type: row.type as ReservationType,
     provider: row.provider,
@@ -185,6 +189,7 @@ export function dbReservationToType(row: typeof reservations.$inferSelect): Rese
 export function dbExpenseToType(row: typeof expenses.$inferSelect): Expense {
   return {
     id: row.id,
+    version: row.version,
     tripId: row.tripId,
     eventId: row.eventId ?? undefined,
     reservationId: row.reservationId ?? undefined,
@@ -239,6 +244,7 @@ export function dbInvitationToType(row: typeof invitations.$inferSelect & { invi
 export function dbChecklistItemToType(row: typeof checklistItems.$inferSelect): ChecklistItem {
   return {
     id: row.id,
+    version: row.version,
     checklistId: row.checklistId,
     content: row.content,
     isChecked: row.isChecked,
@@ -252,6 +258,7 @@ export function dbChecklistToType(
 ): Checklist {
   return {
     id: row.id,
+    version: row.version,
     tripDayId: row.dayId,
     position: row.position,
     title: row.title ?? undefined,
@@ -295,6 +302,7 @@ export function dbCompanionToType(row: typeof userCompanions.$inferSelect): Comp
 export function dbPackingItemToType(row: typeof packingItems.$inferSelect): PackingItem {
   return {
     id: row.id,
+    version: row.version,
     name: row.name,
     done: row.done ?? false,
     tripId: row.tripId,
@@ -308,6 +316,7 @@ export function dbPackingItemToType(row: typeof packingItems.$inferSelect): Pack
 export function dbPackingListToType(row: typeof tripPackingLists.$inferSelect): TripPackingList {
   return {
     id: row.id,
+    version: row.version,
     tripId: row.tripId,
     name: row.name,
     position: row.position,
@@ -337,6 +346,7 @@ export function dbTemplateItemToType(row: typeof packingTemplateItems.$inferSele
 export function dbDayToType(row: typeof days.$inferSelect): DayRecord {
   return {
     id: row.id,
+    version: row.version,
     tripId: row.tripId,
     dayNumber: row.dayNumber,
     date: row.date ?? undefined,
@@ -350,6 +360,7 @@ export function dbDayToType(row: typeof days.$inferSelect): DayRecord {
 export function dbNoteToType(row: typeof itineraryNotes.$inferSelect): Note {
   return {
     id: row.id,
+    version: row.version,
     tripDayId: row.dayId,
     position: row.position,
     content: row.content,
@@ -361,6 +372,7 @@ export function dbNoteToType(row: typeof itineraryNotes.$inferSelect): Note {
 export function dbTripNoteToType(row: typeof notes.$inferSelect): TripNote {
   return {
     id: row.id,
+    version: row.version,
     tripId: row.tripId,
     position: row.position,
     title: row.title ?? undefined,

@@ -38,6 +38,7 @@ export interface TemplateEditorViewProps {
 
 function toPackingItem(item: PackingTemplateItem): PackingItem {
   return {
+    version: 1,
     id: item.id,
     name: item.text,
     done: false,

@@ -7,7 +7,14 @@ import { api, ApiClientError } from "@/lib/api/client";
 import { TripDateConflictResolution } from "@/data/types";
 import { hasTripDateChanges, saveTripMetadata } from "./trip-metadata-save";
 
-const trip = { id: "trip", name: "Old", status: "upcoming" as const, startDate: "2026-01-01", endDate: "2026-01-02" };
+const trip = {
+  version: 1,
+  id: "trip",
+  name: "Old",
+  status: "upcoming" as const,
+  startDate: "2026-01-01",
+  endDate: "2026-01-02",
+};
 const confirmation = {
   removedDates: ["2026-01-02"],
   events: [],

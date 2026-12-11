@@ -69,6 +69,7 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 
 const pastTrips: Trip[] = [
   {
+    version: 1,
     id: "t1",
     name: "Lisbon Escape",
     status: "past",
@@ -77,6 +78,7 @@ const pastTrips: Trip[] = [
     accessRole: CollaboratorRole.Manager,
   },
   {
+    version: 1,
     id: "t2",
     name: "NYC Visit",
     status: "past",
@@ -85,6 +87,7 @@ const pastTrips: Trip[] = [
     accessRole: CollaboratorRole.Manager,
   },
   {
+    version: 1,
     id: "t3",
     name: "Berlin Trip",
     status: "past",
@@ -185,13 +188,13 @@ describe("PastTripsList", () => {
   });
 
   it('renders "No dates" when startDate is missing', () => {
-    const tripNoDates: Trip = { id: "t4", name: "Mystery Trip", status: "past" };
+    const tripNoDates: Trip = { version: 1, id: "t4", name: "Mystery Trip", status: "past" };
     render(<PastTripsList trips={[tripNoDates]} dateFormat="MM/DD/YYYY" onEditTrip={vi.fn()} />);
     expect(screen.getByText("No dates")).toBeInTheDocument();
   });
 
   it("renders dayTotal for dateless rows", () => {
-    const tripNoDates: Trip = { id: "t4", name: "Mystery Trip", status: "past", dayTotal: 3 };
+    const tripNoDates: Trip = { version: 1, id: "t4", name: "Mystery Trip", status: "past", dayTotal: 3 };
     render(<PastTripsList trips={[tripNoDates]} dateFormat="MM/DD/YYYY" onEditTrip={vi.fn()} />);
     expect(screen.getByText("3 DAYS")).toBeInTheDocument();
   });

@@ -44,18 +44,8 @@ import { CollaboratorRole, type Trip } from "@/data/types";
 const NOW_ISO = "2026-05-13T12:00:00.000Z";
 
 const unscheduledTrips: Trip[] = [
-  {
-    id: "trip-1",
-    name: "Unsorted Ideas",
-    status: "upcoming",
-    accessRole: CollaboratorRole.Manager,
-  },
-  {
-    id: "trip-2",
-    name: "Future Planning",
-    status: "upcoming",
-    accessRole: CollaboratorRole.Manager,
-  },
+  { version: 1, id: "trip-1", name: "Unsorted Ideas", status: "upcoming", accessRole: CollaboratorRole.Manager },
+  { version: 1, id: "trip-2", name: "Future Planning", status: "upcoming", accessRole: CollaboratorRole.Manager },
 ];
 
 function Wrapper({ children }: { children: React.ReactNode }) {

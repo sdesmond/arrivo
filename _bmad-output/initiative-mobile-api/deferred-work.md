@@ -853,3 +853,13 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: epic-unified-sessions/plan-epic-13-size-and-e2e-audit.md
   summary: Epic 13 E2E scenarios kept because unit tests cannot reproduce what they prove.
   evidence: Row-lock races (two revoked-before-write scenarios, single-use MFA challenge with two valid factors, session removal waiting for the account lock) need real Postgres. Cookie scoping, replayed cookies and bearer flows (setup cookie scope, sign-out replay, app bearer sign-in, app MFA, legacy cookie redirect) need the real HTTP stack. "The code step locks after repeated wrong codes", "A refused factor leaves the two-factor challenge usable" and the two app-bootstrap setup-refusal scenarios assert route wiring and persisted rows that `auth-throttle.test.ts`, `auth-session.test.ts` and `app-setup.test.ts` mock. Removed as covered by unit tests: unauthenticated list/remove session (`route.test.ts` 401 gate), unknown-session 404 (`account-sessions.test.ts`), bearer plus session cookie 400 (`route.test.ts` "refuses a bearer token sent with a session cookie").
+
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/story-give-every-trip-row-a-version-plan.md`
+  summary: Client-built placeholder objects use `version: 1` (place-row, reservation-cost-chip, draft items); use the server version before 14.3 sends If-Match.
+  evidence: Optimistic expense is created then converted, so the server row can already be at 2.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/story-give-every-trip-row-a-version-plan.md`
+  summary: Rows restored after deletion restart at version 1 and may match a stale client version (unverified).
+  evidence: Settle by checking the restore path (deletion-records) before 14.3.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/story-give-every-trip-row-a-version-plan.md`
+  summary: Only the event response has a `version` schema/OpenAPI entry; other resources and a cross-day event move bump rule need schemas and docs.
+  evidence: Other resources have no response schemas (response/pending.ts); day_id change bumps because only position is excluded.

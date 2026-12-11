@@ -5,6 +5,7 @@ import { PlaceRowLinkedEvent } from "./place-row-linked-event";
 import type { TripEvent } from "@/data/types";
 
 const linkedPlace: TripEvent = {
+  version: 1,
   id: "linked-1",
   tripId: "trip-1",
   name: "Check-in — Torel Avantgarde",

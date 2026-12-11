@@ -35,7 +35,9 @@ vi.mock("@/components/arrivo/trips-desktop-layout", () => ({
   }) => (
     <div>
       <button onClick={() => onEditTrip("trip-1")}>Desktop edit</button>
-      <button onClick={() => onDeleteTrip({ id: "trip-1", name: "Tokyo", status: "upcoming" })}>Desktop delete</button>
+      <button onClick={() => onDeleteTrip({ version: 1, id: "trip-1", name: "Tokyo", status: "upcoming" })}>
+        Desktop delete
+      </button>
     </div>
   ),
 }));
@@ -80,7 +82,7 @@ vi.mock("@/components/ui/alert-dialog", () => ({
 
 const entries: TripListEntry[] = [
   {
-    trip: { id: "trip-1", name: "Tokyo", status: "active", startDate: "2026-07-07", endDate: "2026-07-10" },
+    trip: { version: 1, id: "trip-1", name: "Tokyo", status: "active", startDate: "2026-07-07", endDate: "2026-07-10" },
     todayEvents: [],
     summaryEvents: [],
   },
@@ -194,7 +196,12 @@ describe("TripsPageClient", () => {
     expect(handlers.setEditingTrip).toHaveBeenCalledWith("trip-1");
 
     await user.click(screen.getByRole("button", { name: "Desktop delete" }));
-    expect(handlers.setDeletingTrip).toHaveBeenCalledWith({ id: "trip-1", name: "Tokyo", status: "upcoming" });
+    expect(handlers.setDeletingTrip).toHaveBeenCalledWith({
+      version: 1,
+      id: "trip-1",
+      name: "Tokyo",
+      status: "upcoming",
+    });
 
     await user.click(screen.getByRole("button", { name: "Confirm trip delete" }));
     expect(handlers.handleConfirmDeleteTrip).toHaveBeenCalledWith("trip-1");

@@ -37,10 +37,11 @@ const days: DayItinerary[] = [
     events: [],
     checklists: [
       {
+        version: 1,
         id: "list",
         tripDayId: "day",
         position: 0,
-        items: [{ id: "item", checklistId: "list", content: "Passport", isChecked: false }],
+        items: [{ version: 1, id: "item", checklistId: "list", content: "Passport", isChecked: false }],
       },
     ],
   },
@@ -143,7 +144,13 @@ it("keeps newer intent while an earlier successful refresh delivers stale props"
 
 it("acknowledges each item only from fresh matching committed props", async () => {
   const source = structuredClone(days);
-  source[0].checklists![0].items.push({ id: "second", checklistId: "list", content: "Second", isChecked: false });
+  source[0].checklists![0].items.push({
+    version: 1,
+    id: "second",
+    checklistId: "list",
+    content: "Second",
+    isChecked: false,
+  });
   const { result, rerender } = renderHook(({ sourceDays }) => useChecklistHandlers(sourceDays, lifecycle), {
     initialProps: { sourceDays: source },
   });
@@ -205,7 +212,13 @@ it("does not acknowledge a queued write using matching props from before its suc
 
 it("clears every overlay and active item acknowledgment on auth loss", async () => {
   const source = structuredClone(days);
-  source[0].checklists![0].items.push({ id: "second", checklistId: "list", content: "Second", isChecked: false });
+  source[0].checklists![0].items.push({
+    version: 1,
+    id: "second",
+    checklistId: "list",
+    content: "Second",
+    isChecked: false,
+  });
   const { result } = renderHook(() => useChecklistHandlers(source, lifecycle));
   act(() => {
     result.current.handleToggleChecklistItem("item");
@@ -428,7 +441,13 @@ it("drops every title overlay on auth loss", () => {
 
 function twoItemDays() {
   const source = structuredClone(days);
-  source[0].checklists![0].items.push({ id: "second", checklistId: "list", content: "Second", isChecked: false });
+  source[0].checklists![0].items.push({
+    version: 1,
+    id: "second",
+    checklistId: "list",
+    content: "Second",
+    isChecked: false,
+  });
   return source;
 }
 function shownItems(result: ReturnType<typeof useChecklistHandlers>) {

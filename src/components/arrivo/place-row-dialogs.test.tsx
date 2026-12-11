@@ -97,9 +97,10 @@ import { PlaceRowDialogs } from "./place-row-dialogs";
 import type { TripEvent } from "@/data/types";
 
 const place: TripEvent = {
+  version: 1,
   id: "ev-1",
   name: "Museum",
-  docs: [{ id: "d1", name: "Pass.pdf", kind: "pdf", scope: "event" }],
+  docs: [{ version: 1, id: "d1", name: "Pass.pdf", kind: "pdf", scope: "event" }],
   position: 0,
 };
 

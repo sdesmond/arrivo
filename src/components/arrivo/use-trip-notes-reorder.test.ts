@@ -32,7 +32,7 @@ function expectReordered(noteIds: string[]) {
 }
 
 function buildNote(id: string, title: string): TripNote {
-  return { id, tripId: "trip-1", position: 0, title };
+  return { version: 1, id, tripId: "trip-1", position: 0, title };
 }
 
 const NOTES = [

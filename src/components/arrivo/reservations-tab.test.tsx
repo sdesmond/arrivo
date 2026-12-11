@@ -83,6 +83,7 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 
 function makeReservation(overrides: Partial<Reservation> = {}): Reservation {
   return {
+    version: 1,
     id: "res-1",
     tripId: "trip-1",
     type: ReservationType.Lodging,

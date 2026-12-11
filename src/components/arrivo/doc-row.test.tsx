@@ -73,6 +73,7 @@ import { shareDoc } from "@/lib/utils";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 const makeDoc = (overrides: Partial<Document> = {}): Document => ({
+  version: 1,
   id: "doc-1",
   name: "Boarding Pass.pdf",
   kind: "pdf",

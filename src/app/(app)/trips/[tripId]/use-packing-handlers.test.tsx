@@ -30,14 +30,14 @@ function payload(days: DayItinerary[]): TripDetailPayload {
     reservations: [],
     expenses: [],
     notes: [],
-    trip: { id: tripId, name: "Tokyo", status: "upcoming" },
+    trip: { version: 1, id: tripId, name: "Tokyo", status: "upcoming" },
     unscheduledEvents: [],
   };
 }
 const day: DayItinerary = { dayNumber: 1, date: "2026-08-01", events: [], id: dayId, label: "Day 1", checklists: [] };
 const detail = payload([day]);
 function withChecklist(id: string): TripDetailPayload {
-  return payload([{ ...day, checklists: [{ id, tripDayId: dayId, position: 0, items: [] }] }]);
+  return payload([{ ...day, checklists: [{ version: 1, id, tripDayId: dayId, position: 0, items: [] }] }]);
 }
 
 /** Renders the hook with a router whose refresh starts a real transition, as Next's does, so keyed writes can settle. */
@@ -234,7 +234,7 @@ describe("packing item API writes", () => {
         fail = reject;
       })
     );
-    const data = { ...detail, packingItems: [{ id: "remount-failure", name: "Hat", done: false }] };
+    const data = { ...detail, packingItems: [{ version: 1, id: "remount-failure", name: "Hat", done: false }] };
     const first = renderPackingHandlers(data);
     const removal = first.result.current.handleRemovePackingItem("remount-failure");
     const outcome = expect(removal).rejects.toThrow("failed");
@@ -262,8 +262,8 @@ describe("packing item API writes", () => {
     const data = {
       ...detail,
       packingItems: [
-        { id: sectionId, name: "Gear", done: false, isLabel: true },
-        { id: childId, name: "Hat", done: false, labelId: null },
+        { version: 1, id: sectionId, name: "Gear", done: false, isLabel: true },
+        { version: 1, id: childId, name: "Hat", done: false, labelId: null },
       ],
     };
     const order = [
@@ -293,8 +293,8 @@ describe("packing item API writes", () => {
     const data = {
       ...detail,
       packingItems: [
-        { id: sectionId, name: "Gear", done: false, isLabel: true },
-        { id: childId, name: "Hat", done: false, labelId: null },
+        { version: 1, id: sectionId, name: "Gear", done: false, isLabel: true },
+        { version: 1, id: childId, name: "Hat", done: false, labelId: null },
       ],
     };
     const { result } = renderPackingHandlers(data);
@@ -334,16 +334,16 @@ describe("packing item API writes", () => {
     const data = {
       ...detail,
       packingItems: [
-        { id: sectionId, name: "Gear", done: false, isLabel: true },
-        { id: childId, name: "Hat", done: false, labelId: null },
-        { id: survivorId, name: "Boots", done: false, labelId: null },
+        { version: 1, id: sectionId, name: "Gear", done: false, isLabel: true },
+        { version: 1, id: childId, name: "Hat", done: false, labelId: null },
+        { version: 1, id: survivorId, name: "Boots", done: false, labelId: null },
       ],
     };
     const { result } = renderPackingHandlers(data);
     const ordered = [
       { id: sectionId, labelId: null },
       { id: childId, labelId: sectionId },
-      { id: survivorId, labelId: null },
+      { version: 1, id: survivorId, labelId: null },
     ];
     let removal: Promise<void> = Promise.resolve();
     act(() => {
@@ -368,8 +368,8 @@ describe("packing item API writes", () => {
     const data = {
       ...detail,
       packingItems: [
-        { id: "one", name: "Hat", done: false, listId: "list-one" },
-        { id: "two", name: "Boots", done: false, listId: "list-two" },
+        { version: 1, id: "one", name: "Hat", done: false, listId: "list-one" },
+        { version: 1, id: "two", name: "Boots", done: false, listId: "list-two" },
       ],
     };
     const { result } = renderPackingHandlers(data);
@@ -398,8 +398,8 @@ describe("packing item API writes", () => {
       const data = {
         ...detail,
         packingItems: [
-          { id: sectionId, name: "Gear", done: false, isLabel: true },
-          { id: childId, name: "Hat", done: false, labelId: sectionId },
+          { version: 1, id: sectionId, name: "Gear", done: false, isLabel: true },
+          { version: 1, id: childId, name: "Hat", done: false, labelId: sectionId },
         ],
       };
       const first = renderPackingHandlers(data);
@@ -432,7 +432,7 @@ describe("packing item API writes", () => {
         reject = fail;
       })
     );
-    const data = { ...detail, packingItems: [{ id: sourceId, name: "Hat", done: false }] };
+    const data = { ...detail, packingItems: [{ version: 1, id: sourceId, name: "Hat", done: false }] };
     const { result } = renderPackingHandlers(data);
     const rollback = vi.fn();
     let removal: Promise<void> = Promise.resolve();
@@ -460,8 +460,8 @@ describe("packing item API writes", () => {
     const data = {
       ...detail,
       packingItems: [
-        { id: removedId, name: "Hat", done: false },
-        { id: checklistId, name: "Boots", done: false },
+        { version: 1, id: removedId, name: "Hat", done: false },
+        { version: 1, id: checklistId, name: "Boots", done: false },
       ],
     };
     const { result } = renderPackingHandlers(data);

@@ -62,6 +62,7 @@ type UserRow = typeof users.$inferSelect;
 // ── dbTripToType ──────────────────────────────────────────────────────────────
 
 const BASE_TRIP: TripRow = {
+  version: 1,
   id: "trip-1",
   ownerId: "user-1",
   name: "Tokyo Trip",
@@ -210,6 +211,7 @@ describe("dbTripToType", () => {
 // ── dbEventToType ─────────────────────────────────────────────────────────────
 
 const BASE_EVENT: EventRow = {
+  version: 1,
   id: "event-1",
   dayId: "day-1",
   tripId: "trip-1",
@@ -282,6 +284,7 @@ describe("dbEventToType", () => {
 // ── dbReservationToType ──────────────────────────────────────────────────────
 
 const BASE_RESERVATION: ReservationRow = {
+  version: 1,
   id: "reservation-1",
   tripId: "trip-1",
   type: "lodging",
@@ -386,6 +389,7 @@ describe("dbReservationToType", () => {
 });
 
 const BASE_EXPENSE: ExpenseRow = {
+  version: 1,
   id: "expense-1",
   tripId: "trip-1",
   eventId: "event-1",
@@ -411,6 +415,7 @@ describe("dbExpenseToType", () => {
 
     expect(result).toEqual({
       id: "expense-1",
+      version: 1,
       tripId: "trip-1",
       eventId: "event-1",
       reservationId: undefined,
@@ -459,6 +464,7 @@ describe("dbExpenseToType", () => {
 // ── dbDocToType ───────────────────────────────────────────────────────────────
 
 const BASE_DOC: DocRow = {
+  version: 1,
   id: "doc-1",
   tripId: "trip-1",
   eventId: null,
@@ -620,6 +626,7 @@ describe("dbInvitationToType", () => {
 // ── dbPackingItemToType ──────────────────────────────────────────────────────
 
 const BASE_PACKING_ITEM: PackingItemRow = {
+  version: 1,
   id: "packing-1",
   tripId: "trip-1",
   listId: null,
@@ -636,6 +643,7 @@ describe("dbPackingItemToType", () => {
 
     expect(result).toEqual({
       id: "packing-1",
+      version: 1,
       tripId: "trip-1",
       listId: null,
       name: "Documents",
@@ -675,6 +683,7 @@ describe("dbPackingItemToType", () => {
 // ── dbPackingListToType ──────────────────────────────────────────────────────
 
 const BASE_PACKING_LIST: TripPackingListRow = {
+  version: 1,
   id: "list-1",
   tripId: "trip-1",
   name: "Carry-On",
@@ -910,6 +919,7 @@ type ChecklistRow = typeof itineraryChecklists.$inferSelect;
 type ChecklistItemRow = typeof checklistItems.$inferSelect;
 
 const BASE_CHECKLIST: ChecklistRow = {
+  version: 1,
   id: "cl-1",
   dayId: "day-1",
   position: 0,
@@ -919,6 +929,7 @@ const BASE_CHECKLIST: ChecklistRow = {
 };
 
 const BASE_ITEM: ChecklistItemRow = {
+  version: 1,
   id: "item-1",
   checklistId: "cl-1",
   content: "Buy sunscreen",
@@ -1067,6 +1078,7 @@ describe("dbWishlistToType", () => {
 
 describe("dbDayToType", () => {
   const row: typeof days.$inferSelect = {
+    version: 1,
     id: "day-1",
     tripId: "trip-1",
     dayNumber: 2,
@@ -1083,7 +1095,7 @@ describe("dbDayToType", () => {
 
   it("maps a null date, subtitle, weather and travel summary to absent fields", () => {
     const result = dbDayToType({ ...row, date: null, subtitle: null, weather: null, travelSummary: null });
-    expect(result).toEqual({ id: "day-1", tripId: "trip-1", dayNumber: 2, label: "Arrival" });
+    expect(result).toEqual({ id: "day-1", version: 1, tripId: "trip-1", dayNumber: 2, label: "Arrival" });
     expect(result.date).toBeUndefined();
     expect(result.subtitle).toBeUndefined();
     expect(result.weather).toBeUndefined();
@@ -1094,6 +1106,7 @@ describe("dbDayToType", () => {
 type NoteRow = typeof itineraryNotes.$inferSelect;
 
 const BASE_NOTE: NoteRow = {
+  version: 1,
   id: "note-1",
   dayId: "day-1",
   position: 0,
@@ -1145,6 +1158,7 @@ describe("dbNoteToType", () => {
 type TripNoteRow = typeof notes.$inferSelect;
 
 const BASE_TRIP_NOTE: TripNoteRow = {
+  version: 1,
   id: "trip-note-1",
   tripId: "trip-1",
   position: 0,
@@ -1273,4 +1287,41 @@ describe("dbCompanionToType", () => {
 it("exports the canonical checklist item mapper for API responses", async () => {
   const { dbChecklistItemToType } = await import("./db-mappers");
   expect(dbChecklistItemToType(BASE_ITEM)).toEqual(dbChecklistToType(BASE_CHECKLIST, [BASE_ITEM]).items[0]);
+});
+
+describe("row version", () => {
+  const dayRow: typeof days.$inferSelect = {
+    version: 7,
+    id: "day-1",
+    tripId: "trip-1",
+    dayNumber: 1,
+    date: null,
+    label: "Day 1",
+    subtitle: null,
+    weather: null,
+    travelSummary: null,
+  };
+
+  it("is carried through all twelve trip-content mappers", () => {
+    const versions = [
+      dbTripToType({ ...BASE_TRIP, version: 7 }),
+      dbDayToType(dayRow),
+      dbEventToType({ ...BASE_EVENT, version: 7 }),
+      dbReservationToType({ ...BASE_RESERVATION, version: 7 }),
+      dbExpenseToType({ ...BASE_EXPENSE, version: 7 }),
+      dbDocToType({ ...BASE_DOC, version: 7 }),
+      dbPackingListToType({ ...BASE_PACKING_LIST, version: 7 }),
+      dbPackingItemToType({ ...BASE_PACKING_ITEM, version: 7 }),
+      dbChecklistToType({ ...BASE_CHECKLIST, version: 7 }, [{ ...BASE_ITEM, version: 3 }]),
+      dbNoteToType({ ...BASE_NOTE, version: 7 }),
+      dbTripNoteToType({ ...BASE_TRIP_NOTE, version: 7 }),
+    ].map((mapped) => mapped.version);
+    expect(versions).toEqual(Array(11).fill(7));
+  });
+
+  it("versions a checklist item on its own, apart from its checklist", () => {
+    const checklist = dbChecklistToType({ ...BASE_CHECKLIST, version: 7 }, [{ ...BASE_ITEM, version: 3 }]);
+    expect(checklist.version).toBe(7);
+    expect(checklist.items[0].version).toBe(3);
+  });
 });

@@ -194,6 +194,7 @@ function Wrapper({ children }: MockChildrenProps) {
 }
 
 const scheduledEvent: TripEvent = {
+  version: 1,
   id: "ev-s1",
   name: "Museum Visit",
   startAt: "2026-05-13T10:00:00Z",
@@ -201,11 +202,7 @@ const scheduledEvent: TripEvent = {
   position: 0,
 };
 
-const unscheduledEvent: TripEvent = {
-  id: "ev-u1",
-  name: "Free Roaming",
-  position: 1,
-};
+const unscheduledEvent: TripEvent = { version: 1, id: "ev-u1", name: "Free Roaming", position: 1 };
 
 const baseDay: DayItinerary = {
   dayNumber: 1,
@@ -585,6 +582,7 @@ describe("DayCard", () => {
 
   it("renders 'Insert item here' buttons between consecutive scheduled events", () => {
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -602,6 +600,7 @@ describe("DayCard", () => {
 
   it("GapZone insert button has mobile-always-visible and desktop-hover-only CSS classes", () => {
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -623,6 +622,7 @@ describe("DayCard", () => {
   it("clicking between-item '+' opens TypePicker at that gap", async () => {
     const user = userEvent.setup();
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -644,6 +644,7 @@ describe("DayCard", () => {
     const user = userEvent.setup();
     const onAddEvent = vi.fn();
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -680,6 +681,7 @@ describe("DayCard", () => {
     const user = userEvent.setup();
     const onAddEvent = vi.fn();
     const linkedEvent: TripEvent = {
+      version: 1,
       id: "linked-1",
       name: "Check-in — Torel Avantgarde",
       startAt: "2030-06-16T15:00:00Z",
@@ -775,7 +777,7 @@ describe("DayCard", () => {
   });
 
   it("handleDragEnd calls onReorderDayItems with typed entries when ids differ", () => {
-    const secondEvent: TripEvent = { id: "ev-u2", name: "Park Walk", position: 1 };
+    const secondEvent: TripEvent = { version: 1, id: "ev-u2", name: "Park Walk", position: 1 };
     const day = { ...baseDay, events: [{ ...scheduledEvent, position: 0 }, secondEvent] };
     const onReorderDayItems = vi.fn();
     render(
@@ -797,7 +799,7 @@ describe("DayCard", () => {
     const day: DayItinerary = {
       ...baseDay,
       events: [{ ...scheduledEvent, position: 0 }],
-      checklists: [{ id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
+      checklists: [{ version: 1, id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
     };
     const onReorderDayItems = vi.fn();
     render(
@@ -817,7 +819,7 @@ describe("DayCard", () => {
     const day: DayItinerary = {
       ...baseDay,
       events: [{ ...scheduledEvent, position: 0 }],
-      checklists: [{ id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
+      checklists: [{ version: 1, id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
     };
     const onReorderDayItems = vi.fn();
     render(
@@ -910,7 +912,7 @@ describe("DayCard", () => {
     const dayWithChecklist: DayItinerary = {
       ...baseDay,
       events: [scheduledEvent],
-      checklists: [{ id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
+      checklists: [{ version: 1, id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
     };
     render(
       <DayCard day={dayWithChecklist} onUpdateEvent={vi.fn()} onDeleteEvent={vi.fn()} onReorderDayItems={vi.fn()} />,
@@ -921,6 +923,7 @@ describe("DayCard", () => {
 
   it("handleDragEnd calls onReorderDayItems for any two events", () => {
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -945,6 +948,7 @@ describe("DayCard", () => {
 
   it("renders items in optimistic order immediately after drop, before the day prop catches up", () => {
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -995,7 +999,13 @@ describe("DayCard", () => {
 
   it("between-items gap onDismiss closes the TypePicker", async () => {
     const user = userEvent.setup();
-    const secondScheduled: TripEvent = { id: "ev-s2", name: "Dinner", startAt: "2026-05-13T19:00:00Z", position: 2 };
+    const secondScheduled: TripEvent = {
+      version: 1,
+      id: "ev-s2",
+      name: "Dinner",
+      startAt: "2026-05-13T19:00:00Z",
+      position: 2,
+    };
     const day: DayItinerary = { ...baseDay, events: [scheduledEvent, secondScheduled] };
     render(<DayCard day={day} onUpdateEvent={vi.fn()} onDeleteEvent={vi.fn()} onReorderDayItems={vi.fn()} />, {
       wrapper: Wrapper,
@@ -1013,8 +1023,8 @@ describe("DayCard", () => {
       ...baseDay,
       dayNumber: 2,
       events: [
-        { id: "ev-loc-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "ev-loc-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "ev-loc-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "ev-loc-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
       ],
     };
 
@@ -1044,6 +1054,7 @@ describe("DayCard", () => {
       ...baseDay,
       events: [
         {
+          version: 1,
           id: "linked-event-1",
           name: "Check-in — Torel Avantgarde",
           startAt: "2030-06-16T15:00:00Z",
@@ -1073,7 +1084,7 @@ describe("DayCard", () => {
 
 it("forwards the checklist item toggle through day card", async () => {
   const onToggleChecklistItem = vi.fn();
-  const day = { ...baseDay, checklists: [{ id: "list", tripDayId: "day", position: 0, items: [] }] };
+  const day = { ...baseDay, checklists: [{ version: 1, id: "list", tripDayId: "day", position: 0, items: [] }] };
   render(
     <DayCard
       day={day}

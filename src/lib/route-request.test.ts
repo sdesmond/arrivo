@@ -19,7 +19,7 @@ vi.mock("drizzle-orm", () => ({
 import { events as eventsTable } from "@/db/schema";
 import { assertEventsBelongToTrip, RouteEventMembershipError } from "./route-request";
 
-const event = { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 };
+const event = { version: 1, id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 };
 
 describe("assertEventsBelongToTrip", () => {
   beforeEach(() => {

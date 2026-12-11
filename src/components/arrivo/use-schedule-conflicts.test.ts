@@ -17,6 +17,7 @@ import { useScheduleConflicts } from "./use-schedule-conflicts";
 function makeEvents(): TripEvent[] {
   return [
     {
+      version: 1,
       id: "hotel",
       name: "Hotel",
       position: 0,
@@ -26,6 +27,7 @@ function makeEvents(): TripEvent[] {
       endAt: "2026-07-15T09:30:00Z",
     },
     {
+      version: 1,
       id: "museum",
       name: "Museum",
       position: 1,
@@ -62,6 +64,7 @@ describe("useScheduleConflicts", () => {
     const [hotel, museum] = makeEvents();
     const linkedEvents = deriveLinkedEvents([
       {
+        version: 1,
         id: "306ce8fb-4cac-4fd2-8bba-7ef8f75bf106",
         tripId: "trip-1",
         type: "flight",

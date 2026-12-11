@@ -575,6 +575,8 @@ export interface DocPreviewLine {
 
 export interface Document {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   name: string;
   kind: DocKind;
   size?: string;
@@ -602,6 +604,8 @@ export type ReservationType = (typeof ReservationType)[keyof typeof ReservationT
 
 export interface Reservation {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   type: ReservationType;
   provider: string;
@@ -680,6 +684,8 @@ export interface CurrencyOption {
 
 export interface Expense {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   eventId?: string;
   reservationId?: string;
@@ -731,6 +737,8 @@ export interface ApiMeta {
 export interface TripEvent {
   // ── Identity ──────────────────────────────────────────────────────────────
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId?: string;
   dayId?: string;
 
@@ -771,6 +779,8 @@ export interface TripEvent {
 
 export interface ChecklistItem {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   checklistId: string;
   content: string;
   isChecked: boolean;
@@ -779,6 +789,8 @@ export interface ChecklistItem {
 
 export interface Checklist {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripDayId: string;
   position: number;
   title?: string;
@@ -793,6 +805,8 @@ export interface Checklist {
 
 export interface Note {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripDayId: string;
   position: number;
   content: string;
@@ -806,6 +820,8 @@ export interface Note {
 
 export interface TripNote {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   position: number;
   title?: string;
@@ -1002,6 +1018,8 @@ export interface PackingProgress {
 
 export interface Trip {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   status: TripStatus;
   name: string;
   tags?: string[];
@@ -1047,6 +1065,8 @@ export interface Trip {
 
 export interface PackingItem {
   id?: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   name: string;
   done: boolean;
   tripId?: string;
@@ -1069,6 +1089,8 @@ export interface PackingItemOrder {
 
 export interface TripPackingList {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   name: string;
   position: number;
@@ -1298,6 +1320,8 @@ export interface DayItemOrder {
 /** A day's own fields, without its timeline items. */
 export interface DayRecord {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   dayNumber: number;
   date?: string;

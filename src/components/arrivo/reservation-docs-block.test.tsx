@@ -13,8 +13,8 @@ vi.mock("./reservation-doc-row", () => ({
 }));
 
 const docs: Document[] = [
-  { id: "d1", name: "Confirmation.pdf", kind: "pdf", scope: "reservation" },
-  { id: "d2", name: "Receipt.pdf", kind: "pdf", scope: "reservation" },
+  { version: 1, id: "d1", name: "Confirmation.pdf", kind: "pdf", scope: "reservation" },
+  { version: 1, id: "d2", name: "Receipt.pdf", kind: "pdf", scope: "reservation" },
 ];
 
 describe("ReservationDocsBlock", () => {

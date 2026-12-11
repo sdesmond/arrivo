@@ -196,6 +196,7 @@ function ViewerWrapper({ children }: { children: React.ReactNode }) {
 }
 
 const basePlace: TripEvent = {
+  version: 1,
   id: "ev-1",
   tripId: "trip-1",
   name: "Tokyo Tower",
@@ -205,6 +206,7 @@ const basePlace: TripEvent = {
 };
 
 const linkedPlace: TripEvent = {
+  version: 1,
   id: "linked-1",
   tripId: "trip-1",
   name: "Check-in — Torel Avantgarde",
@@ -329,7 +331,7 @@ describe("PlaceRow", () => {
   });
 
   it("shows 'Add time' when no startAt", () => {
-    const place: TripEvent = { id: "ev-2", name: "Free Time", position: 1 };
+    const place: TripEvent = { version: 1, id: "ev-2", name: "Free Time", position: 1 };
     render(<PlaceRow dayDate="2026-05-13" place={place} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
     expect(screen.getByRole("button", { name: /add time/i })).toBeInTheDocument();
   });
@@ -454,6 +456,7 @@ describe("PlaceRow", () => {
     const place = {
       ...basePlace,
       expense: {
+        version: 1,
         id: "expense-1",
         tripId: "trip-1",
         eventId: "ev-1",
@@ -471,6 +474,7 @@ describe("PlaceRow", () => {
     const place = {
       ...basePlace,
       expense: {
+        version: 1,
         id: "expense-2",
         tripId: "trip-1",
         eventId: "ev-1",
@@ -489,6 +493,7 @@ describe("PlaceRow", () => {
       ...basePlace,
       docs: [
         {
+          version: 1,
           id: "d1",
           name: "Plan.pdf",
           kind: "pdf" as const,
@@ -667,6 +672,7 @@ describe("PlaceRow", () => {
       ...basePlace,
       docs: [
         {
+          version: 1,
           id: "d1",
           name: "Plan.pdf",
           kind: "pdf" as const,
@@ -688,6 +694,7 @@ describe("PlaceRow", () => {
       ...basePlace,
       docs: [
         {
+          version: 1,
           id: "d1",
           name: "Plan.pdf",
           kind: "pdf" as const,
@@ -841,7 +848,13 @@ describe("PlaceRow", () => {
   });
 
   it("renders with only startAt (no endAt) — single-time label", () => {
-    const place: TripEvent = { id: "ev-3", name: "Solo Event", startAt: "2026-05-13T14:00:00Z", position: 0 };
+    const place: TripEvent = {
+      version: 1,
+      id: "ev-3",
+      name: "Solo Event",
+      startAt: "2026-05-13T14:00:00Z",
+      position: 0,
+    };
     render(<PlaceRow dayDate="2026-05-13" place={place} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
     const allButtons = screen.getAllByRole("button");
     const timeBtn = allButtons.find((btn) => /\d:\d{2}\s*(AM|PM)/.test(btn.textContent ?? ""));
@@ -943,6 +956,7 @@ describe("PlaceRow", () => {
   // ── Combined same-day Linked Event (startAt + endAt both set) ──────────────
 
   const combinedLinkedPlace: TripEvent = {
+    version: 1,
     id: "linked-2",
     tripId: "trip-1",
     name: "Delta",
@@ -1005,7 +1019,7 @@ describe("PlaceRow", () => {
   // ── isDraft mode ──────────────────────────────────────────────────────────
 
   it("isDraft renders name input focused with empty placeholder", () => {
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -1024,7 +1038,7 @@ describe("PlaceRow", () => {
     const user = userEvent.setup();
     const onCreate = vi.fn();
     const onUpdate = vi.fn();
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -1046,7 +1060,7 @@ describe("PlaceRow", () => {
   it("isDraft Escape calls onCancelDraft", async () => {
     const user = userEvent.setup();
     const onCancelDraft = vi.fn();
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -1067,7 +1081,7 @@ describe("PlaceRow", () => {
     const onUpdate = vi.fn();
     render(
       <PlaceRow
-        place={{ id: "draft", name: "", position: 0 }}
+        place={{ version: 1, id: "draft", name: "", position: 0 }}
         isDraft
         onCreate={onCreate}
         onUpdate={onUpdate}
@@ -1087,7 +1101,7 @@ describe("PlaceRow", () => {
 
   it("isDraft blur with empty content calls onCancelDraft", () => {
     const onCancelDraft = vi.fn();
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -1106,7 +1120,7 @@ describe("PlaceRow", () => {
   it("isDraft blur with content calls onCreate", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn();
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -1128,7 +1142,7 @@ describe("PlaceRow", () => {
     const onDelete = vi.fn();
     const place = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
+      docs: [{ version: 1, id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
     };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={onDelete} />, { wrapper: Wrapper });
     await user.click(screen.getByTitle("Delete event"));
@@ -1150,7 +1164,7 @@ describe("PlaceRow", () => {
     const onDelete = vi.fn();
     const place = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
+      docs: [{ version: 1, id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
     };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={onDelete} />, { wrapper: Wrapper });
     await user.click(screen.getByTitle("Delete event"));
@@ -1164,7 +1178,7 @@ describe("PlaceRow", () => {
     const onDelete = vi.fn();
     const place = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
+      docs: [{ version: 1, id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
     };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={onDelete} />, { wrapper: Wrapper });
     await user.click(screen.getByTitle("Delete event"));
@@ -1178,6 +1192,7 @@ describe("PlaceRow", () => {
   const placeWithExpense: TripEvent = {
     ...basePlace,
     expense: {
+      version: 1,
       id: "expense-1",
       tripId: "trip-1",
       eventId: "ev-1",
@@ -1361,7 +1376,7 @@ describe("PlaceRow for a viewer", () => {
     const user = userEvent.setup();
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: ViewerWrapper });
 

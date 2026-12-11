@@ -9,6 +9,7 @@ const PAST = "2024-01-15";
 
 function makeExpense(overrides: Partial<Expense> = {}): Expense {
   return {
+    version: 1,
     id: "expense-1",
     tripId: "trip-1",
     category: ExpenseCategory.Misc,

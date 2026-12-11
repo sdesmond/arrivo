@@ -437,12 +437,26 @@ const FAR_DESTINATION = { lat: 48.8666, lng: 2.3522 }; // ~1112m from NEAR_ORIGI
 
 describe("getDayRouteSummary — two-phase mode resolution", () => {
   const nearEvents = [
-    { id: "first", name: "First", position: 0, locationLat: NEAR_ORIGIN.lat, locationLng: NEAR_ORIGIN.lng },
-    { id: "second", name: "Second", position: 1, locationLat: NEAR_DESTINATION.lat, locationLng: NEAR_DESTINATION.lng },
+    { version: 1, id: "first", name: "First", position: 0, locationLat: NEAR_ORIGIN.lat, locationLng: NEAR_ORIGIN.lng },
+    {
+      version: 1,
+      id: "second",
+      name: "Second",
+      position: 1,
+      locationLat: NEAR_DESTINATION.lat,
+      locationLng: NEAR_DESTINATION.lng,
+    },
   ];
   const farEvents = [
-    { id: "first", name: "First", position: 0, locationLat: NEAR_ORIGIN.lat, locationLng: NEAR_ORIGIN.lng },
-    { id: "second", name: "Second", position: 1, locationLat: FAR_DESTINATION.lat, locationLng: FAR_DESTINATION.lng },
+    { version: 1, id: "first", name: "First", position: 0, locationLat: NEAR_ORIGIN.lat, locationLng: NEAR_ORIGIN.lng },
+    {
+      version: 1,
+      id: "second",
+      name: "Second",
+      position: 1,
+      locationLat: FAR_DESTINATION.lat,
+      locationLng: FAR_DESTINATION.lng,
+    },
   ];
 
   beforeEach(() => {
@@ -571,9 +585,9 @@ describe("getDayRouteSummary — concurrent hop resolution", () => {
   });
 
   const threeStopEvents = [
-    { id: "a", name: "A", position: 0, locationLat: 48.85, locationLng: 2.35 },
-    { id: "b", name: "B", position: 1, locationLat: 48.855, locationLng: 2.355 },
-    { id: "c", name: "C", position: 2, locationLat: 48.86, locationLng: 2.36 },
+    { version: 1, id: "a", name: "A", position: 0, locationLat: 48.85, locationLng: 2.35 },
+    { version: 1, id: "b", name: "B", position: 1, locationLat: 48.855, locationLng: 2.355 },
+    { version: 1, id: "c", name: "C", position: 2, locationLat: 48.86, locationLng: 2.36 },
   ];
 
   it("starts both hops before either settles, and aggregates correctly when they resolve out of order", async () => {
@@ -631,13 +645,15 @@ describe("getDayRouteSummary — concurrent hop resolution", () => {
 
 describe("getDayRouteSummary", () => {
   it("returns unavailable without any located items", async () => {
-    await expect(getDayRouteSummary([{ id: "one", name: "One", position: 0 }], "drive", null)).resolves.toEqual({
+    await expect(
+      getDayRouteSummary([{ version: 1, id: "one", name: "One", position: 0 }], "drive", null)
+    ).resolves.toEqual({
       status: "unavailable",
     });
   });
 
   it("returns unavailable with exactly one located item", async () => {
-    const events = [{ id: "one", name: "One", position: 0, locationLat: 48.85, locationLng: 2.35 }];
+    const events = [{ version: 1, id: "one", name: "One", position: 0, locationLat: 48.85, locationLng: 2.35 }];
 
     await expect(getDayRouteSummary(events, "drive", null)).resolves.toEqual({ status: "unavailable" });
   });
@@ -648,8 +664,8 @@ describe("getDayRouteSummary", () => {
     await expect(
       getDayRouteSummary(
         [
-          { id: "origin", name: "Origin", position: 0, locationLat: 0, locationLng: 0 },
-          { id: "destination", name: "Destination", position: 1, locationLat: 0.01, locationLng: 0.01 },
+          { version: 1, id: "origin", name: "Origin", position: 0, locationLat: 0, locationLng: 0 },
+          { version: 1, id: "destination", name: "Destination", position: 1, locationLat: 0.01, locationLng: 0.01 },
         ],
         "drive",
         null
@@ -662,8 +678,8 @@ describe("getDayRouteSummary", () => {
 
     const result = await getDayRouteSummary(
       [
-        { id: "first", name: "First", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "second", name: "Second", position: 1, locationLat: 48.855, locationLng: 2.355 },
+        { version: 1, id: "first", name: "First", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "second", name: "Second", position: 1, locationLat: 48.855, locationLng: 2.355 },
       ],
       "drive",
       null
@@ -681,11 +697,11 @@ describe("getDayRouteSummary", () => {
 
     const result = await getDayRouteSummary(
       [
-        { id: "third", name: "Third", position: 2, locationLat: 48.86, locationLng: 2.36 },
-        { id: "first", name: "First", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "freeform", name: "Freeform", position: 1 },
-        { id: "second", name: "Second", position: 1, locationLat: 48.855, locationLng: 2.355 },
-        { id: "fourth", name: "Fourth", position: 3, locationLat: 48.865, locationLng: 2.365 },
+        { version: 1, id: "third", name: "Third", position: 2, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "first", name: "First", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "freeform", name: "Freeform", position: 1 },
+        { version: 1, id: "second", name: "Second", position: 1, locationLat: 48.855, locationLng: 2.355 },
+        { version: 1, id: "fourth", name: "Fourth", position: 3, locationLat: 48.865, locationLng: 2.365 },
       ],
       "drive",
       null
@@ -697,6 +713,7 @@ describe("getDayRouteSummary", () => {
 
 describe("getDayScheduleConflicts — two-phase mode resolution", () => {
   const located = (id: string, position: number, startAt: string, endAt: string, lat: number, lng: number) => ({
+    version: 1,
     id,
     name: id,
     position,
@@ -847,6 +864,7 @@ describe("getDayScheduleConflicts — concurrent hop resolution", () => {
   });
 
   const located = (id: string, position: number, startAt: string, endAt: string, lat: number, lng: number) => ({
+    version: 1,
     id,
     name: id,
     position,
@@ -917,6 +935,7 @@ describe("getDayScheduleConflicts — concurrent hop resolution", () => {
 
 describe("getDayScheduleConflicts", () => {
   const located = (id: string, position: number, startAt: string, endAt: string, lat = 48.85, lng = 2.35) => ({
+    version: 1,
     id,
     name: id,
     position,
@@ -983,7 +1002,7 @@ describe("getDayScheduleConflicts", () => {
 
     const events = [
       located("cafe", 0, "2026-07-15T09:00:00Z", "2026-07-15T09:00:00Z"),
-      { id: "note", name: "note", position: 1 },
+      { version: 1, id: "note", name: "note", position: 1 },
       located("landmark", 2, "2026-07-15T09:20:00Z", "2026-07-15T09:40:00Z"),
     ];
 
@@ -1001,7 +1020,15 @@ describe("getDayScheduleConflicts", () => {
 
   it("excludes events missing startAt or endAt from evaluation", async () => {
     const events = [
-      { id: "one", name: "one", position: 0, locationLat: 48.85, locationLng: 2.35, startAt: "2026-07-15T09:00:00Z" },
+      {
+        version: 1,
+        id: "one",
+        name: "one",
+        position: 0,
+        locationLat: 48.85,
+        locationLng: 2.35,
+        startAt: "2026-07-15T09:00:00Z",
+      },
       located("two", 1, "2026-07-15T09:05:00Z", "2026-07-15T09:30:00Z"),
     ];
 
@@ -1091,6 +1118,7 @@ describe("Directions lookup budget", () => {
   const freshRow = { distanceMeters: 500, durationSeconds: 300, fetchedAt: new Date() };
   // About 222 m apart, under a 400 m walk threshold.
   const walkStops = [NEAR_ORIGIN, NEAR_DESTINATION].map((coords, position) => ({
+    version: 1,
     id: `walk-${position}`,
     name: `Walk ${position}`,
     position,
@@ -1113,6 +1141,7 @@ describe("Directions lookup budget", () => {
   // Stops are about 1.1 km apart; the stubbed provider answers every drive hop with 500 m and 700 s.
   function timedStops(count: number) {
     return Array.from({ length: count }, (_unused, position) => ({
+      version: 1,
       id: `stop-${position}`,
       name: `Stop ${position}`,
       position,

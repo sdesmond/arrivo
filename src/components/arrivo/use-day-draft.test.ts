@@ -6,7 +6,7 @@ import type { TimelineItem } from "./day-card-dnd";
 import { useDayDraft, type UseDayDraftOptions } from "./use-day-draft";
 
 function buildEvent(overrides: Partial<TripEvent> = {}): TripEvent {
-  return { id: "event-1", name: "Museum", position: 0, ...overrides };
+  return { version: 1, id: "event-1", name: "Museum", position: 0, ...overrides };
 }
 
 function buildOptions(overrides: Partial<UseDayDraftOptions> = {}): UseDayDraftOptions {

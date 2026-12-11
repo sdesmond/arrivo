@@ -23,8 +23,8 @@ vi.mock("@dnd-kit/utilities", () => ({
   CSS: { Transform: { toString: vi.fn(() => undefined) } },
 }));
 
-const itemRow = { id: "item-1", name: "Passport", done: false, position: 0 };
-const labelRow = { id: "label-1", name: "Documents", done: false, position: 1, isLabel: true };
+const itemRow = { version: 1, id: "item-1", name: "Passport", done: false, position: 0 };
+const labelRow = { version: 1, id: "label-1", name: "Documents", done: false, position: 1, isLabel: true };
 const dragHandle = <span title="Reorder Passport">grip</span>;
 
 describe("PackingRow", () => {

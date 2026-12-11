@@ -36,6 +36,7 @@ import { updateDocument, uploadEventDocument } from "@/lib/api/contract/document
 import { AddDocDialog } from "./add-doc-dialog";
 
 const makeDoc = (overrides: Record<string, unknown> = {}) => ({
+  version: 1,
   id: "doc-1",
   name: "Boarding Pass.pdf",
   kind: "pdf" as const,

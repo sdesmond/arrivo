@@ -138,6 +138,7 @@ describe("CostDialog", () => {
         open
         eventName="Dinner in Rome"
         expense={{
+          version: 1,
           id: "expense-1",
           tripId: "trip-1",
           category: "food",
@@ -165,6 +166,7 @@ describe("CostDialog", () => {
       <CostDialog
         open
         expense={{
+          version: 1,
           id: "expense-1",
           tripId: "trip-1",
           category: "food",
@@ -223,6 +225,7 @@ describe("CostDialog", () => {
         <CostDialog
           open
           expense={{
+            version: 1,
             id: "expense-1",
             tripId: "trip-1",
             category: "food",
@@ -247,6 +250,7 @@ describe("CostDialog", () => {
       <CostDialog
         open
         expense={{
+          version: 1,
           id: "expense-1",
           tripId: "trip-1",
           category: "food",
@@ -289,6 +293,7 @@ describe("CostDialog", () => {
       <CostDialog
         open
         expense={{
+          version: 1,
           id: "expense-1",
           tripId: "trip-1",
           category: "food",
@@ -337,6 +342,7 @@ describe("CostDialog", () => {
       <CostDialog
         open
         expense={{
+          version: 1,
           id: "expense-1",
           tripId: "trip-1",
           category: "food",

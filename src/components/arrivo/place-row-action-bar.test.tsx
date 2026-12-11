@@ -12,11 +12,7 @@ vi.mock("sonner", () => ({
 import { PlaceRowActionBar } from "./place-row-action-bar";
 import { TripEditAccessProvider } from "./trip-edit-access";
 
-const basePlace: TripEvent = {
-  id: "ev-1",
-  name: "Tokyo Tower",
-  position: 0,
-};
+const basePlace: TripEvent = { version: 1, id: "ev-1", name: "Tokyo Tower", position: 0 };
 
 const defaultProps = {
   place: basePlace,
@@ -58,7 +54,7 @@ describe("PlaceRowActionBar", () => {
   it("class-contract guard: non-address action chips carry h-11 (measured pixel proof lives in the Day Planning E2E @action-bar-geometry scenario)", () => {
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRowActionBar {...defaultProps} place={place} />);
 
@@ -82,6 +78,7 @@ describe("PlaceRowActionBar", () => {
       ...basePlace,
       startAt: "2026-08-01T09:00:00Z",
       expense: {
+        version: 1,
         id: "expense-1",
         tripId: "trip-1",
         category: "shopping",
@@ -89,7 +86,7 @@ describe("PlaceRowActionBar", () => {
         currency: "USD",
         date: "2026-08-01",
       },
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     const { unmount } = render(<PlaceRowActionBar {...defaultProps} place={place} />);
 
@@ -117,7 +114,7 @@ describe("PlaceRowActionBar", () => {
   it("shows doc count button when hasDocs", () => {
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRowActionBar {...defaultProps} place={place} />);
     expect(screen.getByRole("button", { name: /doc/i })).toBeInTheDocument();
@@ -126,7 +123,7 @@ describe("PlaceRowActionBar", () => {
   it("does not show Attach pill when hasDocs", () => {
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRowActionBar {...defaultProps} place={place} />);
     expect(screen.queryByTitle("Attach document")).not.toBeInTheDocument();
@@ -169,7 +166,7 @@ describe("PlaceRowActionBar", () => {
     const onToggleDocs = vi.fn();
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRowActionBar {...defaultProps} place={place} onToggleDocs={onToggleDocs} />);
     await user.click(screen.getByRole("button", { name: /doc/i }));
@@ -179,7 +176,7 @@ describe("PlaceRowActionBar", () => {
   it("docs toggle has aria-expanded=false when showDocs is false", () => {
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRowActionBar {...defaultProps} place={place} showDocs={false} />);
     expect(screen.getByRole("button", { name: /doc/i })).toHaveAttribute("aria-expanded", "false");
@@ -188,7 +185,7 @@ describe("PlaceRowActionBar", () => {
   it("docs toggle has aria-expanded=true when showDocs is true", () => {
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRowActionBar {...defaultProps} place={place} showDocs={true} />);
     expect(screen.getByRole("button", { name: /doc/i })).toHaveAttribute("aria-expanded", "true");
@@ -197,7 +194,7 @@ describe("PlaceRowActionBar", () => {
   it("docs toggle has title 'Show attached documents'", () => {
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRowActionBar {...defaultProps} place={place} />);
     expect(screen.getByRole("button", { name: /doc/i })).toHaveAttribute("title", "Show attached documents");
@@ -207,6 +204,7 @@ describe("PlaceRowActionBar", () => {
     const place: TripEvent = {
       ...basePlace,
       expense: {
+        version: 1,
         id: "expense-1",
         tripId: "trip-1",
         category: "shopping",
@@ -223,6 +221,7 @@ describe("PlaceRowActionBar", () => {
     const place: TripEvent = {
       ...basePlace,
       expense: {
+        version: 1,
         id: "expense-1",
         tripId: "trip-1",
         category: "shopping",
@@ -457,6 +456,7 @@ describe("PlaceRowActionBar for a viewer", () => {
     locationName: "Tokyo Tower",
     locationAddress: "4 Chome-2-8 Shibakoen, Tokyo",
     expense: {
+      version: 1,
       id: "expense-1",
       tripId: "trip-1",
       category: "shopping",
@@ -515,7 +515,7 @@ describe("PlaceRowActionBar for a viewer", () => {
     const user = userEvent.setup();
     const onToggleDocs = vi.fn();
     renderAsViewer({
-      place: { ...basePlace, docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }] },
+      place: { ...basePlace, docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }] },
       onToggleDocs,
     });
     await user.click(screen.getByTitle("Show attached documents"));

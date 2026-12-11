@@ -59,10 +59,10 @@ vi.mock("@dnd-kit/utilities", () => ({
 
 // Documents [Item A, Item B] + ungrouped [Item C].
 const reorderItems: PackingItem[] = [
-  { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-  { id: "item-a", name: "Item A", done: false, position: 1, labelId: "label-1" },
-  { id: "item-b", name: "Item B", done: false, position: 2, labelId: "label-1" },
-  { id: "item-c", name: "Item C", done: false, position: 3, labelId: null },
+  { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+  { version: 1, id: "item-a", name: "Item A", done: false, position: 1, labelId: "label-1" },
+  { version: 1, id: "item-b", name: "Item B", done: false, position: 2, labelId: "label-1" },
+  { version: 1, id: "item-c", name: "Item C", done: false, position: 3, labelId: null },
 ];
 
 function namesInOrder(container: HTMLElement): string[] {
@@ -117,9 +117,9 @@ describe("PackingListSortable", () => {
 
   it("treats items whose labelId points at a missing label as ungrouped", () => {
     const orphanItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-a", name: "Item A", done: false, position: 1, labelId: "label-1" },
-      { id: "item-orphan", name: "Orphan", done: false, position: 2, labelId: "deleted-label" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-a", name: "Item A", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "item-orphan", name: "Orphan", done: false, position: 2, labelId: "deleted-label" },
     ];
 
     render(
@@ -215,8 +215,8 @@ describe("PackingListSortable", () => {
     const onReorderItems = vi.fn();
     const onAnnounceMove = vi.fn();
     const sectionOnly: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -250,8 +250,8 @@ describe("PackingListSortable", () => {
 
   it("renders an explicit empty ungrouped drop zone when a list has only sectioned items", () => {
     const sectionOnly: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -394,8 +394,8 @@ describe("PackingListSortable", () => {
     const onReorderItems = vi.fn();
     const onAnnounceMove = vi.fn();
     const sectionOnly: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -426,8 +426,8 @@ describe("PackingListSortable", () => {
     });
 
     expect(onOptimisticReorder).toHaveBeenCalledWith([
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: null },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: null },
     ]);
     expect(onReorderItems).toHaveBeenCalledWith(
       [
@@ -468,9 +468,9 @@ describe("PackingListSortable", () => {
 
   it("applies line-through to section label when all items beneath it are checked", () => {
     const allDoneItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: true, position: 1, labelId: "label-1" },
-      { id: "item-2", name: "Visa", done: true, position: 2, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: true, position: 1, labelId: "label-1" },
+      { version: 1, id: "item-2", name: "Visa", done: true, position: 2, labelId: "label-1" },
     ];
 
     render(
@@ -489,9 +489,9 @@ describe("PackingListSortable", () => {
 
   it("does not apply line-through to label when any item beneath it is unchecked", () => {
     const partialDoneItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: true, position: 1, labelId: "label-1" },
-      { id: "item-2", name: "Visa", done: false, position: 2, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: true, position: 1, labelId: "label-1" },
+      { version: 1, id: "item-2", name: "Visa", done: false, position: 2, labelId: "label-1" },
     ];
 
     render(
@@ -510,7 +510,7 @@ describe("PackingListSortable", () => {
 
   it("does not apply line-through to label with no items", () => {
     const emptySection: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
     ];
 
     render(
@@ -531,8 +531,8 @@ describe("PackingListSortable", () => {
     const onAddItem = vi.fn();
     const user = userEvent.setup();
     const sectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -557,8 +557,8 @@ describe("PackingListSortable", () => {
     const onAddItem = vi.fn();
     const user = userEvent.setup();
     const sectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -583,8 +583,8 @@ describe("PackingListSortable", () => {
     const onAddItem = vi.fn();
     const user = userEvent.setup();
     const ungroupedItems: PackingItem[] = [
-      { id: "item-1", name: "Passport", done: false, position: 0, labelId: null },
-      { id: "item-2", name: "Sunscreen", done: false, position: 1, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 0, labelId: null },
+      { version: 1, id: "item-2", name: "Sunscreen", done: false, position: 1, labelId: null },
     ];
 
     render(
@@ -625,8 +625,8 @@ describe("PackingListSortable", () => {
 
   it("disables contextual add forms while an add is already in flight", () => {
     const sectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-1", name: "Passport", done: false, position: 1, labelId: "label-1" },
     ];
 
     render(
@@ -678,10 +678,10 @@ describe("PackingListSortable", () => {
     const onReorderItems = vi.fn();
     // Include a valid ungrouped item as the drop target so computeReorder succeeds
     const itemsWithUndefinedId: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
       { id: undefined, name: "Ghost", done: false, position: 1, labelId: "label-1" } as unknown as PackingItem,
-      { id: "item-a", name: "Item A", done: false, position: 2, labelId: "label-1" },
-      { id: "item-b", name: "Item B", done: false, position: 3, labelId: null },
+      { version: 1, id: "item-a", name: "Item A", done: false, position: 2, labelId: "label-1" },
+      { version: 1, id: "item-b", name: "Item B", done: false, position: 3, labelId: null },
     ];
 
     render(
@@ -865,10 +865,10 @@ describe("PackingListSortable", () => {
 
   it("collapse state is independent per section", () => {
     const multiSectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-a", name: "Passport", done: false, position: 1, labelId: "label-1" },
-      { id: "label-2", name: "Clothes", done: false, position: 2, isLabel: true, labelId: null },
-      { id: "item-b", name: "Socks", done: false, position: 3, labelId: "label-2" },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-a", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-2", name: "Clothes", done: false, position: 2, isLabel: true, labelId: null },
+      { version: 1, id: "item-b", name: "Socks", done: false, position: 3, labelId: "label-2" },
     ];
     const collapsed = new Set(["label-1"]);
 
@@ -1067,11 +1067,11 @@ describe("PackingListSortable", () => {
     const onToggleCollapse = vi.fn();
     const collapsed = new Set(["label-1", "label-2"]);
     const multiSectionItems: PackingItem[] = [
-      { id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
-      { id: "item-a", name: "Passport", done: false, position: 1, labelId: "label-1" },
-      { id: "label-2", name: "Clothes", done: false, position: 2, isLabel: true, labelId: null },
-      { id: "item-b", name: "Socks", done: false, position: 3, labelId: "label-2" },
-      { id: "item-c", name: "Shoes", done: false, position: 4, labelId: null },
+      { version: 1, id: "label-1", name: "Documents", done: false, position: 0, isLabel: true, labelId: null },
+      { version: 1, id: "item-a", name: "Passport", done: false, position: 1, labelId: "label-1" },
+      { version: 1, id: "label-2", name: "Clothes", done: false, position: 2, isLabel: true, labelId: null },
+      { version: 1, id: "item-b", name: "Socks", done: false, position: 3, labelId: "label-2" },
+      { version: 1, id: "item-c", name: "Shoes", done: false, position: 4, labelId: null },
     ];
 
     render(

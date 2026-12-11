@@ -50,6 +50,7 @@ const NOW_ISO = "2026-05-13T12:00:00.000Z";
 
 const pastTrips: Trip[] = [
   {
+    version: 1,
     id: "trip-past-1",
     name: "Berlin Tour",
     status: "past",
@@ -58,6 +59,7 @@ const pastTrips: Trip[] = [
     accessRole: CollaboratorRole.Manager,
   },
   {
+    version: 1,
     id: "trip-past-2",
     name: "Lisbon Escape",
     status: "past",

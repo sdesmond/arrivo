@@ -60,11 +60,7 @@ vi.mock("./page-client", () => ({
 import TripDetailPage from "./page";
 
 const baseDetail: TripDetailPayload = {
-  trip: {
-    id: "trip-1",
-    name: "Tokyo",
-    status: "upcoming",
-  },
+  trip: { version: 1, id: "trip-1", name: "Tokyo", status: "upcoming" },
   days: [],
   unscheduledEvents: [],
   docs: [],
@@ -118,14 +114,14 @@ describe("TripDetailPage", () => {
           dayNumber: 1,
           date: "2026-06-05",
           label: "Day 1",
-          events: [{ id: "event-1", name: "Breakfast", position: 0 }],
+          events: [{ version: 1, id: "event-1", name: "Breakfast", position: 0 }],
         },
         {
           id: "day-2",
           dayNumber: 2,
           date: "2026-06-06",
           label: "Day 2",
-          events: [{ id: "event-2", name: "Temple Tour", position: 0 }],
+          events: [{ version: 1, id: "event-2", name: "Temple Tour", position: 0 }],
         },
       ],
     };

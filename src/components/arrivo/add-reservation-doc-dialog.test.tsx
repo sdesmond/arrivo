@@ -36,6 +36,7 @@ import { updateDocument, uploadReservationDocument } from "@/lib/api/contract/do
 import { AddReservationDocDialog } from "./add-reservation-doc-dialog";
 
 const makeDoc = (overrides: Record<string, unknown> = {}) => ({
+  version: 1,
   id: "doc-1",
   name: "Itinerary.pdf",
   kind: "pdf" as const,

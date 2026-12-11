@@ -51,6 +51,7 @@ const NOW_ISO = "2026-05-13T12:00:00.000Z";
 
 const activeEntry: TripListEntry = {
   trip: {
+    version: 1,
     id: "trip-1",
     name: "Tokyo Adventure",
     status: "active",
@@ -60,6 +61,7 @@ const activeEntry: TripListEntry = {
   },
   todayEvents: [
     {
+      version: 1,
       id: "linked-1",
       tripId: "trip-1",
       name: "Check-in — Hotel Avenida Palace",
@@ -71,6 +73,7 @@ const activeEntry: TripListEntry = {
   ],
   summaryEvents: [
     {
+      version: 1,
       id: "linked-1",
       tripId: "trip-1",
       name: "Check-in — Hotel Avenida Palace",

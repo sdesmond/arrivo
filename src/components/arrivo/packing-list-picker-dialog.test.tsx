@@ -5,8 +5,8 @@ import { PackingListPickerDialog } from "./packing-list-picker-dialog";
 import type { TripPackingList, PackingTemplate } from "@/data/types";
 
 const lists: TripPackingList[] = [
-  { id: "list-1", tripId: "trip-1", name: "Carry-On", position: 0 },
-  { id: "list-2", tripId: "trip-1", name: "Checked Bag", position: 1 },
+  { version: 1, id: "list-1", tripId: "trip-1", name: "Carry-On", position: 0 },
+  { version: 1, id: "list-2", tripId: "trip-1", name: "Checked Bag", position: 1 },
 ];
 
 const templates: PackingTemplate[] = [

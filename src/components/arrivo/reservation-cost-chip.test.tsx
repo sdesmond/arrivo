@@ -43,6 +43,7 @@ import { ApiClientError } from "@/lib/api/client";
 import { createExpense, deleteExpense, updateExpense } from "@/lib/api/contract/expenses";
 
 const expense = {
+  version: 1,
   id: "expense-1",
   tripId: "trip-1",
   reservationId: "res-1",

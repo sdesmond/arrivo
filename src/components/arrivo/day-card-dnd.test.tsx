@@ -187,6 +187,7 @@ import { DayCardDnd, type RenderEntry, type TimelineItem } from "./day-card-dnd"
 const linkedEventItem: TimelineItem = {
   kind: "event",
   data: {
+    version: 1,
     id: "linked-event-1",
     name: "Check-in — Torel Avantgarde",
     linkedReservationId: "reservation-1",
@@ -198,11 +199,7 @@ const linkedEventItem: TimelineItem = {
 
 const manualEventItem: TimelineItem = {
   kind: "event",
-  data: {
-    id: "manual-event-1",
-    name: "Museum Visit",
-    position: 1,
-  },
+  data: { version: 1, id: "manual-event-1", name: "Museum Visit", position: 1 },
   position: 1,
 };
 
@@ -218,12 +215,7 @@ const noteItem: TimelineItem = {
 
 const checklistItem: TimelineItem = {
   kind: "checklist",
-  data: {
-    id: "checklist-1",
-    tripDayId: "day-1",
-    position: 3,
-    items: [],
-  },
+  data: { version: 1, id: "checklist-1", tripDayId: "day-1", position: 3, items: [] },
   position: 3,
 };
 

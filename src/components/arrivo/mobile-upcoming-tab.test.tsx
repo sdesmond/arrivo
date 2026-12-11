@@ -29,8 +29,8 @@ import type { Trip } from "@/data/types";
 const NOW = new Date("2026-05-13T12:00:00.000Z");
 
 const upcomingTrips: Trip[] = [
-  { id: "trip-1", name: "Paris Trip", status: "upcoming", startDate: "2026-06-01", endDate: "2026-06-10" },
-  { id: "trip-2", name: "Rome Tour", status: "upcoming", startDate: "2026-07-01", endDate: "2026-07-08" },
+  { version: 1, id: "trip-1", name: "Paris Trip", status: "upcoming", startDate: "2026-06-01", endDate: "2026-06-10" },
+  { version: 1, id: "trip-2", name: "Rome Tour", status: "upcoming", startDate: "2026-07-01", endDate: "2026-07-08" },
 ];
 
 describe("MobileUpcomingTab", () => {
@@ -51,14 +51,15 @@ describe("MobileUpcomingTab", () => {
       <MobileUpcomingTab
         trips={[
           {
+            version: 1,
             id: "trip-3",
             name: "Berlin Trip",
             status: "upcoming",
             startDate: "2026-08-01",
             endDate: "2026-08-07",
             docs: [
-              { id: "doc-1", name: "Ticket.pdf", kind: "pdf", scope: "trip" },
-              { id: "doc-2", name: "Hotel.pdf", kind: "pdf", scope: "trip" },
+              { version: 1, id: "doc-1", name: "Ticket.pdf", kind: "pdf", scope: "trip" },
+              { version: 1, id: "doc-2", name: "Hotel.pdf", kind: "pdf", scope: "trip" },
             ],
           },
         ]}
@@ -73,7 +74,7 @@ describe("MobileUpcomingTab", () => {
   it("shows unscheduled badge when startDate is missing", () => {
     render(
       <MobileUpcomingTab
-        trips={[{ id: "trip-4", name: "No Date Trip", status: "upcoming" }]}
+        trips={[{ version: 1, id: "trip-4", name: "No Date Trip", status: "upcoming" }]}
         now={NOW}
         dateFormat="MM/DD/YYYY"
       />
@@ -84,7 +85,7 @@ describe("MobileUpcomingTab", () => {
   it("shows No dates when startDate is missing", () => {
     render(
       <MobileUpcomingTab
-        trips={[{ id: "trip-5", name: "Flexi Trip", status: "upcoming" }]}
+        trips={[{ version: 1, id: "trip-5", name: "Flexi Trip", status: "upcoming" }]}
         now={NOW}
         dateFormat="MM/DD/YYYY"
       />
@@ -95,7 +96,7 @@ describe("MobileUpcomingTab", () => {
   it("shows dayTotal for dateless trips", () => {
     render(
       <MobileUpcomingTab
-        trips={[{ id: "trip-6", name: "Flexi Trip", status: "upcoming", dayTotal: 3 }]}
+        trips={[{ version: 1, id: "trip-6", name: "Flexi Trip", status: "upcoming", dayTotal: 3 }]}
         now={NOW}
         dateFormat="MM/DD/YYYY"
       />
