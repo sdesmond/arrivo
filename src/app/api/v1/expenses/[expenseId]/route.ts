@@ -4,7 +4,11 @@ import { deleteExpense as remove, updateExpense as update } from "@/lib/services
 
 export const PATCH = apiRoute(
   updateExpense,
-  ({ actor, params, body, replay }) => update(actor, params.expenseId, body, replay),
-  { idempotent: {} }
+  ({ actor, params, body, replay, expectedVersion }) => update(actor, params.expenseId, body, replay, expectedVersion),
+  { idempotent: {}, ifMatch: true }
 );
-export const DELETE = apiRoute(deleteExpense, ({ actor, params, body }) => remove(actor, params.expenseId, body));
+export const DELETE = apiRoute(
+  deleteExpense,
+  ({ actor, params, body, expectedVersion }) => remove(actor, params.expenseId, body, expectedVersion),
+  { ifMatch: true }
+);

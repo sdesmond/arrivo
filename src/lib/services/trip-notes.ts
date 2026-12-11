@@ -16,6 +16,7 @@ import {
   updateTripNote as updateContract,
 } from "@/lib/api/contract/trip-notes";
 import { getNow } from "@/lib/mock-date";
+import { assertRowVersion } from "./version-mismatch-error";
 
 async function readNote(executor: ReadExecutor, noteId: string) {
   const [row] = await executor.select().from(notes).where(eq(notes.id, noteId));
@@ -99,7 +100,8 @@ export async function updateTripNote(
   actor: Actor,
   noteId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<TripNote> {
   noteId = updateContract.params.parse({ noteId }).noteId;
   const patch = updateContract.body.parse(input);
@@ -117,6 +119,7 @@ export async function updateTripNote(
     mutate: async () => {
       const current = await readNote(transaction, noteId);
       if (!current) throw new TripNotFoundError();
+      assertRowVersion(current.version, expectedVersion, "note");
       const title = patch.title === undefined ? current.title : normalize(patch.title);
       const body = patch.body === undefined ? current.body : normalize(patch.body);
       // The merged note must still hold text; the create contract states that rule.
@@ -139,7 +142,8 @@ export async function deleteTripNote(
   actor: Actor,
   noteId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   noteId = deleteContract.params.parse({ noteId }).noteId;
   const body = deleteContract.body.parse(input);
@@ -153,7 +157,9 @@ export async function deleteTripNote(
       if (current && current.tripId !== tripId) throw new TripNotFoundError();
     },
     mutate: async () => {
-      if (await readNote(transaction, noteId)) {
+      const current = await readNote(transaction, noteId);
+      if (current) {
+        assertRowVersion(current.version, expectedVersion, "note");
         await transaction.delete(notes).where(eq(notes.id, noteId));
         await recordDeletion(transaction, "trip-note", noteId, actor.userId);
         markChanged();

@@ -83,6 +83,7 @@ vi.mock("./deletion-records", () => ({
 }));
 import { ConfirmationRequiredError } from "./confirmation-required-error";
 import { ConflictError } from "./conflict-error";
+import { VersionMismatchError } from "./version-mismatch-error";
 import { ValidationFailedError } from "./validation-failed-error";
 import { TripForbiddenError, TripNotFoundError } from "./trip-access";
 import { createTrip, deleteTrip, getTrip, listTrips, updateTrip } from "./trips";
@@ -91,6 +92,7 @@ const otherTripId = "223e4567-e89b-12d3-a456-426614174000";
 const actor = { userId: "user" };
 const row = {
   id: tripId,
+  version: 2,
   name: "Old",
   startDate: null,
   endDate: null,
@@ -1022,4 +1024,78 @@ it("does not update trip metadata if an expense write fails", async () => {
   ).rejects.toThrow("expense update failed");
   expect(mocks.update).not.toHaveBeenCalledWith(trips);
   expect(mocks.markChanged).not.toHaveBeenCalled();
+});
+
+it("saves a trip edit whose expectedVersion matches the stored version", async () => {
+  await expect(updateTrip(actor, tripId, { name: "New" }, undefined, 2)).resolves.toMatchObject({ name: "New" });
+  expect(mocks.markChanged).toHaveBeenCalledOnce();
+});
+
+it("refuses a stale trip edit, an empty one included, and writes nothing", async () => {
+  await expect(updateTrip(actor, tripId, { name: "New" }, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  await expect(updateTrip(actor, tripId, {}, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.markChanged).not.toHaveBeenCalled();
+});
+
+it("refuses a stale date change before any preview, queued file or conversion", async () => {
+  await expect(
+    updateTrip(
+      actor,
+      tripId,
+      { startDate: "2026-08-01", endDate: "2026-08-02", budgetCurrency: "EUR", convertCurrency: true },
+      undefined,
+      1
+    )
+  ).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(mocks.applyDateChange).not.toHaveBeenCalled();
+  expect(mocks.queueDeletions).not.toHaveBeenCalled();
+  expect(mocks.recalculate).not.toHaveBeenCalled();
+  expect(mocks.update).not.toHaveBeenCalled();
+});
+
+it("applies a date change whose expectedVersion matches", async () => {
+  mocks.set.mockReturnValue({
+    where: () => ({ returning: async () => [{ ...row, startDate: "2026-08-01", endDate: "2026-08-01" }] }),
+  });
+  await updateTrip(actor, tripId, { startDate: "2026-08-01", endDate: "2026-08-01" }, undefined, 2);
+  expect(mocks.applyDateChange).toHaveBeenCalledOnce();
+});
+
+function stubDeleteTransaction(tripRow: { coverImageUrl: null; version: number } | undefined) {
+  stubCreate();
+  const transaction = {
+    select: () => ({
+      from: (table: unknown) => ({ where: () => lockableRows(table === trips && tripRow ? [tripRow] : []) }),
+    }),
+    delete: mocks.remove,
+  };
+  mocks.remove.mockReturnValue({ where: async () => undefined });
+  mocks.transaction.mockImplementationOnce(async (work) => work(transaction));
+  mocks.queueDeletions.mockResolvedValue([]);
+}
+
+it("deletes a trip whose expectedVersion matches the stored version", async () => {
+  stubDeleteTransaction({ coverImageUrl: null, version: 2 });
+  await expect(deleteTrip(actor, tripId, {}, undefined, 2)).resolves.toBeNull();
+  expect(mocks.remove).toHaveBeenCalledWith(trips);
+  expect(mocks.publishTrip).toHaveBeenCalledOnce();
+});
+
+it("refuses a stale trip delete and keeps the trip, its files, its records and its events", async () => {
+  stubDeleteTransaction({ coverImageUrl: null, version: 2 });
+  await expect(deleteTrip(actor, tripId, {}, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(mocks.remove).not.toHaveBeenCalled();
+  expect(mocks.queueDeletions).not.toHaveBeenCalled();
+  expect(mocks.recordDeletions).not.toHaveBeenCalled();
+  expect(mocks.publishTrip).not.toHaveBeenCalled();
+  expect(mocks.purge).not.toHaveBeenCalled();
+});
+
+it("answers a delete of a trip that is already gone with any expectedVersion", async () => {
+  stubCreate();
+  mocks.lock.mockRejectedValueOnce(new TripNotFoundError());
+  await expect(deleteTrip(actor, tripId, {}, undefined, 1)).resolves.toBeNull();
+  expect(mocks.publishTrip).not.toHaveBeenCalled();
+  expect(mocks.recordDeletions).not.toHaveBeenCalled();
 });

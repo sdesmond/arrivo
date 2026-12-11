@@ -8,15 +8,15 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 
 ### Requests
 
-| Header                 | Required                                                                                                                    | Notes                                                                                                                                                                                                                                                                |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `arrivo_session`       | Every endpoint except `GET /api/v1/meta` and the [sign-in](#sign-in) endpoints                                              | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                                                                                                                                |
-| `Authorization`        | An app's alternative to the session cookie, on the same endpoints                                                           | `Bearer <sessionToken>`. An unknown, expired or revoked token is 401 `unauthenticated` with no cookie fallback. Sent with a nonempty `arrivo_session` cookie: 400 `bad_request`.                                                                                     |
-| `X-Arrivo-Client: web` | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic)                         | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`. A bearer request is exempt.                                                                                                                                                        |
-| Same origin            | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic)                         | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.                                                                                                                   |
-| `Content-Type`         | Every non-GET                                                                                                               | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`.                                                                                                         |
-| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                                                               | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).                                                                                                                 |
-| `If-Match`             | Optional, only where an endpoint says so (event [edit](#patch-apiv1eventseventid) and [delete](#delete-apiv1eventseventid)) | One strong entity-tag holding the row `version` you read, such as `"3"`. A different stored version is 412 `version_mismatch` and nothing is written. Malformed, or sent to any other endpoint (GET included): 400 `bad_request`. See [Row versions](#row-versions). |
+| Header                 | Required                                                                                                                                                                               | Notes                                                                                                                                                                                                                                                                |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `arrivo_session`       | Every endpoint except `GET /api/v1/meta` and the [sign-in](#sign-in) endpoints                                                                                                         | A missing session is 401 `unauthenticated`; a session that must still enroll in MFA is 403 `mfa_enrollment_required`.                                                                                                                                                |
+| `Authorization`        | An app's alternative to the session cookie, on the same endpoints                                                                                                                      | `Bearer <sessionToken>`. An unknown, expired or revoked token is 401 `unauthenticated` with no cookie fallback. Sent with a nonempty `arrivo_session` cookie: 400 `bad_request`.                                                                                     |
+| `X-Arrivo-Client: web` | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic)                                                                                    | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`. A bearer request is exempt.                                                                                                                                                        |
+| Same origin            | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic)                                                                                    | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.                                                                                                                   |
+| `Content-Type`         | Every non-GET                                                                                                                                                                          | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`.                                                                                                         |
+| `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                                                                                                                          | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).                                                                                                                 |
+| `If-Match`             | Optional, on the edit (PATCH) and delete of trip content: trip, day, event, day note, trip note, checklist, checklist item, reservation, expense, document, packing list, packing item | One strong entity-tag holding the row `version` you read, such as `"3"`. A different stored version is 412 `version_mismatch` and nothing is written. Malformed, or sent to any other endpoint (GET included): 400 `bad_request`. See [Row versions](#row-versions). |
 
 - **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON or a non-object body is 400 `bad_request` by default. [Account deletion](#post-apiv1medelete) returns 422 `validation_failed` for these bodies. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
@@ -135,7 +135,7 @@ Every trip-content row carries `version`, an integer that starts at 1: the `Trip
 
 A database trigger raises `version` by exactly 1 when a row's content changes, whichever path wrote it, including indirect ones: a trip date change that renumbers days, an expense conversion, a reservation that widens the trip, a removed packing section, an ownership transfer. These leave it unchanged: a write that stores the same values, a change of `position` alone (day, packing and note ordering), and `updated_at` alone. The cover the server fills in right after a trip is created does not count either, so a new trip stays at 1 until someone edits it.
 
-Each row versions itself: toggling a checklist item raises the item's version, not its checklist's. A client can send the version it read as `If-Match: "<version>"` to refuse an edit that would overwrite someone else's change; only the [event edit](#patch-apiv1eventseventid) and [event delete](#delete-apiv1eventseventid) check it so far, and later entries will accept it elsewhere (see [the decision](decisions/adr-if-match-refuses-stale-trip-content-edits.md)). Without the header a write behaves as before. Because the snapshot `ETag` hashes the payload, a version change also changes the tag.
+Each row versions itself: toggling a checklist item raises the item's version, not its checklist's. A client can send the version it read as `If-Match: "<version>"` on the edit and the delete of any of those rows to refuse a change that would overwrite someone else's (see [the decision](decisions/adr-if-match-refuses-stale-trip-content-edits.md)); reorders, packing sections, creates, templates, the profile, sharing and admin endpoints do not accept it. A stale edit is refused even when its body would change nothing, and a stale trip date change is 412 rather than a preview. Deleting a row that is already gone is still 204, whatever `If-Match` says. The check runs after authorization and after the `Idempotency-Key` replay lookup, so a retry of a save that already landed replays its stored response. Without the header a write behaves as before. Because the snapshot `ETag` hashes the payload, a version change also changes the tag.
 
 ## Types
 
@@ -280,10 +280,10 @@ interface RetrievedLocation {
 The one public endpoint, so a client can discover the API before signing in. It skips the session, origin and rate-limit checks and reveals no version, user or environment data.
 
 ```json
-{ "apiVersion": 1, "capabilities": ["idempotency-key", "sharing-invitations", "app-sessions"] }
+{ "apiVersion": 1, "capabilities": ["idempotency-key", "sharing-invitations", "app-sessions", "edit-conflicts"] }
 ```
 
-`app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Response schemas are added endpoint by endpoint, so a response without one is described only as a success.
+`app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Response schemas are added endpoint by endpoint, so a response without one is described only as a success.
 
 ## Sign-in
 
@@ -668,11 +668,15 @@ Returns one reservation with its attached documents. Editors and managers also r
 
 Send `{}`. Deletes the reservation and its attached documents and expenses. Files are queued transactionally and removed after commit; documents promoted to trip scope survive. Repeating a deletion returns 204. Viewers receive 403, inaccessible reservations receive 404, and a role revoked while waiting for the trip lock is concealed as 404. Recently deleted reservation, document and expense IDs cannot be reused during the retention window.
 
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
+
 ### PATCH /api/v1/reservations/:reservationId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `200` `Reservation`
 
 Partial update with the same fields and limits as the create, except `id` and `type` (neither can change). A field that is absent is left alone and `null` clears it (`""` also clears `startAt` and `endAt`); `provider` can be changed but not cleared. Clearing `startAddress` or `endAddress` also clears that side's location name, latitude and longitude. The times are checked as merged with the stored ones: an end needs a start, cannot precede it, and a lodging, rental car or cruise cannot lose its end. A date outside the trip widens it, up to 45 days. A body that changes nothing returns the reservation and writes nothing. Unknown fields and failed checks return 422 with no write; viewers receive 403 and inaccessible or unknown IDs 404.
+
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
 
 ## Expenses
 
@@ -706,11 +710,15 @@ Send `{}`. Recalculates every expense against the trip's persisted budget curren
 
 Partial update with the create's fields and limits, except `id`. A field that is absent is left alone; `null` clears `note`, `eventId` or `reservationId`. `currency` is trimmed and uppercased. The merged result links to at most one event or reservation, and a new target must belong to the expense's trip; both links, or a missing or foreign target, return 422 and write nothing. Conversions are recomputed only when the amount, currency or date differs from the stored value; a note-only or link-only edit keeps the stored converted totals and does no rate lookup. A failed lookup still saves, unconverted, and the response carries `conversionError: true`. A body that changes nothing (including `{}`) returns the stored expense and writes nothing. Unknown fields and failed checks return 422; viewers receive 403, and unknown or inaccessible expenses, or a role revoked while waiting for the trip lock, 404.
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/expenses/:expenseId
 
 **Role** editor · **`Idempotency-Key`** no · **Success** `204`
 
 Send `{}`. Deletes the expense and records its ID as deleted. Repeating a deletion returns 204 with no further effect. Viewers receive 403, and inaccessible expenses or a role revoked while waiting for the trip lock 404. An expense ID deleted directly, or removed with its event (event deletion, a trip date change with `delete-events`, or removing a day with its events), cannot be reused by a create during the 24-hour retention window: the create returns 409 `conflict`.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ## Days
 
@@ -737,6 +745,8 @@ Appends a day after the trip's last day, labelled `Day N`, dated the day after t
 | `weather`       | string ≤ 300, or `null` | `null` clears     |
 | `travelSummary` | string ≤ 300, or `null` | `null` clears     |
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/days/:dayId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `204`
@@ -749,6 +759,8 @@ Removes the trip's last day; the trip's end date moves back to the previous day'
 | `confirmDestructive` | boolean | Required as `true` when the day has events, notes or checklists |
 
 409 `conflict` when the day is not the last one or is the only one left; 409 `confirmation_required` when the day has content and `confirmDestructive` is not `true`.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ### PUT /api/v1/days/:dayId/order
 
@@ -825,11 +837,15 @@ Notes on a day's timeline. For notes on the trip's Notes tab, see [Trip notes](#
 | --------- | -------------- | -------- |
 | `content` | string, ≤ 5000 | Required |
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/itinerary-notes/:noteId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `204`
 
 Body: `{ "tripId": "<uuid>" }`.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ## Checklists
 
@@ -856,11 +872,15 @@ Body: `{ "tripId": "<uuid>" }`.
 | ------- | ----------------------- | ------------------------------ |
 | `title` | string ≤ 200, or `null` | Required key; `null` clears it |
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/checklists/:checklistId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `204`
 
 Body: `{ "tripId": "<uuid>" }`. The checklist's items go with it.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ### POST /api/v1/checklists/:checklistId/items
 
@@ -880,11 +900,15 @@ Body: `{ "tripId": "<uuid>" }`. The checklist's items go with it.
 | `content`   | string, 1–300 | Trimmed before the checks |
 | `isChecked` | boolean       |                           |
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/checklist-items/:itemId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `204`
 
 Body: `{ "tripId": "<uuid>" }`.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ## Packing items
 
@@ -906,11 +930,15 @@ Editor access required. Body: `{ "tripId": "<uuid>", "mode": "delete-items" | "m
 
 The item ID must be a UUID. Accepts a strict partial body with optional `name` (string, trimmed, 1–30 characters) and `isPacked` (boolean). Both fields apply to section labels as well as ordinary items. Returns the mapped item with `id`, `tripId`, `listId`, `name`, `done`, `position`, `isLabel` and `labelId`; `done` reflects `isPacked`. An empty or unchanged patch writes nothing. Repeating an absolute state does not toggle it. Invalid UUIDs, unknown fields and invalid names return validation errors. Viewers receive 403 and non-members receive 404. Keyed replay rechecks current access.
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/packing-items/:itemId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `204`
 
 Body: `{ "tripId": "<uuid>" }`. An absent item still returns 204 after trip authorization; an item on another trip returns 404. Deleting a section label ungroups its child items by clearing their `labelId`; it does not delete them. Invalid UUIDs, unknown fields and invalid names return validation errors. Viewers receive 403 and non-members receive 404. Keyed replays recheck current access before returning a cached response.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ### POST /api/v1/trips/:tripId/packing/pull-templates
 
@@ -944,11 +972,15 @@ Body: `{ "id": "<uuid>", "name": "Carry-on" }`. `name` is trimmed and must conta
 
 Body: `{ "tripId": "<uuid>", "name": "Checked bag" }`, with the same name rules as create. An unchanged name writes nothing. A missing list, or a list on another trip, returns 404. Viewers receive 403 and non-members receive 404.
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/packing-lists/:listId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `204`
 
 Body: `{ "tripId": "<uuid>" }`. Deletes the list and every item and section in it; other lists and the default list are untouched. An absent list still returns 204 after trip authorization; a list on another trip returns 404. Viewers receive 403 and non-members receive 404.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ## Packing templates
 
@@ -1053,11 +1085,15 @@ At least one of `title` and `body` must have non-blank text. A blank field is st
 
 Send at least one of the two.
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/notes/:noteId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `204`
 
 Body: `{ "tripId": "<uuid>" }`.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ### PUT /api/v1/trips/:tripId/notes/order
 
@@ -1109,11 +1145,15 @@ Renames a document or moves it to another scope in the same trip.
 
 Send at most one of `eventId` and `reservationId` (both, even both `null`, is 422). Setting one clears the other link. A target in another trip is 404.
 
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
+
 ### DELETE /api/v1/documents/:documentId
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `204`
 
 Body: `{ "tripId": "<uuid>" }`. The stored file is removed after the delete commits.
+
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
 ## Trip cover
 
@@ -1436,6 +1476,8 @@ The response carries a strong `ETag` (a quoted SHA-256 of the serialized payload
 
 Deletes a trip and its associated records. Requires manager access; an editor receives 403 and a nonmember receives 404. A missing trip returns 204, including retries. Send an empty JSON object; unknown fields are rejected. Supports `Idempotency-Key`. Document files are queued for cleanup in the deletion transaction. The trip id is recorded as deleted, so a late `POST /api/v1/trips` retry with it returns 409 `conflict`. Success returns 204 with no body.
 
+Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
+
 ### PATCH /api/v1/trips/:tripId
 
 A `confirmation` without `resolution` returns 422 `validation_failed`. A confirmation supplied without an effective date change, or while clearing dates, returns 409 `conflict`; request a new preview when applicable.
@@ -1447,6 +1489,8 @@ Editors may update trip metadata and dates with a strict partial JSON body: `nam
 **Dates.** `startDate` and `endDate` are `YYYY-MM-DD` or `null`. Sending only one keeps the other, and a start without an end is a one-day trip. Extending the range adds days, shrinking it removes the days that fall outside, `null` for `startDate` clears the dates and keeps the day rows, and giving a dateless trip dates maps its days onto them (days beyond the new range are removed). Remaining days are renumbered. Metadata and dates in one request commit together, including currency conversion.
 
 **Removed content.** When removed days hold events, notes, checklists or reservations that overlap them, a request without `resolution` writes nothing and returns 409 `confirmation_required`. The error body carries a `confirmation` object (`removedDates`, optional `removedDayLabels`, `events`, optional `reservations`, `noteCount`, `checklistCount`, `eventDocumentCount`, and `reservationDocumentCount` when the overlapping reservations hold files). It is never cached for `Idempotency-Key` replay. To apply, send the same request again with `resolution` and that `confirmation` echoed back unchanged. `delete-events` deletes the events, the overlapping reservations and their documents, and the removed days; `keep-as-unscheduled` moves the events to the unscheduled list with the date they came from and deletes the removed days. Stored files are queued in the same transaction and removed after commit. The ids of deleted reservations, their expenses and documents, and of the notes, checklists and checklist items on removed days, are recorded as deleted, so a late create retry with one returns 409 `conflict`. A `resolution` without a `confirmation` is 422 `validation_failed`. If the trip changed since the preview, so that the confirmation no longer matches, the response is 409 `conflict` and nothing is written; preview again.
+
+Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, checked before any date-change preview, so a stale date change is refused instead of previewed (see [Row versions](#row-versions)).
 
 ## Admin
 

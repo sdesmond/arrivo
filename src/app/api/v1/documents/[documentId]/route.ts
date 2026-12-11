@@ -3,11 +3,13 @@ import { updateDocument as updateContract, deleteDocument } from "@/lib/api/cont
 import { updateDocument, removeDocument } from "@/lib/services/documents";
 export const PATCH = apiRoute(
   updateContract,
-  ({ actor, params, body, replay }) => updateDocument(actor, params.documentId, body, replay),
-  { idempotent: {} }
+  ({ actor, params, body, replay, expectedVersion }) =>
+    updateDocument(actor, params.documentId, body, replay, expectedVersion),
+  { idempotent: {}, ifMatch: true }
 );
 export const DELETE = apiRoute(
   deleteDocument,
-  ({ actor, params, body, replay }) => removeDocument(actor, params.documentId, body, replay),
-  { idempotent: {} }
+  ({ actor, params, body, replay, expectedVersion }) =>
+    removeDocument(actor, params.documentId, body, replay, expectedVersion),
+  { idempotent: {}, ifMatch: true }
 );

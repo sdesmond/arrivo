@@ -6,12 +6,12 @@ export const GET = apiRoute(getTrip, ({ actor, params }) => read(actor, params.t
 
 export const PATCH = apiRoute(
   updateTrip,
-  ({ actor, params, body, replay }) => update(actor, params.tripId, body, replay),
-  { idempotent: {} }
+  ({ actor, params, body, replay, expectedVersion }) => update(actor, params.tripId, body, replay, expectedVersion),
+  { idempotent: {}, ifMatch: true }
 );
 
 export const DELETE = apiRoute(
   deleteTrip,
-  ({ actor, params, body, replay }) => remove(actor, params.tripId, body, replay),
-  { idempotent: {} }
+  ({ actor, params, body, replay, expectedVersion }) => remove(actor, params.tripId, body, replay, expectedVersion),
+  { idempotent: {}, ifMatch: true }
 );

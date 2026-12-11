@@ -9,7 +9,7 @@ import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, readDayTripId, runTripWrite, type ReadExecutor } from "./trip-write";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";
-import { VersionMismatchError } from "./version-mismatch-error";
+import { assertRowVersion } from "./version-mismatch-error";
 import { recordDeletion, recordDeletions, refuseRecentlyDeleted } from "./deletion-records";
 import { appendPosition, shiftFromPosition } from "./timeline-positions";
 import {
@@ -37,12 +37,6 @@ type EventChanges = Partial<
     | "note"
   >
 >;
-
-/** A client that sent `If-Match` read an older row; nothing is written. */
-function assertVersion(stored: number, expectedVersion: number | undefined): void {
-  if (expectedVersion !== undefined && stored !== expectedVersion)
-    throw new VersionMismatchError("This event changed since it was loaded.");
-}
 
 async function readEvent(executor: ReadExecutor, eventId: string) {
   const [row] = await executor.select().from(events).where(eq(events.id, eventId));
@@ -93,7 +87,7 @@ export async function updateEvent(
     mutate: async () => {
       const current = await readEvent(transaction, eventId);
       if (!current) throw new TripNotFoundError();
-      assertVersion(current.version, expectedVersion);
+      assertRowVersion(current.version, expectedVersion, "event");
       const changes = columnChanges(patch);
       if (Object.keys(changes).length === 0) return dbEventToType(current);
       const [updated] = await transaction
@@ -255,7 +249,7 @@ export async function deleteEvent(
         .where(eq(events.id, eventId))
         .for("update");
       if (!event) return null;
-      assertVersion(event.version, expectedVersion);
+      assertRowVersion(event.version, expectedVersion, "event");
       if (body.keepDocuments) {
         await transaction.update(documents).set({ eventId: null, tripId }).where(eq(documents.eventId, eventId));
       } else {

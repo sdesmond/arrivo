@@ -53,6 +53,7 @@ import {
 } from "./checklists";
 import { fingerprintRequest } from "@/lib/api/idempotency";
 import { TripNotFoundError } from "./trip-access";
+import { VersionMismatchError } from "./version-mismatch-error";
 const itemId = "123e4567-e89b-12d3-a456-426614174000";
 const row = { id: itemId, checklistId: "list", content: "Pack", isChecked: true, createdAt: null };
 const replay = { key: "retry-1", method: "PATCH", path: `/api/v1/checklist-items/${itemId}` };
@@ -374,6 +375,7 @@ describe("checklist lifecycle", () => {
     id: checklistId,
     dayId,
     position: 1,
+    version: 2,
     title: "Pack" as string | null,
     createdAt: null,
     updatedAt: null,
@@ -381,6 +383,7 @@ describe("checklist lifecycle", () => {
   const firstItem = {
     id: firstItemId,
     checklistId,
+    version: 2,
     content: "Shoes",
     isChecked: false,
     createdAt: null as Date | null,
@@ -415,11 +418,11 @@ describe("checklist lifecycle", () => {
           return table === days
             ? [{ tripId: foundTrip }]
             : table === itineraryChecklists
-              ? existing.map((entry) => ({ checklist: entry, tripId: checklistTrip }))
+              ? existing.map((entry) => ({ checklist: entry, tripId: checklistTrip, version: entry.version }))
               : columns?.tripId
                 ? itemGone
                   ? []
-                  : [{ tripId: itemTrip }]
+                  : [{ tripId: itemTrip, version: 2 }]
                 : items;
         };
         const chain = {
@@ -1474,6 +1477,91 @@ describe("checklist lifecycle", () => {
       existing = [];
       await deleteChecklist(actor, checklistId, { tripId });
       expect(mocks.recordDeletion).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("If-Match", () => {
+    const titleRequest = { key: "title-1", method: "PATCH", path: `/api/v1/checklists/${checklistId}` };
+    it("saves a title edit whose expectedVersion matches", async () => {
+      existing = [checklistRow];
+      await expect(updateChecklistTitle(actor, checklistId, { title: "New" }, undefined, 2)).resolves.toMatchObject({
+        id: checklistId,
+      });
+      expect(mocks.afterTripWrite).toHaveBeenCalledOnce();
+    });
+    it("refuses a stale title edit, an unchanged one included, and writes nothing", async () => {
+      existing = [checklistRow];
+      await expect(updateChecklistTitle(actor, checklistId, { title: "New" }, undefined, 1)).rejects.toBeInstanceOf(
+        VersionMismatchError
+      );
+      await expect(updateChecklistTitle(actor, checklistId, {}, undefined, 1)).rejects.toBeInstanceOf(
+        VersionMismatchError
+      );
+      expect(mocks.update).not.toHaveBeenCalled();
+      expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+    });
+    it("replays a stored keyed title edit before comparing, and compares a first attempt after the lookup", async () => {
+      existing = [checklistRow];
+      stored = [
+        {
+          result: envelope({
+            fingerprint: fingerprintRequest("PATCH", titleRequest.path, { title: "New" }),
+            response: { id: checklistId, title: "Cached" },
+          }),
+        },
+      ];
+      await expect(updateChecklistTitle(actor, checklistId, { title: "New" }, titleRequest, 1)).resolves.toEqual({
+        id: checklistId,
+        title: "Cached",
+      });
+      stored = [];
+      await expect(updateChecklistTitle(actor, checklistId, { title: "New" }, titleRequest, 1)).rejects.toBeInstanceOf(
+        VersionMismatchError
+      );
+    });
+    it("deletes a checklist whose expectedVersion matches, refuses a stale one, and answers a missing one", async () => {
+      existing = [checklistRow];
+      await expect(deleteChecklist(actor, checklistId, { tripId }, undefined, 2)).resolves.toBeNull();
+      expect(mocks.delete).toHaveBeenCalledOnce();
+      mocks.delete.mockClear();
+      mocks.recordDeletion.mockClear();
+      await expect(deleteChecklist(actor, checklistId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(
+        VersionMismatchError
+      );
+      expect(mocks.delete).not.toHaveBeenCalled();
+      expect(mocks.recordDeletion).not.toHaveBeenCalled();
+      existing = [];
+      await expect(deleteChecklist(actor, checklistId, { tripId }, undefined, 1)).resolves.toBeNull();
+    });
+    it("saves an item edit whose expectedVersion matches and refuses a stale one, an unchanged edit included", async () => {
+      itemGone = false;
+      items = [firstItem];
+      mocks.update.mockReturnValue({
+        set: vi.fn(() => ({ where: () => ({ returning: async () => [{ ...firstItem, content: "Boots" }] }) })),
+      });
+      await expect(updateChecklistItem(actor, firstItemId, { content: "Boots" }, undefined, 2)).resolves.toMatchObject({
+        id: firstItemId,
+      });
+      mocks.update.mockClear();
+      await expect(updateChecklistItem(actor, firstItemId, { content: "Boots" }, undefined, 1)).rejects.toBeInstanceOf(
+        VersionMismatchError
+      );
+      await expect(updateChecklistItem(actor, firstItemId, {}, undefined, 1)).rejects.toBeInstanceOf(
+        VersionMismatchError
+      );
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+    it("deletes an item whose expectedVersion matches, refuses a stale one, and answers a missing one", async () => {
+      itemGone = false;
+      await expect(deleteChecklistItem(actor, firstItemId, { tripId }, undefined, 2)).resolves.toBeNull();
+      expect(mocks.delete).toHaveBeenCalledWith(checklistItems);
+      mocks.delete.mockClear();
+      await expect(deleteChecklistItem(actor, firstItemId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(
+        VersionMismatchError
+      );
+      expect(mocks.delete).not.toHaveBeenCalled();
+      itemGone = true;
+      await expect(deleteChecklistItem(actor, firstItemId, { tripId }, undefined, 1)).resolves.toBeNull();
     });
   });
 });

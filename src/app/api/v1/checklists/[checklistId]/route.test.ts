@@ -11,12 +11,12 @@ import { updateChecklistTitle, deleteChecklist } from "@/lib/api/contract/checkl
 it("registers PATCH with its exact title contract", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(updateChecklistTitle);
   expect(apiRoute.mock.calls[0][1]).toBe(PATCH);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true });
 });
 it("registers DELETE with its exact deletion contract", () => {
   expect(apiRoute.mock.calls[1][0]).toBe(deleteChecklist);
   expect(apiRoute.mock.calls[1][1]).toBe(DELETE);
-  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {}, ifMatch: true });
 });
 it.each([
   ["PATCH", PATCH, update],
@@ -30,5 +30,14 @@ it.each([
   };
   service.mockResolvedValue(null);
   await expect((handler as unknown as (input: unknown) => Promise<unknown>)(input)).resolves.toBeNull();
-  expect(service).toHaveBeenCalledWith(input.actor, "list", input.body, input.replay);
+  expect(service).toHaveBeenCalledWith(input.actor, "list", input.body, input.replay, undefined);
+});
+
+it("forwards expectedVersion from If-Match to the update and delete services", async () => {
+  const actor = { userId: "user" };
+  const input = { actor, params: { checklistId: "list" }, body: {}, expectedVersion: 4 };
+  await (PATCH as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(update).toHaveBeenLastCalledWith(actor, "list", {}, undefined, 4);
+  await (DELETE as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(remove).toHaveBeenLastCalledWith(actor, "list", {}, undefined, 4);
 });

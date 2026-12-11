@@ -28,6 +28,7 @@ import {
   deleteChecklistItem as deleteItemContract,
 } from "@/lib/api/contract/checklists";
 import { getNow } from "@/lib/mock-date";
+import { assertRowVersion } from "./version-mismatch-error";
 
 async function readChecklist(executor: ReadExecutor, checklistId: string) {
   const [row] = await executor
@@ -55,14 +56,17 @@ async function readItem(executor: ReadExecutor, itemId: string) {
   const [item] = await executor.select().from(checklistItems).where(eq(checklistItems.id, itemId));
   return item;
 }
-async function readItemTripId(executor: ReadExecutor, itemId: string): Promise<string | undefined> {
+async function readItemAncestry(executor: ReadExecutor, itemId: string) {
   const [ancestry] = await executor
-    .select({ tripId: days.tripId })
+    .select({ tripId: days.tripId, version: checklistItems.version })
     .from(checklistItems)
     .innerJoin(itineraryChecklists, eq(checklistItems.checklistId, itineraryChecklists.id))
     .innerJoin(days, eq(itineraryChecklists.dayId, days.id))
     .where(eq(checklistItems.id, itemId));
-  return ancestry?.tripId;
+  return ancestry;
+}
+async function readItemTripId(executor: ReadExecutor, itemId: string): Promise<string | undefined> {
+  return (await readItemAncestry(executor, itemId))?.tripId;
 }
 async function itemTripId(executor: ReadExecutor, itemId: string): Promise<string> {
   const tripId = await readItemTripId(executor, itemId);
@@ -227,7 +231,8 @@ export async function updateChecklistTitle(
   actor: Actor,
   checklistId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<Checklist> {
   checklistId = titleContract.params.parse({ checklistId }).checklistId;
   const patch = titleContract.body.parse(input);
@@ -245,6 +250,7 @@ export async function updateChecklistTitle(
     mutate: async () => {
       const current = await readChecklist(transaction, checklistId);
       if (!current) throw new TripNotFoundError();
+      assertRowVersion(current.checklist.version, expectedVersion, "checklist");
       if (patch.title === undefined || patch.title === current.checklist.title)
         return mappedChecklist(transaction, current.checklist);
       const [updated] = await transaction
@@ -263,7 +269,8 @@ export async function deleteChecklist(
   actor: Actor,
   checklistId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   checklistId = deleteContract.params.parse({ checklistId }).checklistId;
   const body = deleteContract.body.parse(input);
@@ -278,11 +285,12 @@ export async function deleteChecklist(
     },
     mutate: async () => {
       const [current] = await transaction
-        .select({ id: itineraryChecklists.id })
+        .select({ id: itineraryChecklists.id, version: itineraryChecklists.version })
         .from(itineraryChecklists)
         .where(eq(itineraryChecklists.id, checklistId))
         .for("update");
       if (current) {
+        assertRowVersion(current.version, expectedVersion, "checklist");
         const items = await transaction
           .select({ id: checklistItems.id })
           .from(checklistItems)
@@ -365,7 +373,8 @@ export async function updateChecklistItem(
   actor: Actor,
   itemId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<ChecklistItem> {
   itemId = updateItemContract.params.parse({ itemId }).itemId;
   const patch = updateItemContract.body.parse(input);
@@ -380,6 +389,7 @@ export async function updateChecklistItem(
     mutate: async () => {
       const current = await readItem(transaction, itemId);
       if (!current) throw new TripNotFoundError();
+      assertRowVersion(current.version, expectedVersion, "checklist item");
       if (Object.entries(patch).every(([field, value]) => current[field as keyof typeof patch] === value))
         return dbChecklistItemToType(current);
       const [updated] = await transaction
@@ -399,7 +409,8 @@ export async function deleteChecklistItem(
   actor: Actor,
   itemId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   itemId = deleteItemContract.params.parse({ itemId }).itemId;
   const body = deleteItemContract.body.parse(input);
@@ -413,7 +424,9 @@ export async function deleteChecklistItem(
       if (currentTripId && currentTripId !== tripId) throw new TripNotFoundError();
     },
     mutate: async () => {
-      if (await readItemTripId(transaction, itemId)) {
+      const current = await readItemAncestry(transaction, itemId);
+      if (current) {
+        assertRowVersion(current.version, expectedVersion, "checklist item");
         await transaction.delete(checklistItems).where(eq(checklistItems.id, itemId));
         await recordDeletion(transaction, "checklist-item", itemId, actor.userId);
         markChanged();

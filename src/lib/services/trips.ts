@@ -37,6 +37,7 @@ import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { applyTripDateChange } from "./trip-date-change";
 import { lockTrip, runTripWrite } from "./trip-write";
 import { ValidationFailedError } from "./validation-failed-error";
+import { assertRowVersion } from "./version-mismatch-error";
 
 export async function getTrip(actor: Actor, tripId: string): Promise<TripDetailPayload> {
   tripId = readContract.params.parse({ tripId }).tripId;
@@ -60,7 +61,8 @@ export async function updateTrip(
   actor: Actor,
   tripId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<Trip> {
   tripId = contract.params.parse({ tripId }).tripId;
   const body = contract.body.parse(input);
@@ -91,6 +93,7 @@ export async function updateTrip(
         queued = [];
         const [current] = await transaction.select().from(trips).where(eq(trips.id, tripId));
         if (!current) throw new TripNotFoundError();
+        assertRowVersion(current.version, expectedVersion, "trip");
         let dateColumns: { startDate: string | null; endDate: string | null } | undefined;
         const range = resolveTripDateRange(
           { startDate: current.startDate ?? undefined, endDate: current.endDate ?? undefined },
@@ -301,7 +304,8 @@ export async function deleteTrip(
   actor: Actor,
   tripId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   tripId = deleteContract.params.parse({ tripId }).tripId;
   const body = deleteContract.body.parse(input);
@@ -329,9 +333,10 @@ export async function deleteTrip(
             if (!deleted) return null;
             const cascade = await selectTripCascade(transaction, tripId);
             const [tripRow] = await transaction
-              .select({ coverImageUrl: trips.coverImageUrl })
+              .select({ coverImageUrl: trips.coverImageUrl, version: trips.version })
               .from(trips)
               .where(eq(trips.id, tripId));
+            if (tripRow) assertRowVersion(tripRow.version, expectedVersion, "trip");
             const coverFiles = isOwnTripCoverFile(tripRow?.coverImageUrl, tripId) ? [tripRow.coverImageUrl] : [];
             const members = await transaction
               .select({ userId: collaborators.userId })

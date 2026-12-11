@@ -12,9 +12,18 @@ it.each([
   [PATCH, updatePackingItem, update, { isPacked: true }],
   [DELETE, deletePackingItem, remove, { tripId: "trip" }],
 ] as const)("registers and forwards validated requests and replay", async (route, contract, service, body) => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === contract)?.[2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls.find((call) => call[0] === contract)?.[2]).toEqual({ idempotent: {}, ifMatch: true });
   const replay = { key: "retry", method: "PATCH", path: "/test" };
   const actor = { userId: "user" };
   await (route as unknown as (input: unknown) => Promise<unknown>)({ actor, params: { itemId: "item" }, body, replay });
-  expect(service).toHaveBeenCalledWith(actor, "item", body, replay);
+  expect(service).toHaveBeenCalledWith(actor, "item", body, replay, undefined);
+});
+
+it("forwards expectedVersion from If-Match to the update and delete services", async () => {
+  const actor = { userId: "user" };
+  const input = { actor, params: { itemId: "item" }, body: {}, expectedVersion: 4 };
+  await (PATCH as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(update).toHaveBeenLastCalledWith(actor, "item", {}, undefined, 4);
+  await (DELETE as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(remove).toHaveBeenLastCalledWith(actor, "item", {}, undefined, 4);
 });

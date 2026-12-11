@@ -14,13 +14,13 @@ const deleteHandler = DELETE as unknown as (input: unknown) => Promise<unknown>;
 it("registers PATCH with its partial-update contract and Idempotency-Key opted in", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(updateDay);
   expect(apiRoute.mock.calls[0][1]).toBe(PATCH);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true });
 });
 
 it("registers DELETE with its deletion contract and Idempotency-Key opted in", () => {
   expect(apiRoute.mock.calls[1][0]).toBe(deleteDay);
   expect(apiRoute.mock.calls[1][1]).toBe(DELETE);
-  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {}, ifMatch: true });
 });
 
 it("forwards PATCH actor, day, body and replay to the service", async () => {
@@ -28,7 +28,7 @@ it("forwards PATCH actor, day, body and replay to the service", async () => {
   const input = { actor: { userId: "user" }, params: { dayId: "day" }, body: { subtitle: null }, replay };
   update.mockResolvedValue({ id: "day" });
   await expect(handler(input)).resolves.toEqual({ id: "day" });
-  expect(update).toHaveBeenCalledWith(input.actor, "day", { subtitle: null }, replay);
+  expect(update).toHaveBeenCalledWith(input.actor, "day", { subtitle: null }, replay, undefined);
 });
 
 it("forwards DELETE actor, day, body and replay to the service", async () => {
@@ -41,5 +41,14 @@ it("forwards DELETE actor, day, body and replay to the service", async () => {
   };
   remove.mockResolvedValue(null);
   await expect(deleteHandler(input)).resolves.toBeNull();
-  expect(remove).toHaveBeenCalledWith(input.actor, "day", input.body, replay);
+  expect(remove).toHaveBeenCalledWith(input.actor, "day", input.body, replay, undefined);
+});
+
+it("forwards expectedVersion from If-Match to the update and delete services", async () => {
+  const actor = { userId: "user" };
+  const input = { actor, params: { dayId: "day" }, body: {}, expectedVersion: 4 };
+  await (PATCH as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(update).toHaveBeenLastCalledWith(actor, "day", {}, undefined, 4);
+  await (DELETE as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(remove).toHaveBeenLastCalledWith(actor, "day", {}, undefined, 4);
 });

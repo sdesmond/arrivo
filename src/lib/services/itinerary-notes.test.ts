@@ -40,6 +40,7 @@ vi.mock("./timeline-positions", () => ({
 import { createDayNote, deleteDayNote, updateDayNote } from "./itinerary-notes";
 import { TripNotFoundError } from "./trip-access";
 import { ConflictError } from "./conflict-error";
+import { VersionMismatchError } from "./version-mismatch-error";
 import { fingerprintRequest } from "@/lib/api/idempotency";
 
 const actor = { userId: "user" };
@@ -51,6 +52,7 @@ const noteRow = {
   id: noteId,
   dayId,
   position: 2,
+  version: 2,
   content: "Tickets",
   createdAt: null as Date | null,
   updatedAt: null as Date | null,
@@ -550,4 +552,51 @@ it("records the deletion inside the delete transaction, and none for a note alre
   noteRows = [];
   await deleteDayNote(actor, noteId, { tripId });
   expect(mocks.recordDeletion).not.toHaveBeenCalled();
+});
+
+// ---- If-Match ----
+
+it("saves a note edit whose expectedVersion matches", async () => {
+  await expect(updateDayNote(actor, noteId, { content: "Updated" }, undefined, 2)).resolves.toMatchObject({
+    content: "Updated",
+  });
+  expect(mocks.afterTripWrite).toHaveBeenCalledOnce();
+});
+
+it("refuses a stale note edit, an unchanged one included, and writes nothing", async () => {
+  await expect(updateDayNote(actor, noteId, { content: "Updated" }, undefined, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  await expect(updateDayNote(actor, noteId, { content: "Tickets" }, undefined, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
+
+it("replays a stored keyed note edit before comparing, and compares a first attempt after the lookup", async () => {
+  stored = [
+    { result: envelope("PATCH", updateReplay.path, { content: "Updated" }, { id: noteId, content: "Cached" }) },
+  ];
+  await expect(updateDayNote(actor, noteId, { content: "Updated" }, updateReplay, 1)).resolves.toEqual({
+    id: noteId,
+    content: "Cached",
+  });
+  stored = [];
+  calls = [];
+  await expect(updateDayNote(actor, noteId, { content: "Updated" }, updateReplay, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  expect(calls).toEqual(["actor-key-lock", "trip-lock", "lookup"]);
+});
+
+it("deletes a note whose expectedVersion matches, refuses a stale one, and still answers a missing row", async () => {
+  await expect(deleteDayNote(actor, noteId, { tripId }, undefined, 2)).resolves.toBeNull();
+  expect(calls).toContain("delete-note");
+  calls = [];
+  await expect(deleteDayNote(actor, noteId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(calls).not.toContain("delete-note");
+  expect(mocks.recordDeletion).toHaveBeenCalledTimes(1);
+  noteRows = [];
+  await expect(deleteDayNote(actor, noteId, { tripId }, undefined, 1)).resolves.toBeNull();
 });

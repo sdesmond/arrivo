@@ -11,7 +11,7 @@ import { deleteExpense, updateExpense } from "@/lib/api/contract/expenses";
 
 it("registers idempotent PATCH and DELETE and forwards their inputs", async () => {
   expect(apiRoute.mock.calls[0][0]).toBe(updateExpense);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true });
   expect(apiRoute.mock.calls[1][0]).toBe(deleteExpense);
   const input = {
     actor: { userId: "user" },
@@ -21,6 +21,19 @@ it("registers idempotent PATCH and DELETE and forwards their inputs", async () =
   };
   await (PATCH as unknown as (input: unknown) => Promise<unknown>)(input);
   await (DELETE as unknown as (input: unknown) => Promise<unknown>)(input);
-  expect(update).toHaveBeenCalledWith(input.actor, "expense", input.body, input.replay);
-  expect(remove).toHaveBeenCalledWith(input.actor, "expense", input.body);
+  expect(update).toHaveBeenCalledWith(input.actor, "expense", input.body, input.replay, undefined);
+  expect(remove).toHaveBeenCalledWith(input.actor, "expense", input.body, undefined);
+});
+
+it("forwards expectedVersion from If-Match to the update and delete services", async () => {
+  const actor = { userId: "user" };
+  const input = { actor, params: { expenseId: "expense" }, body: {}, expectedVersion: 4 };
+  await (PATCH as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(update).toHaveBeenLastCalledWith(actor, "expense", {}, undefined, 4);
+  await (DELETE as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(remove).toHaveBeenLastCalledWith(actor, "expense", {}, 4);
+});
+
+it("opts DELETE into If-Match", () => {
+  expect(apiRoute.mock.calls.find((call) => call[0] === deleteExpense)?.[2]).toEqual({ ifMatch: true });
 });

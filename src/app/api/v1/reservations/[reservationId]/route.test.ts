@@ -17,7 +17,7 @@ import { deleteReservation, getReservation, updateReservation } from "@/lib/api/
 it("registers GET and idempotent PATCH and forwards their inputs", async () => {
   expect(apiRoute.mock.calls[0][0]).toBe(getReservation);
   expect(apiRoute.mock.calls[1][0]).toBe(updateReservation);
-  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {}, ifMatch: true });
   expect(apiRoute.mock.calls[2][0]).toBe(deleteReservation);
   const input = {
     actor: { userId: "user" },
@@ -28,7 +28,20 @@ it("registers GET and idempotent PATCH and forwards their inputs", async () => {
   await (GET as unknown as (input: unknown) => Promise<unknown>)(input);
   await (PATCH as unknown as (input: unknown) => Promise<unknown>)(input);
   await (DELETE as unknown as (input: unknown) => Promise<unknown>)(input);
-  expect(remove).toHaveBeenCalledWith(input.actor, "reservation", input.body);
+  expect(remove).toHaveBeenCalledWith(input.actor, "reservation", input.body, undefined);
   expect(read).toHaveBeenCalledWith(input.actor, "reservation", input.body);
-  expect(update).toHaveBeenCalledWith(input.actor, "reservation", input.body, input.replay);
+  expect(update).toHaveBeenCalledWith(input.actor, "reservation", input.body, input.replay, undefined);
+});
+
+it("forwards expectedVersion from If-Match to the update and delete services", async () => {
+  const actor = { userId: "user" };
+  const input = { actor, params: { reservationId: "reservation" }, body: {}, expectedVersion: 4 };
+  await (PATCH as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(update).toHaveBeenLastCalledWith(actor, "reservation", {}, undefined, 4);
+  await (DELETE as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(remove).toHaveBeenLastCalledWith(actor, "reservation", {}, 4);
+});
+
+it("opts DELETE into If-Match", () => {
+  expect(apiRoute.mock.calls.find((call) => call[0] === deleteReservation)?.[2]).toEqual({ ifMatch: true });
 });
