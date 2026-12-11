@@ -841,3 +841,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: epic-unified-sessions/story-drop-the-adapter-tables-and-document-the-upgrade-plan.md
   summary: Intermittent password-reset E2E timeout in “A replacement makes an opened reset context unavailable”.
   evidence: The affected run timed out waiting for the Password field in password-reset.steps.ts. The scenario passed in 1.6s on isolated rerun against the same production build.
+
+- source_plan: epic-unified-sessions/story-security-review-of-database-sessions-and-auth-endpoints-plan.md
+  summary: Reserve an account-setup completion attempt before hashing the submitted password.
+  evidence: Concurrent submissions holding a valid setup link can each reach bcrypt. Transactional link consumption permits only one completion to commit. Deferred as availability hardening during ticket 13.13.

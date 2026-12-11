@@ -299,7 +299,7 @@ Body (strict): `client` (`"web"`), `code` (a code from the authenticator app or 
 On success the response sets `arrivo_session` as password sign-in does and expires `arrivo_mfa`.
 
 - 401 `sign_in_expired` ("Your sign-in timed out. Enter your username and password again.") when no `arrivo_mfa` cookie arrives. Start again at the password step.
-- 401 `invalid_code` ("That code didn't work. Try again.") for a wrong, empty or used code, or a ticket that is tampered with, past its five minutes, or issued before the account's sessions were revoked. The cookie is kept.
+- 401 `invalid_code` ("That code didn't work. Try again.") for a wrong, empty or used code, or a ticket that is tampered with, past its five minutes, issued before the account's sessions were revoked, already completed, or issued before tickets were single-use. A refused code keeps the ticket for another try; a completed one cannot be used again, so two submissions of one ticket (even with two valid factors) issue at most one session and the other gets this refusal. A client holding a refused ticket from before an upgrade, or one whose sign-in failed after the code was accepted, starts again at the password step; existing sessions are unaffected.
 - 429 `locked_out` with `Retry-After` after too many wrong codes.
 
 ### DELETE /api/v1/auth/session
@@ -319,7 +319,7 @@ A native app signs in through the same two endpoints with `"client": "app"` and 
 Both steps add `label` (1 to 80 characters after trimming; names the session and the device wherever they are listed) and optionally `deviceToken`. The password step also takes `username`, `password` and optionally `keepSignedIn`, as for a browser; the code step takes `code`, optionally `remember`, and `mfaTicket` in the body, where a browser's ticket is a cookie.
 
 - Signed in: `200` `{ mfaRequired: false, sessionToken, deviceToken }`. Send `Authorization: Bearer <sessionToken>` from now on, and send `deviceToken` as `deviceToken` at the next sign-in so the device is recognized (its own failure budget, and the two-factor remember window). A device token the account does not own is replaced by a new one. The session lasts as for a browser: 12 hours, or with `keepSignedIn` 30 days after it was last used.
-- Two-factor owed: `200` `{ mfaRequired: true, mfaTicket }`, five minutes to use. A wrong code is 401 `invalid_code` and keeps the ticket; an empty or missing ticket is 401 `sign_in_expired`.
+- Two-factor owed: `200` `{ mfaRequired: true, mfaTicket }`, five minutes to use. A wrong code is 401 `invalid_code` and keeps the ticket; a ticket that already completed a sign-in is 401 `invalid_code` too, so restart at the password step; an empty or missing ticket is 401 `sign_in_expired`.
 
 Failures are as for a browser (401 `invalid_credentials`, 429 `locked_out`).
 
@@ -327,7 +327,7 @@ Failures are as for a browser (401 `invalid_credentials`, 429 `locked_out`).
 
 **Auth** none · **`Idempotency-Key`** no · **Success** `204`
 
-Creates the first admin on a fresh install and signs them in. It needs no session, but the `X-Arrivo-Client: web` and same-origin checks apply and the `Content-Type` must be `application/json`, otherwise 403 `forbidden`. There is no per-user request budget: the first account is one-shot.
+Creates the first admin on a fresh install and signs them in. It needs no session, but the `X-Arrivo-Client: web` and same-origin checks apply and the `Content-Type` must be `application/json`, otherwise 403 `forbidden`. Setup is a browser flow: a request declaring `X-Arrivo-Client: app` returns 422 `validation_failed` on `client` ("The client must match the X-Arrivo-Client header.") before anything is read or created, so the app stays uninitialized; a later same-origin web request still creates the first admin. There is no per-user request budget: the first account is one-shot.
 
 Body (strict): `client` (`"web"`), `username`, `name`, `password` and `confirmPassword`. The strings have no schema limits; each is judged and worded by the checks below, in this order.
 
@@ -518,7 +518,7 @@ Lists the caller's live sessions, browsers and apps together, most recently used
 
 **Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ signedOut: true, redirectTo: string }`
 
-Signs the user out on every device, this one included: it invalidates every session issued before the call, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=signed-out-everywhere`; a client navigates there. Body: `{}`. A session that was already revoked, or is revoked while the request runs, returns 401 `unauthenticated` and changes nothing, as does a request with no session. After a success every call with an earlier session, from any device, returns 401 `unauthenticated`, so there is nothing to repeat.
+Signs the user out on every device, this one included: it invalidates every session issued before the call, and the response expires the session cookie (`Set-Cookie`). `redirectTo` is `/sign-in?notice=signed-out-everywhere`; a client navigates there. Body: `{}`. A session that was already revoked (all at once or individually, by its own sign-out or another device's) or is revoked while the request runs, returns 401 `unauthenticated` and changes nothing, as does a request with no session. A live session revoking a different device keeps its own access. After a success every call with an earlier session, from any device, returns 401 `unauthenticated`, so there is nothing to repeat.
 
 ### DELETE /api/v1/me/sessions/:id
 
@@ -549,7 +549,7 @@ The strict JSON body is `{ password, choices }`. The password is a non-empty str
 
 Success returns 200 with `{ "signedOut": true, "redirectTo": "/sign-in" }` and expires the session cookie.
 
-- 401 `unauthenticated` for a missing or revoked session.
+- 401 `unauthenticated` for a missing or revoked session, including one revoked individually (for example signed out from another device) while the request waited for the account lock. Nothing is deleted.
 - 403 for a cross-site request or a session restricted to MFA enrollment.
 - 409 `conflict` when the caller is the last completed admin or shared-trip choices are stale. Only the stale conflict includes `error.stale: true`. Arrivo's profile dialog refreshes shared trips before the user retries.
 - 422 `validation_failed` for a malformed body or a wrong, empty, or over-limit password. Password errors use `error.fields.password`.
