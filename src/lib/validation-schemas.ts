@@ -133,10 +133,7 @@ export const checklistItemContentSchema = text("Checklist item", FIELD_LIMITS.ch
 export const documentNameSchema = requiredText("Document name", FIELD_LIMITS.documentName);
 export const itineraryPositionSchema = position;
 
-const reservationType = z.custom<ReservationType>(
-  (value) => typeof value === "string" && (Object.values(ReservationType) as string[]).includes(value),
-  { error: "Invalid reservation type." }
-);
+const reservationType = z.enum(ReservationType, { error: "Invalid reservation type." });
 
 const reservationFields = {
   startAddress: text("Start address", FIELD_LIMITS.locationAddress).optional(),

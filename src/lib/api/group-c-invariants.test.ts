@@ -9,7 +9,8 @@ const appSources = import.meta.glob(["/src/**/*.{ts,tsx}", "!/src/**/*.test.{ts,
   import: "default",
   eager: true,
 });
-const ENROLLMENT_OPTION_OWNERS = ["/src/lib/api/auth.ts", "/src/lib/api/route.ts"];
+// `openapi.ts` only reads the option from a route to describe it; it never sets it.
+const ENROLLMENT_OPTION_OWNERS = ["/src/lib/api/auth.ts", "/src/lib/api/route.ts", "/src/lib/api/openapi.ts"];
 
 const ENROLLMENT_ROUTES = [
   "/src/app/api/v1/auth/session/route.ts",

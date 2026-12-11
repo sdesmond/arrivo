@@ -148,6 +148,14 @@ describe("reservation schemas", () => {
     expect(parseInput(createReservationSchema, base)).toEqual(base);
   });
 
+  it("rejects a non-string type with the same message and has a JSON Schema form", () => {
+    expect(() => parseInput(createReservationSchema, { ...base, type: 3 })).toThrow("Invalid reservation type.");
+    expect(() => parseInput(createReservationSchema, { ...base, type: undefined })).toThrow(
+      "Invalid reservation type."
+    );
+    expect(() => z.toJSONSchema(createReservationSchema, { io: "input", unrepresentable: "throw" })).not.toThrow();
+  });
+
   it("keeps the established error messages", () => {
     expect(() => parseInput(createReservationSchema, { ...base, type: "boat" })).toThrow("Invalid reservation type.");
     expect(() => parseInput(createReservationSchema, { ...base, provider: "  " })).toThrow("Provider is required.");

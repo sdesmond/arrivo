@@ -8,13 +8,14 @@ vi.mock("@/lib/services/events", () => ({ updateEvent: update, deleteEvent: remo
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { PATCH, DELETE } from "./route";
 import { updateEvent, deleteEvent } from "@/lib/api/contract/events";
+import { eventResponse } from "@/lib/api/response/events";
 const handler = PATCH as unknown as (input: unknown) => Promise<unknown>;
 const deleteHandler = DELETE as unknown as (input: unknown) => Promise<unknown>;
 
-it("registers PATCH with its partial-update contract and Idempotency-Key support", () => {
+it("registers PATCH with its partial-update contract and Idempotency-Key support and its response schema", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(updateEvent);
   expect(apiRoute.mock.calls[0][1]).toBe(PATCH);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: eventResponse });
 });
 
 it("registers DELETE with its deletion contract and Idempotency-Key support", () => {

@@ -1,9 +1,11 @@
 // An app client over `/api/v1`: it signs in for tokens, sends only `Authorization: Bearer`, and never holds a cookie.
 // Its request context is separate from the page's so no browser cookie or web header can leak into a request.
 import { expect, request, type APIRequestContext, type APIResponse, type Page } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
-import { users } from "../../../src/db/schema";
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
+import { days, events, users } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
 import { After, Given, Then, When } from "../fixtures";
 import { itemUrl, state } from "../api-support";
@@ -13,6 +15,9 @@ interface AppClient {
   sessionToken?: string;
   deviceToken?: string;
   last?: APIResponse;
+  meta?: APIResponse;
+  eventId?: string;
+  eventResponse?: APIResponse;
 }
 const clients = new WeakMap<Page, AppClient>();
 const TOTP_SECRET_KEY = "mfa:totp-secret";
@@ -124,4 +129,69 @@ Then("the app's bearer token is refused with 401 unauthenticated", async ({ page
   const response = await client.api.get(`/api/v1/trips/${scenario.currentTrip!.id}`, { headers: bearer(client) });
   expect(response.status()).toBe(401);
   expect((await response.json()).error.code).toBe("unauthenticated");
+});
+
+// The committed OpenAPI file, read as the app's contract. Its response schemas are open (no extra-field ban), so this
+// checks shape and types; the server's own strict check runs on the same bodies in the E2E build.
+async function openApiSchema(name: string): Promise<z.ZodType> {
+  const document = JSON.parse(await readFile("docs/openapi.json", "utf8")) as {
+    components: { schemas: Record<string, Parameters<typeof z.fromJSONSchema>[0]> };
+  };
+  return z.fromJSONSchema(document.components.schemas[name]);
+}
+
+Given("a scenario-owned event for the OpenAPI schema check", async ({ page, scenario }) => {
+  const tripId = scenario.currentTrip!.id;
+  const eventId = await withE2EDb(async (database) => {
+    const [day] = await database
+      .select({ id: days.id })
+      .from(days)
+      .where(and(eq(days.tripId, tripId), eq(days.dayNumber, 1)));
+    const [created] = await database
+      .insert(events)
+      .values({
+        tripId,
+        dayId: day.id,
+        name: "Schema check dinner",
+        position: 10,
+        startAt: new Date("2026-08-02T19:00:00.000Z"),
+        locationLat: 1.5,
+        locationLng: -2.5,
+      })
+      .returning({ id: events.id });
+    return created.id;
+  });
+  (await appClient(page)).eventId = eventId;
+});
+
+When("the app reads the API metadata before signing in", async ({ page }) => {
+  const client = await appClient(page);
+  client.meta = await client.api.get("/api/v1/meta");
+});
+
+When("the app edits that event through the API", async ({ page }) => {
+  const client = clients.get(page)!;
+  client.eventResponse = await client.api.patch(`/api/v1/events/${client.eventId}`, {
+    headers: { ...JSON_HEADERS, ...bearer(client) },
+    data: { note: "Phone edit", locationName: "Phone bistro" },
+  });
+});
+
+Then(
+  "the app's metadata body matches the OpenAPI schema {string} and advertises app sessions",
+  async ({ page }, name: string) => {
+    const { meta } = clients.get(page)!;
+    expect(meta!.status()).toBe(200);
+    const body = await meta!.json();
+    expect((await openApiSchema(name)).safeParse(body).success).toBe(true);
+    expect(body.capabilities).toContain("app-sessions");
+  }
+);
+
+Then("the app's event body matches the OpenAPI schema {string} and shows the edit", async ({ page }, name: string) => {
+  const client = clients.get(page)!;
+  expect(client.eventResponse!.status()).toBe(200);
+  const body = await client.eventResponse!.json();
+  expect((await openApiSchema(name)).safeParse(body).success).toBe(true);
+  expect(body).toMatchObject({ id: client.eventId, note: "Phone edit", locationName: "Phone bistro" });
 });

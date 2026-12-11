@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 const { requireApiUser, requireApiAdmin, assertWithinRateLimit } = vi.hoisted(() => ({
   requireApiUser: vi.fn(),
@@ -12,6 +12,7 @@ vi.mock("@/lib/rate-limit", async (original) => ({
   assertWithinRateLimit,
 }));
 import { apiRoute } from "./route";
+import { defineResponse } from "./response/define-response";
 import { defineEndpoint, MULTIPART_OVERHEAD_BYTES } from "./endpoint";
 import nextConfig from "../../../next.config";
 import { MAX_UPLOAD_BYTES } from "@/lib/utils";
@@ -649,5 +650,82 @@ describe("bearer and app clients", () => {
       expect((await publicRoute(app({ "content-type": "multipart/form-data; boundary=x" }), context)).status).toBe(403);
       expect(signIn).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe("response checks", () => {
+  const responseSchema = defineResponse<{ done: boolean }>()("Done", { done: z.boolean() });
+  const checked = (result: unknown, status: 200 | 204 | undefined = undefined, extra = {}) =>
+    apiRoute(
+      { ...endpoint, ...(status ? { status } : {}) },
+      vi.fn(async () => result as { done: boolean }),
+      { response: responseSchema, ...extra }
+    );
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("sends a matching body unchanged", async () => {
+    const response = await checked({ done: true })(request(), context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ done: true });
+  });
+
+  it.each([
+    ["wrong", { done: "yes" }, "done"],
+    ["missing", {}, "done"],
+    ["extra", { done: true, secret: "value" }, "secret"],
+  ])("answers 500 server_error, not 422, for a %s field and logs paths only", async (_label, result, path) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const response = await checked(result)(request(), context);
+    expect(response.status).toBe(500);
+    expect((await response.json()).error.code).toBe("server_error");
+    const logged = log.mock.calls.flat().join(" ");
+    expect(logged).toContain(`PATCH /api/v1/items/:id`);
+    expect(logged).toContain(path);
+    expect(logged).not.toContain("value");
+    log.mockRestore();
+  });
+
+  it("checks nothing in production", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    const response = await checked({ done: "yes" })(request(), context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ done: "yes" });
+  });
+
+  it("checks nothing for a 204 or an opted-in null", async () => {
+    expect((await checked(null, 204)(request(), context)).status).toBe(204);
+    const optIn = defineEndpoint<{ done: boolean } | null>()({ ...endpoint, noContentWhenNull: true });
+    const empty = apiRoute(
+      optIn,
+      vi.fn(async () => null),
+      { response: responseSchema }
+    );
+    expect((await empty(request(), context)).status).toBe(204);
+  });
+
+  it("checks the body before the ETag is hashed", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const getEndpoint = defineEndpoint<{ done: boolean }>()({
+      method: "GET",
+      path: "/api/v1/items/:id",
+      params: z.object({ id: z.uuid() }),
+      body: z.object({}),
+    });
+    const route = apiRoute(
+      getEndpoint,
+      vi.fn(async () => ({ done: 1 }) as unknown as { done: boolean }),
+      { etag: true, response: responseSchema }
+    );
+    const response = await route(
+      new Request("http://arrivo.test/api/v1/items/x", {
+        headers: { "x-arrivo-client": "web", "sec-fetch-site": "same-origin" },
+      }),
+      context
+    );
+    expect(response.status).toBe(500);
+    expect(response.headers.get("etag")).toBeNull();
   });
 });

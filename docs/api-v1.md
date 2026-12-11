@@ -261,8 +261,10 @@ interface RetrievedLocation {
 The one public endpoint, so a client can discover the API before signing in. It skips the session, origin and rate-limit checks and reveals no version, user or environment data.
 
 ```json
-{ "apiVersion": 1, "capabilities": ["idempotency-key", "sharing-invitations"] }
+{ "apiVersion": 1, "capabilities": ["idempotency-key", "sharing-invitations", "app-sessions"] }
 ```
+
+`app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Response schemas are added endpoint by endpoint, so a response without one is described only as a success.
 
 ## Sign-in
 
