@@ -50,10 +50,12 @@ All settings are environment variables on the `app` service. After you change on
 | `MAPBOX_ACCESS_TOKEN` | —                | Public (`pk.`) [Mapbox token](https://account.mapbox.com/access-tokens/) for place search, routes, map previews and the Map tab                                           |
 | `MAPBOX_PUBLIC_TOKEN` | the token above  | Optional separate token for browsers only, so you can URL-restrict it (a restricted token breaks server-side calls)                                                       |
 | `UNSPLASH_ACCESS_KEY` | —                | [Unsplash](https://unsplash.com/developers) access key for cover-image search                                                                                             |
-| `NEXTAUTH_SECRET`     | generated        | Signs sign-in sessions. Leave it unset: one is generated on first start and kept in `storage/.arrivo/auth-secret`                                                         |
+| `NEXTAUTH_SECRET`     | generated        | Signs two-factor sign-in tickets. If neither secret alias is set, Docker generates one and keeps it in `storage/.arrivo/auth-secret`.                                     |
 | `DATA_ENCRYPTION_KEY` | generated        | Encrypts passport numbers, Known Traveler Numbers and two-factor secrets. Leave it unset: one is generated in `storage/.arrivo/data-key`                                  |
 | `NEXTAUTH_URL`        | unset            | Address users open Arrivo at, using the public reverse-proxy address if applicable. Required for account links; also controls sign-in redirects. `AUTH_URL` is a fallback |
 | `UPDATE_CHECK`        | on               | Admins see a notice when a newer release is out ([Updating](#updating)). `false` stops the check                                                                          |
+
+If set, `AUTH_SECRET` takes priority over `NEXTAUTH_SECRET` when signing two-factor tickets and fingerprinting account-deletion previews.
 
 Without the Mapbox and Unsplash keys Arrivo still runs; those features are just unavailable.
 Browsers receive the Mapbox token, so never use a secret (`sk.`) token.
@@ -189,6 +191,21 @@ each account's username is the part of its email before the `@` (with `-2`, `-3`
 collide), and people find each other to share trips by username. Let your users know; anyone can change
 their username under **Profile → Account**.
 
+### Upgrading to database sessions
+
+Back up PostgreSQL and storage, then update the image as described above. Source installs apply the
+migrations with `npm run db:migrate` before starting the updated app.
+
+- `0017_worthless_wolf_cub` creates `user_sessions` for web and app sign-ins.
+- `0018_mixed_giant_man` removes the retired Auth.js adapter tables `accounts`, `sessions`, and
+  `verification_tokens`. It preserves existing Arrivo sessions, users, and trusted devices.
+
+Tell users who are signed in solely through the old Auth.js flow to sign in once after upgrading.
+Users with an active Arrivo session can keep using it. Keep your existing secret and public URL
+configuration when updating.
+
+To roll back across migration `0018`, restore the pre-upgrade PostgreSQL backup before starting the older image.
+
 ## Backup and restore
 
 Back up the database with `pg_dump`, and the `storage` folder as files. **Never copy `pgdata` while
@@ -200,9 +217,9 @@ docker exec arrivo-db pg_dump -U arrivo -d arrivo -Fc > arrivo-db-$(date +%F).du
 tar czf arrivo-storage-$(date +%F).tgz -C data/storage .
 ```
 
-The `storage` backup includes `.arrivo/auth-secret` and `.arrivo/data-key`. Without the auth secret, a
-restored install signs everyone out, but no data is lost. Without the data key, saved passport and Known
-Traveler Numbers can't be read and two-factor sign-in stops working, so always back the two up together.
+The `storage` backup includes `.arrivo/auth-secret` and `.arrivo/data-key`. Restore the auth secret to
+keep pending two-factor sign-in tickets valid. Without the data key, saved passport and Known Traveler
+Numbers can't be read and two-factor sign-in stops working, so always back up both files.
 
 Restore onto a running install:
 
@@ -226,7 +243,7 @@ Start with `docker ps -a` and `docker logs arrivo`. A healthy install shows `arr
 | `manifest unknown` when pulling               | The image tag names a release that doesn't exist                                                                                                                  |
 | `port is already allocated`                   | Change the left number in the `ports` line                                                                                                                        |
 | Sign-in redirects to `localhost` or loops     | Set `NEXTAUTH_URL` to the exact address users open, including scheme and port; use the public reverse-proxy address if applicable                                 |
-| Everyone was signed out after a restore/move  | `storage/.arrivo/auth-secret` wasn't carried over; sign in again                                                                                                  |
+| Two-factor ticket fails after restore         | Restart sign-in. Pending two-factor tickets require the same auth secret, so carry over your configured secret or `storage/.arrivo/auth-secret`.                  |
 | An admin is locked out of two-factor sign-in  | See [Recovering an account](#recovering-an-account); `docker exec arrivo node /app/admin-recovery.mjs their-username https://your-address` prints a recovery link |
 | Someone doesn't know their username           | `docker exec arrivo-db psql -U arrivo -d arrivo -c "select name, username from users"` lists every account                                                        |
 | Map tab is empty                              | `MAPBOX_ACCESS_TOKEN` (or `MAPBOX_PUBLIC_TOKEN`, if set) is blank or invalid                                                                                      |

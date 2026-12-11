@@ -34,9 +34,9 @@ function withIdleTimeout(databaseUrl) {
 export function e2eServerEnv({ port, databaseUrl, storageRoot }) {
   return {
     TZ: E2E_TIMEZONE,
-    // `next dev` trusts any host; in production Auth.js rejects localhost callbacks without this.
     AUTH_TRUST_HOST: "true",
     DATABASE_URL: withIdleTimeout(databaseUrl),
+    // Match the browser origin for this server's port so origin checks and redirects use the same address.
     NEXTAUTH_URL: `http://localhost:${port}`,
     NEXT_DISTDIR: E2E_DIST_DIRECTORY,
     ...E2E_FLAGS,

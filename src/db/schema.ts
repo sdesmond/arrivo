@@ -18,7 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-// ── Auth.js v5 required tables ──────────────────────────────────────────────
+// ── Accounts and credential authorizations ───────────────────────────────────
 
 export const users = pgTable(
   "users",
@@ -113,44 +113,6 @@ export const credentialAuthorizations = pgTable(
     check("credential_authorizations_purpose", sql`${table.purpose} in ('setup', 'reset', 'recovery')`),
     index("credential_authorizations_user_purpose_idx").on(table.userId, table.purpose),
   ]
-);
-
-export const accounts = pgTable(
-  "accounts",
-  {
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    type: text("type").notNull(),
-    provider: text("provider").notNull(),
-    providerAccountId: text("provider_account_id").notNull(),
-    refreshToken: text("refresh_token"),
-    accessToken: text("access_token"),
-    expiresAt: integer("expires_at"),
-    tokenType: text("token_type"),
-    scope: text("scope"),
-    idToken: text("id_token"),
-    sessionState: text("session_state"),
-  },
-  (table) => [unique().on(table.provider, table.providerAccountId)]
-);
-
-export const sessions = pgTable("sessions", {
-  sessionToken: text("session_token").primaryKey(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  expires: timestamp("expires", { withTimezone: true }).notNull(),
-});
-
-export const verificationTokens = pgTable(
-  "verification_tokens",
-  {
-    identifier: text("identifier").notNull(),
-    token: text("token").notNull(),
-    expires: timestamp("expires", { withTimezone: true }).notNull(),
-  },
-  (table) => [unique().on(table.identifier, table.token)]
 );
 
 // ── App tables ───────────────────────────────────────────────────────────────
@@ -642,7 +604,7 @@ export const trustedDevices = pgTable(
   (table) => [index("trusted_devices_user_id_idx").on(table.userId)]
 );
 
-// Database sign-in sessions (src/lib/db-session.ts); Auth.js's own `sessions` table above is unused. Only the SHA-256
+// Database sign-in sessions (src/lib/db-session.ts). Only the SHA-256
 // of the cookie's token is stored. Valid while unexpired and sessionVersion matches the user's; signing the session out
 // or removing the account removes the row.
 export const userSessions = pgTable(

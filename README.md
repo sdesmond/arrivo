@@ -50,6 +50,9 @@ Arrivo ships as one prebuilt image plus PostgreSQL and runs on any host with Doc
 
 To build from source instead, see [Building from source](./docs/building-from-source.md).
 
+Arrivo stores browser and app sign-ins in PostgreSQL. When upgrading from Auth.js, anyone using
+only a legacy sign-in needs to sign in once. See [Upgrading to database sessions](./docs/self-hosting.md#upgrading-to-database-sessions).
+
 ## Storage
 
 Arrivo stores uploaded documents and trip cover images through a pluggable `StorageAdapter` port (`src/lib/storage/storage-adapter.ts`) instead of calling any storage backend SDK directly. The active backend is chosen by environment variable and is swappable without code changes.

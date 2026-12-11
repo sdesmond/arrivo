@@ -112,7 +112,7 @@ test.describe("E2E password-policy fixture", () => {
       values (${user.id}, 'migration-device-hash', 'Migration browser', 7)`;
     await app.client`insert into sessions (session_token, user_id, expires)
       values ('migration-session', ${user.id}, now() + interval '1 day')`;
-    await applyMigrations(app.client, { from: 12 });
+    await applyMigrations(app.client, { from: 12, through: 12 });
     const [state] = await app.client`select mfa_required from app_state where id = true`;
     const [after] = await app.client`select mfa_required, password_hash, totp_secret, totp_pending_secret,
       totp_last_step, mfa_enabled_at, session_version from users where id = ${user.id}`;

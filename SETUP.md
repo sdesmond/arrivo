@@ -95,7 +95,7 @@ touches any other account in the database.
 | `DATABASE_URL`           | PostgreSQL connection string                                         | `postgres://arrivo:arrivo@localhost:5432/arrivo`     |
 | `E2E_DATABASE_URL`       | Dedicated PostgreSQL connection string for E2E                       | `postgres://arrivo:arrivo@localhost:5432/arrivo_e2e` |
 | `NEXTAUTH_URL`           | URL users open, using the public reverse-proxy address if applicable | `http://localhost:3000`                              |
-| `NEXTAUTH_SECRET`        | Random secret ≥ 32 bytes                                             | generated automatically                              |
+| `NEXTAUTH_SECRET`        | Random secret ≥ 32 bytes for signing two-factor sign-in tickets      | generated automatically                              |
 | `DATA_ENCRYPTION_KEY`    | Encrypts passport numbers and 2FA secrets                            | generated automatically; never change it once set    |
 | `E2E_USERNAME`           | E2E login username                                                   | `e2e`                                                |
 | `E2E_PASSWORD`           | E2E login password                                                   | `e2e1234`                                            |
@@ -104,7 +104,10 @@ touches any other account in the database.
 | `STORAGE_LOCAL_ROOT_DIR` | Local adapter root directory                                         | `./.dev-storage`                                     |
 | `UPDATE_CHECK`           | `false` stops the new-release check against GitHub                   | `true`                                               |
 
-Set `NEXTAUTH_URL` to the address users open in their browser, including `http://` or `https://` and any
+If set, `AUTH_SECRET` takes priority over `NEXTAUTH_SECRET` when signing two-factor sign-in tickets
+and fingerprinting account-deletion previews.
+
+Set `NEXTAUTH_URL` (fallback `AUTH_URL`) to the address users open in their browser, including `http://` or `https://` and any
 nonstandard port. If Arrivo is behind a reverse proxy, tunnel, or similar gateway, use its public address
 (for example, `https://arrivo.example.com`), not the app's internal host or container address. This address is
 used for account setup and password reset links as well as sign-in redirects. Restart the dev server after
@@ -200,7 +203,8 @@ Schema changes are tracked as committed SQL migrations in `drizzle/`; see [docs/
 
 Defined in `src/db/schema.ts`.
 
-**Auth tables** (required by NextAuth v5): `users`, `accounts`, `sessions`, `verification_tokens`
+**Sign-in tables** include `users`, `trusted_devices`, and `user_sessions`. Web and app sign-in use the
+[auth endpoints](./docs/api-v1.md#sign-in), which store sessions in PostgreSQL.
 
 **App tables**: `trips`, `days`, `events`, `documents`, `collaborators`, `packing_items`
 

@@ -266,6 +266,11 @@ The one public endpoint, so a client can discover the API before signing in. It 
 
 ## Sign-in
 
+Use `POST /api/v1/auth/session` to sign in, `POST /api/v1/auth/session/mfa` to complete a two-factor
+challenge, and `DELETE /api/v1/auth/session` to sign out. Web and app sessions share the PostgreSQL
+`user_sessions` table. The retired Auth.js `/api/auth/*` routes and cookies are no longer accepted.
+The server signs two-factor sign-in tickets using `AUTH_SECRET`, falling back to `NEXTAUTH_SECRET`.
+
 A signed-in web browser uses `arrivo_session`, which names a server-side session. An absent, empty, unknown, expired, or revoked Arrivo session returns 401 `unauthenticated` on protected endpoints without a bearer token. A bearer token sent with a nonempty `arrivo_session` cookie returns 400 `bad_request`.
 
 A server session ends when it expires, on sign-out, when the same browser signs in again, when the browser is removed or the account deleted, and when the account's sessions are revoked (sign out all devices, a password or two-factor change). With `keepSignedIn` it expires 30 days after it was last used (recorded at most once an hour); without, 12 hours after sign-in however much it is used.

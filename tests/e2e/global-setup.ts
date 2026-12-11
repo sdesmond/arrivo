@@ -20,7 +20,7 @@ export default async function globalSetup() {
       const db = drizzle(client);
 
       await db.execute(sql`
-    TRUNCATE users, accounts, sessions, verification_tokens,
+    TRUNCATE users,
              trips, days, events, documents, collaborators, packing_items, packing_templates, packing_template_items,
              itinerary_checklists, checklist_items, itinerary_notes, user_loyalty_numbers, user_companions,
              auth_throttle, mfa_recovery_codes, trusted_devices, user_sessions, app_state, activity_events
