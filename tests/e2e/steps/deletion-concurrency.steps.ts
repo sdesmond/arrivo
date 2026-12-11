@@ -1101,6 +1101,10 @@ Then("trip {word} is owned by {word}", async ({ scenario }, trip: string, owner:
   expect(await fixture.tripOwner(trip)).toBe(fixture.userId(owner));
 });
 
+Then("trip {word} is at version {int}", async ({ scenario }, trip: string, version: number) => {
+  expect(await fixtureOf(scenario).tripVersion(trip)).toBe(version);
+});
+
 Then("trip {word} no longer exists", async ({ scenario }, trip: string) => {
   expect(await fixtureOf(scenario).tripOwner(trip)).toBeNull();
 });

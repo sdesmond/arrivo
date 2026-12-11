@@ -325,6 +325,7 @@ describe("feature-map consistency", async () => {
       "@feat:api-days-events",
       "@feat:api-documents-covers",
       "@feat:api-profile",
+      "@feat:api-row-version",
       "@feat:api-trips",
       "@feat:documents",
       "@feat:event-docs",

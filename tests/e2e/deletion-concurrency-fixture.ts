@@ -71,6 +71,7 @@ export interface DeletionConcurrencyFixture {
   invitationId(key: string): string;
   accountExists(key: string): Promise<boolean>;
   tripOwner(tripKey: string): Promise<string | null>;
+  tripVersion(tripKey: string): Promise<number | null>;
   tripCount(): Promise<number>;
   collaboratorId(tripKey: string, userKey: string): Promise<string>;
   ownedTripCount(userKey: string): Promise<number>;
@@ -116,6 +117,11 @@ export async function createDeletionConcurrencyFixture(): Promise<DeletionConcur
     for (const table of TABLES) {
       await client.unsafe(`create table "${schema}"."${table}" (like public."${table}" including all)`);
     }
+    // LIKE copies columns, not triggers: give the trips copy the row-version trigger so a transfer's bump is observable.
+    await client.unsafe(
+      `create trigger trips_bump_version before update on "${schema}"."trips"
+         for each row execute function public.bump_row_version()`
+    );
     const foreignKeys = (await client.unsafe(
       `select conrelid::regclass::text as child, conname, pg_get_constraintdef(oid) as definition,
          confrelid::regclass::text as parent
@@ -204,6 +210,10 @@ export async function createDeletionConcurrencyFixture(): Promise<DeletionConcur
     async tripOwner(tripKey) {
       const rows = await client.unsafe(`select owner_id from "${schema}".trips where id = $1`, [tripId(tripKey)]);
       return rows.length > 0 ? (rows[0].owner_id as string) : null;
+    },
+    async tripVersion(tripKey) {
+      const rows = await client.unsafe(`select version from "${schema}".trips where id = $1`, [tripId(tripKey)]);
+      return rows.length > 0 ? (rows[0].version as number) : null;
     },
     async tripCount() {
       const rows = await client.unsafe(`select count(*)::int as total from "${schema}".trips`);

@@ -5,6 +5,7 @@ import { defineResponse, OMIT } from "./define-response";
 
 /** What `PATCH /api/v1/events/:eventId` sends: the mapped row. The nested and derived fields are never filled. */
 export const eventResponse = defineResponse<TripEvent>()("TripEvent", {
+  version: z.number().int().min(1),
   id: z.uuid(),
   tripId: z.uuid().optional(),
   dayId: z.uuid().optional(),

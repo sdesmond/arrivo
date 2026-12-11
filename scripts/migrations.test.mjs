@@ -177,4 +177,47 @@ describe("drizzle migrations", () => {
       expect(halt).toBeLessThan(migration.indexOf("CREATE TABLE"));
     });
   });
+  describe("row version", () => {
+    const versionedTables = [
+      "trips",
+      "days",
+      "events",
+      "reservations",
+      "expenses",
+      "documents",
+      "trip_packing_lists",
+      "packing_items",
+      "itinerary_checklists",
+      "checklist_items",
+      "itinerary_notes",
+      "notes",
+    ];
+    const column = entries.find((entry) => entry.tag.endsWith("_fat_phalanx"));
+    const trigger = entries.find((entry) => entry.tag.endsWith("_row_version_trigger"));
+
+    it("adds the version column to the twelve trip-content tables, defaulting existing rows to 1", () => {
+      const migration = readFileSync(join(migrationsDir, `${column.tag}.sql`), "utf8");
+      const added = [...migration.matchAll(/ALTER TABLE "(\w+)" ADD COLUMN "version" integer DEFAULT 1 NOT NULL/g)];
+      expect(added.map((match) => match[1]).sort()).toEqual([...versionedTables].sort());
+    });
+
+    it("attaches the bump trigger to every one of those tables, after the column exists", () => {
+      expect(entries.indexOf(trigger)).toBeGreaterThan(entries.indexOf(column));
+      const migration = readFileSync(join(migrationsDir, `${trigger.tag}.sql`), "utf8");
+      const attached = [
+        ...migration.matchAll(
+          /CREATE TRIGGER "\w+" BEFORE UPDATE ON "(\w+)" FOR EACH ROW EXECUTE FUNCTION "bump_row_version"\(\)/g
+        ),
+      ];
+      expect(attached.map((match) => match[1]).sort()).toEqual([...versionedTables].sort());
+    });
+
+    it("ignores position, version and updated_at, and honours the keep-version switch", () => {
+      const migration = readFileSync(join(migrationsDir, `${trigger.tag}.sql`), "utf8");
+      expect(migration).toContain("to_jsonb(NEW) - 'position' - 'version' - 'updated_at'");
+      expect(migration).toContain("to_jsonb(OLD) - 'position' - 'version' - 'updated_at'");
+      expect(migration).toContain("current_setting('arrivo.keep_version', true) = 'on'");
+      expect(migration).toContain("NEW.version = OLD.version + 1");
+    });
+  });
 });
