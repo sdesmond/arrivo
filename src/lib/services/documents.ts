@@ -25,6 +25,7 @@ import { lockClientIds } from "./client-ids";
 import { recordDeletion, refuseRecentlyDeleted } from "./deletion-records";
 import { discardStoredFile, queueFileDeletions, removeQueuedFiles, type QueuedFileDeletion } from "@/lib/file-cleanup";
 import { ConflictError } from "./conflict-error";
+import { assertRowVersion } from "./version-mismatch-error";
 
 async function readDocument(executor: ReadExecutor, documentId: string) {
   const [row] = await executor.select().from(documents).where(eq(documents.id, documentId));
@@ -167,7 +168,8 @@ export async function updateDocument(
   actor: Actor,
   documentId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<Document> {
   documentId = updateContract.params.parse({ documentId }).documentId;
   const patch = updateContract.body.parse(input);
@@ -191,6 +193,7 @@ export async function updateDocument(
     mutate: async () => {
       const current = await readDocument(transaction, documentId);
       if (!current) throw new TripNotFoundError();
+      assertRowVersion(current.version, expectedVersion, "document");
       const changesScope = "eventId" in patch || "reservationId" in patch;
       const name = patch.name ?? current.name;
       // No effective rename leaves legacy rows untouched. Effective writes normalize once, using mapper precedence.
@@ -220,7 +223,8 @@ export async function removeDocument(
   actor: Actor,
   documentId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   documentId = deleteContract.params.parse({ documentId }).documentId;
   const body = deleteContract.body.parse(input);
@@ -238,6 +242,7 @@ export async function removeDocument(
       queued = [];
       const current = await readDocument(transaction, documentId);
       if (!current) return null;
+      assertRowVersion(current.version, expectedVersion, "document");
       queued = await queueFileDeletions(transaction, current.url ? [current.url] : []);
       await transaction.delete(documents).where(eq(documents.id, documentId));
       await recordDeletion(transaction, "document", documentId, actor.userId);

@@ -30,6 +30,7 @@ import { ConfirmationRequiredError } from "./confirmation-required-error";
 import { ValidationFailedError } from "./validation-failed-error";
 import { applyDayOrder } from "./timeline-positions";
 import type { z } from "zod";
+import { assertRowVersion } from "./version-mismatch-error";
 
 type DayPatch = z.infer<typeof updateContract.body>;
 type DayChanges = Partial<Pick<typeof days.$inferInsert, "label" | "subtitle" | "weather" | "travelSummary">>;
@@ -95,7 +96,8 @@ export async function updateDay(
   actor: Actor,
   dayId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<DayRecord> {
   dayId = updateContract.params.parse({ dayId }).dayId;
   const patch = updateContract.body.parse(input);
@@ -113,6 +115,7 @@ export async function updateDay(
     mutate: async () => {
       const current = await readDay(transaction, dayId);
       if (!current) throw new TripNotFoundError();
+      assertRowVersion(current.version, expectedVersion, "day");
       const changes = columnChanges(patch);
       if (Object.keys(changes).length === 0) return dbDayToType(current);
       const [updated] = await transaction.update(days).set(changes).where(eq(days.id, dayId)).returning();
@@ -206,7 +209,8 @@ export async function deleteDay(
   actor: Actor,
   dayId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   dayId = deleteContract.params.parse({ dayId }).dayId;
   const body = deleteContract.body.parse(input);
@@ -226,8 +230,13 @@ export async function deleteDay(
       },
       mutate: async () => {
         queued = [];
-        const [day] = await transaction.select({ id: days.id }).from(days).where(eq(days.id, dayId)).for("update");
+        const [day] = await transaction
+          .select({ id: days.id, version: days.version })
+          .from(days)
+          .where(eq(days.id, dayId))
+          .for("update");
         if (!day) return null;
+        assertRowVersion(day.version, expectedVersion, "day");
         const tripDays = await transaction
           .select()
           .from(days)

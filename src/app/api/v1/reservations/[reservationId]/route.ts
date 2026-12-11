@@ -9,9 +9,12 @@ import {
 export const GET = apiRoute(getReservation, ({ actor, params, body }) => read(actor, params.reservationId, body));
 export const PATCH = apiRoute(
   updateReservation,
-  ({ actor, params, body, replay }) => update(actor, params.reservationId, body, replay),
-  { idempotent: {} }
+  ({ actor, params, body, replay, expectedVersion }) =>
+    update(actor, params.reservationId, body, replay, expectedVersion),
+  { idempotent: {}, ifMatch: true }
 );
-export const DELETE = apiRoute(deleteReservation, ({ actor, params, body }) =>
-  remove(actor, params.reservationId, body)
+export const DELETE = apiRoute(
+  deleteReservation,
+  ({ actor, params, body, expectedVersion }) => remove(actor, params.reservationId, body, expectedVersion),
+  { ifMatch: true }
 );

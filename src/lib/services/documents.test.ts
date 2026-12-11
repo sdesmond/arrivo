@@ -130,6 +130,7 @@ import {
 import { documents, events } from "@/db/schema";
 import { TripForbiddenError, TripNotFoundError } from "./trip-access";
 import { ConflictError } from "./conflict-error";
+import { VersionMismatchError } from "./version-mismatch-error";
 import { UploadInvalidError, UploadTooLargeError } from "@/lib/upload-policy";
 
 const actor = { userId: "user" };
@@ -139,6 +140,7 @@ const documentId = "123e4567-e89b-12d3-a456-426614174000";
 const pdf = () => new File(["%PDF-1.4 content"], "pass.pdf", { type: "application/pdf" });
 const stored = (overrides: Record<string, unknown> = {}) => ({
   id: documentId,
+  version: 2,
   tripId,
   eventId: null,
   reservationId: null,
@@ -729,4 +731,40 @@ it("still renames, repeats and deletes a consistent dual legacy link through its
   await expect(updateDocument(actor, documentId, { name: "New" })).resolves.toMatchObject({ name: "New" });
   await expect(removeDocument(actor, documentId, { tripId })).resolves.toBeNull();
   expect(mocks.queueFileDeletions).toHaveBeenCalledTimes(1);
+});
+
+it("renames when expectedVersion matches the stored version", async () => {
+  mocks.committedRows = mocks.selectRows = [stored()];
+  await expect(updateDocument(actor, documentId, { name: "New" }, undefined, 2)).resolves.toMatchObject({
+    name: "New",
+  });
+  expect(mocks.updated).toHaveLength(1);
+});
+it("refuses a stale rename, an unchanged one included, and writes nothing", async () => {
+  mocks.committedRows = mocks.selectRows = [stored()];
+  for (const patch of [{ name: "New" }, {}, { name: "pass.pdf" }]) {
+    await expect(updateDocument(actor, documentId, patch, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  }
+  expect(mocks.updated).toEqual([]);
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
+it("deletes when expectedVersion matches the stored version", async () => {
+  mocks.selectRows = [stored()];
+  await expect(removeDocument(actor, documentId, { tripId }, undefined, 2)).resolves.toBeNull();
+  expect(mocks.recordDeletion).toHaveBeenCalledTimes(1);
+});
+it("refuses a stale delete and keeps the row, the file and the record", async () => {
+  mocks.selectRows = [stored()];
+  await expect(removeDocument(actor, documentId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  expect(mocks.queueFileDeletions).not.toHaveBeenCalled();
+  expect(mocks.recordDeletion).not.toHaveBeenCalled();
+  expect(mocks.del).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
+it("answers a delete of a document already gone with any expectedVersion", async () => {
+  mocks.selectRows = [];
+  await expect(removeDocument(actor, documentId, { tripId }, undefined, 1)).resolves.toBeNull();
+  expect(mocks.recordDeletion).not.toHaveBeenCalled();
 });

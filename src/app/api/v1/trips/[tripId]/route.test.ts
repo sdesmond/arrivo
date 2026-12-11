@@ -10,12 +10,12 @@ vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { DELETE, GET, PATCH } from "./route";
 import { deleteTrip, getTrip, updateTrip } from "@/lib/api/contract/trips";
 it("registers the idempotent route and forwards the request", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === updateTrip)?.[2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls.find((call) => call[0] === updateTrip)?.[2]).toEqual({ idempotent: {}, ifMatch: true });
   const actor = { userId: "user" };
   const replay = { key: "retry", method: "PATCH", path: "/test" };
   const body = { name: "Trip" };
   await (PATCH as unknown as (input: unknown) => Promise<unknown>)({ actor, params: { tripId: "trip" }, body, replay });
-  expect(update).toHaveBeenCalledWith(actor, "trip", body, replay);
+  expect(update).toHaveBeenCalledWith(actor, "trip", body, replay, undefined);
 });
 
 it("registers the snapshot route with an ETag and forwards the request", async () => {
@@ -26,7 +26,7 @@ it("registers the snapshot route with an ETag and forwards the request", async (
 });
 
 it("registers idempotent deletion and forwards the request", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === deleteTrip)?.[2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls.find((call) => call[0] === deleteTrip)?.[2]).toEqual({ idempotent: {}, ifMatch: true });
   const actor = { userId: "user" };
   const replay = { key: "retry", method: "DELETE", path: "/test" };
   await (DELETE as unknown as (input: unknown) => Promise<unknown>)({
@@ -35,5 +35,14 @@ it("registers idempotent deletion and forwards the request", async () => {
     body: {},
     replay,
   });
-  expect(remove).toHaveBeenCalledWith(actor, "trip", {}, replay);
+  expect(remove).toHaveBeenCalledWith(actor, "trip", {}, replay, undefined);
+});
+
+it("forwards expectedVersion from If-Match to the update and delete services", async () => {
+  const actor = { userId: "user" };
+  const input = { actor, params: { tripId: "trip" }, body: {}, expectedVersion: 4 };
+  await (PATCH as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(update).toHaveBeenLastCalledWith(actor, "trip", {}, undefined, 4);
+  await (DELETE as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(remove).toHaveBeenLastCalledWith(actor, "trip", {}, undefined, 4);
 });

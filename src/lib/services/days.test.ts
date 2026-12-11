@@ -50,6 +50,7 @@ import { ConflictError } from "./conflict-error";
 import { ConfirmationRequiredError } from "./confirmation-required-error";
 import { ValidationFailedError } from "./validation-failed-error";
 import { TripNotFoundError } from "./trip-access";
+import { VersionMismatchError } from "./version-mismatch-error";
 import { fingerprintRequest } from "@/lib/api/idempotency";
 import { addDay, deleteDay, reorderDay, updateDay } from "./days";
 
@@ -75,6 +76,7 @@ interface DayRow {
   subtitle: string | null;
   weather: string | null;
   travelSummary: string | null;
+  version: number;
 }
 function dayRow(dayNumber: number, overrides: Partial<DayRow> = {}): DayRow {
   return {
@@ -86,6 +88,7 @@ function dayRow(dayNumber: number, overrides: Partial<DayRow> = {}): DayRow {
     subtitle: null,
     weather: null,
     travelSummary: null,
+    version: 2,
     ...overrides,
   };
 }
@@ -380,6 +383,7 @@ describe("updateDay", () => {
       dayNumber: 3,
       date: "2026-05-03",
       label: "Day 3",
+      version: 2,
     });
     expect(mocks.update).not.toHaveBeenCalled();
     expect(mocks.afterTripWrite).not.toHaveBeenCalled();
@@ -856,5 +860,57 @@ describe("deleted day ids", () => {
     eventRows = [];
     await deleteDay(actor, dayId, { tripId });
     expect(mocks.recordDeletions).not.toHaveBeenCalled();
+  });
+});
+
+describe("If-Match on updateDay and deleteDay", () => {
+  it("saves a PATCH whose expectedVersion matches the stored version", async () => {
+    await expect(updateDay(actor, dayId, { label: "Updated" }, undefined, 2)).resolves.toMatchObject({
+      label: "Updated",
+    });
+    expect(mocks.afterTripWrite).toHaveBeenCalledOnce();
+  });
+
+  it("refuses a stale PATCH, even an empty one, and writes nothing", async () => {
+    await expect(updateDay(actor, dayId, { label: "Updated" }, undefined, 1)).rejects.toBeInstanceOf(
+      VersionMismatchError
+    );
+    await expect(updateDay(actor, dayId, {}, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+    expect(mocks.update).not.toHaveBeenCalled();
+    expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+  });
+
+  it("compares a keyed first attempt only after the replay lookup", async () => {
+    await expect(updateDay(actor, dayId, { label: "Updated" }, updateReplay, 1)).rejects.toBeInstanceOf(
+      VersionMismatchError
+    );
+    expect(calls).toContain("lookup");
+  });
+
+  it("replays a stored keyed save before comparing", async () => {
+    const response = dayRow(3, { label: "Updated" });
+    stored = [{ result: keyedEnvelope("PATCH", updateReplay.path, { label: "Updated" }, response) }];
+    await expect(updateDay(actor, dayId, { label: "Updated" }, updateReplay, 1)).resolves.toMatchObject({
+      label: "Updated",
+    });
+    expect(mocks.update).not.toHaveBeenCalled();
+  });
+
+  it("deletes when expectedVersion matches", async () => {
+    await expect(deleteDay(actor, dayId, { tripId }, undefined, 2)).resolves.toBeNull();
+    expect(calls).toContain("delete-day");
+  });
+
+  it("refuses a stale delete and keeps the day", async () => {
+    await expect(deleteDay(actor, dayId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+    expect(calls).not.toContain("delete-day");
+    expect(mocks.recordDeletion).not.toHaveBeenCalled();
+    expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+  });
+
+  it("answers a delete of a day that is already gone with any expectedVersion", async () => {
+    dayRows = [];
+    await expect(deleteDay(actor, dayId, { tripId }, undefined, 1)).resolves.toBeNull();
+    expect(calls).not.toContain("delete-day");
   });
 });

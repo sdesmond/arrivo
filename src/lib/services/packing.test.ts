@@ -37,6 +37,7 @@ import { updatePackingItem, deletePackingItem, reorderPackingItems } from "./pac
 import { ConflictError } from "./conflict-error";
 import { ValidationFailedError } from "./validation-failed-error";
 import { TripNotFoundError } from "./trip-access";
+import { VersionMismatchError } from "./version-mismatch-error";
 const itemId = "123e4567-e89b-12d3-a456-426614174000";
 const tripId = "123e4567-e89b-12d3-a456-426614174001";
 const actor = { userId: "user" };
@@ -48,6 +49,7 @@ let row:
       done: boolean;
       isLabel: boolean;
       position: number;
+      version: number;
       listId: null;
       labelId: null;
     }
@@ -57,7 +59,17 @@ let deletedChildren: { id: string }[] = [];
 const set = vi.fn();
 beforeEach(() => {
   vi.clearAllMocks();
-  row = { id: itemId, tripId, name: "Socks", done: false, isLabel: false, position: 0, listId: null, labelId: null };
+  row = {
+    id: itemId,
+    tripId,
+    name: "Socks",
+    done: false,
+    isLabel: false,
+    position: 0,
+    version: 2,
+    listId: null,
+    labelId: null,
+  };
   updated = { ...row, done: true };
   mocks.select.mockReturnValue({
     from: (table: unknown) => ({ where: async () => (table === idempotencyKeys ? [] : row ? [row] : []) }),
@@ -104,6 +116,7 @@ it("authorizes an absent delete and hides an item in another trip", async () => 
     done: false,
     isLabel: false,
     position: 0,
+    version: 2,
     listId: null,
     labelId: null,
   };
@@ -442,7 +455,7 @@ it("replays a created item even after its original anchor and section disappear 
   expect(mocks.afterTripWrite).not.toHaveBeenCalled();
 });
 
-const listRow = () => ({ id: listId, tripId, name: "Beach", position: 2, createdAt: new Date(0) });
+const listRow = () => ({ id: listId, tripId, name: "Beach", position: 2, version: 2, createdAt: new Date(0) });
 const otherTrip = "123e4567-e89b-12d3-a456-426614174098";
 function listStore(list: ReturnType<typeof listRow> | undefined, extra: unknown[][] = []) {
   const queue = [...extra];
@@ -781,4 +794,58 @@ it("refuses a recently deleted id on a new list", async () => {
   await expect(createPackingList(actor, tripId, { id: listId, name: "Beach" })).rejects.toBeInstanceOf(ConflictError);
   expect(mocks.refuseRecentlyDeleted).toHaveBeenCalledWith(mocks, "packing-list", listId);
   expect(mocks.insert).not.toHaveBeenCalled();
+});
+
+it("saves a packing item edit whose expectedVersion matches the stored version", async () => {
+  await updatePackingItem(actor, itemId, { isPacked: true }, undefined, 2);
+  expect(set).toHaveBeenCalledWith({ done: true });
+  expect(mocks.afterTripWrite).toHaveBeenCalledOnce();
+});
+it("refuses a stale packing item edit, an unchanged one included, and writes nothing", async () => {
+  for (const patch of [{ isPacked: true }, {}, { isPacked: false }]) {
+    await expect(updatePackingItem(actor, itemId, patch, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  }
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
+it("deletes a packing item whose expectedVersion matches, refuses a stale one, and answers a missing one", async () => {
+  await expect(deletePackingItem(actor, itemId, { tripId }, undefined, 2)).resolves.toBeNull();
+  expect(mocks.delete).toHaveBeenCalledWith(packingItems);
+  vi.clearAllMocks();
+  await expect(deletePackingItem(actor, itemId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(mocks.delete).not.toHaveBeenCalled();
+  expect(mocks.recordDeletions).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+  row = undefined;
+  await expect(deletePackingItem(actor, itemId, { tripId }, undefined, 1)).resolves.toBeNull();
+});
+it("renames a list whose expectedVersion matches and refuses a stale one, an unchanged name included", async () => {
+  const { renamePackingList } = await import("./packing");
+  listStore(listRow());
+  set.mockImplementation(() => ({ where: () => ({ returning: async () => [{ ...listRow(), name: "Day" }] }) }));
+  await expect(renamePackingList(actor, listId, { tripId, name: "Day" }, undefined, 2)).resolves.toMatchObject({
+    name: "Day",
+  });
+  vi.clearAllMocks();
+  listStore(listRow());
+  for (const name of ["Day", "Beach"]) {
+    await expect(renamePackingList(actor, listId, { tripId, name }, undefined, 1)).rejects.toBeInstanceOf(
+      VersionMismatchError
+    );
+  }
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
+it("deletes a list whose expectedVersion matches, refuses a stale one, and answers a missing one", async () => {
+  const { deletePackingList } = await import("./packing");
+  listStore(listRow());
+  await expect(deletePackingList(actor, listId, { tripId }, undefined, 2)).resolves.toBeNull();
+  expect(mocks.delete).toHaveBeenCalledTimes(2);
+  vi.clearAllMocks();
+  listStore(listRow());
+  await expect(deletePackingList(actor, listId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(mocks.delete).not.toHaveBeenCalled();
+  expect(mocks.recordDeletions).not.toHaveBeenCalled();
+  listStore(undefined);
+  await expect(deletePackingList(actor, listId, { tripId }, undefined, 1)).resolves.toBeNull();
 });

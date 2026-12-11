@@ -2,7 +2,10 @@ import { expect, it } from "vitest";
 import { API_META, getMeta } from "./meta";
 
 it("exposes only the API version and capabilities", () => {
-  expect(API_META).toEqual({ apiVersion: 1, capabilities: ["idempotency-key", "sharing-invitations", "app-sessions"] });
+  expect(API_META).toEqual({
+    apiVersion: 1,
+    capabilities: ["idempotency-key", "sharing-invitations", "app-sessions", "edit-conflicts"],
+  });
   expect(Object.keys(API_META)).toEqual(["apiVersion", "capabilities"]);
 });
 

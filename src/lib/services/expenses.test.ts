@@ -24,6 +24,7 @@ vi.mock("./deletion-records", () => ({
 vi.mock("./expense-conversions", () => ({ computeConversions: mocks.computeConversions }));
 import { createExpense, deleteExpense, listExpenses, updateExpense } from "./expenses";
 import { TripForbiddenError, TripNotFoundError } from "./trip-access";
+import { VersionMismatchError } from "./version-mismatch-error";
 import { events, expenses, reservations } from "@/db/schema";
 
 const actor = { userId: "user" };
@@ -285,6 +286,7 @@ it("rejects a keyed expense replay after cascade deletion before checking its mi
 
 const stored = {
   id,
+  version: 2,
   tripId,
   eventId: null,
   reservationId: null,
@@ -548,5 +550,50 @@ describe("deleteExpense", () => {
     await expect(deleteExpense(actor, "bad")).rejects.toThrow();
     await expect(deleteExpense(actor, id, { extra: 1 })).rejects.toThrow();
     expect(mocks.select).not.toHaveBeenCalled();
+  });
+});
+
+describe("If-Match on expenses", () => {
+  beforeEach(() => readsOutside(stored));
+
+  it("saves an edit whose expectedVersion matches the stored version", async () => {
+    const { transaction, state } = editTransaction();
+    const changed = run(transaction);
+    await expect(updateExpense(actor, id, { note: "Dinner" }, undefined, 2)).resolves.toMatchObject({ id });
+    expect(state.set).toMatchObject({ note: "Dinner" });
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a stale edit, an unchanged one included, and writes nothing", async () => {
+    const { transaction, state } = editTransaction();
+    const changed = run(transaction);
+    for (const patch of [{ note: "Dinner" }, {}, { note: "Lunch" }]) {
+      await expect(updateExpense(actor, id, patch, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+    }
+    expect(state.set).toBeUndefined();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("deletes when expectedVersion matches the stored version", async () => {
+    const { transaction, state } = editTransaction();
+    run(transaction);
+    await expect(deleteExpense(actor, id, {}, 2)).resolves.toBeNull();
+    expect(state.deleted).toBe(true);
+  });
+
+  it("refuses a stale delete and keeps the expense and its record", async () => {
+    const { transaction, state } = editTransaction();
+    const changed = run(transaction);
+    await expect(deleteExpense(actor, id, {}, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+    expect(state.deleted).toBe(false);
+    expect(mocks.recordDeletion).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  });
+
+  it("answers a delete of an expense already gone with any expectedVersion", async () => {
+    const { transaction, state } = editTransaction({ row: undefined });
+    run(transaction);
+    await expect(deleteExpense(actor, id, {}, 1)).resolves.toBeNull();
+    expect(state.deleted).toBe(false);
   });
 });

@@ -29,6 +29,7 @@ vi.mock("./deletion-records", () => ({
 vi.mock("@/lib/file-cleanup", () => ({ queueFileDeletions: mocks.queue, removeQueuedFiles: mocks.cleanup }));
 vi.mock("@/lib/document-ancestry", () => ({ resolveDocumentTripId: mocks.ancestry }));
 vi.mock("@/lib/reservation-date-range", () => ({ extendTripDateRange: mocks.extendTripDateRange }));
+import { VersionMismatchError } from "./version-mismatch-error";
 import {
   createReservation,
   deleteReservation,
@@ -255,6 +256,7 @@ it("validates a keyed replay against the still-existing reservation", async () =
 
 const reservationId = id;
 const stored = {
+  version: 2,
   id: reservationId,
   tripId,
   type: "other",
@@ -279,7 +281,8 @@ const stored = {
 function runUpdate(
   row: Record<string, unknown> | undefined,
   body: unknown,
-  trip: { startDate: string; endDate: string } | null = { startDate: "2030-06-10", endDate: "2030-06-11" }
+  trip: { startDate: string; endDate: string } | null = { startDate: "2030-06-10", endDate: "2030-06-11" },
+  expectedVersion?: number
 ) {
   const set = vi.fn();
   const changed = vi.fn();
@@ -303,7 +306,12 @@ function runUpdate(
     await operation.authorize();
     return operation.mutate();
   });
-  return { result: updateReservation(actor, reservationId, body), set, changed, transaction };
+  return {
+    result: updateReservation(actor, reservationId, body, undefined, expectedVersion),
+    set,
+    changed,
+    transaction,
+  };
 }
 
 it("patches only the named fields, trims the provider and marks one change", async () => {
@@ -672,4 +680,58 @@ it("conceals a reservation moved to a foreign trip while waiting for the lock", 
   });
   await expect(deleteReservation(actor, id)).rejects.toThrow();
   expect(mocks.queue).not.toHaveBeenCalled();
+});
+
+it("saves a reservation edit whose expectedVersion matches the stored version", async () => {
+  const { result, changed } = runUpdate(stored, { notes: "Fresh" }, undefined, 2);
+  await expect(result).resolves.toMatchObject({ id: reservationId });
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it("refuses a stale reservation edit, an unchanged one included, and writes nothing", async () => {
+  for (const body of [{ notes: "Fresh" }, {}, { notes: stored.notes }]) {
+    const { result, set, changed } = runUpdate(stored, body, undefined, 1);
+    await expect(result).rejects.toBeInstanceOf(VersionMismatchError);
+    expect(set).not.toHaveBeenCalled();
+    expect(changed).not.toHaveBeenCalled();
+  }
+});
+
+function runDelete(expectedVersion: number | undefined, row: typeof stored | null = stored) {
+  const deleted = vi.fn();
+  const changed = vi.fn();
+  const transaction = {
+    select: () => ({ from: (table: unknown) => ({ where: async () => (table === reservations && row ? [row] : []) }) }),
+    delete: () => ({ where: deleted }),
+  };
+  mocks.select.mockImplementation(() => ({ from: () => ({ where: async () => (row ? [row] : [stored]) }) }));
+  mocks.requireTripRole.mockResolvedValue("editor");
+  mocks.queue.mockResolvedValue([]);
+  mocks.runTripWrite.mockImplementation(async (_actor, _tripId, _options, steps) => {
+    const operation = steps(transaction, changed);
+    await operation.authorize();
+    return operation.mutate();
+  });
+  return { result: deleteReservation(actor, reservationId, {}, expectedVersion), deleted };
+}
+
+it("deletes a reservation whose expectedVersion matches the stored version", async () => {
+  const { result, deleted } = runDelete(2);
+  await expect(result).resolves.toBeNull();
+  expect(deleted).toHaveBeenCalledTimes(1);
+});
+
+it("refuses a stale reservation delete and keeps the row, its documents and its records", async () => {
+  const { result, deleted } = runDelete(1);
+  await expect(result).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(deleted).not.toHaveBeenCalled();
+  expect(mocks.recordDeletion).not.toHaveBeenCalled();
+  expect(mocks.recordDeletions).not.toHaveBeenCalled();
+  expect(mocks.queue).not.toHaveBeenCalled();
+});
+
+it("answers a reservation delete for a row removed under the lock with any expectedVersion", async () => {
+  const { result, deleted } = runDelete(1, null);
+  await expect(result).resolves.toBeNull();
+  expect(deleted).not.toHaveBeenCalled();
 });

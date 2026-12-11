@@ -23,6 +23,7 @@ import { lockTrip, runTripWrite, type ReadExecutor } from "./trip-write";
 import { ValidationFailedError } from "./validation-failed-error";
 import { resolveDocumentTripId } from "@/lib/document-ancestry";
 import { queueFileDeletions, removeQueuedFiles, type QueuedFileDeletion } from "@/lib/file-cleanup";
+import { assertRowVersion } from "./version-mismatch-error";
 
 export async function listReservations(
   actor: Actor,
@@ -167,7 +168,12 @@ async function readReservation(executor: ReadExecutor, reservationId: string): P
 }
 
 /** Deletes attached rows under the trip lock and removes queued files only after commit. */
-export async function deleteReservation(actor: Actor, reservationId: string, input: unknown = {}): Promise<null> {
+export async function deleteReservation(
+  actor: Actor,
+  reservationId: string,
+  input: unknown = {},
+  expectedVersion?: number
+): Promise<null> {
   reservationId = deleteContract.params.parse({ reservationId }).reservationId;
   deleteContract.body.parse(input);
   const found = await readReservation(db, reservationId);
@@ -199,6 +205,7 @@ export async function deleteReservation(actor: Actor, reservationId: string, inp
       if (tripGone) return null;
       const current = await readReservation(transaction, reservationId);
       if (!current) return null;
+      assertRowVersion(current.version, expectedVersion, "reservation");
       const attached = await transaction.select().from(documents).where(eq(documents.reservationId, reservationId));
       for (const document of attached) {
         if ((await resolveDocumentTripId(transaction, document)) !== tripId) throw new TripNotFoundError();
@@ -313,7 +320,8 @@ export async function updateReservation(
   actor: Actor,
   reservationId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<Reservation> {
   reservationId = updateContract.params.parse({ reservationId }).reservationId;
   const patch = updateContract.body.parse(input);
@@ -331,6 +339,7 @@ export async function updateReservation(
     mutate: async () => {
       const current = await readReservation(transaction, reservationId);
       if (!current) throw new TripNotFoundError();
+      assertRowVersion(current.version, expectedVersion, "reservation");
       const changes = columnChanges(patch);
       const changedKeys = (Object.keys(changes) as (keyof ReservationChanges)[]).filter(
         (key) => !sameValue(current[key], changes[key])

@@ -29,6 +29,7 @@ import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";
 import { ValidationFailedError } from "./validation-failed-error";
 import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, runTripWrite, type ReadExecutor } from "./trip-write";
+import { assertRowVersion } from "./version-mismatch-error";
 async function readItem(executor: ReadExecutor, itemId: string) {
   const [item] = await executor.select().from(packingItems).where(eq(packingItems.id, itemId));
   return item;
@@ -37,7 +38,8 @@ export async function updatePackingItem(
   actor: Actor,
   itemId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<PackingItem> {
   itemId = updateContract.params.parse({ itemId }).itemId;
   const patch = updateContract.body.parse(input);
@@ -59,6 +61,7 @@ export async function updatePackingItem(
       mutate: async () => {
         const current = await readItem(transaction, itemId);
         if (!current || current.tripId !== tripId) throw new TripNotFoundError();
+        assertRowVersion(current.version, expectedVersion, "packing item");
         if (
           (patch.name === undefined || patch.name === current.name) &&
           (patch.isPacked === undefined || patch.isPacked === current.done)
@@ -84,7 +87,8 @@ export async function deletePackingItem(
   actor: Actor,
   itemId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   itemId = deleteContract.params.parse({ itemId }).itemId;
   const body = deleteContract.body.parse(input);
@@ -102,7 +106,9 @@ export async function deletePackingItem(
         if (current && current.tripId !== tripId) throw new TripNotFoundError();
       },
       mutate: async () => {
-        if (await readItem(transaction, itemId)) {
+        const current = await readItem(transaction, itemId);
+        if (current) {
+          assertRowVersion(current.version, expectedVersion, "packing item");
           await transaction.delete(packingItems).where(eq(packingItems.id, itemId));
           await recordDeletions(transaction, "packing-item", [itemId], actor.userId);
           markChanged();
@@ -368,7 +374,8 @@ export async function renamePackingList(
   actor: Actor,
   listId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<TripPackingList> {
   listId = renameListContract.params.parse({ listId }).listId;
   const body = renameListContract.body.parse(input);
@@ -392,6 +399,7 @@ export async function renamePackingList(
         },
         mutate: async () => {
           const list = await current();
+          assertRowVersion(list.version, expectedVersion, "packing list");
           if (list.name === body.name) return dbPackingListToType(list);
           const [updated] = await transaction
             .update(tripPackingLists)
@@ -411,7 +419,8 @@ export async function deletePackingList(
   actor: Actor,
   listId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   listId = deleteListContract.params.parse({ listId }).listId;
   const body = deleteListContract.body.parse(input);
@@ -430,11 +439,12 @@ export async function deletePackingList(
       },
       mutate: async () => {
         const [list] = await transaction
-          .select({ id: tripPackingLists.id })
+          .select({ id: tripPackingLists.id, version: tripPackingLists.version })
           .from(tripPackingLists)
           .where(eq(tripPackingLists.id, listId))
           .for("update");
         if (list) {
+          assertRowVersion(list.version, expectedVersion, "packing list");
           const items = await transaction
             .delete(packingItems)
             .where(eq(packingItems.listId, listId))

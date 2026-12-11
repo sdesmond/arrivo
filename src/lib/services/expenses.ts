@@ -19,6 +19,7 @@ import { requireTripRole, TripForbiddenError, TripNotFoundError } from "./trip-a
 import { lockTrip, runTripWrite, type ReadExecutor } from "./trip-write";
 import { ValidationFailedError } from "./validation-failed-error";
 import type { z } from "zod";
+import { assertRowVersion } from "./version-mismatch-error";
 
 /** Viewers see no expenses, matching the reservation list and the trip bundle. */
 export async function listExpenses(
@@ -170,7 +171,8 @@ export async function updateExpense(
   actor: Actor,
   expenseId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<ExpenseWithConversionFlag> {
   expenseId = updateContract.params.parse({ expenseId }).expenseId;
   const patch = updateContract.body.parse(input);
@@ -197,6 +199,7 @@ export async function updateExpense(
       mutate: async () => {
         const current = await readExpense(transaction, expenseId);
         if (!current) throw new TripNotFoundError();
+        assertRowVersion(current.version, expectedVersion, "expense");
         const changes = columnChanges(patch);
         const changedKeys = (Object.keys(changes) as (keyof ExpenseChanges)[]).filter(
           (key) => !sameValue(key, current, changes)
@@ -254,7 +257,12 @@ export async function updateExpense(
 }
 
 /** Deletes under the trip lock and records the id, so a late create retry cannot bring the expense back. */
-export async function deleteExpense(actor: Actor, expenseId: string, input: unknown = {}): Promise<null> {
+export async function deleteExpense(
+  actor: Actor,
+  expenseId: string,
+  input: unknown = {},
+  expectedVersion?: number
+): Promise<null> {
   expenseId = deleteContract.params.parse({ expenseId }).expenseId;
   deleteContract.body.parse(input);
   const found = await readExpense(db, expenseId);
@@ -282,7 +290,9 @@ export async function deleteExpense(actor: Actor, expenseId: string, input: unkn
     },
     mutate: async () => {
       if (tripGone) return null;
-      if (!(await readExpense(transaction, expenseId))) return null;
+      const current = await readExpense(transaction, expenseId);
+      if (!current) return null;
+      assertRowVersion(current.version, expectedVersion, "expense");
       await transaction.delete(expenses).where(eq(expenses.id, expenseId));
       await recordDeletion(transaction, "expense", expenseId, actor.userId);
       markChanged();

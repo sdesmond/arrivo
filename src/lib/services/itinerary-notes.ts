@@ -16,6 +16,7 @@ import {
   updateDayNote as updateContract,
 } from "@/lib/api/contract/itinerary-notes";
 import { getNow } from "@/lib/mock-date";
+import { assertRowVersion } from "./version-mismatch-error";
 
 /** A note with the trip its day belongs to; the note row carries no trip of its own. */
 async function readNote(executor: ReadExecutor, noteId: string) {
@@ -102,7 +103,8 @@ export async function updateDayNote(
   actor: Actor,
   noteId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<Note> {
   noteId = updateContract.params.parse({ noteId }).noteId;
   const patch = updateContract.body.parse(input);
@@ -120,6 +122,7 @@ export async function updateDayNote(
     mutate: async () => {
       const current = await readNote(transaction, noteId);
       if (!current) throw new TripNotFoundError();
+      assertRowVersion(current.note.version, expectedVersion, "note");
       if (current.note.content === patch.content) return dbNoteToType(current.note);
       const [updated] = await transaction
         .update(itineraryNotes)
@@ -138,7 +141,8 @@ export async function deleteDayNote(
   actor: Actor,
   noteId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   noteId = deleteContract.params.parse({ noteId }).noteId;
   const body = deleteContract.body.parse(input);
@@ -152,7 +156,9 @@ export async function deleteDayNote(
       if (current && current.tripId !== tripId) throw new TripNotFoundError();
     },
     mutate: async () => {
-      if (await readNote(transaction, noteId)) {
+      const current = await readNote(transaction, noteId);
+      if (current) {
+        assertRowVersion(current.note.version, expectedVersion, "note");
         await transaction.delete(itineraryNotes).where(eq(itineraryNotes.id, noteId));
         await recordDeletion(transaction, "itinerary-note", noteId, actor.userId);
         markChanged();

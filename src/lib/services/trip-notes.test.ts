@@ -34,6 +34,7 @@ vi.mock("./deletion-records", () => ({
 import { createTripNote, deleteTripNote, reorderTripNotes, updateTripNote } from "./trip-notes";
 import { TripNotFoundError } from "./trip-access";
 import { ConflictError } from "./conflict-error";
+import { VersionMismatchError } from "./version-mismatch-error";
 import { fingerprintRequest } from "@/lib/api/idempotency";
 
 const actor = { userId: "user" };
@@ -46,6 +47,7 @@ type NoteRow = {
   id: string;
   tripId: string;
   position: number;
+  version: number;
   title: string | null;
   body: string | null;
   createdAt: Date | null;
@@ -55,6 +57,7 @@ const noteRow: NoteRow = {
   id: noteId,
   tripId,
   position: 2,
+  version: 2,
   title: "Packing",
   body: "Sunscreen",
   createdAt: null,
@@ -691,4 +694,49 @@ it("records the deletion inside the delete transaction, and none for a note alre
   noteRows = [];
   await deleteTripNote(actor, noteId, { tripId });
   expect(mocks.recordDeletion).not.toHaveBeenCalled();
+});
+
+// ---- If-Match ----
+
+it("saves a trip note edit whose expectedVersion matches", async () => {
+  await expect(updateTripNote(actor, noteId, { title: "Updated" }, undefined, 2)).resolves.toMatchObject({
+    title: "Updated",
+  });
+  expect(mocks.afterTripWrite).toHaveBeenCalledOnce();
+});
+
+it("refuses a stale trip note edit, an unchanged one included, and writes nothing", async () => {
+  await expect(updateTripNote(actor, noteId, { title: "Updated" }, undefined, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  await expect(updateTripNote(actor, noteId, { title: "Packing" }, undefined, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
+
+it("replays a stored keyed edit before comparing, and compares a first attempt after the lookup", async () => {
+  stored = [{ result: envelope("PATCH", updateReplay.path, { title: "Updated" }, { id: noteId, title: "Cached" }) }];
+  await expect(updateTripNote(actor, noteId, { title: "Updated" }, updateReplay, 1)).resolves.toEqual({
+    id: noteId,
+    title: "Cached",
+  });
+  stored = [];
+  calls = [];
+  await expect(updateTripNote(actor, noteId, { title: "Updated" }, updateReplay, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  expect(calls).toEqual(["actor-key-lock", "trip-lock", "lookup"]);
+});
+
+it("deletes a trip note whose expectedVersion matches, refuses a stale one, and still answers a missing row", async () => {
+  await expect(deleteTripNote(actor, noteId, { tripId }, undefined, 2)).resolves.toBeNull();
+  expect(calls).toContain("delete-note");
+  calls = [];
+  await expect(deleteTripNote(actor, noteId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(calls).not.toContain("delete-note");
+  expect(mocks.recordDeletion).toHaveBeenCalledTimes(1);
+  noteRows = [];
+  await expect(deleteTripNote(actor, noteId, { tripId }, undefined, 1)).resolves.toBeNull();
 });
