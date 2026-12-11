@@ -1451,6 +1451,8 @@ export interface SignInResult {
 /** The signed-in caller, whichever kind of session carried them. */
 export interface SessionUser {
   id?: string;
+  /** The session's own row id, the same id `GET /me/sessions` lists; account-security writes lock this row. */
+  sessionId?: string;
   sessionVersion?: number;
   mfaEnrollmentRequired?: boolean;
 }
@@ -1495,6 +1497,8 @@ export interface Actor {
   userId: string;
   /** The session's security version, when the session carries one; account-security writes lock against it. */
   sessionVersion?: number;
+  /** The caller's own session row, which account-security writes lock so an individually revoked session is refused. */
+  sessionId?: string;
 }
 
 /** What an API call answers once it has ended the caller's session; the client navigates to `redirectTo`. */

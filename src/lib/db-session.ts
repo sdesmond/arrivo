@@ -100,7 +100,7 @@ export async function resolveSession(token: string, now = new Date()): Promise<S
       .where(eq(userSessions.tokenHash, hashSessionToken(token)));
     if (!session || session.expiresAt <= now || session.sessionVersion !== session.userSessionVersion) return null;
 
-    const user: SessionUser = { id: session.userId, sessionVersion: session.sessionVersion };
+    const user: SessionUser = { id: session.userId, sessionId: session.id, sessionVersion: session.sessionVersion };
     // Only a session restricted at sign-in is rechecked. Turning on MFA policy later leaves existing sessions unrestricted.
     if (session.mfaEnrollmentRequired) {
       const policy = await readMfaPolicy(db, session.userId);
