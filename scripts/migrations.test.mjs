@@ -1,9 +1,107 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const migrationsDir = join(import.meta.dirname, "..", "drizzle");
+const repoDir = join(import.meta.dirname, "..");
+const migrationsDir = join(repoDir, "drizzle");
 const journalPath = join(migrationsDir, "meta", "_journal.json");
+const retiredTables = ["accounts", "sessions", "verification_tokens"];
+const retiredSymbols = /\b(?:accounts|sessions|verificationTokens)\b/;
+const retiredTable = '(?:"?public"?\\s*\\.\\s*)?"?(?:accounts|sessions|verification_tokens)\\b"?';
+const tableListPrefix = '(?:(?:only\\s+)?["\\w.]+\\s*,\\s*)*';
+const retiredSql = new RegExp(
+  `\\b(?:from|join|into|references|update|copy|alter\\s+table|create\\s+table)\\s+(?:if\\s+(?:not\\s+)?exists\\s+)?(?:only\\s+)?${retiredTable}|\\b(?:drop\\s+table|truncate(?:\\s+table)?)\\s+(?:if\\s+exists\\s+)?${tableListPrefix}(?:only\\s+)?${retiredTable}`,
+  "i"
+);
+const schemaModule = "[\"'][^\"']*\\bschema(?:\\.[cm]?[jt]sx?)?[\"']";
+const retiredProperty =
+  "(?:\\?\\.|\\.)\\s*(?:accounts|sessions|verificationTokens)\\b|(?:\\?\\.\\s*)?\\[\\s*[\"'](?:accounts|sessions|verificationTokens)[\"']\\s*\\]";
+
+function usesRetiredTable(source) {
+  if (retiredSql.test(source) || /\bpgTable\(\s*["'](?:accounts|sessions|verification_tokens)["']/.test(source)) {
+    return true;
+  }
+  const namedBindings = source.matchAll(
+    new RegExp(
+      `\\b(?:import|export)\\s+(?:type\\s+)?(?:[\\w$]+\\s*,\\s*)?\\{([^}]+)\\}\\s*from\\s*${schemaModule}|\\{([^{}]+)\\}\\s*=\\s*(?:await\\s+)?(?:import|require)\\(\\s*${schemaModule}\\s*\\)`,
+      "g"
+    )
+  );
+  if ([...namedBindings].some(([, named, destructured]) => retiredSymbols.test(named ?? destructured))) return true;
+
+  const namespaces = source.matchAll(
+    new RegExp(
+      `\\bimport\\s*\\*\\s*as\\s+([\\w$]+)\\s*from\\s*${schemaModule}|([\\w$]+)\\s*=\\s*(?:await\\s+)?(?:import|require)\\(\\s*${schemaModule}\\s*\\)`,
+      "g"
+    )
+  );
+  const owners = [
+    String.raw`[\w$]+\s*(?:(?:\?\.|\.)\s*query\b|(?:\?\.\s*)?\[\s*["']query["']\s*\])`,
+    "schema",
+    ...[...namespaces].map(([, imported, assigned]) => (imported ?? assigned).replaceAll("$", "\\$")),
+  ];
+  return new RegExp(`(?<![\\w$])(?:${owners.join("|")})\\s*(?:${retiredProperty})`).test(source);
+}
+
+it.each([
+  'SELECT * FROM ONLY "public"."sessions"',
+  'COPY "accounts" TO STDOUT',
+  'DROP TABLE IF EXISTS "public"."users", "public"."verification_tokens"',
+  "TRUNCATE ONLY users, ONLY public.sessions",
+  'import { sessions as legacy } from "@/db/schema.js"',
+  'const { verificationTokens: legacy } = await import("@/db/schema")',
+  'import * as tables from "@/db/schema"; tables["accounts"]',
+  'database["query"]?.["sessions"]',
+])("detects a retired table in %s", (source) => {
+  expect(usesRetiredTable(source)).toBe(true);
+});
+
+it.each([
+  'SELECT * FROM ONLY "user_sessions"',
+  "COPY trusted_devices TO STDOUT",
+  "DROP TABLE users, public.user_sessions",
+  'import { userSessions } from "@/db/schema.js"',
+  "database.query.userSessions",
+  "profile.sessions",
+])("keeps current tables and unrelated properties in %s", (source) => {
+  expect(usesRetiredTable(source)).toBe(false);
+});
+
+function executableFiles(dir) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) return executableFiles(path);
+    return isExecutable(entry.name) ? [path] : [];
+  });
+}
+
+function isExecutable(name) {
+  return (name === "Dockerfile" || /\.(?:[cm]?[jt]sx?|sql|sh|ps1|ya?ml)$/.test(name)) && !/\.test\./.test(name);
+}
+
+it("has no runtime references to retired adapter tables", () => {
+  const paths = [
+    ...readdirSync(repoDir, { withFileTypes: true })
+      .filter((entry) => entry.isFile() && isExecutable(entry.name))
+      .map((entry) => join(repoDir, entry.name)),
+    ...["src", "scripts", "tests", "docker", ".github/workflows", "site/scripts"].flatMap((dir) =>
+      executableFiles(join(repoDir, dir))
+    ),
+  ];
+  const references = paths.flatMap((path) => {
+    const file = relative(repoDir, path).replaceAll("\\", "/");
+    let source = readFileSync(path, "utf8");
+    if (file === "tests/e2e/security-policy-fixture.spec.ts") {
+      // This historical fixture exercises migration 0012 against the 0011 schema.
+      source = source
+        .replace("insert into sessions (session_token, user_id, expires)", "")
+        .replace("select session_token from sessions where user_id", "");
+    }
+    return usesRetiredTable(source) ? [file] : [];
+  });
+
+  expect(references).toEqual([]);
+});
 
 describe("drizzle migrations", () => {
   it("has a committed journal", () => {
@@ -42,6 +140,22 @@ describe("drizzle migrations", () => {
     const times = entries.map((entry) => entry.when);
     expect(times).toEqual([...times].sort((first, second) => first - second));
     expect(new Set(times).size).toBe(times.length);
+  });
+
+  it("drops only the retired adapter tables and preserves the Arrivo sessions schema", () => {
+    const removal = entries[18];
+    expect(removal, "migration after 0017").toBeDefined();
+    const migration = readFileSync(join(migrationsDir, `${removal.tag}.sql`), "utf8");
+    expect(migration.split("--> statement-breakpoint").map((statement) => statement.trim())).toEqual(
+      retiredTables.map((table) => `DROP TABLE "${table}";`)
+    );
+
+    const before = JSON.parse(readFileSync(join(migrationsDir, "meta", "0017_snapshot.json"), "utf8"));
+    const after = JSON.parse(readFileSync(join(migrationsDir, "meta", "0018_snapshot.json"), "utf8"));
+    expect(after.tables["public.user_sessions"]).toEqual(before.tables["public.user_sessions"]);
+    for (const table of retiredTables) {
+      expect(after.tables[`public.${table}`]).toBeUndefined();
+    }
   });
   describe("0004_instance_state_roles", () => {
     const migration = readFileSync(join(migrationsDir, "0004_instance_state_roles.sql"), "utf8");

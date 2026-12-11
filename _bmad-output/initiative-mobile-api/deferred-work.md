@@ -833,3 +833,11 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: App Activity scenario "Rescinding a pending invitation records one private Activity row" missed its Created invitation row under broad affected E2E load.
   evidence: The persisted invitation audit row passed the database assertions. Concurrent scenarios displaced it from the first unfiltered page. The assertion now selects the scenario actor before checking the row.
 
+
+- source_plan: epic-unified-sessions/story-drop-the-adapter-tables-and-document-the-upgrade-plan.md
+  summary: Automate populated upgrade checks for future migrations that might remove active session data.
+  evidence: Schema-only drift checks and clean E2E fixtures cannot detect rows removed during upgrades. Migration 0018 has exact SQL assertions and passed a separate populated PostgreSQL 17 upgrade.
+
+- source_plan: epic-unified-sessions/story-drop-the-adapter-tables-and-document-the-upgrade-plan.md
+  summary: Intermittent password-reset E2E timeout in “A replacement makes an opened reset context unavailable”.
+  evidence: The affected run timed out waiting for the Password field in password-reset.steps.ts. The scenario passed in 1.6s on isolated rerun against the same production build.
