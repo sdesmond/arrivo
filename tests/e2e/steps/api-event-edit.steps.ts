@@ -18,6 +18,7 @@ interface EventApiState {
   response?: APIResponse;
   keyedBodies: unknown[];
   key: string;
+  orderBefore?: Awaited<ReturnType<typeof storedDayOrder>>;
 }
 const eventStates = new WeakMap<Page, EventApiState>();
 function eventState(page: Page): EventApiState {
@@ -234,23 +235,19 @@ When("the day of the events is reordered through the day order API", async ({ pa
   });
   expect(response.status()).toBe(200);
 });
-When("I send the day edit through the day API with an If-Match header", async ({ page }) => {
+When("I send a day reorder through the day order API with an If-Match header", async ({ page }) => {
   const current = eventState(page);
+  current.orderBefore = await storedDayOrder(current.dayId);
   current.response = await (
     await apiClient(page)
-  ).patch(`/api/v1/days/${current.dayId}`, {
+  ).put(`/api/v1/days/${current.dayId}/order`, {
     headers: { ...headers(page), "if-match": '"1"' },
-    data: { label: "Should not save" },
+    data: { items: [...current.orderBefore].reverse() },
   });
 });
-Then("the day label is not changed", async ({ page }) => {
-  const [row] = await withE2EDb((database) =>
-    database
-      .select({ label: days.label })
-      .from(days)
-      .where(eq(days.id, eventState(page).dayId))
-  );
-  expect(row.label).not.toBe("Should not save");
+Then("the day order is not changed", async ({ page }) => {
+  const current = eventState(page);
+  expect(await storedDayOrder(current.dayId)).toEqual(current.orderBefore);
 });
 async function deleteWithIfMatch(page: Page, kind: string, ifMatch: string) {
   const current = eventState(page);

@@ -32,6 +32,6 @@ Then("the API metadata is exactly the public version and capabilities", async ({
   expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
   expect(await response.json()).toEqual({
     apiVersion: 1,
-    capabilities: ["idempotency-key", "sharing-invitations", "app-sessions"],
+    capabilities: ["idempotency-key", "sharing-invitations", "app-sessions", "edit-conflicts"],
   });
 });

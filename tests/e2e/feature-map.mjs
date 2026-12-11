@@ -240,6 +240,42 @@ export const FEATURE_MAP = [
     ]
   ),
   entry(
+    "api-edit-conflicts",
+    [
+      ...API_CORE,
+      // Every writer whose edit or delete compares the caller's If-Match version, and the error it throws.
+      "src/lib/services/version-mismatch-error.ts",
+      "src/lib/services/trips.ts",
+      "src/lib/services/trip-date-change.ts",
+      "src/lib/services/days.ts",
+      "src/lib/services/events.ts",
+      "src/lib/services/itinerary-notes.ts",
+      "src/lib/services/trip-notes.ts",
+      "src/lib/services/checklists.ts",
+      "src/lib/services/reservations.ts",
+      "src/lib/services/expenses.ts",
+      "src/lib/services/documents.ts",
+      "src/lib/services/packing.ts",
+      "src/lib/services/deletion-records.ts",
+      "src/lib/services/timeline-positions.ts",
+      "src/lib/document-ancestry.ts",
+      "src/lib/file-cleanup.ts",
+      "src/app/api/v1/trips/*/route.ts",
+      "src/app/api/v1/days/**",
+      "src/app/api/v1/events/**",
+      "src/app/api/v1/itinerary-notes/**",
+      "src/app/api/v1/notes/**",
+      "src/app/api/v1/checklists/**",
+      "src/app/api/v1/checklist-items/**",
+      "src/app/api/v1/reservations/**",
+      "src/app/api/v1/expenses/**",
+      "src/app/api/v1/documents/**",
+      "src/app/api/v1/packing-lists/**",
+      "src/app/api/v1/packing-items/**",
+    ],
+    [...API_SHARED_STEMS, "api-edit-conflicts"]
+  ),
+  entry(
     "api-days-events",
     [
       ...API_CORE,

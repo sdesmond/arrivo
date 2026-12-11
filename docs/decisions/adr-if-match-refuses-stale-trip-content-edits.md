@@ -12,3 +12,7 @@ A phone client that read an event could not ask the server to refuse its edit or
 - **No `ETag` on writes** and no change to web editing: the web sends no `If-Match`.
 
 Source: plan `story-refuse-a-stale-event-edit-plan.md` (story 14.3), `src/lib/api/route.ts` and `src/lib/services/events.ts`.
+
+## Widened in 14.4
+
+Story 14.4 applies the same rule to PATCH and DELETE of the trip, days, day notes, trip notes, checklists, checklist items, reservations, expenses, documents, packing lists and packing items (22 handlers in all). The compare sits in each service's `mutate` through `assertRowVersion`, the message naming the resource. Reservation and expense DELETE are not idempotent routes and opt into `If-Match` only. Trip PATCH compares before any date-change preview or write, so a stale date change is 412, not a preview. `GET /api/v1/meta` now lists the `edit-conflicts` capability. Reorders, packing sections, creates, templates, profile, sharing and admin routes stay unopted: `If-Match` there is still 400.

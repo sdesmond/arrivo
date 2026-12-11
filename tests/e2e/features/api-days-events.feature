@@ -193,9 +193,9 @@ Feature: Days, events and day notes API
   Scenario: If-Match on a route that has not opted in is a 400 that writes nothing
     Given scenario-owned scheduled and day-less events for the event API
     And my checklist API role is "editor"
-    When I send the day edit through the day API with an If-Match header
+    When I send a day reorder through the day order API with an If-Match header
     Then the event API returns 400 with code "bad_request"
-    And the day label is not changed
+    And the day order is not changed
 
   Scenario: A stale event delete is refused and a missing row still deletes
     Given scenario-owned scheduled and day-less events for the event API
