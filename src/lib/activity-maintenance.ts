@@ -37,6 +37,14 @@ export async function cleanupActivity(
         delete from activity_events events using candidates, policy
         where events.id = candidates.id and events.ended_at < policy.cutoff
       `);
+      // Consumed sign-in challenges whose tickets have expired can no longer be replayed, so their rows are dead weight.
+      await transaction.execute(sql`
+        delete from consumed_mfa_challenges where challenge_id in (
+          select challenge_id from consumed_mfa_challenges
+          where expires_at < ${now.toISOString()}::timestamptz
+          order by expires_at limit 500 for update skip locked
+        )
+      `);
     });
   } catch (error) {
     failure("cleanup", error);
