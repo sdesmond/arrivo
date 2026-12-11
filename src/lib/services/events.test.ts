@@ -44,6 +44,7 @@ vi.mock("./deletion-records", () => ({
 import { createEvent, deleteEvent, updateEvent } from "./events";
 import { TripNotFoundError } from "./trip-access";
 import { ConflictError } from "./conflict-error";
+import { VersionMismatchError } from "./version-mismatch-error";
 import { fingerprintRequest } from "@/lib/api/idempotency";
 
 const actor = { userId: "user" };
@@ -64,6 +65,7 @@ const baseRow = {
   locationLng: null,
   confirmationNumber: "ABC",
   position: 2,
+  version: 2,
   createdAt: null,
   updatedAt: null,
 };
@@ -410,6 +412,48 @@ it("never replays a stored result once access is lost", async () => {
   expect(calls).not.toContain("lookup");
 });
 
+it("saves when expectedVersion matches the stored version", async () => {
+  await expect(updateEvent(actor, eventId, { name: "Updated" }, undefined, 2)).resolves.toMatchObject({
+    name: "Updated",
+  });
+  expect(calls).toContain("update");
+  expect(mocks.afterTripWrite).toHaveBeenCalledOnce();
+});
+
+it("refuses a stale expectedVersion with VersionMismatchError and writes nothing", async () => {
+  await expect(updateEvent(actor, eventId, { name: "Updated" }, undefined, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
+
+it("refuses a stale expectedVersion even when the body would change nothing", async () => {
+  await expect(updateEvent(actor, eventId, {}, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  await expect(updateEvent(actor, eventId, {}, undefined, 2)).resolves.toMatchObject({ id: eventId });
+  expect(mocks.update).not.toHaveBeenCalled();
+});
+
+it("ignores the version when no expectedVersion is given", async () => {
+  await expect(updateEvent(actor, eventId, { name: "Updated" })).resolves.toMatchObject({ name: "Updated" });
+});
+
+it("replays a stored keyed save before comparing, so a retry after the version moved on still replays", async () => {
+  stored = [{ result: envelope({ name: "Updated" }) }];
+  await expect(updateEvent(actor, eventId, { name: "Updated" }, replay, 1)).resolves.toEqual({
+    id: eventId,
+    name: "Cached",
+  });
+  expect(mocks.update).not.toHaveBeenCalled();
+});
+
+it("compares a keyed first attempt after the lookup", async () => {
+  await expect(updateEvent(actor, eventId, { name: "Updated" }, replay, 1)).rejects.toBeInstanceOf(
+    VersionMismatchError
+  );
+  expect(calls).toEqual(["actor-key-lock", "trip-lock", "lookup"]);
+});
+
 // ---- createEvent ----
 
 const dayId = "323e4567-e89b-12d3-a456-426614174000";
@@ -746,6 +790,35 @@ it("succeeds for a row that is already gone, with no write, cleanup or effect", 
   expect(mocks.storageDelete).not.toHaveBeenCalled();
   expect(mocks.afterTripWrite).not.toHaveBeenCalled();
   expect(mocks.requireTripRole).toHaveBeenCalledTimes(2);
+});
+
+it("deletes when expectedVersion matches the stored version", async () => {
+  await expect(deleteEvent(actor, eventId, { tripId }, undefined, 2)).resolves.toBeNull();
+  expect(calls).toContain("delete-event");
+});
+
+it("refuses a stale expectedVersion on delete, keeping the row, files and effects untouched", async () => {
+  docRows = [{ url: "/uploads/a.pdf" }];
+  await expect(deleteEvent(actor, eventId, { tripId }, undefined, 1)).rejects.toBeInstanceOf(VersionMismatchError);
+  expect(calls).not.toContain("delete-event");
+  expect(calls).not.toContain("delete-documents");
+  expect(calls).not.toContain("queue");
+  expect(mocks.recordDeletion).not.toHaveBeenCalled();
+  expect(mocks.storageDelete).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
+
+it("still answers a delete of a missing row with any expectedVersion", async () => {
+  rows = [];
+  await expect(deleteEvent(actor, eventId, { tripId }, undefined, 1)).resolves.toBeNull();
+  expect(calls).not.toContain("delete-event");
+});
+
+it("replays a stored keyed delete before comparing", async () => {
+  const payload = { tripId };
+  stored = [{ result: deleteEnvelope(payload) }];
+  await expect(deleteEvent(actor, eventId, payload, deleteReplay, 1)).resolves.toBeNull();
+  expect(calls).not.toContain("delete-event");
 });
 
 it("conceals an event that belongs to another trip", async () => {

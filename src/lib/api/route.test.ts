@@ -175,6 +175,67 @@ it("explicitly rejects a key on a handler that does not support replay", async (
   expect((await response.json()).error.code).toBe("bad_request");
   expect(handler).not.toHaveBeenCalled();
 });
+describe("If-Match", () => {
+  const matchRoute = apiRoute(endpoint, handler, { ifMatch: true });
+  it("forwards the version of one strong entity-tag as expectedVersion", async () => {
+    expect((await matchRoute(request(undefined, { "if-match": '"3"' }), context)).status).toBe(200);
+    expect(handler).toHaveBeenCalledWith(expect.objectContaining({ expectedVersion: 3 }));
+  });
+  it("forwards no expectedVersion when the header is absent", async () => {
+    await matchRoute(request(), context);
+    expect(handler.mock.calls[0][0]).not.toHaveProperty("expectedVersion");
+  });
+  it.each([
+    "1",
+    'W/"1"',
+    "*",
+    '"0"',
+    '"a"',
+    '"1","2"',
+    '"1", "2"',
+    '"1.5"',
+    '"-1"',
+    '""',
+    '"01"',
+    '"9007199254740993"',
+  ])("rejects malformed value %j with 400 bad_request", async (value) => {
+    const response = await matchRoute(request(undefined, { "if-match": value }), context);
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.code).toBe("bad_request");
+    expect(handler).not.toHaveBeenCalled();
+  });
+  it("rejects the header before body or param validation", async () => {
+    const stale = { "if-match": "1" };
+    const invalidBody = await matchRoute(request('{"isChecked":"no"}'), context);
+    expect(invalidBody.status).not.toBe(400);
+    for (const response of [
+      await matchRoute(request('{"isChecked":"no"}', stale), context),
+      await matchRoute(request(undefined, stale), { params: Promise.resolve({ id: "bad" }) }),
+    ]) {
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.message).toContain("If-Match");
+    }
+    expect(handler).not.toHaveBeenCalled();
+  });
+  it("refuses the header on a route that has not opted in, replay routes included", async () => {
+    for (const target of [route, replayRoute]) {
+      const response = await target(request(undefined, { "if-match": '"1"' }), context);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.code).toBe("bad_request");
+    }
+    const read = apiRoute({ ...endpoint, method: "GET" }, handler);
+    const readRequest = new Request("http://arrivo.test/api/v1/items/item?", {
+      headers: { "x-arrivo-client": "web", "sec-fetch-site": "same-origin", "if-match": '"1"' },
+    });
+    expect((await read(readRequest, context)).status).toBe(400);
+    expect(handler).not.toHaveBeenCalled();
+  });
+  it("does not change the keyed replay metadata", async () => {
+    const both = apiRoute(endpoint, handler, { ifMatch: true, idempotent: {} });
+    await both(request(undefined, { "if-match": '"2"', "idempotency-key": "k" }), context);
+    expect(handler.mock.calls[0][0]).toMatchObject({ expectedVersion: 2, replay: { key: "k" } });
+  });
+});
 it("still enforces auth, CSRF and validation before honoring a key", async () => {
   const keyed = { "idempotency-key": "retry-1" };
   requireApiUser.mockRejectedValueOnce(new ApiError({ status: 401, code: "unauthenticated", message: "Sign in." }));

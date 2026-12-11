@@ -9,6 +9,7 @@ import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, readDayTripId, runTripWrite, type ReadExecutor } from "./trip-write";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";
+import { VersionMismatchError } from "./version-mismatch-error";
 import { recordDeletion, recordDeletions, refuseRecentlyDeleted } from "./deletion-records";
 import { appendPosition, shiftFromPosition } from "./timeline-positions";
 import {
@@ -37,6 +38,12 @@ type EventChanges = Partial<
   >
 >;
 
+/** A client that sent `If-Match` read an older row; nothing is written. */
+function assertVersion(stored: number, expectedVersion: number | undefined): void {
+  if (expectedVersion !== undefined && stored !== expectedVersion)
+    throw new VersionMismatchError("This event changed since it was loaded.");
+}
+
 async function readEvent(executor: ReadExecutor, eventId: string) {
   const [row] = await executor.select().from(events).where(eq(events.id, eventId));
   return row;
@@ -60,13 +67,15 @@ function columnChanges(patch: EventPatch): EventChanges {
 
 /**
  * Applies only the supplied fields: absent leaves a column alone and `null` clears it. Scheduled and day-less events
- * are both editable; an empty patch returns the stored event and writes nothing.
+ * are both editable; an empty patch returns the stored event and writes nothing. `expectedVersion` (from `If-Match`)
+ * must equal the stored version or the edit is refused, an empty patch included; a keyed replay answers before it.
  */
 export async function updateEvent(
   actor: Actor,
   eventId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<TripEvent> {
   eventId = updateContract.params.parse({ eventId }).eventId;
   const patch = updateContract.body.parse(input);
@@ -84,6 +93,7 @@ export async function updateEvent(
     mutate: async () => {
       const current = await readEvent(transaction, eventId);
       if (!current) throw new TripNotFoundError();
+      assertVersion(current.version, expectedVersion);
       const changes = columnChanges(patch);
       if (Object.keys(changes).length === 0) return dbEventToType(current);
       const [updated] = await transaction
@@ -215,13 +225,15 @@ export async function createEvent(
 /**
  * Deletes an event, day-less ones included; the DB cascades its expenses. Documents are detached as trip documents when
  * `keepDocuments` is true, otherwise deleted with their files. The file names are queued in the transaction, so the
- * files go only after the commit, never on a replay or rollback, and survive a crash in between for a later drain. An event that is already gone succeeds once the caller is authorized for the supplied trip.
+ * files go only after the commit, never on a replay or rollback, and survive a crash in between for a later drain. An event that is already gone succeeds once the caller is authorized for the supplied trip, whatever
+ * `expectedVersion` says; for one that exists, a stale `expectedVersion` refuses the delete.
  */
 export async function deleteEvent(
   actor: Actor,
   eventId: string,
   input: unknown,
-  replay?: IdempotentRequest
+  replay?: IdempotentRequest,
+  expectedVersion?: number
 ): Promise<null> {
   eventId = deleteContract.params.parse({ eventId }).eventId;
   const body = deleteContract.body.parse(input);
@@ -238,11 +250,12 @@ export async function deleteEvent(
     mutate: async () => {
       queued = [];
       const [event] = await transaction
-        .select({ id: events.id })
+        .select({ id: events.id, version: events.version })
         .from(events)
         .where(eq(events.id, eventId))
         .for("update");
       if (!event) return null;
+      assertVersion(event.version, expectedVersion);
       if (body.keepDocuments) {
         await transaction.update(documents).set({ eventId: null, tripId }).where(eq(documents.eventId, eventId));
       } else {

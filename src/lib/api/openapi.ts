@@ -13,6 +13,7 @@ export interface OpenApiRoute {
   auth: "session" | "public" | "map-tile" | "none";
   idempotent: boolean;
   etag: boolean;
+  ifMatch: boolean;
   admin: boolean;
   allowEnrollment: boolean;
   webOnly: boolean;
@@ -150,6 +151,17 @@ function buildOperation(route: OpenApiRoute, schemas: Record<string, JsonSchema>
       description: "An ETag from an earlier response; a match answers 304.",
       schema: { type: "string" },
     });
+  }
+  if (route.ifMatch) {
+    parameters.push({
+      name: "If-Match",
+      in: "header",
+      required: false,
+      description:
+        'The row `version` you read, as one strong entity-tag such as `"3"`. A different stored version answers 412 `version_mismatch` and writes nothing.',
+      schema: { type: "string", pattern: '^"[1-9][0-9]*"$' },
+    });
+    responses["412"] = { $ref: "#/components/responses/Error" };
   }
   responses.default = ERROR_REF;
 

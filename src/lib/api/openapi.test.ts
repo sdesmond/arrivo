@@ -14,6 +14,7 @@ interface Registration {
   options: {
     idempotent?: unknown;
     etag?: boolean;
+    ifMatch?: boolean;
     admin?: boolean;
     allowEnrollment?: boolean;
     webOnly?: boolean;
@@ -73,6 +74,7 @@ function collectRoutes(): OpenApiRoute[] {
           endpoint,
           idempotent: false,
           etag: false,
+          ifMatch: false,
           admin: false,
           allowEnrollment: false,
           webOnly: false,
@@ -89,6 +91,7 @@ function collectRoutes(): OpenApiRoute[] {
         auth: options.public ? "public" : "session",
         idempotent: options.idempotent !== undefined,
         etag: options.etag === true,
+        ifMatch: options.ifMatch === true,
         admin: options.admin === true,
         allowEnrollment: options.allowEnrollment === true,
         webOnly: options.webOnly === true,
@@ -117,6 +120,7 @@ const stubRoute = (
   auth: "session",
   idempotent: false,
   etag: false,
+  ifMatch: false,
   admin: false,
   allowEnrollment: false,
   webOnly: false,
@@ -242,6 +246,15 @@ describe("buildOpenApi", () => {
       expect(text).toContain('"headers":{"ETag"');
     }
     expect(JSON.stringify(build(stubRoute(stubEndpoint)))).not.toContain("If-None-Match");
+  });
+
+  it("documents If-Match and a 412 response only on an opted-in route", () => {
+    const text = JSON.stringify(build(stubRoute(stubEndpoint, { ifMatch: true })));
+    expect(text).toContain('"If-Match"');
+    expect(text).toContain('"412"');
+    const plain = JSON.stringify(build(stubRoute(stubEndpoint)));
+    expect(plain).not.toContain("If-Match");
+    expect(plain).not.toContain('"412"');
   });
 
   it("limits X-Arrivo-Client to web on a web-only public route", () => {

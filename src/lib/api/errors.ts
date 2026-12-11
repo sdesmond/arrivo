@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { CollaboratorRole, PasswordPolicy } from "@/data/types";
 import { TripForbiddenError, TripNotFoundError } from "@/lib/services/trip-access";
 import { ConflictError } from "@/lib/services/conflict-error";
+import { VersionMismatchError } from "@/lib/services/version-mismatch-error";
 import { ConfirmationRequiredError } from "@/lib/services/confirmation-required-error";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 import { RateLimitError } from "@/lib/rate-limit";
@@ -84,6 +85,8 @@ export function errorResponse(error: unknown): Response {
     failure = new ApiError({ status: 404, code: "not_found", message: error.message });
   else if (error instanceof ConflictError)
     failure = new ApiError({ status: 409, code: "conflict", message: error.message });
+  else if (error instanceof VersionMismatchError)
+    failure = new ApiError({ status: 412, code: "version_mismatch", message: error.message });
   else if (error instanceof ConfirmationRequiredError)
     failure = new ApiError({
       status: 409,
