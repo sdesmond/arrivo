@@ -103,6 +103,121 @@ Feature: Days, events and day notes API
       { "name": "Keyed name" }
       """
 
+  Scenario: A second client saving an event it read before another edit is refused with 412
+    Given scenario-owned scheduled and day-less events for the event API
+    And my checklist API role is "editor"
+    When a client reads the "scheduled" event version
+    And I patch the "scheduled" event with the version it read through the event API with:
+      """
+      { "name": "First client" }
+      """
+    Then the event API returns 200
+    And the event API response carries the version after the one it read
+    When I patch the "scheduled" event with the version it read through the event API with:
+      """
+      { "name": "Second client" }
+      """
+    Then the event API returns 412 with code "version_mismatch"
+    And the "scheduled" event is stored as:
+      """
+      { "name": "First client" }
+      """
+    And the "scheduled" event version is 1 past the one it read
+    When I patch the "scheduled" event with the version it read through the event API with:
+      """
+      {}
+      """
+    Then the event API returns 412 with code "version_mismatch"
+
+  Scenario: A keyed retry of a save that landed replays instead of failing the version check
+    Given scenario-owned scheduled and day-less events for the event API
+    And my checklist API role is "editor"
+    When a client reads the "scheduled" event version
+    And I patch the "scheduled" event with the version it read and a key through the event API with:
+      """
+      { "name": "Keyed save" }
+      """
+    Then the event API returns 200
+    And the keyed retry returns the stored response of the first save
+    And the "scheduled" event version is 1 past the one it read
+
+  Scenario: Reordering the day between the read and the save does not make the save stale
+    Given scenario-owned scheduled and day-less events for the event API
+    And my checklist API role is "editor"
+    When a client reads the "scheduled" event version
+    And the day of the events is reordered through the day order API
+    And I patch the "scheduled" event with the version it read through the event API with:
+      """
+      { "name": "After reorder" }
+      """
+    Then the event API returns 200
+    And the "scheduled" event is stored as:
+      """
+      { "name": "After reorder" }
+      """
+
+  Scenario: A web edit without If-Match still saves
+    Given scenario-owned scheduled and day-less events for the event API
+    And my checklist API role is "editor"
+    When I patch the "scheduled" event through the event API with:
+      """
+      { "name": "No header" }
+      """
+    Then the event API returns 200
+    And the "scheduled" event is stored as:
+      """
+      { "name": "No header" }
+      """
+
+  Scenario Outline: A malformed If-Match on an event edit is a 400 that writes nothing
+    Given scenario-owned scheduled and day-less events for the event API
+    And my checklist API role is "editor"
+    When I patch the "scheduled" event with the If-Match case "<case>" through the event API with:
+      """
+      { "name": "Hacked" }
+      """
+    Then the event API returns 400 with code "bad_request"
+    And the "scheduled" event is stored as:
+      """
+      { "name": "API dinner" }
+      """
+    Examples:
+      | case        |
+      | bare-number |
+      | weak        |
+      | star        |
+      | zero        |
+      | non-integer |
+      | list        |
+
+  Scenario: If-Match on a route that has not opted in is a 400 that writes nothing
+    Given scenario-owned scheduled and day-less events for the event API
+    And my checklist API role is "editor"
+    When I send the day edit through the day API with an If-Match header
+    Then the event API returns 400 with code "bad_request"
+    And the day label is not changed
+
+  Scenario: A stale event delete is refused and a missing row still deletes
+    Given scenario-owned scheduled and day-less events for the event API
+    And my checklist API role is "editor"
+    When a client reads the "scheduled" event version
+    And I patch the "scheduled" event through the event API with:
+      """
+      { "name": "Edited meanwhile" }
+      """
+    And I delete the "scheduled" event with the version it read through the event API
+    Then the event API returns 412 with code "version_mismatch"
+    And the "scheduled" event still exists
+    When I delete the "scheduled" event with the If-Match case "bare-number" through the event API
+    Then the event API returns 400 with code "bad_request"
+    And the "scheduled" event still exists
+    When a client reads the "scheduled" event version
+    And I delete the "scheduled" event with the version it read through the event API
+    Then the event API returns 204
+    And the "scheduled" event no longer exists
+    When I delete the "scheduled" event with the version it read through the event API
+    Then the event API returns 204
+
   Scenario: Editor reorders a mixed day through the API and a keyed retry replays without writing
     Given my checklist API role is "editor"
     And the mixed day for the day order API

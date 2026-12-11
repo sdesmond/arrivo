@@ -244,6 +244,7 @@ export const FEATURE_MAP = [
     [
       ...API_CORE,
       "src/lib/services/events.ts",
+      "src/lib/services/version-mismatch-error.ts",
       "src/lib/services/itinerary-notes.ts",
       "src/lib/services/days.ts",
       "src/lib/services/timeline-positions.ts",

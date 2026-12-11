@@ -10,6 +10,7 @@ import {
 import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import { TripForbiddenError, TripNotFoundError } from "@/lib/services/trip-access";
 import { ConflictError } from "@/lib/services/conflict-error";
+import { VersionMismatchError } from "@/lib/services/version-mismatch-error";
 import { ConfirmationRequiredError } from "@/lib/services/confirmation-required-error";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 import { RateLimitError } from "@/lib/rate-limit";
@@ -25,6 +26,7 @@ it.each([
   [new TripNotFoundError(), 404, "not_found"],
   [new TripForbiddenError("editor"), 403, "forbidden"],
   [new ConflictError("Reused ID."), 409, "conflict"],
+  [new VersionMismatchError("This event changed since it was loaded."), 412, "version_mismatch"],
   [new ConfirmationRequiredError("Confirm first."), 409, "confirmation_required"],
   [new ValidationFailedError("Max trip length is 45 days."), 422, "validation_failed"],
   [new UploadTooLargeError("File is too large. Max 25.0 MB."), 413, "payload_too_large"],

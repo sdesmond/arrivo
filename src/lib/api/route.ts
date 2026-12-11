@@ -16,6 +16,8 @@ interface ApiRouteOptions<Result> {
   response?: ResponseSchema<Result>;
   /** Opt in to `Idempotency-Key` replay; a keyed request to any other handler is rejected. */
   idempotent?: { expiryMs?: number };
+  /** Opt in to `If-Match: "<version>"`; the handler gets `expectedVersion`. The header on any other route is rejected. */
+  ifMatch?: true;
   /** GET only: send a strong `ETag` hashed from the serialized result and answer 304 on a matching `If-None-Match`. */
   etag?: boolean;
   /** Let a session that still owes MFA enrollment through; every other route answers it 403 `mfa_enrollment_required`. */
@@ -45,6 +47,8 @@ interface SessionRouteInput<Params extends z.ZodType, Body extends z.ZodType> ex
   /** The `file` part of a multipart endpoint; absent for JSON endpoints. */
   file?: File;
   replay?: IdempotentRequest;
+  /** The row version from `If-Match`; absent when the client sent no header. */
+  expectedVersion?: number;
 }
 interface PublicRouteInput<Params extends z.ZodType, Body extends z.ZodType> extends RouteInput<Params, Body> {
   headers: Headers;
@@ -56,6 +60,18 @@ function matchesEtag(header: string | null, etag: string): boolean {
     const value = candidate.trim();
     return value === "*" || value.replace(/^W\//, "") === etag;
   });
+}
+/** One strong entity-tag holding a positive integer, e.g. `"3"`; anything else is a 400. */
+function parseIfMatch(header: string): number {
+  const match = /^"([1-9]\d*)"$/.exec(header.trim());
+  const version = match ? Number(match[1]) : NaN;
+  if (!Number.isSafeInteger(version))
+    throw new ApiError({
+      status: 400,
+      code: "bad_request",
+      message: 'If-Match must be one strong entity-tag holding a row version, such as "3".',
+    });
+  return version;
 }
 /**
  * Reads one `file` part and the named string fields. Next buffers a proxied body only up to its limit and truncates
@@ -164,6 +180,14 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
           code: "bad_request",
           message: "Idempotency-Key is not supported for this endpoint.",
         });
+      const ifMatch = request.headers.get("if-match");
+      if (ifMatch !== null && !options.ifMatch)
+        throw new ApiError({
+          status: 400,
+          code: "bad_request",
+          message: "If-Match is not supported for this endpoint.",
+        });
+      const expectedVersion = ifMatch === null ? undefined : parseIfMatch(ifMatch);
       const params = endpoint.params.parse((await context.params) ?? {});
       let file: File | undefined;
       let raw: unknown;
@@ -203,6 +227,7 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
             body,
             ...(file ? { file } : {}),
             ...(replay ? { replay } : {}),
+            ...(expectedVersion === undefined ? {} : { expectedVersion }),
           })
         : await (handler as (input: PublicRouteInput<Params, Body>) => Promise<Result>)({
             headers: request.headers,
