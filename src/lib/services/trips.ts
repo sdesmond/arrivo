@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { db } from "@/db";
@@ -268,11 +268,16 @@ export async function createTrip(
     if (cover) {
       try {
         // Generation runs after the commit and can be slow, so only fill a cover nobody chose in the meantime.
-        const applied = await db
-          .update(trips)
-          .set(cover)
-          .where(and(eq(trips.id, body.id), isNull(trips.coverImageUrl)))
-          .returning({ id: trips.id });
+        // The row trigger would count this fill as an edit; it is part of creating the trip, so it keeps version 1.
+        // keep_version applies to every write in this transaction, so it must hold only the cover update.
+        const applied = await db.transaction(async (transaction) => {
+          await transaction.execute(sql`select set_config('arrivo.keep_version', 'on', true)`);
+          return transaction
+            .update(trips)
+            .set(cover)
+            .where(and(eq(trips.id, body.id), isNull(trips.coverImageUrl)))
+            .returning({ id: trips.id });
+        });
         if (applied.length === 0 && isOwnTripCoverFile(cover.coverImageUrl, body.id))
           await discardStoredFile(cover.coverImageUrl);
       } catch (error) {
