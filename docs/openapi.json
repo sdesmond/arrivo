@@ -2609,6 +2609,16 @@
                 "web"
               ]
             }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The row `version` you read, as one strong entity-tag such as `\"3\"`. A different stored version answers 412 `version_mismatch` and writes nothing.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]*\"$"
+            }
           }
         ],
         "requestBody": {
@@ -2638,6 +2648,9 @@
         "responses": {
           "204": {
             "description": "Success with no body."
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -2686,6 +2699,16 @@
               "enum": [
                 "web"
               ]
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "required": false,
+            "description": "The row `version` you read, as one strong entity-tag such as `\"3\"`. A different stored version answers 412 `version_mismatch` and writes nothing.",
+            "schema": {
+              "type": "string",
+              "pattern": "^\"[1-9][0-9]*\"$"
             }
           }
         ],
@@ -2820,6 +2843,9 @@
                 }
               }
             }
+          },
+          "412": {
+            "$ref": "#/components/responses/Error"
           },
           "default": {
             "$ref": "#/components/responses/Error"

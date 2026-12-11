@@ -24,7 +24,7 @@ Aborting `fetch` does not stop the server, so a write the client timed out on co
 
 - **Clock.** `performance.now()` from the handler's start, not `getNow()`, so the dev date picker cannot move it. Time spent before the handler (network, queueing) is not counted, which is why the margin exists; it bounds the race rather than closing it.
 - **Scope.** API writes through `runTripWrite`, or through a service or store that calls `guardTransactionDeadline` on its own transaction (profile, packing templates, sharing, account security, and every admin store). Server actions run without a deadline.
-- **Later.** Ordering a client's own writes past this needs version checks (`If-Match`) or a per-resource sequence; that is a mobile-phase decision, together with last-write-wins versus conflict detection for collaborators' edits.
+- **Later.** Ordering a client's own writes past this needs version checks (`If-Match`) or a per-resource sequence; that is a mobile-phase decision, together with last-write-wins versus conflict detection for collaborators' edits. Event edits and deletes now take `If-Match`: see [If-Match refuses stale trip-content edits](adr-if-match-refuses-stale-trip-content-edits.md).
 
 ## Multipart uploads
 
