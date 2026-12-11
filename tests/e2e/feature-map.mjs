@@ -95,6 +95,7 @@ const CREDENTIALS = [
   "src/lib/authorize-credentials.ts",
   "src/lib/auth-throttle.ts",
   "src/lib/mfa.ts",
+  "src/lib/mfa-challenges.ts",
   "src/lib/mfa-store.ts",
   "src/lib/trusted-devices.ts",
 ];

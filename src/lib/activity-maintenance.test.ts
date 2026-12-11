@@ -47,9 +47,33 @@ describe("activity maintenance", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ locked: true }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     await cleanupActivity(database);
-    expect(execute).toHaveBeenCalledTimes(4);
+    expect(execute).toHaveBeenCalledTimes(5);
+  });
+  it("also deletes expired consumed sign-in challenges, a bounded batch, by the pass's own clock", async () => {
+    execute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ locked: true }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const now = new Date("2026-12-10T12:00:00.000Z");
+    await cleanupActivity(database, now);
+    const query = new PgDialect().sqlToQuery(execute.mock.calls[4][0]);
+    expect(query.sql).toContain("delete from consumed_mfa_challenges");
+    expect(query.sql).toContain("expires_at < $1::timestamptz");
+    expect(query.sql).toContain("limit 500 for update skip locked");
+    expect(query.params).toEqual([now.toISOString()]);
+  });
+  it("skips the challenge cleanup when another pass holds the lock", async () => {
+    execute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ locked: false }]);
+    await cleanupActivity(database);
+    expect(execute).toHaveBeenCalledTimes(3);
   });
   it("catches cleanup failures", async () => {
     execute.mockRejectedValueOnce(new Error("private"));

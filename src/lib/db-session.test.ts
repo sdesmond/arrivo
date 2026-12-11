@@ -183,7 +183,11 @@ describe("startAppSession", () => {
 
 describe("resolveSession", () => {
   it("returns the account and session version of a live session", async () => {
-    await expect(resolveSession("token", NOW)).resolves.toEqual({ id: "user-1", sessionVersion: 2 });
+    await expect(resolveSession("token", NOW)).resolves.toEqual({
+      id: "user-1",
+      sessionId: "session-1",
+      sessionVersion: 2,
+    });
     expect(mocks.readMfaPolicy).not.toHaveBeenCalled();
   });
 
@@ -241,6 +245,7 @@ describe("resolveSession", () => {
       mocks.readMfaPolicy.mockResolvedValue({ required, enrolled: false, sessionVersion: 2 });
       await expect(resolveSession("token", NOW)).resolves.toEqual({
         id: "user-1",
+        sessionId: "session-1",
         sessionVersion: 2,
         mfaEnrollmentRequired: required,
       });
@@ -268,7 +273,7 @@ describe("resolveSessionUser", () => {
 
   it("resolves a database cookie", async () => {
     cookieJar({ arrivo_session: "token" });
-    await expect(resolveSessionUser()).resolves.toMatchObject({ id: "user-1" });
+    await expect(resolveSessionUser()).resolves.toMatchObject({ id: "user-1", sessionId: "session-1" });
   });
 
   it("rejects an invalid database cookie", async () => {
@@ -280,7 +285,7 @@ describe("resolveSessionUser", () => {
   it("resolves a bearer token without reading cookies", async () => {
     vi.mocked(headers).mockResolvedValue(new Headers({ authorization: "Bearer app-token" }));
     const jar = cookieJar();
-    await expect(resolveSessionUser()).resolves.toMatchObject({ id: "user-1" });
+    await expect(resolveSessionUser()).resolves.toMatchObject({ id: "user-1", sessionId: "session-1" });
     expect(mocks.selectWhere).toHaveBeenCalledTimes(1);
     expect(jar.get).not.toHaveBeenCalled();
   });

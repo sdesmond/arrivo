@@ -75,6 +75,20 @@ Feature: First-run admin setup
     Then the second setup is refused as already complete
     And no account exists for the second setup
 
+  Scenario: A setup refused for its client or origin creates nothing, and a same-origin setup still works
+    Given the app has not been set up yet
+    And I am on the admin setup page
+    When an app-client admin setup is posted
+    Then the setup is refused as a client mismatch
+    And no account exists for that setup
+    When a cross-site admin setup is posted
+    Then the setup is refused as forbidden
+    And no account exists for that setup
+    And setup remains open after reload
+    When I sign up with a new username
+    Then I should be redirected to the trips page
+    And my new account is the app admin
+
   Scenario: Setup refuses a username that is already taken
     Given the app has not been set up yet
     And I am on the admin setup page

@@ -24,7 +24,7 @@ export async function createActivityRetentionFixture() {
   const actorId = randomUUID();
   const tripId = randomUUID();
   await client.unsafe(`create schema "${schema}"`);
-  for (const table of ["app_state", "activity_events", "users"]) {
+  for (const table of ["app_state", "activity_events", "users", "consumed_mfa_challenges"]) {
     await client.unsafe(`create table "${schema}".${table} (like public.${table} including all)`);
   }
   await client`insert into app_state (id,initialized_at) values (true,now())`;

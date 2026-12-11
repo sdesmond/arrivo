@@ -23,7 +23,7 @@ const mocks = vi.hoisted(() => {
     returning,
     set,
     execute,
-    lockCurrentSecurityVersion: vi.fn(),
+    lockCurrentSession: vi.fn(),
     bumpSessionVersion: vi.fn(),
     endApiSession: vi.fn(),
     currentSessionTokenHash: vi.fn(),
@@ -68,7 +68,7 @@ vi.mock("@/db", () => ({
   },
 }));
 vi.mock("@/lib/session-version", () => ({
-  lockCurrentSecurityVersion: mocks.lockCurrentSecurityVersion,
+  lockCurrentSession: mocks.lockCurrentSession,
   bumpSessionVersion: mocks.bumpSessionVersion,
 }));
 vi.mock("@/lib/request-deadline", () => ({ guardTransactionDeadline: mocks.guardTransactionDeadline }));
@@ -88,7 +88,7 @@ const ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.Sig
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.guardTransactionDeadline.mockImplementation((_transaction, work) => work());
-  mocks.lockCurrentSecurityVersion.mockResolvedValue(true);
+  mocks.lockCurrentSession.mockResolvedValue(true);
   mocks.endApiSession.mockResolvedValue(ENDED);
   vi.stubEnv("DATA_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
   mocks.readMfaPolicy.mockResolvedValue({ required: false });
@@ -102,14 +102,15 @@ beforeEach(() => {
 });
 
 it("bumps the session version under the lock, then ends this session", async () => {
-  await expect(signOutEverywhere({ userId: "user-1", sessionVersion: 2 })).resolves.toEqual(ENDED);
-  expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
+  await expect(signOutEverywhere(actor)).resolves.toEqual(ENDED);
+  expect(mocks.lockCurrentSession).toHaveBeenCalledWith(mocks.transaction, actor);
   expect(mocks.bumpSessionVersion).toHaveBeenCalledExactlyOnceWith("user-1", mocks.transaction);
   expect(mocks.endApiSession).toHaveBeenCalledExactlyOnceWith(ENDED.redirectTo);
 });
 
 it("answers 401 and changes nothing when the session was revoked after authentication", async () => {
-  mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+  mocks.lockCurrentSession.mockResolvedValue(false);
   await expect(signOutEverywhere({ userId: "user-1", sessionVersion: 1 })).rejects.toMatchObject({
     status: 401,
     code: "unauthenticated",
@@ -118,10 +119,10 @@ it("answers 401 and changes nothing when the session was revoked after authentic
   expect(mocks.endApiSession).not.toHaveBeenCalled();
 });
 
-it("refuses an actor without a session version", async () => {
-  mocks.lockCurrentSecurityVersion.mockImplementation(async (_t, _u, version) => version !== undefined);
+it("refuses an actor without a session identity", async () => {
+  mocks.lockCurrentSession.mockImplementation(async (_transaction, { sessionId }) => sessionId !== undefined);
   await expect(signOutEverywhere({ userId: "user-1" })).rejects.toMatchObject({ status: 401 });
-  expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", undefined);
+  expect(mocks.lockCurrentSession).toHaveBeenCalledWith(mocks.transaction, { userId: "user-1" });
   expect(mocks.bumpSessionVersion).not.toHaveBeenCalled();
 });
 
@@ -135,7 +136,7 @@ describe("listSessions", () => {
 });
 
 describe("removeSession", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
   const SIGNED_OUT = { signedOut: true, redirectTo: "/sign-in" };
 
   beforeEach(() => mocks.currentSessionTokenHash.mockResolvedValue("hash-1"));
@@ -143,7 +144,7 @@ describe("removeSession", () => {
   it("signs out another session under the lock and leaves this one alone", async () => {
     mocks.deleteUserSession.mockResolvedValue({ wasCurrent: false });
     await expect(removeSession(actor, "session-2")).resolves.toBeNull();
-    expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
+    expect(mocks.lockCurrentSession).toHaveBeenCalledWith(mocks.transaction, actor);
     expect(mocks.deleteUserSession).toHaveBeenCalledExactlyOnceWith("user-1", "session-2", "hash-1", mocks.transaction);
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
@@ -166,7 +167,7 @@ describe("removeSession", () => {
   });
 
   it("answers 401 and deletes nothing when the session was revoked after authentication", async () => {
-    mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+    mocks.lockCurrentSession.mockResolvedValue(false);
     await expect(removeSession(actor, "session-1")).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
     expect(mocks.deleteUserSession).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
@@ -187,7 +188,7 @@ describe("removeSession", () => {
 });
 
 describe("request deadline", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
 
   beforeEach(() => {
     mocks.readPasswordPolicy.mockResolvedValue(DEFAULT_PASSWORD_POLICY);
@@ -202,7 +203,7 @@ describe("request deadline", () => {
     mocks.guardTransactionDeadline.mockRejectedValue(new RequestDeadlineError());
     await expect(run()).rejects.toBeInstanceOf(RequestDeadlineError);
     expect(mocks.guardTransactionDeadline).toHaveBeenCalledExactlyOnceWith(mocks.transaction, expect.any(Function));
-    expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
+    expect(mocks.lockCurrentSession).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
 });

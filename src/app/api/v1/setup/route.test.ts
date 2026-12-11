@@ -52,6 +52,16 @@ it.each([
   expect(service).not.toHaveBeenCalled();
 });
 
+it("refuses the app client header with 422 on client before the service runs", async () => {
+  const response = await call({ "x-arrivo-client": "app", "sec-fetch-site": "" });
+  expect(response.status).toBe(422);
+  expect((await response.json()).error).toMatchObject({
+    code: "validation_failed",
+    fields: { client: ["The client must match the X-Arrivo-Client header."] },
+  });
+  expect(service).not.toHaveBeenCalled();
+});
+
 it("refuses an unknown client or an extra field", async () => {
   expect((await call({}, { ...BODY, client: "ios" })).status).toBe(422);
   expect((await call({}, { ...BODY, keepSignedIn: false })).status).toBe(422);

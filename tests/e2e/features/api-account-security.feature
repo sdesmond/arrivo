@@ -60,6 +60,36 @@ Feature: Account security API
     And a follow-up API call is unauthenticated
     And the session I had before is refused by the API
 
+  Scenario: A session revoked after it authenticated and before its write takes the lock is refused
+    Given a signed-in user for the account security API
+    And I have another session
+    And another transaction holds my account row lock
+    When that session asks the API to sign out everywhere
+    And that session is revoked while its request waits on the account lock
+    And my account row lock is released
+    Then that session's request answered 401 with code "unauthenticated"
+    And no sign-out everywhere took effect
+    And my session still works
+
+  Scenario: A session revoked after it authenticated and before its deletion takes the lock cannot delete the account
+    Given a signed-in user for the account security API
+    And I have another session
+    And another transaction holds my account row lock
+    When that session asks the API to delete my account
+    And that session is revoked while its request waits on the account lock
+    And my account row lock is released
+    Then that session's request answered 401 with code "unauthenticated"
+    And my account still exists
+    And my session still works
+
+  Scenario: A live session revoking a different device keeps its own access
+    Given a signed-in user for the account security API
+    And I have another session
+    When I remove that session through the API
+    Then the account security API answered 204 with no body
+    And that session is gone
+    And my session still works
+
   Scenario: Removing a session without a session is unauthenticated
     Given a signed-in user for the account security API
     And I am signed out for the account security API

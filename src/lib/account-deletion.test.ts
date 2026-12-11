@@ -43,6 +43,33 @@ describe("deleteOwnAccount — lock order and last-admin guard", () => {
     expect(events.findIndex((event) => event.startsWith("update:") || event.startsWith("delete:"))).toBeGreaterThan(3);
   });
 
+  it("runs the session guard under the app and account locks, before trips are locked or anything is written", async () => {
+    const { database, events, writes } = createDatabase({ ownedTrips: [SOLO_TRIP] });
+    const guardSession = vi.fn(async () => {
+      events.push("session-guard");
+      return true;
+    });
+
+    await expect(deleteOwnAccount(database, ME, [], 0, guardSession)).resolves.toMatchObject({ ok: true });
+
+    expect(guardSession).toHaveBeenCalledOnce();
+    expect(events.slice(0, 3)).toEqual(["lock:app", "lock:user", "session-guard"]);
+    expect(events.indexOf("session-guard")).toBeLessThan(events.indexOf("lock:trip"));
+    expect(writes.length).toBeGreaterThan(0);
+  });
+
+  it("refuses a revoked session as unauthorized and writes nothing", async () => {
+    const { database, events, writes } = createDatabase({ ownedTrips: [SOLO_TRIP] });
+
+    await expect(deleteOwnAccount(database, ME, [], 0, async () => false)).resolves.toEqual({
+      ok: false,
+      reason: AccountDeletionFailure.Unauthorized,
+    });
+
+    expect(events).not.toContain("lock:trip");
+    expect(writes).toEqual([]);
+  });
+
   it("lets a member delete without consulting the guard", async () => {
     const { database, events } = createDatabase();
 
