@@ -2,7 +2,7 @@ import "server-only";
 import { SignInNotice, type Actor, type SessionEnded, type SessionSummary } from "@/data/types";
 import { ApiError } from "@/lib/api/errors";
 import { endApiSession } from "@/lib/api/session";
-import { bumpSessionVersion, lockCurrentSecurityVersion } from "@/lib/session-version";
+import { bumpSessionVersion, lockCurrentSession } from "@/lib/session-version";
 import { currentSessionTokenHash, deleteUserSession, listUserSessions } from "@/lib/user-sessions";
 import { guarded, revokedSession } from "@/lib/services/account-security-internal";
 
@@ -12,7 +12,7 @@ import { guarded, revokedSession } from "@/lib/services/account-security-interna
  */
 export async function signOutEverywhere(actor: Actor): Promise<SessionEnded> {
   const current = await guarded(async (transaction) => {
-    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) return false;
+    if (!(await lockCurrentSession(transaction, actor))) return false;
     await bumpSessionVersion(actor.userId, transaction);
     return true;
   });
@@ -33,7 +33,7 @@ export async function listSessions(actor: Actor): Promise<SessionSummary[]> {
 export async function removeSession(actor: Actor, sessionId: string): Promise<SessionEnded | null> {
   const currentHash = await currentSessionTokenHash();
   const outcome = await guarded(async (transaction) => {
-    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) return "revoked";
+    if (!(await lockCurrentSession(transaction, actor))) return "revoked";
     return deleteUserSession(actor.userId, sessionId, currentHash, transaction);
   });
   if (outcome === "revoked") throw revokedSession();

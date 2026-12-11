@@ -117,6 +117,55 @@ When("a second admin setup is posted", async ({ page, scenario }) => {
   scenario.setValue(SECOND_STATUS_KEY, response.status());
 });
 
+// A refused setup: the posted body is valid, so only the declared client or origin can be why nothing was created.
+const REFUSED_USERNAME_KEY = "refusedSetupUsername";
+const REFUSED_RESPONSE_KEY = "refusedSetupResponse";
+
+async function postRefusedSetup(
+  page: Page,
+  scenario: { uniqueUsername(prefix: string): string; setValue(key: string, value: unknown): void },
+  extraHeaders: Record<string, string>
+) {
+  const username = scenario.uniqueUsername("refused");
+  scenario.setValue(REFUSED_USERNAME_KEY, username);
+  const response = await page.request.post(SETUP_PATH, {
+    headers: { ...apiHeaders(page), ...extraHeaders },
+    data: {
+      client: "web",
+      username,
+      name: "Refused Admin",
+      password: SIGN_UP_PASSWORD,
+      confirmPassword: SIGN_UP_PASSWORD,
+    },
+  });
+  scenario.setValue(REFUSED_RESPONSE_KEY, { status: response.status(), body: await response.json().catch(() => null) });
+}
+
+When("an app-client admin setup is posted", async ({ page, scenario }) => {
+  await postRefusedSetup(page, scenario, { "x-arrivo-client": "app" });
+});
+
+When("a cross-site admin setup is posted", async ({ page, scenario }) => {
+  await postRefusedSetup(page, scenario, { "sec-fetch-site": "cross-site", origin: "https://elsewhere.example" });
+});
+
+Then("the setup is refused as a client mismatch", async ({ scenario }) => {
+  const refused = scenario.getValue<{ status: number; body: { error: { code: string; fields: unknown } } }>(
+    REFUSED_RESPONSE_KEY
+  )!;
+  expect(refused.status).toBe(422);
+  expect(refused.body.error.code).toBe("validation_failed");
+  expect(refused.body.error.fields).toEqual({ client: ["The client must match the X-Arrivo-Client header."] });
+});
+
+Then("the setup is refused as forbidden", async ({ scenario }) => {
+  expect(scenario.getValue<{ status: number }>(REFUSED_RESPONSE_KEY)!.status).toBe(403);
+});
+
+Then("no account exists for that setup", async ({ scenario }) => {
+  expect(await findUser(scenario.getValue<string>(REFUSED_USERNAME_KEY)!)).toBeUndefined();
+});
+
 Then("the second setup is refused as already complete", async ({ scenario }) => {
   expect(scenario.getValue<number>(SECOND_STATUS_KEY)).toBe(409);
 });

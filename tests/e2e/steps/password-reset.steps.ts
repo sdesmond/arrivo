@@ -177,6 +177,8 @@ When("I open the generated password reset link as a recipient", async ({ page, s
   await page.context().clearCookies();
   await page.goto(scenario.getValue<string>("resetUrl")!);
   await expect(page).toHaveURL(/\/account-reset$/);
+  // The page resolves link status client-side; wait for the form so a later replacement cannot beat that fetch.
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
   const origin = new URL(page.url()).origin;
   const cookies = await page.context().cookies(`${origin}${COMPLETION_PATH}`);
   expect(cookies.find((cookie) => cookie.name === RESET_COOKIE)).toMatchObject({

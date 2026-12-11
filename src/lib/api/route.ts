@@ -29,6 +29,8 @@ interface ApiRouteOptions {
 interface PublicRouteOptions {
   public: true;
   requireJsonBody?: true;
+  /** Browser-only: `X-Arrivo-Client: app` is refused 422 on `client`, as a body and header that disagree are. */
+  webOnly?: true;
 }
 interface RouteInput<Params extends z.ZodType, Body extends z.ZodType> {
   params: z.output<Params>;
@@ -105,7 +107,7 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
   handler:
     | ((input: PublicRouteInput<Params, Body>) => Promise<Result>)
     | ((input: SessionRouteInput<Params, Body>) => Promise<Result>),
-  options: ApiRouteOptions & { public?: true } = {}
+  options: ApiRouteOptions & { public?: true; webOnly?: true } = {}
 ): RouteHandler {
   function invalidJson(message: string): ApiError {
     return options.requireJsonBody
@@ -130,6 +132,13 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
           status: 400,
           code: "bad_request",
           message: "Send either a bearer token or a session cookie, not both.",
+        });
+      if (options.public && options.webOnly && isAppClientRequest(request.headers))
+        throw new ApiError({
+          status: 422,
+          code: "validation_failed",
+          message: "Check the submitted fields.",
+          fields: { client: ["The client must match the X-Arrivo-Client header."] },
         });
       const actor = options.public ? undefined : await requireApiUser({ allowEnrollment: options.allowEnrollment });
       // A bearer token or `X-Arrivo-Client: app` is something a browser cannot attach to a cross-site request without

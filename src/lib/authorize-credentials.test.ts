@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   refundAttempt: vi.fn(),
   clearFailures: vi.fn(),
   verifySecondFactor: vi.fn(),
+  isMfaChallengeConsumed: vi.fn(),
+  consumeMfaChallenge: vi.fn(),
   verifyMfaTicket: vi.fn(),
   createMfaTicket: vi.fn(() => "signed-ticket"),
   findTrustedDevice: vi.fn(),
@@ -37,6 +39,10 @@ vi.mock("./auth-throttle", async (importOriginal) => ({
 }));
 vi.mock("./activity", () => ({ recordActivity: mocks.recordActivity }));
 vi.mock("./session-version", () => ({ lockCurrentSecurityVersion: mocks.lockCurrentSecurityVersion }));
+vi.mock("./mfa-challenges", () => ({
+  isMfaChallengeConsumed: mocks.isMfaChallengeConsumed,
+  consumeMfaChallenge: mocks.consumeMfaChallenge,
+}));
 vi.mock("./mfa-store", () => ({ verifySecondFactor: mocks.verifySecondFactor }));
 vi.mock("./mfa", () => ({ createMfaTicket: mocks.createMfaTicket, verifyMfaTicket: mocks.verifyMfaTicket }));
 vi.mock("./trusted-devices", async (importOriginal) => ({
@@ -52,6 +58,16 @@ import { LockedOutError, MfaRequiredError, authorizeCredentials } from "./author
 import { USERNAME_MAX_LENGTH } from "./username";
 import { SIGN_IN_PASSWORD_MAX_LENGTH } from "./validation-limits";
 
+// A live ticket: the code step rechecks the expiry once it holds the account lock.
+const liveTicket = (overrides: Record<string, unknown> = {}) => ({
+  userId: "user-1",
+  keepSignedIn: true,
+  sessionVersion: 2,
+  challengeId: "challenge-1",
+  expiresAt: Date.now() + 60_000,
+  ...overrides,
+});
+
 const USER = {
   id: "user-1",
   name: "Alice",
@@ -66,6 +82,7 @@ const USER = {
 beforeEach(() => {
   mocks.readMfaPolicy.mockResolvedValue({ required: false, enrolled: false, sessionVersion: 2 });
   mocks.lockCurrentSecurityVersion.mockResolvedValue(true);
+  mocks.isMfaChallengeConsumed.mockResolvedValue(false);
   mocks.rememberDevice.mockResolvedValue({ token: "device-token", deviceId: "device-9" });
   mocks.reserveAttempt.mockResolvedValue({ locked: false });
   vi.mocked(cookies).mockResolvedValue({ set: mocks.cookieSet, get: vi.fn(), delete: vi.fn() } as never);
@@ -376,7 +393,7 @@ describe("authorizeCredentials — two-factor step", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.checkThrottle.mockResolvedValue({ locked: false });
-    mocks.verifyMfaTicket.mockReturnValue({ userId: "user-1", keepSignedIn: true, sessionVersion: 2 });
+    mocks.verifyMfaTicket.mockReturnValue(liveTicket());
     mocks.selectWhere.mockResolvedValue([MFA_USER]);
     mocks.readMfaPolicy.mockResolvedValue({ required: true, enrolled: true, sessionVersion: 2 });
     mocks.verifySecondFactor.mockResolvedValue(true);
@@ -447,6 +464,79 @@ describe("authorizeCredentials — two-factor step", () => {
     await expect(authorizeCredentials({ mfaTicket: "t", code: "123456" }, request())).resolves.toBeNull();
     expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(expect.any(Object), "user-1", 2);
     expect(mocks.verifySecondFactor).not.toHaveBeenCalled();
+  });
+
+  describe("single-use challenge", () => {
+    it("records the challenge as consumed, in the transaction, once the factor is accepted", async () => {
+      const ticket = liveTicket();
+      mocks.verifyMfaTicket.mockReturnValue(ticket);
+      await authorizeCredentials({ mfaTicket: "t", code: "123456" }, request());
+      expect(mocks.consumeMfaChallenge).toHaveBeenCalledExactlyOnceWith(
+        expect.any(Object),
+        "challenge-1",
+        ticket.expiresAt
+      );
+      expect(mocks.verifySecondFactor.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.consumeMfaChallenge.mock.invocationCallOrder[0]
+      );
+    });
+
+    it("checks consumption under the account lock and before spending budget or the factor", async () => {
+      await authorizeCredentials({ mfaTicket: "t", code: "123456" }, request());
+      const [, userId] = mocks.lockCurrentSecurityVersion.mock.calls[0];
+      expect(userId).toBe("user-1");
+      expect(mocks.lockCurrentSecurityVersion.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.isMfaChallengeConsumed.mock.invocationCallOrder[0]
+      );
+      expect(mocks.isMfaChallengeConsumed.mock.invocationCallOrder[0]).toBeLessThan(
+        mocks.reserveAttempt.mock.invocationCallOrder[0]
+      );
+      expect(mocks.isMfaChallengeConsumed).toHaveBeenCalledWith(expect.any(Object), "challenge-1");
+    });
+
+    it("refuses a completed challenge with a valid factor: no second session, no budget, no factor spent", async () => {
+      mocks.isMfaChallengeConsumed.mockResolvedValue(true);
+      await expect(authorizeCredentials({ mfaTicket: "t", code: "123456" }, request())).resolves.toBeNull();
+      expect(mocks.reserveAttempt).not.toHaveBeenCalled();
+      expect(mocks.verifySecondFactor).not.toHaveBeenCalled();
+      expect(mocks.consumeMfaChallenge).not.toHaveBeenCalled();
+      expect(mocks.rememberDevice).not.toHaveBeenCalled();
+      expect(mocks.clearFailures).not.toHaveBeenCalled();
+      expect(failures()).toEqual([expect.objectContaining({ target: { id: "user-1", username: "alice" } })]);
+    });
+
+    it("refuses a ticket that expired while waiting for the account lock", async () => {
+      mocks.verifyMfaTicket.mockReturnValue(liveTicket({ expiresAt: Date.now() - 1 }));
+      await expect(authorizeCredentials({ mfaTicket: "t", code: "123456" }, request())).resolves.toBeNull();
+      expect(mocks.verifySecondFactor).not.toHaveBeenCalled();
+      expect(mocks.consumeMfaChallenge).not.toHaveBeenCalled();
+      expect(mocks.rememberDevice).not.toHaveBeenCalled();
+    });
+
+    it("leaves the challenge usable after a refused factor", async () => {
+      mocks.verifySecondFactor.mockResolvedValueOnce(false);
+      await expect(authorizeCredentials({ mfaTicket: "t", code: "000000" }, request())).resolves.toBeNull();
+      expect(mocks.consumeMfaChallenge).not.toHaveBeenCalled();
+      await expect(authorizeCredentials({ mfaTicket: "t", code: "123456" }, request())).resolves.toMatchObject({
+        id: "user-1",
+      });
+      expect(mocks.consumeMfaChallenge).toHaveBeenCalledOnce();
+    });
+
+    it("rolls the sign-in back, issuing nothing, when recording consumption fails", async () => {
+      mocks.consumeMfaChallenge.mockRejectedValueOnce(new Error("duplicate key"));
+      await expect(authorizeCredentials({ mfaTicket: "t", code: "123456" }, request())).rejects.toThrow(
+        "duplicate key"
+      );
+      expect(mocks.rememberDevice).not.toHaveBeenCalled();
+    });
+
+    it("rejects a ticket issued without a challenge id before touching the database", async () => {
+      mocks.verifyMfaTicket.mockReturnValue(null);
+      await expect(authorizeCredentials({ mfaTicket: "legacy", code: "123456" }, request())).resolves.toBeNull();
+      expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
+      expect(mocks.isMfaChallengeConsumed).not.toHaveBeenCalled();
+    });
   });
 
   it("records one sign_in event once the code is accepted", async () => {
@@ -520,7 +610,7 @@ describe("authorizeCredentials — rejection events", () => {
     mocks.selectWhere.mockResolvedValue([USER]);
     mocks.compare.mockResolvedValue(false);
     mocks.findTrustedDevice.mockResolvedValue(null);
-    mocks.verifyMfaTicket.mockReturnValue({ userId: "user-1", keepSignedIn: false, sessionVersion: 2 });
+    mocks.verifyMfaTicket.mockReturnValue(liveTicket({ keepSignedIn: false }));
     mocks.verifySecondFactor.mockResolvedValue(false);
   });
 
@@ -764,7 +854,7 @@ describe("authorizeCredentials � app sign-in", () => {
   });
 
   it("finishes the code step with the app's device, label and no cookie", async () => {
-    mocks.verifyMfaTicket.mockReturnValue({ userId: "user-1", keepSignedIn: true, sessionVersion: 2 });
+    mocks.verifyMfaTicket.mockReturnValue(liveTicket());
     mocks.selectWhere.mockResolvedValue([MFA_USER]);
     mocks.readMfaPolicy.mockResolvedValue({ required: true, enrolled: true, sessionVersion: 2 });
     mocks.verifySecondFactor.mockResolvedValue(true);

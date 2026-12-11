@@ -5,9 +5,8 @@ const { isAppSetupOpen, loadPolicy } = vi.hoisted(() => ({ isAppSetupOpen: vi.fn
 vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/password-policy-store", () => ({ loadPasswordPolicy: loadPolicy }));
 vi.mock("@/lib/app-setup", () => ({ isAppSetupOpen }));
-vi.mock("@/components/arrivo/auth-forms", () => ({
+vi.mock("@/components/arrivo/admin-setup-form", () => ({
   AdminSetupForm: () => <div>Admin setup form</div>,
-  SignInForm: () => <div>Sign in form</div>,
 }));
 import SetupPage from "./page";
 import { DEFAULT_PASSWORD_POLICY } from "@/data/types";

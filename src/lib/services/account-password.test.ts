@@ -29,7 +29,7 @@ const mocks = vi.hoisted(() => {
     returning,
     set,
     execute,
-    lockCurrentSecurityVersion: vi.fn(),
+    lockCurrentSession: vi.fn(),
     bumpSessionVersion: vi.fn(),
     endApiSession: vi.fn(),
     checkThrottle: vi.fn(),
@@ -74,7 +74,7 @@ vi.mock("@/db", () => ({
   },
 }));
 vi.mock("@/lib/session-version", () => ({
-  lockCurrentSecurityVersion: mocks.lockCurrentSecurityVersion,
+  lockCurrentSession: mocks.lockCurrentSession,
   bumpSessionVersion: mocks.bumpSessionVersion,
 }));
 vi.mock("@/lib/request-deadline", () => ({ guardTransactionDeadline: mocks.guardTransactionDeadline }));
@@ -93,7 +93,7 @@ const ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.Sig
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.guardTransactionDeadline.mockImplementation((_transaction, work) => work());
-  mocks.lockCurrentSecurityVersion.mockResolvedValue(true);
+  mocks.lockCurrentSession.mockResolvedValue(true);
   mocks.endApiSession.mockResolvedValue(ENDED);
   vi.stubEnv("DATA_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
   mocks.readMfaPolicy.mockResolvedValue({ required: false });
@@ -107,7 +107,7 @@ beforeEach(() => {
 });
 
 describe("changePassword", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
   const input = { currentPassword: "old-password", newPassword: "new-password" };
   const PASSWORD_ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.PasswordChanged}` };
 
@@ -208,9 +208,9 @@ describe("changePassword", () => {
   });
 
   it("answers 401 without recording a failure or writing when the session was revoked after authentication", async () => {
-    mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+    mocks.lockCurrentSession.mockResolvedValue(false);
     await expect(changePassword(actor, input)).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
-    expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
+    expect(mocks.lockCurrentSession).toHaveBeenCalledWith(mocks.transaction, actor);
     expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.set).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
@@ -219,7 +219,7 @@ describe("changePassword", () => {
   it("hashes outside the transaction with the shared cost and the password exactly as typed", async () => {
     const callOrder: string[] = [];
     mocks.hash.mockImplementation(async () => (callOrder.push("hash"), "new-hash"));
-    mocks.lockCurrentSecurityVersion.mockImplementation(async () => (callOrder.push("lock"), true));
+    mocks.lockCurrentSession.mockImplementation(async () => (callOrder.push("lock"), true));
     await changePassword(actor, { ...input, newPassword: "  padded pass  " });
     expect(mocks.hash).toHaveBeenCalledWith("  padded pass  ", 10);
     expect(callOrder).toEqual(["hash", "lock"]);
@@ -266,7 +266,7 @@ describe("changePassword", () => {
 });
 
 describe("deleteAccount", () => {
-  const actor = { userId: "user-1", sessionVersion: 3 };
+  const actor = { userId: "user-1", sessionVersion: 3, sessionId: "session-row-1" };
   const body = {
     password: "correct-password",
     choices: [
@@ -289,7 +289,8 @@ describe("deleteAccount", () => {
       db,
       actor.userId,
       body.choices,
-      actor.sessionVersion
+      actor.sessionVersion,
+      expect.any(Function)
     );
     expect(mocks.runAccountDeletionEffects).toHaveBeenCalledExactlyOnceWith(
       { account },
@@ -302,6 +303,21 @@ describe("deleteAccount", () => {
     expect(mocks.revalidatePath).toHaveBeenCalledBefore(mocks.endApiSession);
     expect(mocks.endApiSession).toHaveBeenCalledExactlyOnceWith("/sign-in");
     expect(mocks.recordActivity).not.toHaveBeenCalled();
+  });
+
+  it("guards the caller's own session row on the deletion transaction, and a refused guard is a 401", async () => {
+    mocks.deleteOwnAccount.mockImplementation(async (_database, _userId, _choices, _version, guard) =>
+      (await guard(mocks.transaction))
+        ? { ok: true, summary: { account } }
+        : { ok: false, reason: AccountDeletionFailure.Unauthorized }
+    );
+    await expect(deleteAccount(actor, body)).resolves.toEqual(ENDED);
+    expect(mocks.lockCurrentSession).toHaveBeenCalledExactlyOnceWith(mocks.transaction, actor);
+
+    mocks.lockCurrentSession.mockResolvedValue(false);
+    mocks.runAccountDeletionEffects.mockClear();
+    await expect(deleteAccount(actor, body)).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
+    expect(mocks.runAccountDeletionEffects).not.toHaveBeenCalled();
   });
 
   it("checks lockout before reading the password hash or running bcrypt", async () => {
@@ -373,7 +389,7 @@ describe("deleteAccount", () => {
 });
 
 describe("request deadline", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
 
   beforeEach(() => {
     mocks.readPasswordPolicy.mockResolvedValue(DEFAULT_PASSWORD_POLICY);
@@ -390,13 +406,13 @@ describe("request deadline", () => {
     mocks.guardTransactionDeadline.mockRejectedValue(new RequestDeadlineError());
     await expect(run()).rejects.toBeInstanceOf(RequestDeadlineError);
     expect(mocks.guardTransactionDeadline).toHaveBeenCalledExactlyOnceWith(mocks.transaction, expect.any(Function));
-    expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
+    expect(mocks.lockCurrentSession).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
 });
 
 describe("reserve-then-settle throttling", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
   const LOCKED = { locked: true, retryAfterSeconds: 600 };
 
   beforeEach(() => {

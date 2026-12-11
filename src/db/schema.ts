@@ -541,6 +541,19 @@ export const idempotencyKeys = pgTable(
   ]
 );
 
+// Sign-in second-factor challenges that already issued a session. Only the signed ticket's random challenge id is kept
+// (never a token or factor), so a ticket replayed within its TTL finds its id here and is refused. A row outlives its
+// ticket by nothing: the maintenance pass deletes rows past `expires_at`.
+export const consumedMfaChallenges = pgTable(
+  "consumed_mfa_challenges",
+  {
+    challengeId: text("challenge_id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  // The cleanup selects rows by expiry; without this index each pass scans the whole table.
+  (table) => [index("consumed_mfa_challenges_expires_at_idx").on(table.expiresAt)]
+);
+
 // Stored files whose rows were deleted. Queued in the deleting transaction so a crash after the commit cannot lose the
 // file's name, then removed and cleared; a maintenance pass retries whatever is left.
 export const pendingFileDeletions = pgTable("pending_file_deletions", {

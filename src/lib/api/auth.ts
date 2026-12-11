@@ -16,8 +16,12 @@ export async function requireApiUser({ allowEnrollment = false }: { allowEnrollm
       code: "mfa_enrollment_required",
       message: "Complete MFA enrollment to continue.",
     });
-  const { id: userId, sessionVersion } = user;
-  return sessionVersion === undefined ? { userId } : { userId, sessionVersion };
+  const { id: userId, sessionVersion, sessionId } = user;
+  return {
+    userId,
+    ...(sessionVersion === undefined ? {} : { sessionVersion }),
+    ...(sessionId === undefined ? {} : { sessionId }),
+  };
 }
 
 /** Refuses a signed-in caller who is not an app admin; authority is read from the current database row. */

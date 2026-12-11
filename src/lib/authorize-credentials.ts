@@ -17,6 +17,7 @@ import {
 import { recordActivity } from "./activity";
 import { readMfaPolicy } from "./mfa-policy";
 import { createMfaTicket, verifyMfaTicket } from "./mfa";
+import { consumeMfaChallenge, isMfaChallengeConsumed } from "./mfa-challenges";
 import { verifySecondFactor } from "./mfa-store";
 import { isHttpsRequest } from "./request-origin";
 import { lockCurrentSecurityVersion } from "./session-version";
@@ -242,7 +243,7 @@ async function authorizeSecondFactor(
     recordRejection(undefined);
     return null;
   }
-  const { userId, keepSignedIn, sessionVersion } = verified;
+  const { userId, keepSignedIn, sessionVersion, challengeId, expiresAt } = verified;
 
   if (!code) {
     recordRejection(await lookupTarget(eq(users.id, userId), undefined));
@@ -263,6 +264,10 @@ async function authorizeSecondFactor(
     if (!user?.mfaEnabledAt) return { user, accepted: false };
     const policy = await readMfaPolicy(transaction, userId);
     if (!policy.enrolled || policy.sessionVersion !== sessionVersion) return { user, accepted: false };
+    // Rechecked now that the account lock is held: a ticket can expire, or a sibling submission can complete it,
+    // while this one waited. Nothing is counted or verified for a challenge that can no longer sign in.
+    if (expiresAt < Date.now() || (await isMfaChallengeConsumed(transaction, challengeId)))
+      return { user, accepted: false };
     // Counted on this transaction before the code is checked, so parallel codes can't outrun the budget.
     const reservation = await reserveAttempt([target], undefined, transaction);
     if (reservation.locked) return { user, accepted: false, retryAfterSeconds: reservation.retryAfterSeconds };
@@ -272,6 +277,9 @@ async function authorizeSecondFactor(
       Date.now(),
       transaction
     );
+    // Recorded with the factor's own effects (a spent recovery code, an advanced TOTP step) in one commit, so a
+    // challenge is consumed exactly when a factor was. A refused factor consumes nothing.
+    if (accepted) await consumeMfaChallenge(transaction, challengeId, expiresAt);
     return { user, accepted };
   });
   const { user, accepted } = outcome;

@@ -841,3 +841,15 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: epic-unified-sessions/story-drop-the-adapter-tables-and-document-the-upgrade-plan.md
   summary: Intermittent password-reset E2E timeout in “A replacement makes an opened reset context unavailable”.
   evidence: The affected run timed out waiting for the Password field in password-reset.steps.ts. The scenario passed in 1.6s on isolated rerun against the same production build.
+
+- source_plan: epic-unified-sessions/story-security-review-of-database-sessions-and-auth-endpoints-plan.md
+  summary: Reserve an account-setup completion attempt before hashing the submitted password.
+  evidence: Concurrent submissions holding a valid setup link can each reach bcrypt. Transactional link consumption permits only one completion to commit. Deferred as availability hardening during ticket 13.13.
+
+- source_plan: epic-unified-sessions/plan-epic-13-size-and-e2e-audit.md
+  summary: Files over 250 lines after epic 13 are not split; the 250-line cap applies to components and route files only.
+  evidence: Only `src/components/arrivo/auth-forms.tsx` (193 to 272) breached the cap; split into `auth-forms.tsx` (154), `admin-setup-form.tsx` (113) and `auth-form-support.ts`. Left whole, one cohesive module each: `src/lib/authorize-credentials.ts` (333), `src/lib/authorize-credentials.test.ts` (885), `src/lib/api/route.test.ts` (653), `src/lib/db-session.test.ts` (385), `src/lib/services/auth-session.test.ts` (294), `auth-forms.test.tsx` and the E2E step files grown by epic 13 (`api-account-security`, `auth`, `app-bootstrap`, `password-reset`, `profile`). Registry or single-file-by-design: `tests/e2e/feature-map.mjs` (1975), `src/data/types.ts` (1542), `src/db/schema.ts` (679). Pre-existing and barely grown: `app-activity.steps.ts`, `packing-tab.steps.ts`, `password-policy.steps.ts`.
+
+- source_plan: epic-unified-sessions/plan-epic-13-size-and-e2e-audit.md
+  summary: Epic 13 E2E scenarios kept because unit tests cannot reproduce what they prove.
+  evidence: Row-lock races (two revoked-before-write scenarios, single-use MFA challenge with two valid factors, session removal waiting for the account lock) need real Postgres. Cookie scoping, replayed cookies and bearer flows (setup cookie scope, sign-out replay, app bearer sign-in, app MFA, legacy cookie redirect) need the real HTTP stack. "The code step locks after repeated wrong codes", "A refused factor leaves the two-factor challenge usable" and the two app-bootstrap setup-refusal scenarios assert route wiring and persisted rows that `auth-throttle.test.ts`, `auth-session.test.ts` and `app-setup.test.ts` mock. Removed as covered by unit tests: unauthenticated list/remove session (`route.test.ts` 401 gate), unknown-session 404 (`account-sessions.test.ts`), bearer plus session cookie 400 (`route.test.ts` "refuses a bearer token sent with a session cookie").

@@ -24,7 +24,7 @@ const mocks = vi.hoisted(() => {
     returning,
     set,
     execute,
-    lockCurrentSecurityVersion: vi.fn(),
+    lockCurrentSession: vi.fn(),
     bumpSessionVersion: vi.fn(),
     endApiSession: vi.fn(),
     checkThrottle: vi.fn(),
@@ -66,7 +66,7 @@ vi.mock("@/db", () => ({
   },
 }));
 vi.mock("@/lib/session-version", () => ({
-  lockCurrentSecurityVersion: mocks.lockCurrentSecurityVersion,
+  lockCurrentSession: mocks.lockCurrentSession,
   bumpSessionVersion: mocks.bumpSessionVersion,
 }));
 vi.mock("@/lib/request-deadline", () => ({ guardTransactionDeadline: mocks.guardTransactionDeadline }));
@@ -84,7 +84,7 @@ const ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.Sig
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.guardTransactionDeadline.mockImplementation((_transaction, work) => work());
-  mocks.lockCurrentSecurityVersion.mockResolvedValue(true);
+  mocks.lockCurrentSession.mockResolvedValue(true);
   mocks.endApiSession.mockResolvedValue(ENDED);
   vi.stubEnv("DATA_ENCRYPTION_KEY", randomBytes(32).toString("base64"));
   mocks.readMfaPolicy.mockResolvedValue({ required: false });
@@ -102,12 +102,12 @@ const MFA_NEEDS_KEY =
 const MFA_ENDED = { signedOut: true, redirectTo: `/sign-in?notice=${SignInNotice.MfaEnabled}` };
 
 describe("startMfaEnrollment", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
 
   it("stores an encrypted pending secret under the version lock and returns it with a QR code", async () => {
     mocks.selectWhere.mockResolvedValue([{ mfaEnabledAt: null, username: "alice" }]);
     const result = await startMfaEnrollment(actor);
-    expect(mocks.lockCurrentSecurityVersion).toHaveBeenCalledWith(mocks.transaction, "user-1", 2);
+    expect(mocks.lockCurrentSession).toHaveBeenCalledWith(mocks.transaction, actor);
     expect(result.qrDataUrl).toBe("data:image/png;base64,QR");
     expect(result.secret).toMatch(/^[A-Z2-7]{32}$/);
     const stored = mocks.set.mock.calls[0][0].totpPendingSecret;
@@ -138,7 +138,7 @@ describe("startMfaEnrollment", () => {
   });
 
   it("answers 401 when the version lock fails", async () => {
-    mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+    mocks.lockCurrentSession.mockResolvedValue(false);
     await expect(startMfaEnrollment(actor)).rejects.toMatchObject({ status: 401, code: "unauthenticated" });
     expect(mocks.set).not.toHaveBeenCalled();
   });
@@ -151,7 +151,7 @@ describe("startMfaEnrollment", () => {
 });
 
 describe("confirmMfaEnrollment", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
   const secret = new Secret({ size: 20 }).base32;
   const codeFor = () => new TOTP({ secret: Secret.fromBase32(secret), digits: 6, period: 30 }).generate();
 
@@ -265,7 +265,7 @@ describe("confirmMfaEnrollment", () => {
   });
 
   it("answers 401 for a revoked session without recording a failure", async () => {
-    mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+    mocks.lockCurrentSession.mockResolvedValue(false);
     await expect(confirmMfaEnrollment(actor, "123456")).rejects.toMatchObject({ status: 401 });
     expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.selectWhere).not.toHaveBeenCalled();
@@ -284,7 +284,7 @@ describe.each([
   ["regenerateRecoveryCodes", regenerateRecoveryCodes, false],
   ["disableMfa", disableMfa, true],
 ] as const)("%s", (_name, call, disables) => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
   const input = { password: "pw", code: "123456" };
 
   beforeEach(() => {
@@ -310,7 +310,7 @@ describe.each([
   it("records nothing while locked or when the session is revoked", async () => {
     mocks.checkThrottle.mockResolvedValueOnce({ locked: true, retryAfterSeconds: 90 });
     await expect(call(actor, input)).rejects.toMatchObject({ name: "LockedOutError" });
-    mocks.lockCurrentSecurityVersion.mockResolvedValueOnce(false);
+    mocks.lockCurrentSession.mockResolvedValueOnce(false);
     await expect(call(actor, input)).rejects.toMatchObject({ status: 401 });
     expect(mocks.recordActivity).not.toHaveBeenCalled();
   });
@@ -323,7 +323,7 @@ describe.each([
   });
 
   it("answers 401 without a failure when the version lock fails", async () => {
-    mocks.lockCurrentSecurityVersion.mockResolvedValue(false);
+    mocks.lockCurrentSession.mockResolvedValue(false);
     await expect(call(actor, input)).rejects.toMatchObject({ status: 401 });
     expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     expect(mocks.selectWhere).not.toHaveBeenCalled();
@@ -424,7 +424,7 @@ describe.each([
         order.push("app");
         return { appLocked: true, lockedUserIds: new Set(["user-1"]) };
       });
-      mocks.lockCurrentSecurityVersion.mockImplementation(async () => {
+      mocks.lockCurrentSession.mockImplementation(async () => {
         order.push("version");
         return true;
       });
@@ -453,7 +453,7 @@ describe.each([
       await expect(call(actor, input)).rejects.toMatchObject({ status: 401 });
       mocks.lockAppAndUsersForUpdate.mockResolvedValue({ appLocked: true, lockedUserIds: new Set() });
       await expect(call(actor, input)).rejects.toMatchObject({ status: 401 });
-      expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
+      expect(mocks.lockCurrentSession).not.toHaveBeenCalled();
       expect(mocks.reserveAttempt).not.toHaveBeenCalled();
     });
 
@@ -465,7 +465,7 @@ describe.each([
       });
       expect(mocks.reserveAttempt).not.toHaveBeenCalled();
       expect(mocks.set).not.toHaveBeenCalled();
-      expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
+      expect(mocks.lockCurrentSession).not.toHaveBeenCalled();
     });
 
     it("answers 503 when the policy cannot be read", async () => {
@@ -477,7 +477,7 @@ describe.each([
 });
 
 describe("request deadline", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
   const secondFactor = { password: "pw", code: "123456" };
 
   beforeEach(() => {
@@ -495,13 +495,13 @@ describe("request deadline", () => {
     mocks.guardTransactionDeadline.mockRejectedValue(new RequestDeadlineError());
     await expect(run()).rejects.toBeInstanceOf(RequestDeadlineError);
     expect(mocks.guardTransactionDeadline).toHaveBeenCalledExactlyOnceWith(mocks.transaction, expect.any(Function));
-    expect(mocks.lockCurrentSecurityVersion).not.toHaveBeenCalled();
+    expect(mocks.lockCurrentSession).not.toHaveBeenCalled();
     expect(mocks.endApiSession).not.toHaveBeenCalled();
   });
 });
 
 describe("reserve-then-settle throttling", () => {
-  const actor = { userId: "user-1", sessionVersion: 2 };
+  const actor = { userId: "user-1", sessionVersion: 2, sessionId: "session-row-1" };
   const secondFactor = { password: "pw", code: "123456" };
   const LOCKED = { locked: true, retryAfterSeconds: 600 };
 

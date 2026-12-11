@@ -182,8 +182,21 @@ Feature: API replay, metadata and cascade guarantees
     Then the app sign-in answers 200 with a session token, a device token and no cookie
     And the app reads and writes a trip and reads an admin endpoint with only its bearer token
 
-  Scenario: A bearer token sent with a browser session cookie is refused
-    Given my account is an app admin
-    When the app signs in through the API as "E2E phone"
-    And a request carries both the app's bearer token and the browser's session cookie
-    Then the API answers 400 bad_request
+  Scenario: One two-factor challenge issues at most one session, even for two valid factors at once
+    Given my account has two-factor authentication on
+    When an app starts a two-factor sign-in through the API
+    And the app submits an authenticator code and a recovery code for that challenge at once
+    Then exactly one submission answered 200 with a session token and the other was refused as an invalid code
+    And the account holds exactly one app session
+    When the app submits another valid authenticator code for that completed challenge
+    Then the app's second-factor attempt is refused as an invalid code
+    And the account holds exactly one app session
+
+  Scenario: A refused factor leaves the two-factor challenge usable
+    Given my account has two-factor authentication on
+    When an app starts a two-factor sign-in through the API
+    And the app submits a wrong code for that challenge
+    Then the app's second-factor attempt is refused as an invalid code
+    When the app submits a valid authenticator code for that challenge
+    Then the app's second-factor attempt answers 200 with a session token
+    And the account holds exactly one app session

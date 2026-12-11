@@ -527,6 +527,35 @@ describe("public routes", () => {
     expect((await publicRoute(post({ "idempotency-key": "retry" }), context)).status).toBe(400);
     expect(signIn).not.toHaveBeenCalled();
   });
+
+  describe("webOnly", () => {
+    const webOnlyRoute = apiRoute({ ...endpoint, method: "POST" }, signIn, { public: true, webOnly: true });
+
+    it("runs a same-origin web request", async () => {
+      expect((await webOnlyRoute(post(), context)).status).toBe(200);
+      expect(signIn).toHaveBeenCalledOnce();
+    });
+
+    it("refuses the app client header with the client mismatch error before the handler", async () => {
+      const response = await webOnlyRoute(post({ "x-arrivo-client": "app", "sec-fetch-site": "" }), context);
+      expect(response.status).toBe(422);
+      expect((await response.json()).error).toMatchObject({
+        code: "validation_failed",
+        fields: { client: ["The client must match the X-Arrivo-Client header."] },
+      });
+      expect(signIn).not.toHaveBeenCalled();
+    });
+
+    it("keeps the origin check for a cross-site web request", async () => {
+      expect((await webOnlyRoute(post({ "sec-fetch-site": "cross-site" }), context)).status).toBe(403);
+      expect(signIn).not.toHaveBeenCalled();
+    });
+
+    it("leaves a public route without the policy accepting the app header", async () => {
+      const response = await publicRoute(post({ "x-arrivo-client": "app", "sec-fetch-site": "" }), context);
+      expect(response.status).toBe(200);
+    });
+  });
 });
 
 describe("bearer and app clients", () => {

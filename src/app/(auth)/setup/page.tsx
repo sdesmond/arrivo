@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { AdminSetupForm } from "@/components/arrivo/auth-forms";
+import { AdminSetupForm } from "@/components/arrivo/admin-setup-form";
 import { db } from "@/db";
 import { isAppSetupOpen } from "@/lib/app-setup";
 import { PASSWORD_POLICY_UNAVAILABLE_ERROR } from "@/lib/password-policy";

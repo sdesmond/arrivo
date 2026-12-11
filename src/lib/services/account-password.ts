@@ -25,7 +25,7 @@ import {
   validatePasswordAgainstPolicy,
 } from "@/lib/password-policy";
 import { readPasswordPolicy } from "@/lib/password-policy-store";
-import { lockCurrentSecurityVersion } from "@/lib/session-version";
+import { lockCurrentSession } from "@/lib/session-version";
 import { ConflictError } from "@/lib/services/conflict-error";
 import {
   clearAttempts,
@@ -62,7 +62,9 @@ export async function deleteAccount(
   }
   await clearAttempts(throttleTargets);
 
-  const result = await deleteOwnAccount(db, actor.userId, choices, actor.sessionVersion);
+  const result = await deleteOwnAccount(db, actor.userId, choices, actor.sessionVersion, (transaction) =>
+    lockCurrentSession(transaction, actor)
+  );
   if (!result.ok) {
     if (result.reason === AccountDeletionFailure.Unauthorized) throw revokedSession();
     if (result.reason === AccountDeletionFailure.LastAdmin) {
@@ -115,7 +117,7 @@ export async function changePassword(
 
   const hash = await bcrypt.hash(newPassword, PASSWORD_BCRYPT_COST);
   const outcome = await guarded(async (transaction) => {
-    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) {
+    if (!(await lockCurrentSession(transaction, actor))) {
       return { status: "revoked" as const };
     }
     const [user] = await transaction

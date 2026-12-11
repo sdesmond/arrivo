@@ -20,6 +20,10 @@ it("carries the session version when the session has one", async () => {
   resolveSessionUser.mockResolvedValue({ id: "user", sessionVersion: 4 });
   await expect(requireApiUser()).resolves.toStrictEqual({ userId: "user", sessionVersion: 4 });
 });
+it("carries the session row id, for browser and bearer sessions alike", async () => {
+  resolveSessionUser.mockResolvedValue({ id: "user", sessionVersion: 4, sessionId: "row-1" });
+  await expect(requireApiUser()).resolves.toStrictEqual({ userId: "user", sessionVersion: 4, sessionId: "row-1" });
+});
 it("lets an enrollment-only session through only when the route allows it", async () => {
   resolveSessionUser.mockResolvedValue({ id: "user", sessionVersion: 1, mfaEnrollmentRequired: true });
   await expect(requireApiUser({ allowEnrollment: true })).resolves.toStrictEqual({ userId: "user", sessionVersion: 1 });

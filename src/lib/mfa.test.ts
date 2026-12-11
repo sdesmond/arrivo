@@ -105,7 +105,28 @@ describe("MFA tickets", () => {
       userId: "user-1",
       keepSignedIn: false,
       sessionVersion: 2,
+      challengeId: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      expiresAt: NOW + MFA_TICKET_TTL_MS,
     });
+  });
+
+  it("gives every ticket its own challenge id, signed into the payload", () => {
+    const first = verifyMfaTicket(createMfaTicket("user-1", { keepSignedIn: false, sessionVersion: 2 }, NOW), NOW);
+    const second = verifyMfaTicket(createMfaTicket("user-1", { keepSignedIn: false, sessionVersion: 2 }, NOW), NOW);
+    expect(first?.challengeId).not.toBe(second?.challengeId);
+  });
+
+  it.each([
+    ["no challenge id (a ticket issued before single use)", {}],
+    ["an empty challenge id", { challengeId: "" }],
+    ["a non-string challenge id", { challengeId: 7 }],
+  ])("rejects a signed ticket with %s", (_label, extra) => {
+    const sign = (payload: string) =>
+      createHmac("sha256", "test-secret-test-secret-test-secret").update(payload).digest("base64url");
+    const payload = Buffer.from(
+      JSON.stringify({ userId: "user-1", keepSignedIn: true, sessionVersion: 2, expiresAt: NOW + 60_000, ...extra })
+    ).toString("base64url");
+    expect(verifyMfaTicket(`${payload}.${sign(payload)}`, NOW)).toBeNull();
   });
 
   it("rejects an expired ticket", () => {
@@ -140,12 +161,12 @@ describe("MFA tickets", () => {
     vi.stubEnv("AUTH_SECRET", "auth-secret-auth-secret-auth-secret");
     const ticket = createMfaTicket("user-1", { keepSignedIn: false, sessionVersion: 2 }, NOW);
     vi.stubEnv("NEXTAUTH_SECRET", "changed-changed-changed-changed");
-    expect(verifyMfaTicket(ticket, NOW)).toEqual({ userId: "user-1", keepSignedIn: false, sessionVersion: 2 });
+    expect(verifyMfaTicket(ticket, NOW)).toMatchObject({ userId: "user-1", keepSignedIn: false, sessionVersion: 2 });
   });
 
   it("carries Keep me signed in, rejecting tickets without a security version", () => {
     const kept = createMfaTicket("user-1", { keepSignedIn: true, sessionVersion: 2 }, NOW);
-    expect(verifyMfaTicket(kept, NOW)).toEqual({ userId: "user-1", keepSignedIn: true, sessionVersion: 2 });
+    expect(verifyMfaTicket(kept, NOW)).toMatchObject({ userId: "user-1", keepSignedIn: true, sessionVersion: 2 });
 
     const sign = (payload: string) =>
       createHmac("sha256", "test-secret-test-secret-test-secret").update(payload).digest("base64url");

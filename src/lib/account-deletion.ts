@@ -23,13 +23,15 @@ import { isUuid } from "@/lib/validation-limits";
  * Deletes one account in a single transaction. `trips.ownerId` cascades, so every trip the user owns is dealt with
  * first: shared trips go to the collaborator the user picked (promoted to manager and creator) or are deleted because
  * the user chose to; trips nobody else is on are deleted. Lock order (AD-2): app singleton, sorted account/successors, sorted owned trips.
- * Refusals (stale choices, last completed admin) write nothing. Events, file cleanup and sign-out belong to the caller.
+ * `guardSession`, when given, runs once the app and account locks are held and refuses (as Unauthorized) a session whose
+ * own row was revoked; the signed-in caller always passes it. Refusals (stale choices, last completed admin) write nothing. Events, file cleanup and sign-out belong to the caller.
  */
 export async function deleteOwnAccount(
   database: AccountDeletionDatabase,
   userId: string,
   choices: TripDeletionChoice[],
-  sessionVersion: number | undefined
+  sessionVersion: number | undefined,
+  guardSession?: (transaction: Parameters<Parameters<AccountDeletionDatabase["transaction"]>[0]>[0]) => Promise<boolean>
 ): Promise<DeleteOwnAccountResult> {
   if (sessionVersion === undefined) return { ok: false, reason: AccountDeletionFailure.Unauthorized };
   if (
@@ -66,6 +68,8 @@ export async function deleteOwnAccount(
         .from(users)
         .where(eq(users.id, accountId));
       if (!account || account.sessionVersion !== sessionVersion)
+        return { ok: false, reason: AccountDeletionFailure.Unauthorized };
+      if (guardSession && !(await guardSession(transaction)))
         return { ok: false, reason: AccountDeletionFailure.Unauthorized };
       if (heirIds.some((heirId) => !scope.lockedUserIds.has(heirId.toLowerCase())))
         return { ok: false, reason: AccountDeletionFailure.Stale };

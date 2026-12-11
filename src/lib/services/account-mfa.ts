@@ -23,7 +23,7 @@ import { readMfaPolicy } from "@/lib/mfa-policy";
 import { replaceRecoveryCodes, verifySecondFactor } from "@/lib/mfa-store";
 import type { DbTransaction } from "@/lib/row-locks";
 import { ConflictError } from "@/lib/services/conflict-error";
-import { lockCurrentSecurityVersion } from "@/lib/session-version";
+import { lockCurrentSession } from "@/lib/session-version";
 import {
   clearAttempts,
   fieldRefusal,
@@ -61,7 +61,7 @@ export async function startMfaEnrollment(actor: Actor): Promise<MfaEnrollmentSta
   if (!isFieldEncryptionConfigured()) throw new ConflictError(NEEDS_KEY);
   const secret = generateTotpSecret();
   const username = await guarded(async (transaction) => {
-    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
+    if (!(await lockCurrentSession(transaction, actor))) throw revokedSession();
     await assertMfaPolicyReadable(transaction, actor.userId);
     const [user] = await transaction
       .select({ mfaEnabledAt: users.mfaEnabledAt, username: users.username })
@@ -91,7 +91,7 @@ export async function confirmMfaEnrollment(actor: Actor, code: string): Promise<
   await refuseIfLockedOut(throttleTargets);
 
   const outcome = await guarded(async (transaction) => {
-    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
+    if (!(await lockCurrentSession(transaction, actor))) throw revokedSession();
     await assertMfaPolicyReadable(transaction, actor.userId);
     const [user] = await transaction
       .select({
@@ -204,7 +204,7 @@ async function withSecondFactor<Result>(
       }
       if (required) throw new ConflictError(MFA_REQUIRED);
     }
-    if (!(await lockCurrentSecurityVersion(transaction, actor.userId, actor.sessionVersion))) throw revokedSession();
+    if (!(await lockCurrentSession(transaction, actor))) throw revokedSession();
     const verified = await checkPasswordAndCode(transaction, actor.userId, input, () =>
       reserveCredentialAttempt(throttleTargets, transaction)
     );

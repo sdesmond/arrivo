@@ -5,7 +5,8 @@ import { Secret, TOTP } from "otpauth";
 import { activityEvents, authThrottle, trustedDevices, userSessions, users } from "../../../src/db/schema";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
-import { Given, Then, When } from "../fixtures";
+import { holdHttpRaceLock } from "../deletion-http-fixture";
+import { After, Given, Then, When } from "../fixtures";
 import { expectReplayedSessionRefused, expectSessionCookiesExpired } from "../api-support";
 
 interface AccountSecurityState {
@@ -16,6 +17,11 @@ interface AccountSecurityState {
   /** The session a scenario removes, and the token that authenticates it when the test made the row. */
   sessionId?: string;
   sessionToken?: string;
+  /** A held `users` row lock, the pending request of the revoked session, and the version it must leave alone. */
+  accountLock?: Awaited<ReturnType<typeof holdHttpRaceLock>>;
+  pendingRequest?: Promise<{ status: number; code?: string }>;
+  revoked?: { status: number; code?: string };
+  versionBefore?: number;
 }
 const RECOVERY_CODES_KEY = "api-mfa:recovery-codes";
 const states = new WeakMap<Page, AccountSecurityState>();
@@ -175,12 +181,6 @@ When("I remove that session through the API", async ({ page }) => {
   state(page).response = await (
     await apiClient(page)
   ).delete(`/api/v1/me/sessions/${state(page).sessionId}`, { headers: headers(page), data: {} });
-});
-
-When("I remove an unknown session through the API", async ({ page }) => {
-  state(page).response = await (
-    await apiClient(page)
-  ).delete(`/api/v1/me/sessions/${randomUUID()}`, { headers: headers(page), data: {} });
 });
 
 Then("the account security API answered 204 with no body", async ({ page }) => {
@@ -530,4 +530,91 @@ Then("this browser holds a new device cookie", async ({ page }) => {
   const after = deviceToken(await page.context().cookies());
   expect(after).toBeDefined();
   expect(after).not.toBe(before);
+});
+
+// Revocation ordering without sleeps: a second transaction holds the account row, so the revoked session's request
+// authenticates (a plain read) and then queues on the account lock. Only once Postgres reports it queued is the row
+// deleted, and only then is the lock released, so the order is authenticate, revoke, lock every run.
+After(async ({ page }) => {
+  await states.get(page)?.accountLock?.close();
+});
+
+async function accountVersion(userId: string): Promise<number> {
+  const [account] = await withE2EDb((database) =>
+    database.select({ sessionVersion: users.sessionVersion }).from(users).where(eq(users.id, userId))
+  );
+  return account.sessionVersion;
+}
+
+Given("another transaction holds my account row lock", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  state(page).versionBefore = await accountVersion(user.id);
+  state(page).accountLock = await holdHttpRaceLock("users", user.id);
+});
+
+When("that session asks the API to sign out everywhere", async ({ page }) => {
+  const appClient = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+    storageState: { cookies: [], origins: [] },
+  });
+  // Disposed once the answer is in: the request is left running until the lock is released.
+  state(page).pendingRequest = (async () => {
+    try {
+      const response = await appClient.delete("/api/v1/me/sessions", {
+        headers: { authorization: `Bearer ${state(page).sessionToken}`, "content-type": "application/json" },
+        data: {},
+      });
+      const body = await response.json().catch(() => null);
+      return { status: response.status(), code: body?.error?.code };
+    } finally {
+      await appClient.dispose();
+    }
+  })();
+});
+
+When("that session asks the API to delete my account", async ({ page }) => {
+  const appClient = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+    storageState: { cookies: [], origins: [] },
+  });
+  state(page).pendingRequest = (async () => {
+    try {
+      const response = await appClient.post("/api/v1/me/delete", {
+        headers: { authorization: `Bearer ${state(page).sessionToken}`, "content-type": "application/json" },
+        data: { password: process.env.E2E_PASSWORD!, choices: [] },
+      });
+      const body = await response.json().catch(() => null);
+      return { status: response.status(), code: body?.error?.code };
+    } finally {
+      await appClient.dispose();
+    }
+  })();
+});
+
+Then("my account still exists", async ({ scenario }) => {
+  const rows = await withE2EDb((database) =>
+    database.select({ id: users.id }).from(users).where(eq(users.id, scenario.currentUser!.id))
+  );
+  expect(rows).toHaveLength(1);
+});
+
+When("that session is revoked while its request waits on the account lock", async ({ page }) => {
+  const { accountLock, sessionId } = state(page);
+  await accountLock!.waitForBlockedBy(accountLock!.pid, "users");
+  await withE2EDb((database) => database.delete(userSessions).where(eq(userSessions.id, sessionId!)));
+});
+
+When("my account row lock is released", async ({ page }) => {
+  await state(page).accountLock!.release();
+  state(page).revoked = await state(page).pendingRequest!;
+});
+
+Then("that session's request answered {int} with code {string}", async ({ page }, status: number, code: string) => {
+  const revoked = state(page).revoked!;
+  expect(revoked.status).toBe(status);
+  expect(revoked.code).toBe(code);
+});
+
+Then("no sign-out everywhere took effect", async ({ page, scenario }) => {
+  expect(await accountVersion(scenario.currentUser!.id)).toBe(state(page).versionBefore);
 });
