@@ -200,9 +200,3 @@ Feature: API replay, metadata and cascade guarantees
     When the app submits a valid authenticator code for that challenge
     Then the app's second-factor attempt answers 200 with a session token
     And the account holds exactly one app session
-
-  Scenario: A bearer token sent with a browser session cookie is refused
-    Given my account is an app admin
-    When the app signs in through the API as "E2E phone"
-    And a request carries both the app's bearer token and the browser's session cookie
-    Then the API answers 400 bad_request

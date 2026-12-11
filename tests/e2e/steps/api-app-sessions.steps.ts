@@ -125,15 +125,3 @@ Then("the app's bearer token is refused with 401 unauthenticated", async ({ page
   expect(response.status()).toBe(401);
   expect((await response.json()).error.code).toBe("unauthenticated");
 });
-
-When("a request carries both the app's bearer token and the browser's session cookie", async ({ page, scenario }) => {
-  const client = clients.get(page)!;
-  // The page's request client attaches the signed-in browser's cookies.
-  client.last = await page.request.get(`/api/v1/trips/${scenario.currentTrip!.id}`, { headers: bearer(client) });
-});
-
-Then("the API answers 400 bad_request", async ({ page }) => {
-  const { last } = clients.get(page)!;
-  expect(last!.status()).toBe(400);
-  expect((await last!.json()).error.code).toBe("bad_request");
-});

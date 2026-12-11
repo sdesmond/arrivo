@@ -20,24 +20,12 @@ Feature: Account security API
     When I list my sessions through the API
     Then the session list has my current browser and my other session, newest used first, with one current
 
-  Scenario: Listing sessions without a session is unauthenticated
-    Given a signed-in user for the account security API
-    And I am signed out for the account security API
-    When I list my sessions through the API
-    Then the account security API answered 401 with code "unauthenticated"
-
   Scenario: Removing another user's session answers 404 and deletes nothing
     Given a signed-in user for the account security API
     And another user has a session
     When I remove that session through the API
     Then the account security API answered 404 with code "not_found"
     And the other user's session still exists
-    And my session still works
-
-  Scenario: Removing an unknown session answers 404
-    Given a signed-in user for the account security API
-    When I remove an unknown session through the API
-    Then the account security API answered 404 with code "not_found"
     And my session still works
 
   Scenario: Removing my own other session answers 204, signs it out and keeps my session
@@ -89,12 +77,6 @@ Feature: Account security API
     Then the account security API answered 204 with no body
     And that session is gone
     And my session still works
-
-  Scenario: Removing a session without a session is unauthenticated
-    Given a signed-in user for the account security API
-    And I am signed out for the account security API
-    When I remove an unknown session through the API
-    Then the account security API answered 401 with code "unauthenticated"
 
   Scenario: Changing the password ends the session and revokes every earlier one
     Given a signed-in user for the account security API

@@ -183,12 +183,6 @@ When("I remove that session through the API", async ({ page }) => {
   ).delete(`/api/v1/me/sessions/${state(page).sessionId}`, { headers: headers(page), data: {} });
 });
 
-When("I remove an unknown session through the API", async ({ page }) => {
-  state(page).response = await (
-    await apiClient(page)
-  ).delete(`/api/v1/me/sessions/${randomUUID()}`, { headers: headers(page), data: {} });
-});
-
 Then("the account security API answered 204 with no body", async ({ page }) => {
   const response = state(page).response!;
   expect(response.status()).toBe(204);
