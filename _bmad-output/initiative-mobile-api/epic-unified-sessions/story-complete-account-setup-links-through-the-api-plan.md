@@ -3,7 +3,7 @@ title: "Complete account setup links through the API"
 type: "feature"
 ticket: "6"
 created: "2026-12-10"
-status: "built"
+status: done
 baseline_revision: "493b125dbb59c72449f786b64a3d09133a5ad6b9"
 route: "full"
 route_source: "auto"

@@ -3,7 +3,7 @@ title: "Complete password reset links through the API"
 type: "feature"
 ticket: "7"
 created: "2026-12-10"
-status: "built"
+status: done
 baseline_revision: "114b7c360804bb65208bc17852a3ba36dcccf0ee"
 route: "full"
 route_source: "auto"

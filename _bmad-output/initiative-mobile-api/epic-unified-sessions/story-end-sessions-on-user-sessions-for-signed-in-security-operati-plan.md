@@ -3,7 +3,7 @@ title: "End sessions on user_sessions for signed-in security operations"
 type: "feature"
 ticket: "4"
 created: "2026-12-08"
-status: "built"
+status: done
 baseline_revision: "16a8e5f62fdf508b8d9b0aaf46f2cf8c9f721256"
 route: "full"
 route_source: "auto"

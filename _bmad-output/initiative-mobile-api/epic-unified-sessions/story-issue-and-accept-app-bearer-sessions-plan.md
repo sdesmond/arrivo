@@ -3,7 +3,7 @@ title: "Issue and accept app bearer sessions"
 type: "feature"
 ticket: "9"
 created: "2026-12-10"
-status: "built"
+status: done
 baseline_revision: "81d293689245162bdb27340cfd7bd5f5ee216ce9"
 route: "full"
 route_source: "auto"

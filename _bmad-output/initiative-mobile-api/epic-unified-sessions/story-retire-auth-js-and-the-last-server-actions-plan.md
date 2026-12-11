@@ -3,7 +3,7 @@ title: "Retire Auth.js and the last server actions"
 type: "refactor"
 ticket: "11"
 created: "2026-12-10"
-status: "built"
+status: done
 baseline_revision: "2b0b1708df11cab37a0d7f63b780fdcac21aabfe"
 route: "full"
 route_source: "auto"

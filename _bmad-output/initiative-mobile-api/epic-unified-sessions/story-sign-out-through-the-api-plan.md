@@ -3,7 +3,7 @@ title: "Sign out through the API"
 type: "feature"
 ticket: "3"
 created: "2026-12-08"
-status: "built"
+status: done
 baseline_revision: "c4d49c9ca2c8bddbb1459194ca5051491af1fa20"
 route: "full"
 route_source: "auto"

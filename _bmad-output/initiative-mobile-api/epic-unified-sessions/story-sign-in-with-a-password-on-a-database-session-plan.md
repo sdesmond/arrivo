@@ -3,7 +3,7 @@ title: "Sign in with a password on a database session"
 type: "feature"
 ticket: "1"
 created: "2026-12-08"
-status: "built"
+status: done
 baseline_revision: "bab9af10a2e15240cf061adddc8be24508fbfcd4"
 route: "full"
 route_source: "auto"

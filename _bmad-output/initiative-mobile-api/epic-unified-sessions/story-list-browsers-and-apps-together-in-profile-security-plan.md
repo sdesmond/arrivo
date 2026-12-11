@@ -3,7 +3,7 @@ title: "List browsers and apps together in Profile, Security"
 type: "feature"
 ticket: "10"
 created: "2026-12-10"
-status: "built"
+status: done
 baseline_revision: "cc03999266bce1ef246b0a868646e03a81d7c5c6"
 route: "full"
 route_source: "auto"
