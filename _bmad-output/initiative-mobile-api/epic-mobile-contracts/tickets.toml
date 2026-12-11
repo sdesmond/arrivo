@@ -1,0 +1,186 @@
+# Epic 14 breakdown; table order is the build order. Incepted 2026-12-10.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Prove one endpoint from response schema to OpenAPI"
+description = "Tracer: gives GET /api/v1/meta a real contract (still callable with no headers) and adds response schemas for it and PATCH /api/v1/events/:eventId, kept in server-only modules so the browser bundle does not grow and type-checked against src/data/types.ts; a response that fails its schema fails in unit tests and E2E (which runs a production build, so an explicit E2E switch) but is sent unchanged in production; an npm command generates a committed OpenAPI 3.1 file from the contracts and each route's options, covering auth mode, admin, Idempotency-Key, ETag, multipart and the shared error envelope; a drift test fails when the file is stale, and a list of endpoints still without a response schema may only shrink; meta gains the app-sessions capability, and an ADR records these choices. Later entries add their own capability name and regenerate the file."
+verify = "The generator writes a file that passes an OpenAPI 3.1 validator and lists every v1 endpoint; editing a contract or either schema without regenerating fails the drift test; on the production build an app client reads meta, signs in and edits an event, and both bodies match their schemas."
+covers = ["E1", "E2", "E3", "E10", "E11"]
+after = ["1.10", "13.9"]
+hitl = false
+risk = "medium"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-api-contracts.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 2
+type = "story"
+title = "Give every trip row a version"
+description = "Adds an integer version to the twelve trip-content tables (trips, days, events, itinerary notes, checklists, checklist items, trip notes, reservations, expenses, documents, packing lists, packing items) and returns it wherever the API returns the row, the trip snapshot included; this entry owns raising it for every write path, indirect ones too (date changes, expense conversion, reservation writes that extend the trip, section removal, ownership transfer), so a later entry only checks it; a content change raises it, a change of order alone does not, and neither does the cover saved right after trip creation; a database trigger in a custom SQL migration is allowed."
+verify = "Tests prove each write path raises the version and a reorder does not; on the production build editing a row through the web or the API returns a higher version in the snapshot and reordering does not; the migration applies to a database with existing rows and the schema drift check passes."
+covers = ["E6", "E11"]
+after = [1]
+hitl = false
+risk = "high"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-api-contracts.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 3
+type = "story"
+title = "Refuse a stale event edit"
+description = "apiRoute accepts an optional If-Match carrying the version on endpoints that opt in, proven on event PATCH and DELETE: a stale version answers 412 version_mismatch and writes nothing, a request without If-Match behaves as today, a malformed value is refused, If-Match on an endpoint that has not opted in is 400 rather than ignored, a keyed retry replays before the version is compared, and deleting a missing row stays 204; an ADR records the rule, and docs/api-v1.md and the OpenAPI file describe it."
+verify = "Service and route tests pass; on the production build two app clients read one event, the second to save with the old version gets 412 and the stored event is the first client's, a keyed retry of the first save replays, a reorder causes no 412, and the web's own event edits still save."
+covers = ["E6", "E11"]
+after = [2]
+hitl = false
+risk = "high"
+plan_checkpoint = true
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-api-contracts.md", "docs/decisions/adr-trip-edit-batching-serializes-per-key-with-advisory-lock.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 4
+type = "story"
+title = "Refuse stale edits across the trip"
+description = "Applies entry 3's If-Match rule to PATCH and DELETE of the trip, days, day notes, checklists, checklist items, trip notes, reservations, expenses, documents, packing lists and packing items; meta gains the edit-conflicts capability now that every resource has it; docs/api-v1.md and the OpenAPI file follow."
+verify = "Service and route tests pass for each resource; on the production build a stale PATCH and a stale DELETE of each get 412 and change nothing, a trip date change makes an older copy of a moved event stale, and the affected web features pass."
+covers = ["E6", "E3", "E11"]
+after = [3]
+hitl = false
+risk = "high"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 5
+type = "story"
+title = "Open live updates and files to app sessions"
+description = "The live-update streams (/api/users/me/events, /api/trips/:id/events) and stored files (/api/storage/) accept a bearer session, answer the API error envelope (401, 403 for pending MFA enrollment, 404 for no trip access) instead of redirecting, and are no longer stopped by the proxy; they keep their addresses and are unchanged for signed-in web users; a stream still checks the session only when it opens, which is documented; meta gains the live-updates and stored-files capabilities, and docs/api-v1.md documents the three and their events."
+verify = "Proxy and route tests pass; on the production build an app client with only a bearer token opens both streams, receives an event when a trip changes, and downloads a document; no session gets 401 and a stranger 404; dashboard-live-sync.feature, trip-live-refresh.feature and document viewing pass in the browser."
+covers = ["E4", "E3", "E11"]
+after = [4]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/plans/mobile-api.md#phases"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 6
+type = "story"
+title = "Keep retries safe for 30 days"
+description = "Raises the idempotency retention to 30 days for API replay, deletion records and invitation intents together; the shared cleanup pass also runs from API traffic, so an instance used only by phones still deletes expired rows; meta reports the window in hours, and docs/api-v1.md and both ADRs that name 24 hours follow."
+verify = "Retention, replay, deletion-record and scheduling tests pass; on the production build a stored retry record aged 29 days replays without writing and one aged 31 days runs again, an id deleted 29 days ago is refused, and API-only traffic triggers the cleanup pass."
+covers = ["E5", "E3", "E11"]
+after = [5]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/decisions/adr-api-contracts.md", "docs/decisions/adr-client-uuids-are-locked-before-the-trip-lock.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 7
+type = "story"
+title = "Settle the deferred contract answers"
+description = "Makes the answers consistent before the contract is frozen: malformed JSON or a non-object body is 400 bad_request and a failed field is 422 validation_failed on every JSON endpoint (today account deletion and nine admin routes answer 422 for the first, and the three routing queries answer 400 for the second), and no JSON endpoint accepts multipart; the security and retention endpoints answer 503 app_unavailable when Arrivo is not set up and 404 for a missing MFA target; profile document fields are trimmed and blank becomes null, loyalty numbers and wishlist destinations get a per-user cap, and companion username gets a length limit, with existing rows over a limit still readable; docs/api-v1.md, the routing ADR that records 400, docs/self-hosting.md (recovering from a lost MFA confirmation) and deferred-work.md follow."
+verify = "Route, service and profile component tests pass; one test walks every JSON endpoint and finds malformed JSON answering 400; affected profile, account-security, admin and routing E2E pass; each of the four deferred-work entries is marked completed."
+covers = ["E8", "E11"]
+after = [6]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "_bmad-output/initiative-mobile-api/deferred-work.md", "docs/decisions/adr-routing-reads-are-post-queries-without-idempotency.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 8
+type = "story"
+title = "Give phones the reads only pages have"
+description = "Adds GET /api/v1/invitations (the caller's pending invitations), GET /api/v1/me/mfa (two-factor status) and GET /api/v1/expenses (expenses across trips in a date range, without trips where the caller is a viewer), sharing the functions the pages use, each with a response schema; docs/api-v1.md and the OpenAPI file follow."
+verify = "Route and service tests pass; on the production build each read returns what its page shows, another user's invitations and a viewer's trip expenses never appear, and an invalid date range gets 422."
+covers = ["E7", "E1", "E11"]
+after = [7]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 9
+type = "story"
+title = "Add response schemas for trip content"
+description = "Response schemas for the trips, days, events, day notes, checklists, trip notes, documents, covers, reservations, expenses and packing endpoints, the full trip snapshot included; the OpenAPI file is regenerated and these endpoints leave entry 1's missing list."
+verify = "Schema tests pass against mapped database rows; affected E2E on the production build, which checks every response, finds no mismatch; none of these endpoints remains on the missing list."
+covers = ["E1", "E2", "E11"]
+after = [8]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 10
+type = "story"
+title = "Add response schemas for sharing, places and profile"
+description = "Response schemas for the sharing, packing template, location, routing, map, cover image and profile endpoints; the OpenAPI file is regenerated and these endpoints leave the missing list."
+verify = "As entry 9, for these endpoints."
+covers = ["E1", "E2", "E11"]
+after = [9]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 11
+type = "story"
+title = "Finish response schemas and close the list"
+description = "Response schemas for the sign-in, account-setup, password-reset, admin-recovery, account-security and admin endpoints; the missing list is deleted so a new endpoint without a response schema fails the build, and docs/api-v1.md links to the OpenAPI file."
+verify = "No endpoint lacks a response schema and adding one without fails the tests; the OpenAPI file passes the validator and the drift test; affected E2E finds no mismatch."
+covers = ["E1", "E2", "E11"]
+after = [10]
+hitl = false
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 12
+type = "story"
+title = "Measure the snapshot and decide on delta sync"
+description = "Measures the trip snapshot's JSON and compressed size and server time for a typical and a very large generated trip on the production build, and records the decision in an ADR: no delta sync while the large trip is at or under 200 KB compressed; over that, delta sync is proposed as new work and not built here."
+verify = "A repeatable command prints the numbers, and the ADR states them, the trip sizes used and the decision."
+covers = ["E9"]
+after = [4]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md", "docs/plans/mobile-api.md#phases"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 13
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, scoped when it starts from this epic's plans and the review findings deferred during it."
+verify = "Lint, TypeScript, coverage, build and affected E2E pass with behavior unchanged."
+covers = ["E11"]
+after = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+hitl = false
+risk = "low"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]
+
+[[entry]]
+id = 14
+type = "story"
+title = "Verify the phone flow end to end"
+description = "Adds one E2E feature that acts as a phone with only a bearer token (sign in with MFA, read meta, list trips, read the snapshot and get 304, send queued offline writes twice, hit a stale edit, receive a live update, download a file, sign out), then the user runs the full E2E suite; each failure is investigated per the repeat-failure rule and becomes its own fix entry or a recorded deferral."
+verify = "The phone feature passes on the production build, and a dated record of the full-suite run shows every scenario passing or each failure linked to a fix entry or deferral."
+covers = ["E10", "E11"]
+after = [13]
+hitl = true
+risk = "medium"
+references = ["_bmad-output/initiative-mobile-api/AGENTS.md"]
+notes = ["Base branch: feature/api-v1. Build each story on its own branch created from the latest feature/api-v1; open its PR with feature/api-v1 as the base/target. Do not build or commit stories directly on feature/api-v1, and do not target main. After opening the PR, switch back to feature/api-v1; before creating the next story branch, pull the latest feature/api-v1."]

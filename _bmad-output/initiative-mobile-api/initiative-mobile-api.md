@@ -54,7 +54,7 @@ R3 is partitioned between itinerary (notes/events/days), documents-covers (files
 Trips-packing explicitly owns trip metadata including transit-actions.ts/updateTripTransitMode. Packing-templates owns saveTripListAsTemplate and its caller; trips-packing consumes it while migrating other list operations.
 
 - Touch point: existing Auth.js session resolution and proxy — pilot consumes sessions and configures the public API boundary; unified-sessions later replaces the session system.
-- Touch point: schema, DB singleton, mappers, and locking — each domain epic consumes existing infrastructure; pilot owns shared transaction/replay integration; only unified-sessions generates migrations (apart from the exceptions `0014`–`0016`, see Done when 4).
+- Touch point: schema, DB singleton, mappers, and locking — each domain epic consumes existing infrastructure; pilot owns shared transaction/replay integration; only unified-sessions and mobile-contracts (row versions) generate migrations (apart from the exceptions `0014`–`0016`, see Done when 4).
 - Touch point: storage adapter and upload policy — documents-covers owns document/cover integration; profile owns avatar integration.
 - Touch point: activity and live sync — pilot owns the shared trip-write effects; each domain migration preserves its existing events.
 - Touch point: feature map, test fixtures, and validation tooling — pilot establishes API ownership/waits, each domain updates its mappings and fixtures, cleanup enforces final route coverage.
@@ -78,6 +78,7 @@ Shared decisions have one input home in docs/plans/mobile-api.md, Architecture; 
 - Decision: 2026-11-07 — User authorized splitting the initiative into epics and planning the checklist-pilot sprint; phase 0–1 is the first delivery scope.
 - Decision: 2026-11-08 — Branch workflow extended: after opening a story PR, switch back to feature/api-v1, and pull the latest feature/api-v1 before creating the next story branch. Applied to AGENTS.md, every epic file and the checklist-pilot ticket notes.
 - Deferred start: R8 and R9 begin when phone development starts, as required by the source; they remain part of the initiative's eventual completion criteria.
+- Decision: 2026-12-10 — Deferred start lifted for R9; epic 14 is incepted and may be built.
 - Unknown: Auth.js cookie clearing from route handlers must be proven before migrating session-ending group C operations.
 - Unknown: The pilot must establish how optimistic state spans refresh and how keyed mutation ordering handles rapid writes before other domains adopt the client pattern.
 - Open question: Sprint duration and available capacity have not been supplied; no dates or estimates are assigned.
