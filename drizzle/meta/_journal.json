@@ -141,6 +141,20 @@
       "when": 1796953782766,
       "tag": "0019_young_dracula",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1796999279633,
+      "tag": "0020_fat_phalanx",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1796999283738,
+      "tag": "0021_row_version_trigger",
+      "breakpoints": true
     }
   ]
 }

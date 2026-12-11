@@ -121,6 +121,7 @@ export const trips = pgTable("trips", {
   id: uuid("id")
     .primaryKey()
     .default(sql`gen_random_uuid()`),
+  version: integer("version").notNull().default(1),
   ownerId: uuid("owner_id")
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
@@ -171,6 +172,7 @@ export const days = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     tripId: uuid("trip_id")
       .notNull()
       .references(() => trips.id, { onDelete: "cascade" }),
@@ -190,6 +192,7 @@ export const events = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     dayId: uuid("day_id").references(() => days.id, { onDelete: "cascade" }),
     tripId: uuid("trip_id")
       .notNull()
@@ -215,6 +218,7 @@ export const reservations = pgTable("reservations", {
   id: uuid("id")
     .primaryKey()
     .default(sql`gen_random_uuid()`),
+  version: integer("version").notNull().default(1),
   tripId: uuid("trip_id")
     .notNull()
     .references(() => trips.id, { onDelete: "cascade" }),
@@ -243,6 +247,7 @@ export const expenses = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     tripId: uuid("trip_id")
       .notNull()
       .references(() => trips.id, { onDelete: "cascade" }),
@@ -271,6 +276,7 @@ export const documents = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     tripId: uuid("trip_id").references(() => trips.id, { onDelete: "cascade" }),
     eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
     reservationId: uuid("reservation_id").references(() => reservations.id, { onDelete: "cascade" }),
@@ -374,6 +380,7 @@ export const tripPackingLists = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     tripId: uuid("trip_id")
       .notNull()
       .references(() => trips.id, { onDelete: "cascade" }),
@@ -388,6 +395,7 @@ export const packingItems = pgTable("packing_items", {
   id: uuid("id")
     .primaryKey()
     .default(sql`gen_random_uuid()`),
+  version: integer("version").notNull().default(1),
   tripId: uuid("trip_id")
     .notNull()
     .references(() => trips.id, { onDelete: "cascade" }),
@@ -405,6 +413,7 @@ export const itineraryChecklists = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     dayId: uuid("day_id")
       .notNull()
       .references(() => days.id, { onDelete: "cascade" }),
@@ -422,6 +431,7 @@ export const checklistItems = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     checklistId: uuid("checklist_id")
       .notNull()
       .references(() => itineraryChecklists.id, { onDelete: "cascade" }),
@@ -438,6 +448,7 @@ export const itineraryNotes = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     dayId: uuid("day_id")
       .notNull()
       .references(() => days.id, { onDelete: "cascade" }),
@@ -455,6 +466,7 @@ export const notes = pgTable(
     id: uuid("id")
       .primaryKey()
       .default(sql`gen_random_uuid()`),
+    version: integer("version").notNull().default(1),
     tripId: uuid("trip_id")
       .notNull()
       .references(() => trips.id, { onDelete: "cascade" }),
