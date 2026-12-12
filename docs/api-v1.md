@@ -280,10 +280,20 @@ interface RetrievedLocation {
 The one public endpoint, so a client can discover the API before signing in. It skips the session, origin and rate-limit checks and reveals no version, user or environment data.
 
 ```json
-{ "apiVersion": 1, "capabilities": ["idempotency-key", "sharing-invitations", "app-sessions", "edit-conflicts"] }
+{
+  "apiVersion": 1,
+  "capabilities": [
+    "idempotency-key",
+    "sharing-invitations",
+    "app-sessions",
+    "edit-conflicts",
+    "live-updates",
+    "stored-files"
+  ]
+}
 ```
 
-`app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Response schemas are added endpoint by endpoint, so a response without one is described only as a success.
+`app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). `live-updates` and `stored-files` mean the two event streams and the stored-file route accept a bearer session (see [Live updates and files](#live-updates-and-files)). The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Response schemas are added endpoint by endpoint, so a response without one is described only as a success.
 
 ## Sign-in
 
@@ -1491,6 +1501,44 @@ Editors may update trip metadata and dates with a strict partial JSON body: `nam
 **Removed content.** When removed days hold events, notes, checklists or reservations that overlap them, a request without `resolution` writes nothing and returns 409 `confirmation_required`. The error body carries a `confirmation` object (`removedDates`, optional `removedDayLabels`, `events`, optional `reservations`, `noteCount`, `checklistCount`, `eventDocumentCount`, and `reservationDocumentCount` when the overlapping reservations hold files). It is never cached for `Idempotency-Key` replay. To apply, send the same request again with `resolution` and that `confirmation` echoed back unchanged. `delete-events` deletes the events, the overlapping reservations and their documents, and the removed days; `keep-as-unscheduled` moves the events to the unscheduled list with the date they came from and deletes the removed days. Stored files are queued in the same transaction and removed after commit. The ids of deleted reservations, their expenses and documents, and of the notes, checklists and checklist items on removed days, are recorded as deleted, so a late create retry with one returns 409 `conflict`. A `resolution` without a `confirmation` is 422 `validation_failed`. If the trip changed since the preview, so that the confirmation no longer matches, the response is 409 `conflict` and nothing is written; preview again.
 
 Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, checked before any date-change preview, so a stale date change is refused instead of previewed (see [Row versions](#row-versions)).
+
+## Live updates and files
+
+Three routes keep their addresses outside `/api/v1`: two event streams and the stored-file route. They accept the same credentials as `/api/v1`: a bearer session token, or the `arrivo_session` cookie for a signed-in web user, whose responses are unchanged. A request with both a bearer token and a session cookie is 400 `bad_request`.
+
+Every failure is the usual [error envelope](#responses), never a redirect to the sign-in page:
+
+- No session, or an unknown, expired or revoked token: 401 `unauthenticated`.
+- A session still owing MFA enrollment: 403 `mfa_enrollment_required`.
+- A trip the caller cannot read, or one that does not exist: 404 `not_found`.
+
+These routes take no `Idempotency-Key` or `If-Match`, are not rate limited, and need no `X-Arrivo-Client` header or origin match, so a plain `EventSource` or image request works with a cookie. A stream cannot send an `Authorization` header from a browser's `EventSource`; an app uses an HTTP client that can.
+
+### GET /api/users/me/events
+
+**Auth** session · **Success** `200` `text/event-stream`
+
+The caller's own channel: changes to their access to trips and to their invitations. Each frame is `data: <JSON>` followed by a blank line. A `{ "type": "heartbeat" }` frame is sent as soon as the stream opens and then on a fixed interval, so a client can tell a quiet stream from a dead one. Events on this channel:
+
+- `membership-changed`, `invitation-changed`, `trip-deleted`: `{ type, tripId }`
+- `membership-left`: `{ type, tripId }`, the caller left a trip from another tab or device.
+- `membership-removed`: `{ type, tripId, removedUserId, tripName, removedByName, removedByUsername }`, a manager removed the caller.
+
+### GET /api/trips/:tripId/events
+
+**Auth** session, `viewer` or above on the trip · **Success** `200` `text/event-stream`
+
+A trip's channel, with the same framing and heartbeat. It carries `itinerary-changed` (`{ type, tripId }`) whenever trip content is written, plus `membership-changed` and `trip-deleted` for that trip. On `itinerary-changed` a client re-reads the trip. The server closes the stream when the caller's access to the trip is removed.
+
+### GET /api/storage/:path
+
+**Auth** session · **Success** `200` file bytes
+
+Serves a stored file by the `url` the API returned for it (`/api/storage/<scope>/<id>/<name>`). The body and headers (`Content-Type`, `Content-Disposition: inline`, `X-Content-Type-Options: nosniff`) are those a web user gets. A trip document, event document, reservation document or cover needs `viewer` or above on the owning trip; a user avatar is readable by any signed-in user. Failures: 400 `bad_request` for a malformed key or an unsupported file extension, 404 `not_found` for a missing file, a missing owner, or a trip the caller cannot read.
+
+### Session lifetime
+
+A stream checks the session only when it opens. Signing out, revoking the session or losing the trip afterwards does not close a stream that is already open (losing trip access does, as above); open a new one to find out. An app that reconnects after a drop should expect a 401 and sign in again.
 
 ## Admin
 
