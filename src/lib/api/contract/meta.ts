@@ -5,7 +5,14 @@ import { defineEndpoint } from "../endpoint";
 /** Public `GET /api/v1/meta` body. Deliberately omits app version, user and environment data. */
 export const API_META = {
   apiVersion: 1,
-  capabilities: ["idempotency-key", "sharing-invitations", "app-sessions", "edit-conflicts"],
+  capabilities: [
+    "idempotency-key",
+    "sharing-invitations",
+    "app-sessions",
+    "edit-conflicts",
+    "live-updates",
+    "stored-files",
+  ],
 } as const satisfies ApiMeta;
 
 /** Needs no credentials and no headers, so its route skips `apiRoute` and checks its own response. */
