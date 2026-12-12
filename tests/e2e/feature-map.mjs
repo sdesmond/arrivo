@@ -276,6 +276,24 @@ export const FEATURE_MAP = [
     [...API_SHARED_STEMS, "api-edit-conflicts"]
   ),
   entry(
+    "api-live-updates",
+    [
+      ...API_CORE,
+      // The streams and the stored-file route authenticate through `streamRoute`; the proxy lets them through.
+      "src/proxy.ts",
+      "src/app/api/users/me/events/**",
+      "src/app/api/trips/*/events/**",
+      "src/lib/trip-events.ts",
+      "src/lib/services/trip-write-effects.ts",
+      "src/app/api/v1/checklist-items/**",
+      "src/app/api/v1/trips/*/documents/**",
+      "src/lib/services/documents.ts",
+      "src/lib/services/checklists.ts",
+      ...STORAGE,
+    ],
+    [...API_SHARED_STEMS, "api-live-updates"]
+  ),
+  entry(
     "api-days-events",
     [
       ...API_CORE,
@@ -1108,6 +1126,8 @@ export const FEATURE_MAP = [
   // can move any feature — naming it here would demote it to these two scenarios.
   entry("dashboard-live-sync", [
     "src/lib/sql-state.ts",
+    "src/lib/api/stream-route.ts",
+    "src/app/api/users/me/events/**",
     "src/lib/services/trips.ts",
     "src/app/api/v1/trips/*/route.ts",
     "tests/e2e/steps/trip-delete.steps.ts",
@@ -1190,6 +1210,8 @@ export const FEATURE_MAP = [
   ),
   entry("documents", [
     "src/lib/sql-state.ts",
+    "src/lib/api/stream-route.ts",
+    "src/app/api/storage/**",
     "src/app/api/v1/documents/**",
     "tests/e2e/document-fixture.ts",
     "src/lib/api/contract/documents.ts",
@@ -1763,6 +1785,8 @@ export const FEATURE_MAP = [
   ]),
   entry("trip-live-refresh", [
     "src/lib/sql-state.ts",
+    "src/lib/api/stream-route.ts",
+    "src/app/api/trips/*/events/**",
     "src/lib/services/trips.ts",
     "src/app/api/v1/trips/*/route.ts",
     "src/lib/services/packing.ts",
