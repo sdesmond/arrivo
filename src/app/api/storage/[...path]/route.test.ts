@@ -1,16 +1,17 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { assertTripAccess, getStorageAdapter, requireUser, resolveOwningTripId } = vi.hoisted(() => ({
-  assertTripAccess: vi.fn(),
+const { getStorageAdapter, requireApiUser, requireTripRole, resolveOwningTripId } = vi.hoisted(() => ({
   getStorageAdapter: vi.fn(),
-  requireUser: vi.fn(),
+  requireApiUser: vi.fn(),
+  requireTripRole: vi.fn(),
   resolveOwningTripId: vi.fn(),
 }));
 
-vi.mock("@/lib/auth-helpers", () => ({
-  assertTripAccess,
-  requireUser,
+vi.mock("@/lib/api/auth", () => ({ requireApiUser }));
+vi.mock("@/lib/services/trip-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/services/trip-access")>()),
+  requireTripRole,
 }));
 
 vi.mock("@/lib/storage/trip-resolution", () => ({
@@ -25,12 +26,18 @@ vi.mock("@/lib/storage/storage-adapter", async () => {
   };
 });
 
+import { ApiError } from "@/lib/api/errors";
+import { TripNotFoundError } from "@/lib/services/trip-access";
 import { StorageNotFoundError, StorageOwnerNotFoundError } from "@/lib/storage/storage-adapter";
 import { MalformedKeyError } from "@/lib/upload-policy";
 import { GET } from "./route";
 
 function makeParams(path: string[]) {
   return { params: Promise.resolve({ path }) };
+}
+
+async function errorCode(response: Response) {
+  return ((await response.json()) as { error: { code: string } }).error.code;
 }
 
 function makeStream(): ReadableStream<Uint8Array> {
@@ -45,8 +52,8 @@ function makeStream(): ReadableStream<Uint8Array> {
 describe("GET /api/storage/[...path]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    requireUser.mockResolvedValue({ id: "user-1" });
-    assertTripAccess.mockResolvedValue(undefined);
+    requireApiUser.mockResolvedValue({ userId: "user-1" });
+    requireTripRole.mockResolvedValue("viewer");
     resolveOwningTripId.mockResolvedValue("trip-1");
   });
 
@@ -60,9 +67,9 @@ describe("GET /api/storage/[...path]", () => {
       makeParams(["event-documents", "event-1", "uuid.jpg"])
     );
 
-    expect(requireUser).toHaveBeenCalled();
+    expect(requireApiUser).toHaveBeenCalled();
     expect(resolveOwningTripId).toHaveBeenCalledWith("event-documents/event-1/uuid.jpg");
-    expect(assertTripAccess).toHaveBeenCalledWith("trip-1", "user-1");
+    expect(requireTripRole).toHaveBeenCalledWith("trip-1", "user-1", "viewer");
     expect(read).toHaveBeenCalledWith("event-documents/event-1/uuid.jpg");
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("image/jpeg");
@@ -72,34 +79,62 @@ describe("GET /api/storage/[...path]", () => {
     expect(response.body).toBe(stream);
   });
 
-  it("propagates the redirect signal when the caller is unauthenticated", async () => {
-    const redirectSignal = new Error("NEXT_REDIRECT");
-    (redirectSignal as Error & { digest: string }).digest = "NEXT_REDIRECT;push;/sign-in;307;";
-    requireUser.mockRejectedValue(redirectSignal);
+  it("answers 401 in the error envelope, with no redirect, when there is no session", async () => {
+    requireApiUser.mockRejectedValue(
+      new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." })
+    );
 
-    await expect(
-      GET(
-        new Request("http://localhost/api/storage/trip-documents/trip-1/uuid.pdf") as never,
-        makeParams(["trip-documents", "trip-1", "uuid.pdf"])
-      )
-    ).rejects.toBe(redirectSignal);
+    const response = await GET(
+      new Request("http://localhost/api/storage/trip-documents/trip-1/uuid.pdf") as never,
+      makeParams(["trip-documents", "trip-1", "uuid.pdf"])
+    );
 
+    expect(response.status).toBe(401);
+    expect(response.headers.get("location")).toBeNull();
+    expect(await errorCode(response)).toBe("unauthenticated");
     expect(resolveOwningTripId).not.toHaveBeenCalled();
     expect(getStorageAdapter).not.toHaveBeenCalled();
   });
 
-  it("propagates the not-found signal when the user lacks trip access", async () => {
-    const notFoundSignal = new Error("NEXT_NOT_FOUND");
-    (notFoundSignal as Error & { digest: string }).digest = "NEXT_NOT_FOUND";
-    assertTripAccess.mockRejectedValue(notFoundSignal);
+  it("answers 403 mfa_enrollment_required for a session still owing enrollment", async () => {
+    requireApiUser.mockRejectedValue(
+      new ApiError({ status: 403, code: "mfa_enrollment_required", message: "Complete MFA enrollment to continue." })
+    );
 
-    await expect(
-      GET(
-        new Request("http://localhost/api/storage/trip-documents/trip-1/uuid.pdf") as never,
-        makeParams(["trip-documents", "trip-1", "uuid.pdf"])
-      )
-    ).rejects.toBe(notFoundSignal);
+    const response = await GET(
+      new Request("http://localhost/api/storage/trip-documents/trip-1/uuid.pdf") as never,
+      makeParams(["trip-documents", "trip-1", "uuid.pdf"])
+    );
 
+    expect(response.status).toBe(403);
+    expect(await errorCode(response)).toBe("mfa_enrollment_required");
+    expect(getStorageAdapter).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a bearer token sent with a session cookie", async () => {
+    const response = await GET(
+      new Request("http://localhost/api/storage/trip-documents/trip-1/uuid.pdf", {
+        headers: { authorization: "Bearer app-token", cookie: "arrivo_session=token" },
+      }) as never,
+      makeParams(["trip-documents", "trip-1", "uuid.pdf"])
+    );
+
+    expect(response.status).toBe(400);
+    expect(await errorCode(response)).toBe("bad_request");
+    expect(requireApiUser).not.toHaveBeenCalled();
+    expect(getStorageAdapter).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 not_found for a stranger to the trip, before reading the file", async () => {
+    requireTripRole.mockRejectedValue(new TripNotFoundError());
+
+    const response = await GET(
+      new Request("http://localhost/api/storage/trip-documents/trip-1/uuid.pdf") as never,
+      makeParams(["trip-documents", "trip-1", "uuid.pdf"])
+    );
+
+    expect(response.status).toBe(404);
+    expect(await errorCode(response)).toBe("not_found");
     expect(getStorageAdapter).not.toHaveBeenCalled();
   });
 
@@ -113,6 +148,7 @@ describe("GET /api/storage/[...path]", () => {
     );
 
     expect(response.status).toBe(404);
+    expect(await errorCode(response)).toBe("not_found");
   });
 
   it("returns 400 for a malformed key", async () => {
@@ -124,8 +160,9 @@ describe("GET /api/storage/[...path]", () => {
     );
 
     expect(response.status).toBe(400);
-    expect(requireUser).toHaveBeenCalled();
-    expect(assertTripAccess).not.toHaveBeenCalled();
+    expect(await errorCode(response)).toBe("bad_request");
+    expect(requireApiUser).toHaveBeenCalled();
+    expect(requireTripRole).not.toHaveBeenCalled();
   });
 
   it("serves a user-avatar key to any signed-in user without a trip check", async () => {
@@ -138,9 +175,9 @@ describe("GET /api/storage/[...path]", () => {
       makeParams(["user-avatars", "user-2", "uuid.webp"])
     );
 
-    expect(requireUser).toHaveBeenCalled();
+    expect(requireApiUser).toHaveBeenCalled();
     expect(resolveOwningTripId).not.toHaveBeenCalled();
-    expect(assertTripAccess).not.toHaveBeenCalled();
+    expect(requireTripRole).not.toHaveBeenCalled();
     expect(read).toHaveBeenCalledWith("user-avatars/user-2/uuid.webp");
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toBe("image/webp");
@@ -148,16 +185,16 @@ describe("GET /api/storage/[...path]", () => {
   });
 
   it("denies a user-avatar key when there is no session", async () => {
-    const redirectSignal = new Error("NEXT_REDIRECT");
-    requireUser.mockRejectedValue(redirectSignal);
+    requireApiUser.mockRejectedValue(
+      new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." })
+    );
 
-    await expect(
-      GET(
-        new Request("http://localhost/api/storage/user-avatars/user-2/uuid.webp") as never,
-        makeParams(["user-avatars", "user-2", "uuid.webp"])
-      )
-    ).rejects.toBe(redirectSignal);
+    const response = await GET(
+      new Request("http://localhost/api/storage/user-avatars/user-2/uuid.webp") as never,
+      makeParams(["user-avatars", "user-2", "uuid.webp"])
+    );
 
+    expect(response.status).toBe(401);
     expect(getStorageAdapter).not.toHaveBeenCalled();
   });
 
@@ -191,6 +228,7 @@ describe("GET /api/storage/[...path]", () => {
     );
 
     expect(response.status).toBe(404);
+    expect(await errorCode(response)).toBe("not_found");
     expect(getStorageAdapter).not.toHaveBeenCalled();
   });
 
@@ -206,15 +244,17 @@ describe("GET /api/storage/[...path]", () => {
     expect(response.status).toBe(404);
   });
 
-  it("propagates unexpected resolver errors as 500", async () => {
+  it("answers unexpected resolver errors 500 server_error in the envelope", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     resolveOwningTripId.mockRejectedValue(new Error("Event not found"));
 
-    await expect(
-      GET(
-        new Request("http://localhost/api/storage/event-documents/event-1/uuid.jpg") as never,
-        makeParams(["event-documents", "event-1", "uuid.jpg"])
-      )
-    ).rejects.toThrow("Event not found");
+    const response = await GET(
+      new Request("http://localhost/api/storage/event-documents/event-1/uuid.jpg") as never,
+      makeParams(["event-documents", "event-1", "uuid.jpg"])
+    );
+
+    expect(response.status).toBe(500);
+    expect(await errorCode(response)).toBe("server_error");
   });
 
   it("returns 404 when the missing-file error comes from another module instance", async () => {
@@ -242,19 +282,22 @@ describe("GET /api/storage/[...path]", () => {
     );
 
     expect(response.status).toBe(400);
+    expect(await errorCode(response)).toBe("bad_request");
     expect(read).toHaveBeenCalled();
   });
 
-  it("propagates unexpected adapter errors", async () => {
+  it("answers unexpected adapter errors 500 server_error in the envelope", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const read = vi.fn().mockRejectedValue(new Error("disk failure"));
     getStorageAdapter.mockReturnValue({ read });
 
-    await expect(
-      GET(
-        new Request("http://localhost/api/storage/trip-documents/trip-1/uuid.jpg") as never,
-        makeParams(["trip-documents", "trip-1", "uuid.jpg"])
-      )
-    ).rejects.toThrow("disk failure");
+    const response = await GET(
+      new Request("http://localhost/api/storage/trip-documents/trip-1/uuid.jpg") as never,
+      makeParams(["trip-documents", "trip-1", "uuid.jpg"])
+    );
+
+    expect(response.status).toBe(500);
+    expect(await errorCode(response)).toBe("server_error");
   });
 
   it("returns 400 when the key has no file extension", async () => {

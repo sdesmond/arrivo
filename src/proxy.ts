@@ -12,10 +12,17 @@ const PUBLIC_PATHS = [
   "/sign-up",
   "/api/v1",
   "/api/health",
+  // Streams and stored files authenticate in the route, so an app holding only a bearer token is not redirected.
+  "/api/storage",
+  "/api/users/me/events",
 ];
+// One exact segment between the two literals; `/api/trips/:id` itself and its other sub-paths stay protected.
+const TRIP_EVENTS_PATH = /^\/api\/trips\/[^/]+\/events$/;
 
 function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`));
+  return (
+    PUBLIC_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || TRIP_EVENTS_PATH.test(pathname)
+  );
 }
 
 // Pages and route handlers validate the session against the database.

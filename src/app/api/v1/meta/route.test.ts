@@ -16,7 +16,14 @@ it("returns the API metadata as uncached JSON, advertising app sessions", async 
   expect(response.headers.get("Content-Type")).toContain("application/json");
   await expect(response.json()).resolves.toEqual({
     apiVersion: 1,
-    capabilities: ["idempotency-key", "sharing-invitations", "app-sessions", "edit-conflicts"],
+    capabilities: [
+      "idempotency-key",
+      "sharing-invitations",
+      "app-sessions",
+      "edit-conflicts",
+      "live-updates",
+      "stored-files",
+    ],
   });
 });
 

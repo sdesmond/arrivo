@@ -1,14 +1,12 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { requireUser, subscribeUser } = vi.hoisted(() => ({
-  requireUser: vi.fn(),
+const { requireApiUser, subscribeUser } = vi.hoisted(() => ({
+  requireApiUser: vi.fn(),
   subscribeUser: vi.fn(),
 }));
 
-vi.mock("@/lib/auth-helpers", () => ({
-  requireUser,
-}));
+vi.mock("@/lib/api/auth", () => ({ requireApiUser }));
 
 // Only subscribeUser is mocked (so tests can grab and manually drive the callback the route wires
 // up, the same way a real publish or a real scheduler tick would). createLiveSyncResponse,
@@ -23,6 +21,7 @@ vi.mock("@/lib/trip-events", async (importOriginal) => {
   };
 });
 
+import { ApiError } from "@/lib/api/errors";
 import { formatSseEvent, formatSseHeartbeat } from "@/lib/trip-events";
 import { GET } from "./route";
 
@@ -34,7 +33,7 @@ async function readNextChunk(reader: ReadableStreamDefaultReader<Uint8Array>): P
 describe("GET /api/users/me/events", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    requireUser.mockResolvedValue({ id: "user-1" });
+    requireApiUser.mockResolvedValue({ userId: "user-1" });
     subscribeUser.mockReturnValue(vi.fn());
   });
 
@@ -42,20 +41,47 @@ describe("GET /api/users/me/events", () => {
     vi.useRealTimers();
   });
 
-  it("propagates the redirect signal when unauthenticated, before any subscription", async () => {
-    const redirectSignal = new Error("NEXT_REDIRECT");
-    (redirectSignal as Error & { digest: string }).digest = "NEXT_REDIRECT;push;/sign-in;307;";
-    requireUser.mockRejectedValue(redirectSignal);
+  it("answers 401 in the error envelope, with no redirect, when there is no session", async () => {
+    requireApiUser.mockRejectedValue(
+      new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." })
+    );
 
-    await expect(GET(new Request("http://localhost/api/users/me/events") as never)).rejects.toBe(redirectSignal);
+    const response = await GET(new Request("http://localhost/api/users/me/events") as never);
 
+    expect(response.status).toBe(401);
+    expect(response.headers.get("location")).toBeNull();
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("unauthenticated");
+    expect(subscribeUser).not.toHaveBeenCalled();
+  });
+
+  it("answers 403 mfa_enrollment_required for a session still owing enrollment", async () => {
+    requireApiUser.mockRejectedValue(
+      new ApiError({ status: 403, code: "mfa_enrollment_required", message: "Complete MFA enrollment to continue." })
+    );
+
+    const response = await GET(new Request("http://localhost/api/users/me/events") as never);
+
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("mfa_enrollment_required");
+    expect(subscribeUser).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a bearer token sent with a session cookie, before resolving a session", async () => {
+    const response = await GET(
+      new Request("http://localhost/api/users/me/events", {
+        headers: { authorization: "Bearer app-token", cookie: "arrivo_session=token" },
+      }) as never
+    );
+
+    expect(response.status).toBe(400);
+    expect(requireApiUser).not.toHaveBeenCalled();
     expect(subscribeUser).not.toHaveBeenCalled();
   });
 
   it("subscribes to the session user's own topic with no trip check", async () => {
     const response = await GET(new Request("http://localhost/api/users/me/events") as never);
 
-    expect(requireUser).toHaveBeenCalled();
+    expect(requireApiUser).toHaveBeenCalled();
     expect(subscribeUser).toHaveBeenCalledWith("user-1", expect.any(Function));
     expect(response.headers.get("Content-Type")).toBe("text/event-stream");
     expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");
