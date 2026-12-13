@@ -6,6 +6,8 @@ const { requireApiUser, requireApiAdmin, assertWithinRateLimit } = vi.hoisted(()
   requireApiAdmin: vi.fn(),
   assertWithinRateLimit: vi.fn(),
 }));
+const { scheduleActivityMaintenance } = vi.hoisted(() => ({ scheduleActivityMaintenance: vi.fn() }));
+vi.mock("@/lib/activity-maintenance", () => ({ scheduleActivityMaintenance }));
 vi.mock("./auth", () => ({ requireApiUser, requireApiAdmin }));
 vi.mock("@/lib/rate-limit", async (original) => ({
   ...(await original<typeof import("@/lib/rate-limit")>()),
@@ -92,6 +94,25 @@ it("authenticates, validates, budgets, and returns no-store data", async () => {
     body: { isChecked: true },
   });
   expect(assertWithinRateLimit).toHaveBeenCalledWith("api", "user");
+});
+it("schedules maintenance once per authenticated request, never for public routes", async () => {
+  await route(request(), context);
+  expect(scheduleActivityMaintenance).toHaveBeenCalledOnce();
+  scheduleActivityMaintenance.mockClear();
+  const open = apiRoute(endpoint, handler, { public: true });
+  await open(request(), context);
+  expect(scheduleActivityMaintenance).not.toHaveBeenCalled();
+});
+it("answers normally when the maintenance scheduler throws", async () => {
+  scheduleActivityMaintenance.mockImplementationOnce(() => {
+    throw new Error("boom");
+  });
+  const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  const response = await route(request(), context);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ done: true });
+  expect(logged).toHaveBeenCalledWith(expect.stringContaining("maintenance schedule failed (Error)"));
+  logged.mockRestore();
 });
 it.each(["oops", "null", "[]", "true"])("returns 400 for malformed/nonobject body %s", async (body) => {
   expect((await route(request(body), context)).status).toBe(400);

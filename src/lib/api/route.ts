@@ -8,6 +8,7 @@ import { assertJsonContentType, assertWebMutation, assertWebRead } from "./csrf"
 import { ApiError, errorResponse } from "./errors";
 import { concretePath, parseIdempotencyKey } from "./idempotency";
 import { checkResponse, type ResponseSchema } from "./response/define-response";
+import { scheduleActivityMaintenance } from "@/lib/activity-maintenance";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
 import { carriesSessionCookie, isAppClientRequest, readBearerToken } from "@/lib/session-policy";
 import { REQUEST_DEADLINE_MS, UPLOAD_DEADLINE_MS, runWithRequestDeadline } from "@/lib/request-deadline";
@@ -172,6 +173,15 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
       if (actor) {
         if (options.admin) await requireApiAdmin(actor);
         assertWithinRateLimit("api", actor.userId);
+        // App-only instances never render a web layout, so authenticated API traffic keeps the sweep running. Throttled
+        // per process, and a failure here must never touch the response.
+        try {
+          scheduleActivityMaintenance();
+        } catch (error) {
+          console.error(
+            `[api-route] maintenance schedule failed (${error instanceof Error ? error.name : "UnknownError"})`
+          );
+        }
       }
       const header = request.headers.get("idempotency-key");
       if (header !== null && (endpoint.method === "GET" || !options.idempotent))

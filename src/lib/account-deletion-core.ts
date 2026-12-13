@@ -104,7 +104,7 @@ export async function removeAccount(
     .where(eq(collaborators.userId, account.id))
     .returning({ tripId: collaborators.tripId });
   // Replay records hold the account's request results; `user_id` has no foreign key, so they go here rather than
-  // waiting for the 24-hour sweep. Deletion records hold only a resource id, and a retried create must still hit them.
+  // waiting for the 30-day sweep. Deletion records hold only a resource id, and a retried create must still hit them.
   await transaction
     .delete(idempotencyKeys)
     .where(and(eq(idempotencyKeys.userId, account.id), notLike(idempotencyKeys.key, `${DELETION_RECORD_NAMESPACE}%`)));

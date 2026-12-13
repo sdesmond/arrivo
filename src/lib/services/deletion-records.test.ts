@@ -170,3 +170,12 @@ it.each([
   expect(query.params[0]).toBe(recordKey);
   expect(query.params[1]).toBe(new Date(now.getTime() - IDEMPOTENCY_RETENTION_MS).toISOString());
 });
+
+it("puts the deletion cutoff 30 days back, so 29 days is recent and 31 days is not", async () => {
+  const { transaction, calls } = fakeTransaction([]);
+  await wasRecentlyDeleted(transaction, "document", documentId);
+  const cutoff = new Date(new PgDialect().sqlToQuery(calls.where!).params[1] as string).getTime();
+  const day = 24 * 60 * 60 * 1000;
+  expect(now.getTime() - 29 * day).toBeGreaterThan(cutoff);
+  expect(now.getTime() - 31 * day).toBeLessThan(cutoff);
+});

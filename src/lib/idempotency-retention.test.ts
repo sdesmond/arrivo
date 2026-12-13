@@ -37,8 +37,8 @@ describe("idempotency key retention", () => {
     vi.spyOn(console, "error").mockImplementation(() => undefined);
   });
 
-  it("keeps replay records for 24 hours", () => {
-    expect(IDEMPOTENCY_RETENTION_MS).toBe(24 * 60 * 60 * 1000);
+  it("keeps replay records for 30 days", () => {
+    expect(IDEMPOTENCY_RETENTION_MS).toBe(30 * 24 * 60 * 60 * 1000);
   });
 
   it("deletes only rows older than the retention and skips rows a writer holds", async () => {

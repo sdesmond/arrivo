@@ -6,4 +6,5 @@ import { defineResponse } from "./define-response";
 export const metaResponse = defineResponse<ApiMeta>()("ApiMeta", {
   apiVersion: z.number().int(),
   capabilities: z.array(z.string()),
+  idempotencyRetentionHours: z.number().int(),
 });

@@ -91,7 +91,7 @@ export function recordDeletion(
   return recordDeletions(transaction, resource, [id], userId);
 }
 
-/** True when any user deleted this resource within the retention window (the 24-hour replay window). */
+/** True when any user deleted this resource within the retention window (the 30-day replay window). */
 export async function wasRecentlyDeleted(
   transaction: DbTransaction,
   resource: DeletionRecordResource,

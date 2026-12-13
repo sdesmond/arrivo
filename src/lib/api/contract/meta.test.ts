@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { API_META, getMeta } from "./meta";
 
-it("exposes only the API version and capabilities", () => {
+it("exposes only the API version, capabilities and retry window", () => {
   expect(API_META).toEqual({
     apiVersion: 1,
     capabilities: [
@@ -12,8 +12,9 @@ it("exposes only the API version and capabilities", () => {
       "live-updates",
       "stored-files",
     ],
+    idempotencyRetentionHours: 720,
   });
-  expect(Object.keys(API_META)).toEqual(["apiVersion", "capabilities"]);
+  expect(Object.keys(API_META)).toEqual(["apiVersion", "capabilities", "idempotencyRetentionHours"]);
 });
 
 it("is a GET with no params and no query", () => {
