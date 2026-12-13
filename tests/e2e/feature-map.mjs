@@ -41,6 +41,7 @@ const API_CORE = [
   "src/lib/api/**",
   // API replay's default and maximum expiry.
   "src/lib/idempotency-retention.ts",
+  "src/lib/idempotency-window.ts",
   "src/lib/services/conflict-error.ts",
   "src/lib/services/trip-write.ts",
   "src/lib/request-deadline.ts",
@@ -732,6 +733,11 @@ export const FEATURE_MAP = [
   ]),
   entry("idempotency-retention", [
     "src/lib/idempotency-retention.ts",
+    "src/lib/idempotency-window.ts",
+    "src/lib/services/deletion-records.ts",
+    "src/lib/api/route.ts",
+    "src/lib/api/idempotency.ts",
+    "src/lib/sql-state.ts",
     // Schedules the sweep on dynamic requests.
     "src/lib/activity-maintenance.ts",
     "tests/e2e/idempotency-retention-fixture.ts",

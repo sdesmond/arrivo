@@ -24,6 +24,7 @@ it("returns the API metadata as uncached JSON, advertising app sessions", async 
       "live-updates",
       "stored-files",
     ],
+    idempotencyRetentionHours: 720,
   });
 });
 

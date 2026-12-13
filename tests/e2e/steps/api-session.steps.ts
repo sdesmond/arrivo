@@ -25,13 +25,14 @@ Given("I am {string} for the API metadata", async ({ page }, audience: string) =
 When("I request the API metadata", async ({ page }) => {
   state(page).response = await (await apiClient(page)).get("/api/v1/meta");
 });
-Then("the API metadata is exactly the public version and capabilities", async ({ page }) => {
+Then("the API metadata is exactly the public version, capabilities and retry window", async ({ page }) => {
   const response = state(page).response!;
   expect(response.status()).toBe(200);
   expect(response.headers()["cache-control"]).toBe("no-store");
   expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
   expect(await response.json()).toEqual({
     apiVersion: 1,
+    idempotencyRetentionHours: 720,
     capabilities: [
       "idempotency-key",
       "sharing-invitations",

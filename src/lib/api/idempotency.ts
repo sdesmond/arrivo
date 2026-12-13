@@ -129,7 +129,7 @@ export async function withIdempotency<Result>(
   if (!Number.isFinite(expiryMs) || expiryMs <= 0) throw new RangeError("Idempotency expiry must be positive.");
   if (expiryMs > IDEMPOTENCY_RETENTION_MS) {
     throw new RangeError(
-      "Idempotency expiry must be at most 24 hours: the idempotency_keys sweep deletes rows older than that."
+      "Idempotency expiry must be at most 30 days: the idempotency_keys sweep deletes rows older than that."
     );
   }
   const storageKey = `${API_IDEMPOTENCY_NAMESPACE}${request.key}`;

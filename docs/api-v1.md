@@ -102,9 +102,9 @@ The server runs each request under a deadline set ahead of the web client's own 
 Endpoints marked **`Idempotency-Key`**: yes replay a retried request instead of running it twice.
 
 - A record belongs to the caller and the key, and remembers a fingerprint of the method, the concrete path and the validated body (object key order ignored, array order not).
-- **Same request within 24 hours:** the stored response is returned, with no write and no side effects.
-- **Same key, different method, path or body within 24 hours:** 409 `conflict`.
-- **After 24 hours:** the request runs again.
+- **Same request within 30 days:** the stored response is returned, with no write and no side effects.
+- **Same key, different method, path or body within 30 days:** 409 `conflict`.
+- **After 30 days:** the request runs again.
 - **Two retries at once:** the second waits up to 3 seconds for the first, then gets 409 `conflict`; retry it.
 - If the write fails, nothing is recorded, so a retry with the same key can succeed.
 
@@ -117,7 +117,7 @@ Creates take an optional client-generated `id` (a UUID). Keep one id per draft a
 - **Same id, same content:** the stored row is returned with no write. `position` is not compared, since other inserts can shift it; the response carries the row's current position.
 - **Same id, different content:** 409 `conflict`.
 - **An id held by a row in a trip the caller cannot see:** 404.
-- **An id whose row was deleted within the last 24 hours:** 409 `conflict`, so a retry that arrives after a delete cannot bring the row back. Mint a new id on any 409.
+- **An id whose row was deleted within the last 30 days:** 409 `conflict`, so a retry that arrives after a delete cannot bring the row back. Mint a new id on any 409.
 
 ### Deletes
 
@@ -289,11 +289,12 @@ The one public endpoint, so a client can discover the API before signing in. It 
     "edit-conflicts",
     "live-updates",
     "stored-files"
-  ]
+  ],
+  "idempotencyRetentionHours": 720
 }
 ```
 
-`app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). `live-updates` and `stored-files` mean the two event streams and the stored-file route accept a bearer session (see [Live updates and files](#live-updates-and-files)). The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Response schemas are added endpoint by endpoint, so a response without one is described only as a success.
+`idempotencyRetentionHours` is how long a retry stays safe: a keyed write replays its stored response, a create that reuses a deleted id is refused, and an invitation intent is remembered for 30 days (720 hours). Rows older than that are deleted by a maintenance pass that any authenticated API request can schedule, at most once per server process every 12 hours. `app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). `live-updates` and `stored-files` mean the two event streams and the stored-file route accept a bearer session (see [Live updates and files](#live-updates-and-files)). The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Response schemas are added endpoint by endpoint, so a response without one is described only as a success.
 
 ## Sign-in
 
@@ -487,13 +488,13 @@ Removes the profile photo and, after the change commits, its file. Body: `{}`. R
 
 Adds a loyalty number to the end of the caller's list. Body (strict): `id` (a client-chosen UUID, stored lowercased), `programName` (trimmed, required, at most 100 characters) and `memberNumber` (trimmed, required, at most 50). Answers with the row: `id`, `programName`, `memberNumber` and `position`. A blank or over-limit value returns 422 `validation_failed` with the message under `fields.programName` or `fields.memberNumber`, and writes nothing.
 
-Follows the client id rules below: repeating the same `id` with the same content returns the stored row without writing; the same `id` with different content returns 409 `conflict`; an `id` owned by another user returns 404 `not_found`; the `id` of a number deleted within the last 24 hours returns 409 `conflict`. Repeating a request with the same `Idempotency-Key` and body returns the original response without writing again, or 409 `conflict` if that row has since been removed or changed.
+Follows the client id rules below: repeating the same `id` with the same content returns the stored row without writing; the same `id` with different content returns 409 `conflict`; an `id` owned by another user returns 404 `not_found`; the `id` of a number deleted within the last 30 days returns 409 `conflict`. Repeating a request with the same `Idempotency-Key` and body returns the original response without writing again, or 409 `conflict` if that row has since been removed or changed.
 
 ### DELETE /api/v1/me/loyalty-numbers/:id
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
 
-Removes one of the caller's own loyalty numbers and remembers its `id` for 24 hours, so a late retry of the add cannot bring it back. Body: `{}`. An `id` that is absent, already deleted or owned by another user also returns 204 and changes nothing.
+Removes one of the caller's own loyalty numbers and remembers its `id` for 30 days, so a late retry of the add cannot bring it back. Body: `{}`. An `id` that is absent, already deleted or owned by another user also returns 204 and changes nothing.
 
 ### POST /api/v1/me/wishlist
 
@@ -505,7 +506,7 @@ Adds a destination to the end of the caller's wishlist. Body (strict): `id` (a c
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
 
-Removes one of the caller's own wishlist destinations and remembers its `id` for 24 hours. Body: `{}`. An `id` that is absent, already deleted or owned by another user also returns 204 and changes nothing.
+Removes one of the caller's own wishlist destinations and remembers its `id` for 30 days. Body: `{}`. An `id` that is absent, already deleted or owned by another user also returns 204 and changes nothing.
 
 ### POST /api/v1/me/companions
 
@@ -513,7 +514,7 @@ Removes one of the caller's own wishlist destinations and remembers its `id` for
 
 Appends a companion at the next position. The strict JSON body requires a client-chosen UUID `id` (stored lowercased) and a trimmed `name` of 1–50 characters. Optional nullable fields are `age` (integer from 0 to 120), `passportNumber` (up to 20 characters), `passportExpiry` (valid date in `YYYY-MM-DD` format), `passportNationality` (up to 50 characters), `knownTravelerNumber` (up to 20 characters), and `username`. Blank optional text is treated as null. Invalid fields return 422 `validation_failed` with field details. A new companion beyond the limit of 20 returns 422.
 
-An existing ID with the same normalized content returns its ID even at the limit. An ID with different content or a deletion in the last 24 hours returns 409 `conflict`. A foreign ID returns 404 `not_found`. Keyed replay checks the current owner and returns 409 if the companion was removed or its content changed. Replay stores only the ID as the response.
+An existing ID with the same normalized content returns its ID even at the limit. An ID with different content or a deletion in the last 30 days returns 409 `conflict`. A foreign ID returns 404 `not_found`. Keyed replay checks the current owner and returns 409 if the companion was removed or its content changed. Replay stores only the ID as the response.
 
 ### PATCH /api/v1/me/companions/:id
 
@@ -527,7 +528,7 @@ Both POST and PATCH encrypt passport and known traveler numbers on write. Saving
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
 
-Accepts an empty JSON object. An owned companion is removed and its ID is recorded for 24 hours in the same transaction. Missing, previously deleted, and foreign IDs also return 204. Only an actual removal records a deletion.
+Accepts an empty JSON object. An owned companion is removed and its ID is recorded for 30 days in the same transaction. Missing, previously deleted, and foreign IDs also return 204. Only an actual removal records a deletion.
 
 ## Account security
 
@@ -640,7 +641,7 @@ On success the authenticator secret, recovery codes and trusted browsers are rem
 
 Creates a trip owned by the caller, who becomes its manager and creator. Body (strict): `id` (a client-chosen UUID, required), `name` (required), and optionally `startDate`, `endDate`, `destinationName`, `destinationCountry`, `destinationCountryCode`, `destinationCenter` (`[longitude, latitude]`, used only to pick the cover), `notes`, `budgetTotal`, `budgetCurrency`, `tags` and `transitMode`. Field limits match the web trip form. `coverImageUrl` and other cover fields are rejected: the server picks the cover (see below). A missing `budgetCurrency` defaults to the account's currency, then to one derived from `Accept-Language`; a missing `transitMode` defaults to the account's, then `drive`. Dates are `YYYY-MM-DD`; a trip gets one day per date, or a single dateless Day 1 without a `startDate`. A range over 45 days or an `endDate` before the `startDate` returns 422 `validation_failed` and writes nothing.
 
-Repeating the same `id` with the same content returns the current trip without writing, recording activity or touching the cover, whatever `Idempotency-Key` it carries. Content means every field sent, plus the dates, destination, notes, budget and tags being absent when not sent; currency and transit mode count only when sent, tags compare in order, and `destinationCenter` and the cover never count. The same `id` with different content returns 409 `conflict`, an `id` that belongs to a trip the caller cannot see returns 404 `not_found`, and the `id` of a trip deleted within the last 24 hours returns 409 `conflict` and creates nothing; mint a new `id`. A keyed replay returns the stored response, which is the trip as it was when created, before its cover was set; a retry by `id` returns the current row, cover included. The generated cover only fills an empty cover: one chosen while it was generating is kept, and a map tile fetch that takes longer than 5 seconds leaves the trip without a cover.
+Repeating the same `id` with the same content returns the current trip without writing, recording activity or touching the cover, whatever `Idempotency-Key` it carries. Content means every field sent, plus the dates, destination, notes, budget and tags being absent when not sent; currency and transit mode count only when sent, tags compare in order, and `destinationCenter` and the cover never count. The same `id` with different content returns 409 `conflict`, an `id` that belongs to a trip the caller cannot see returns 404 `not_found`, and the `id` of a trip deleted within the last 30 days returns 409 `conflict` and creates nothing; mint a new `id`. A keyed replay returns the stored response, which is the trip as it was when created, before its cover was set; a retry by `id` returns the current row, cover included. The generated cover only fills an empty cover: one chosen while it was generating is kept, and a map tile fetch that takes longer than 5 seconds leaves the trip without a cover.
 
 **Cover.** After the trip commits, the server sets a cover the way the account's default cover type asks: a built-in graphic (always, when no destination is given), a Mapbox map tile saved to storage, or the first photo search result with its photographer credit. This runs once, when the row is first created. A failed lookup is logged and the trip keeps no cover; it never fails the create. Change it later with `PUT /api/v1/trips/:tripId/cover`.
 
@@ -706,7 +707,7 @@ Body (strict): `id` (client UUID, required), `category` (an expense category, re
 
 The server converts the amount to the trip's budget currency and to the caller's profile currency. A failed rate lookup does not fail the request: the expense saves unconverted and the response carries `conversionError: true`. Converting again later is a separate step, so a retry with the same `id` returns the stored expense without the flag and without converting.
 
-Retries with the same `id` and content return the existing expense without a duplicate row or extra activity. A different payload or an `id` deleted within the last 24 hours returns 409 `conflict`; an `id` that belongs to a trip the caller cannot see returns 404. Invalid input returns 422 and viewers receive 403. An optional `Idempotency-Key` also supports safe retries and replays the original response, flag included.
+Retries with the same `id` and content return the existing expense without a duplicate row or extra activity. A different payload or an `id` deleted within the last 30 days returns 409 `conflict`; an `id` that belongs to a trip the caller cannot see returns 404. Invalid input returns 422 and viewers receive 403. An optional `Idempotency-Key` also supports safe retries and replays the original response, flag included.
 
 ### POST /api/v1/trips/:tripId/expenses/recalculate
 
@@ -726,7 +727,7 @@ Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing,
 
 **Role** editor · **`Idempotency-Key`** no · **Success** `204`
 
-Send `{}`. Deletes the expense and records its ID as deleted. Repeating a deletion returns 204 with no further effect. Viewers receive 403, and inaccessible expenses or a role revoked while waiting for the trip lock 404. An expense ID deleted directly, or removed with its event (event deletion, a trip date change with `delete-events`, or removing a day with its events), cannot be reused by a create during the 24-hour retention window: the create returns 409 `conflict`.
+Send `{}`. Deletes the expense and records its ID as deleted. Repeating a deletion returns 204 with no further effect. Viewers receive 403, and inaccessible expenses or a role revoked while waiting for the trip lock 404. An expense ID deleted directly, or removed with its event (event deletion, a trip date change with `delete-events`, or removing a day with its events), cannot be reused by a create during the 30-day retention window: the create returns 409 `conflict`.
 
 Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismatch`; a row already gone is still 204 (see [Row versions](#row-versions)).
 
@@ -821,7 +822,7 @@ Send `If-Match: "<version>"` (the event's `version` as you read it) to refuse th
 | `tripId`        | UUID    | Required                                                                                             |
 | `keepDocuments` | boolean | `true` keeps the event's documents as trip documents; absent or `false` deletes them and their files |
 
-With `If-Match: "<version>"`, an event whose stored version differs is kept and the answer is 412 `version_mismatch`. An event that is already gone is still 204, whatever `If-Match` says, and a replay of a keyed delete answers before the check. A deleted event id is refused for 24 hours, so within that window a stale version cannot match a recreated row.
+With `If-Match: "<version>"`, an event whose stored version differs is kept and the answer is 412 `version_mismatch`. An event that is already gone is still 204, whatever `If-Match` says, and a replay of a keyed delete answers before the check. A deleted event id is refused for 30 days, so within that window a stale version cannot match a recreated row.
 
 ## Day notes
 
@@ -926,7 +927,7 @@ Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismat
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `200` `PackingItem`
 
-Editor access required. Body: `{ "id": "<uuid>", "name": "Boots", "listId": null, "isLabel": false, "labelId": null, "beforeItemId": "<uuid>" }`. `name` is trimmed and must contain 1–30 characters after trimming. A named list uses its UUID; null selects the default list. `isLabel`, `labelId`, and one of `beforeItemId` or `afterItemId` are optional. Labels cannot have a parent, and the list, section, and anchor must belong to the same trip and list. Without an anchor the item is appended. Returns the created item (200). A compatible client UUID replay returns the existing item without changing order; conflicting content returns 409. The `id` of an item or section deleted within the last 24 hours (directly, or with its section) returns 409 `conflict` and creates nothing. Invalid input or scope returns 422.
+Editor access required. Body: `{ "id": "<uuid>", "name": "Boots", "listId": null, "isLabel": false, "labelId": null, "beforeItemId": "<uuid>" }`. `name` is trimmed and must contain 1–30 characters after trimming. A named list uses its UUID; null selects the default list. `isLabel`, `labelId`, and one of `beforeItemId` or `afterItemId` are optional. Labels cannot have a parent, and the list, section, and anchor must belong to the same trip and list. Without an anchor the item is appended. Returns the created item (200). A compatible client UUID replay returns the existing item without changing order; conflicting content returns 409. The `id` of an item or section deleted within the last 30 days (directly, or with its section) returns 409 `conflict` and creates nothing. Invalid input or scope returns 422.
 
 ### DELETE /api/v1/packing-items/:itemId/section
 
@@ -974,7 +975,7 @@ Named packing lists on a trip. The default list is not a row and has no endpoint
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `200` `TripPackingList`
 
-Body: `{ "id": "<uuid>", "name": "Carry-on" }`. `name` is trimmed and must contain 1–30 characters after trimming. The list is appended after the last list of the trip. Repeating the same `id` with the same trip and name returns the existing list without writing, recording activity or publishing an event; the same `id` with another name or trip returns 409 `conflict`, as does the `id` of a list deleted within the last 24 hours. A blank or over-length name returns 422. Viewers receive 403 and non-members receive 404. Keyed replays recheck current access.
+Body: `{ "id": "<uuid>", "name": "Carry-on" }`. `name` is trimmed and must contain 1–30 characters after trimming. The list is appended after the last list of the trip. Repeating the same `id` with the same trip and name returns the existing list without writing, recording activity or publishing an event; the same `id` with another name or trip returns 409 `conflict`, as does the `id` of a list deleted within the last 30 days. A blank or over-length name returns 422. Viewers receive 403 and non-members receive 404. Keyed replays recheck current access.
 
 ### PATCH /api/v1/packing-lists/:listId
 
@@ -1000,7 +1001,7 @@ Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismat
 
 Creates a packing template owned by the caller. Body (strict): `id` (a client-chosen UUID, required) and `name` (required, trimmed, at most 30 characters). A blank or over-limit name returns 422 `validation_failed` and writes nothing.
 
-Repeating the same `id` with the same name returns the current template without writing, whatever `Idempotency-Key` it carries. The same `id` with a different name returns 409 `conflict`; an `id` that belongs to another user's template returns 404 `not_found` and reveals nothing about it. A keyed replay returns the stored response only while the template remains owned by the caller; after deletion it returns 404. The `id` of a template deleted within the last 24 hours returns 409 `conflict` and is not recreated; mint a new `id`.
+Repeating the same `id` with the same name returns the current template without writing, whatever `Idempotency-Key` it carries. The same `id` with a different name returns 409 `conflict`; an `id` that belongs to another user's template returns 404 `not_found` and reveals nothing about it. A keyed replay returns the stored response only while the template remains owned by the caller; after deletion it returns 404. The `id` of a template deleted within the last 30 days returns 409 `conflict` and is not recreated; mint a new `id`.
 
 ### GET /api/v1/packing-templates
 
@@ -1024,7 +1025,7 @@ Body: `{ "name": "Beach" }`, with the same name rules as create. Missing or fore
 
 **Auth** signed in · **`Idempotency-Key`** no · **Success** `204`
 
-Body: `{}`. Deletes the caller's template and its items. Missing and foreign templates also return 204. The template's `id` and its items' ids are remembered for 24 hours, so a create that reuses one returns 409 instead of bringing it back.
+Body: `{}`. Deletes the caller's template and its items. Missing and foreign templates also return 204. The template's `id` and its items' ids are remembered for 30 days, so a create that reuses one returns 409 instead of bringing it back.
 
 ### PUT /api/v1/packing-templates/:templateId/order
 
@@ -1038,7 +1039,7 @@ Replaces the complete template order and section assignments. Send `{ "items": [
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `PackingTemplateItem`
 
-Adds an item or section to a template the caller owns. Body (strict): `id` (a client-chosen UUID, required), `text` (required, trimmed, 1-30 characters), and optional `isLabel`, `labelId` and one of `beforeItemId` or `afterItemId`. Without an anchor the item goes last; an anchor inserts it directly before or after that item in the flat order and shifts later items down. The anchor may belong to a different section from the requested `labelId`; membership follows `labelId`. `labelId` must be a section of the same template, and sections cannot have a parent. Returns the created item. Repeating the same `id` with the same content returns the current item without writing, whatever `Idempotency-Key` it carries; the same `id` with different content returns 409 `conflict`. The `id` of an item or section deleted within the last 24 hours returns 409 and is not recreated. A missing or foreign template, or an `id` that belongs to another user's template, returns 404 `not_found`. A `labelId` or anchor that is not in this template returns 422 `validation_failed` and writes nothing.
+Adds an item or section to a template the caller owns. Body (strict): `id` (a client-chosen UUID, required), `text` (required, trimmed, 1-30 characters), and optional `isLabel`, `labelId` and one of `beforeItemId` or `afterItemId`. Without an anchor the item goes last; an anchor inserts it directly before or after that item in the flat order and shifts later items down. The anchor may belong to a different section from the requested `labelId`; membership follows `labelId`. `labelId` must be a section of the same template, and sections cannot have a parent. Returns the created item. Repeating the same `id` with the same content returns the current item without writing, whatever `Idempotency-Key` it carries; the same `id` with different content returns 409 `conflict`. The `id` of an item or section deleted within the last 30 days returns 409 and is not recreated. A missing or foreign template, or an `id` that belongs to another user's template, returns 404 `not_found`. A `labelId` or anchor that is not in this template returns 422 `validation_failed` and writes nothing.
 
 ### PATCH /api/v1/packing-template-items/:itemId
 
@@ -1050,13 +1051,13 @@ Body (strict): `{ "text": "Cap" }`, trimmed, 1-30 characters. Applies to items a
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
 
-Body: `{}`. Deletes the item and remembers its id for 24 hours. A missing item, and an item in another user's template, also return 204 and write nothing. Deleting a section this way leaves its items in place, ungrouped; use the section endpoint to choose.
+Body: `{}`. Deletes the item and remembers its id for 30 days. A missing item, and an item in another user's template, also return 204 and write nothing. Deleting a section this way leaves its items in place, ungrouped; use the section endpoint to choose.
 
 ### DELETE /api/v1/packing-template-items/:itemId/section
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `204`
 
-Body: `{ "mode": "delete-items" | "move-items-to-ungrouped" }`. Removes the section and either deletes its items or moves them to ungrouped. The removed ids cannot be recreated for 24 hours. An item that is not a section returns 404; a missing section, and one in another user's template, return 204 and write nothing.
+Body: `{ "mode": "delete-items" | "move-items-to-ungrouped" }`. Removes the section and either deletes its items or moves them to ungrouped. The removed ids cannot be recreated for 30 days. An item that is not a section returns 404; a missing section, and one in another user's template, return 204 and write nothing.
 
 ### POST /api/v1/packing-lists/:listId/template
 
@@ -1064,7 +1065,7 @@ Body: `{ "mode": "delete-items" | "move-items-to-ungrouped" }`. Removes the sect
 
 Saves one packing list as a template owned by the caller. Body (strict): `tripId` (the list's trip, required), `id` (a client-chosen UUID for the template, required) and `name` (required, trimmed, at most 30 characters). Only that list's items are copied, in order, with each item's section link rebuilt inside the template and every item unchecked. Items of other lists, the default list and other trips are never copied; the list itself is unchanged.
 
-A blank or over-limit name returns 422 `validation_failed`, as does a list with no items; nothing is written. A caller below editor gets 403 `forbidden` (404 `not_found` with no access to the trip); a list that does not exist or is in another trip returns 404 `not_found`. Repeating the same `id` with the same name returns the current template without a second copy, whatever `Idempotency-Key` it carries. The same `id` with a different name returns 409 `conflict`; an `id` that belongs to another user's template returns 404 `not_found`. A keyed replay rechecks trip access and template ownership; after template deletion it returns 404. The `id` of a template deleted within the last 24 hours returns 409 `conflict` and is not recreated.
+A blank or over-limit name returns 422 `validation_failed`, as does a list with no items; nothing is written. A caller below editor gets 403 `forbidden` (404 `not_found` with no access to the trip); a list that does not exist or is in another trip returns 404 `not_found`. Repeating the same `id` with the same name returns the current template without a second copy, whatever `Idempotency-Key` it carries. The same `id` with a different name returns 409 `conflict`; an `id` that belongs to another user's template returns 404 `not_found`. A keyed replay rechecks trip access and template ownership; after template deletion it returns 404. The `id` of a template deleted within the last 30 days returns 409 `conflict` and is not recreated.
 
 ## Trip notes
 
@@ -1424,7 +1425,7 @@ Body: `{ id?: UUID, username: string, role?: "viewer" | "editor" | "manager" }`.
 
 A new intent against an existing pending invitation preserves its row ID and refreshes role and expiry (72 hours), including when pending expiry has passed. Declined rows are replaced; rescinded rows remain retired. Successful writes publish invitee dashboard and trip membership events only after commit. Fresh creates record invitation activity once; resends and retries do not duplicate creation activity.
 
-UUID intent evidence and keyed responses commit atomically with invitation changes and share existing 24-hour replay-storage retention. The fingerprint includes validated UUID, normalized username, role, method and concrete trip path. Evidence remembers the actual pending row ID when a fresh UUID aliases an existing pending invitation. Exact UUID retries while that row remains pending return saved success without refreshing expiry, changing role, recording activity or publishing events, even with an independent header key or no header. Changed recipient, trip, role or actor conflicts with 409; foreign inaccessible trips remain concealed as 404.
+UUID intent evidence and keyed responses commit atomically with invitation changes and share existing 30-day replay-storage retention. The fingerprint includes validated UUID, normalized username, role, method and concrete trip path. Evidence remembers the actual pending row ID when a fresh UUID aliases an existing pending invitation. Exact UUID retries while that row remains pending return saved success without refreshing expiry, changing role, recording activity or publishing events, even with an independent header key or no header. Changed recipient, trip, role or actor conflicts with 409; foreign inaccessible trips remain concealed as 404.
 
 After rescind, dismissal, acceptance or decline, the same header key still returns saved success within retention after current manager authorization. A new key or absent header reusing that retired UUID receives 409 and cannot revive it, even if its row was deleted or replaced. A fresh intent must use a fresh UUID. Clients retain UUID on an uncertain network/timeout retry and replace it when trip, recipient or role changes or after successful completion. Without UUID or header, repeated requests are independent resend intents. After retention expires, replay protection is no longer guaranteed: send a fresh UUID for fresh intent. No schema migration or new configuration is required.
 

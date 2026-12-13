@@ -22,7 +22,7 @@ A document upload (`POST /api/v1/trips/:tripId/documents`, multipart) accepts a 
 
 Date: 2026-11-16. Status: accepted. Supersedes the 2026-11-14 acceptance of retry-after-delete in "Document ids".
 
-Deleting a document writes a deletion record, `deleted:document:<id>`, in `idempotency_keys` inside the delete transaction (`recordDeletion`, `src/lib/services/deletion-records.ts`). An upload whose client id has no row but a record younger than `IDEMPOTENCY_RETENTION_MS` (24 hours) is a 409 `conflict` and stores nothing; the retention sweep deletes the record with the replay rows. All three web uploaders drop their id on a 409, so choosing the file again uploads it as a new document.
+Deleting a document writes a deletion record, `deleted:document:<id>`, in `idempotency_keys` inside the delete transaction (`recordDeletion`, `src/lib/services/deletion-records.ts`). An upload whose client id has no row but a record younger than `IDEMPOTENCY_RETENTION_MS` (30 days) is a 409 `conflict` and stores nothing; the retention sweep deletes the record with the replay rows. All three web uploaders drop their id on a 409, so choosing the file again uploads it as a new document.
 
 - **Why now.** The mobile app's offline queue replays writes once it reconnects, so a create that lands after a collaborator's delete is the expected case rather than a lost-response edge, and a document that comes back undeleted is wrong. The earlier objection was the schema work a tombstone needs; reusing `idempotency_keys` and its sweep needs none.
 - **Window.** The record outlives every replay window (both capped at the retention), so any retry the replay rules allow still meets it. A retry after the window creates again, as before.

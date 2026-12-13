@@ -732,6 +732,8 @@ export type EventUpdateIntent = Pick<TripEvent, "id"> &
 export interface ApiMeta {
   apiVersion: number;
   capabilities: readonly string[];
+  /** How long a retry of a keyed write, a create after a delete, or an invitation intent stays safe. */
+  idempotencyRetentionHours: number;
 }
 
 export interface TripEvent {
@@ -1550,7 +1552,7 @@ export interface IdempotentRequest {
   key: string;
   method: string;
   path: string;
-  /** Replay window in milliseconds; defaults to 24 hours. */
+  /** Replay window in milliseconds; defaults to 30 days. */
   expiryMs?: number;
 }
 
