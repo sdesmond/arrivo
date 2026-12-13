@@ -150,7 +150,7 @@ Feature: API replay, metadata and cascade guarantees
   Scenario Outline: Metadata is public and identical with or without a session
     Given I am "<audience>" for the API metadata
     When I request the API metadata
-    Then the API metadata is exactly the public version and capabilities
+    Then the API metadata is exactly the public version, capabilities and retry window
     Examples:
       | audience  |
       | anonymous |

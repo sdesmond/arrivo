@@ -335,17 +335,17 @@ When(
     await withE2EDb(async (database) => {
       await database
         .update(idempotencyKeys)
-        .set({ createdAt: sql`now() - interval '25 hours'` })
+        .set({ createdAt: sql`now() - interval '31 days'` })
         .where(eq(idempotencyKeys.key, key));
       const expired = await database
         .select()
         .from(idempotencyKeys)
-        .where(and(eq(idempotencyKeys.key, key), sql`${idempotencyKeys.createdAt} < now() - interval '24 hours'`));
+        .where(and(eq(idempotencyKeys.key, key), sql`${idempotencyKeys.createdAt} < now() - interval '30 days'`));
       expect(expired).toHaveLength(1);
       if (evidence === "swept") {
         await database
           .delete(idempotencyKeys)
-          .where(and(eq(idempotencyKeys.key, key), sql`${idempotencyKeys.createdAt} < now() - interval '24 hours'`));
+          .where(and(eq(idempotencyKeys.key, key), sql`${idempotencyKeys.createdAt} < now() - interval '30 days'`));
         expect(await database.select().from(idempotencyKeys).where(eq(idempotencyKeys.key, key))).toHaveLength(0);
       }
       if (original === "deleted") await database.delete(invitations).where(eq(invitations.id, current.id));
