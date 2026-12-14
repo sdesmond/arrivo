@@ -588,6 +588,12 @@ Success returns 200 with `{ "signedOut": true, "redirectTo": "/sign-in" }` and e
 - 422 `validation_failed` for a failed field or a wrong, empty, or over-limit password. Password errors use `error.fields.password`.
 - 429 `locked_out` with `Retry-After` when the [attempt budget](#account-security) is spent.
 
+### GET /api/v1/me/mfa
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ enabled: boolean, enabledAt?: string, recoveryCodesRemaining: number }`
+
+Returns whether two-factor sign-in is on for the caller, as the profile Security tab shows it. `enabledAt` (ISO 8601) is present only while `enabled` is true; `recoveryCodesRemaining` counts unused recovery codes and is 0 when it is off. It never includes the secret or any code, and is sent with `Cache-Control: no-store`. A session with MFA enrollment still pending returns 403 `mfa_enrollment_required` here (it can only call the `POST` below); no session returns 401 `unauthenticated`.
+
 ### POST /api/v1/me/mfa
 
 **Auth** signed in, or a session limited to MFA enrollment · **`Idempotency-Key`** no · **Success** `200` `{ secret: string, qrDataUrl: string }`
@@ -693,6 +699,20 @@ Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing,
 ## Expenses
 
 The web app uses these endpoints for every expense write, including the cost on a reservation row (`reservationId`) and on a place row (`eventId`).
+
+### GET /api/v1/expenses
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ trips: Trip[], expenses: Expense[] }`
+
+Returns what the spending page shows: the trips the caller owns or edits that overlap a date range (or have no dates), and every expense on those trips. The range selects trips, not expenses: an expense dated outside it still comes back with its trip, so a client filters by `date` itself. Trips where the caller is only a viewer are left out with their expenses. Each trip carries its row fields and `dayTotal` (omitted when it has no days), not `collaborators`, `docs`, `packingProgress` or `accessRole`. Sent with `Cache-Control: no-store`.
+
+| Query field | Type         | Rule                                                 |
+| ----------- | ------------ | ---------------------------------------------------- |
+| `startDate` | `YYYY-MM-DD` | Required, a real calendar date, not after `endDate`. |
+| `endDate`   | `YYYY-MM-DD` | Required, a real calendar date.                      |
+
+- 422 `validation_failed` with `error.fields` for a missing, malformed or reversed range; nothing is read.
+- A session with MFA enrollment still pending returns 403 `mfa_enrollment_required`; no session returns 401 `unauthenticated`.
 
 ### GET /api/v1/trips/:tripId/expenses
 
@@ -1429,6 +1449,12 @@ A new intent against an existing pending invitation preserves its row ID and ref
 UUID intent evidence and keyed responses commit atomically with invitation changes and share existing 30-day replay-storage retention. The fingerprint includes validated UUID, normalized username, role, method and concrete trip path. Evidence remembers the actual pending row ID when a fresh UUID aliases an existing pending invitation. Exact UUID retries while that row remains pending return saved success without refreshing expiry, changing role, recording activity or publishing events, even with an independent header key or no header. Changed recipient, trip, role or actor conflicts with 409; foreign inaccessible trips remain concealed as 404.
 
 After rescind, dismissal, acceptance or decline, the same header key still returns saved success within retention after current manager authorization. A new key or absent header reusing that retired UUID receives 409 and cannot revive it, even if its row was deleted or replaced. A fresh intent must use a fresh UUID. Clients retain UUID on an uncertain network/timeout retry and replace it when trip, recipient or role changes or after successful completion. Without UUID or header, repeated requests are independent resend intents. After retention expires, replay protection is no longer guaranteed: send a fresh UUID for fresh intent. No schema migration or new configuration is required.
+
+### GET /api/v1/invitations
+
+**Auth** signed in · **`Idempotency-Key`** no · **Success** `200` `{ invitations: PendingInvitation[] }`
+
+Returns the caller's own pending invitations that have not expired, as the trips page lists them. Each is `{ id: string, tripId: string, tripName: string, inviterName: string, inviterUsername: string, role: "viewer" | "editor" | "manager", expiresAt: string }` (`expiresAt` is ISO 8601; `inviterName` falls back to the inviter's username). Other users' invitations, and accepted, declined, rescinded or expired ones, are never included. No query fields; the list is empty when nothing is pending. Sent with `Cache-Control: no-store`. A session with MFA enrollment still pending returns 403 `mfa_enrollment_required`; no session returns 401 `unauthenticated`. Use the id with the accept, decline or dismiss endpoints below.
 
 ### POST /api/v1/invitations/:invitationId/accept
 
