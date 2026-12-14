@@ -13,7 +13,14 @@ import { RateLimitError } from "@/lib/rate-limit";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 const context = { params: Promise.resolve({}) };
 const valid = "mapboxId=mapbox-id&sessionToken=session";
-const location = { placeName: "Paris, France", center: [2, 48] };
+const location = {
+  name: "Paris",
+  fullAddress: "Paris, France",
+  placeName: "Paris, France",
+  country: "France",
+  countryCode: "FR",
+  center: [2, 48],
+};
 function request(query = valid, headers: Record<string, string> = {}) {
   return new Request("http://arrivo.test/api/v1/locations/retrieve?" + query, {
     headers: { "x-arrivo-client": "web", "sec-fetch-site": "same-origin", ...headers },

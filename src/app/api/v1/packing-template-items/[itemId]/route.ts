@@ -1,4 +1,5 @@
 import { apiRoute } from "@/lib/api/route";
+import { packingTemplateItemResponse } from "@/lib/api/response/packing-templates";
 import { updatePackingTemplateItem, deletePackingTemplateItem } from "@/lib/api/contract/packing-templates";
 import {
   updatePackingTemplateItem as update,
@@ -8,7 +9,7 @@ import {
 export const PATCH = apiRoute(
   updatePackingTemplateItem,
   ({ actor, params, body, replay }) => update(actor, params.itemId, body, replay),
-  { idempotent: {} }
+  { idempotent: {}, response: packingTemplateItemResponse }
 );
 export const DELETE = apiRoute(
   deletePackingTemplateItem,

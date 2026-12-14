@@ -12,6 +12,7 @@ vi.mock("@/lib/services/packing-templates", () => ({
 }));
 vi.mock("@/lib/api/route", () => ({ apiRoute: mocks.route }));
 import { GET, PATCH, DELETE } from "./route";
+import { packingTemplateResponse } from "@/lib/api/response/packing-templates";
 import { renamePackingTemplate } from "@/lib/api/contract/packing-templates";
 it("forwards lifecycle operations and enables rename replay", async () => {
   const actor = { userId: "user" },
@@ -24,5 +25,8 @@ it("forwards lifecycle operations and enables rename replay", async () => {
   expect(mocks.detail).toHaveBeenCalledWith(actor, "id");
   expect(mocks.rename).toHaveBeenCalledWith(actor, "id", body, replay);
   expect(mocks.remove).toHaveBeenCalledWith(actor, "id");
-  expect(mocks.route.mock.calls.find((call) => call[0] === renamePackingTemplate)?.[2]).toEqual({ idempotent: {} });
+  expect(mocks.route.mock.calls.find((call) => call[0] === renamePackingTemplate)?.[2]).toEqual({
+    idempotent: {},
+    response: packingTemplateResponse,
+  });
 });

@@ -15,6 +15,8 @@ import { ApiError } from "@/lib/api/errors";
 import { RateLimitError } from "@/lib/rate-limit";
 import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 const context = { params: Promise.resolve({}) };
+const destinationSuggestion = { placeName: "Paris, France", country: "France", countryCode: "FR", mapboxId: "id" };
+const addressSuggestion = { name: "Paris", fullAddress: "Paris, France", mapboxId: "id" };
 const valid = "query=Paris&mode=destination&sessionToken=session";
 function request(query = valid, headers: Record<string, string> = {}) {
   return new Request("http://arrivo.test/api/v1/locations/search?" + query, {
@@ -24,12 +26,12 @@ function request(query = valid, headers: Record<string, string> = {}) {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.auth.mockResolvedValue({ userId: "user" });
-  mocks.destination.mockResolvedValue([{ placeName: "Paris, France" }]);
-  mocks.address.mockResolvedValue([{ name: "Paris" }]);
+  mocks.destination.mockResolvedValue([destinationSuggestion]);
+  mocks.address.mockResolvedValue([addressSuggestion]);
 });
 it.each([
-  ["destination", mocks.destination, mocks.address, { placeName: "Paris, France" }],
-  ["address", mocks.address, mocks.destination, { name: "Paris" }],
+  ["destination", mocks.destination, mocks.address, destinationSuggestion],
+  ["address", mocks.address, mocks.destination, addressSuggestion],
 ])("returns no-store %s suggestions from the matching service", async (mode, called, skipped, suggestion) => {
   const response = await GET(request(`query=%20Paris%20&mode=${mode}&sessionToken=session`), context);
   expect(response.status).toBe(200);

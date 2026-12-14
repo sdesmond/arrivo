@@ -30,7 +30,7 @@ const documents = z.array(documentResponse.schema as z.ZodType<Document>);
 const tripEvent = tripEventDetailResponse.schema as z.ZodType<TripEvent>;
 
 /** A collaborator other than the caller, as `dbCollabToType` maps it. */
-const collaboratorResponse = defineResponse<Collaborator>()("Collaborator", {
+export const collaboratorResponse = defineResponse<Collaborator>()("Collaborator", {
   id: z.uuid(),
   name: z.string(),
   username: z.string().optional(),

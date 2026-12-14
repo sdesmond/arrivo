@@ -6,9 +6,13 @@ const { save, apiRoute } = vi.hoisted(() => ({
 vi.mock("@/lib/services/packing-templates", () => ({ savePackingListAsTemplate: save }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { POST } from "./route";
+import { packingTemplateResponse } from "@/lib/api/response/packing-templates";
 import { savePackingListAsTemplate } from "@/lib/api/contract/packing-templates";
 it("registers an idempotent route and forwards the validated request and replay", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === savePackingListAsTemplate)?.[2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls.find((call) => call[0] === savePackingListAsTemplate)?.[2]).toEqual({
+    idempotent: {},
+    response: packingTemplateResponse,
+  });
   const replay = { key: "retry", method: "POST", path: "/test" };
   const actor = { userId: "user" };
   const body = { tripId: "trip", id: "template", name: "Beach" };
