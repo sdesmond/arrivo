@@ -2,7 +2,13 @@
 import { expect, it } from "vitest";
 import type { expenses, trips } from "@/db/schema";
 import { dbExpenseToType, dbTripToType } from "@/lib/db-mappers";
-import { crossTripExpensesResponse } from "./expenses";
+import {
+  crossTripExpensesResponse,
+  expenseListResponse,
+  expenseResponse,
+  expenseWithConversionResponse,
+  recalculatedResponse,
+} from "./expenses";
 
 const tripRow = {
   id: "123e4567-e89b-42d3-a456-426614174001",
@@ -88,4 +94,16 @@ it("rejects fields the endpoint never sends", () => {
       expenses: [{ ...wire(dbExpenseToType(expenseRow)), category: "teleport" }],
     }).success
   ).toBe(false);
+});
+
+it("accepts the conversion flag, the expense list and the recalculate result", () => {
+  const body = wire(dbExpenseToType(expenseRow));
+  expect(expenseWithConversionResponse.schema.safeParse({ ...body, conversionError: true }).success).toBe(true);
+  expect(expenseWithConversionResponse.schema.safeParse(body).success).toBe(true);
+  expect(expenseWithConversionResponse.schema.safeParse({ ...body, conversionError: false }).success).toBe(false);
+  expect(expenseResponse.schema.safeParse({ ...body, conversionError: true }).success).toBe(false);
+  expect(expenseListResponse.schema.safeParse({ expenses: [body] }).success).toBe(true);
+  expect(expenseListResponse.schema.safeParse({ expenses: [] }).success).toBe(true);
+  expect(recalculatedResponse.schema.safeParse({ recalculated: true }).success).toBe(true);
+  expect(recalculatedResponse.schema.safeParse({ recalculated: false }).success).toBe(false);
 });
