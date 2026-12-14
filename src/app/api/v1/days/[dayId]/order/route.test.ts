@@ -7,10 +7,11 @@ vi.mock("@/lib/services/days", () => ({ reorderDay: reorder }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { PUT } from "./route";
 import { reorderDay } from "@/lib/api/contract/days";
+import { dayOrderResponse } from "@/lib/api/response/days";
 it("registers PUT with the order contract and Idempotency-Key opted in", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(reorderDay);
   expect(apiRoute.mock.calls[0][1]).toBe(PUT);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: dayOrderResponse });
 });
 it("forwards actor, day, body and replay to the service", async () => {
   const input = {

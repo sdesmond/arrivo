@@ -8,10 +8,11 @@ vi.mock("@/lib/services/expenses", () => ({ updateExpense: update, deleteExpense
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { DELETE, PATCH } from "./route";
 import { deleteExpense, updateExpense } from "@/lib/api/contract/expenses";
+import { expenseWithConversionResponse } from "@/lib/api/response/expenses";
 
 it("registers idempotent PATCH and DELETE and forwards their inputs", async () => {
   expect(apiRoute.mock.calls[0][0]).toBe(updateExpense);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true, response: expenseWithConversionResponse });
   expect(apiRoute.mock.calls[1][0]).toBe(deleteExpense);
   const input = {
     actor: { userId: "user" },

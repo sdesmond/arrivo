@@ -8,11 +8,13 @@ vi.mock("@/lib/services/expenses", () => ({ listExpenses: list, createExpense: c
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { GET, POST } from "./route";
 import { createExpense, listExpenses } from "@/lib/api/contract/expenses";
+import { expenseListResponse, expenseWithConversionResponse } from "@/lib/api/response/expenses";
 
 it("registers GET and idempotent POST and forwards their inputs", async () => {
   expect(apiRoute.mock.calls[0][0]).toBe(listExpenses);
+  expect(apiRoute.mock.calls[0][2]).toEqual({ response: expenseListResponse });
   expect(apiRoute.mock.calls[1][0]).toBe(createExpense);
-  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {}, response: expenseWithConversionResponse });
   const input = {
     actor: { userId: "user" },
     params: { tripId: "trip" },

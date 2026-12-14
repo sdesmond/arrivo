@@ -7,10 +7,11 @@ vi.mock("@/lib/services/checklists", () => ({ createChecklist: create }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { POST } from "./route";
 import { createChecklist } from "@/lib/api/contract/checklists";
+import { checklistResponse } from "@/lib/api/response/checklists";
 it("registers POST with its exact creation contract", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(createChecklist);
   expect(apiRoute.mock.calls[0][1]).toBe(POST);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: checklistResponse });
 });
 it("forwards actor, trip, body and replay to creation service", async () => {
   const input = {

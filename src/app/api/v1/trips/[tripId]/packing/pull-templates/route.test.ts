@@ -7,10 +7,11 @@ vi.mock("@/lib/services/packing", () => ({ pullTemplatesOntoTrip: pull }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { POST } from "./route";
 import { pullTemplatesOntoTrip } from "@/lib/api/contract/packing";
+import { pullTemplatesResponse } from "@/lib/api/response/packing";
 it("registers POST with the pull contract and Idempotency-Key opted in", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(pullTemplatesOntoTrip);
   expect(apiRoute.mock.calls[0][1]).toBe(POST);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: pullTemplatesResponse });
 });
 it("forwards actor, trip, body and replay to the service", async () => {
   const input = {

@@ -7,9 +7,10 @@ vi.mock("@/lib/services/packing", () => ({ createPackingList: create }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { POST } from "./route";
 import { createPackingList } from "@/lib/api/contract/packing";
+import { packingListResponse } from "@/lib/api/response/packing";
 it("registers an idempotent create and forwards the request", async () => {
   expect(apiRoute.mock.calls[0][0]).toBe(createPackingList);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: packingListResponse });
   const input = {
     actor: { userId: "user" },
     params: { tripId: "trip" },
