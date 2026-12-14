@@ -1,5 +1,12 @@
 import { expect, it } from "vitest";
-import { createExpense, deleteExpense, listExpenses, recalculateExpenses, updateExpense } from "./expenses";
+import {
+  createExpense,
+  deleteExpense,
+  listExpenses,
+  listExpensesInRange,
+  recalculateExpenses,
+  updateExpense,
+} from "./expenses";
 
 const id = "123e4567-e89b-12d3-a456-426614174000";
 const base = { id, category: "food", amount: 12.5, currency: "EUR", date: "2026-08-01" };
@@ -105,4 +112,26 @@ it("defines a strict empty recalculation request", () => {
   expect(recalculateExpenses.path).toBe("/api/v1/trips/:tripId/expenses/recalculate");
   expect(recalculateExpenses.body.safeParse({}).success).toBe(true);
   expect(recalculateExpenses.body.safeParse({ currency: "EUR" }).success).toBe(false);
+});
+
+it("reads cross-trip expenses by an inclusive date range", () => {
+  expect(listExpensesInRange).toMatchObject({ method: "GET", path: "/api/v1/expenses" });
+  for (const range of [
+    { startDate: "2026-01-01", endDate: "2026-12-31" },
+    { startDate: "2026-02-28", endDate: "2026-02-28" },
+  ])
+    expect(listExpensesInRange.body.parse(range)).toEqual(range);
+});
+
+it.each([
+  {},
+  { startDate: "2026-01-01" },
+  { endDate: "2026-12-31" },
+  { startDate: "2026-1-1", endDate: "2026-12-31" },
+  { startDate: "2026-02-30", endDate: "2026-12-31" },
+  { startDate: "2026-01-01", endDate: "tomorrow" },
+  { startDate: "2026-12-31", endDate: "2026-01-01" },
+  { startDate: "2026-01-01", endDate: "2026-12-31", extra: "x" },
+])("rejects range %j", (range) => {
+  expect(listExpensesInRange.body.safeParse(range).success).toBe(false);
 });

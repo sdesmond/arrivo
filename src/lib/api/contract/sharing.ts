@@ -4,6 +4,7 @@ import type {
   DeclineInvitationResult,
   InviteContributorResult,
   InvitableUsersResult,
+  MyInvitations,
   SaveContributorChangesResult,
   ShareDialogData,
   ResendInvitationResult,
@@ -65,6 +66,14 @@ export const saveContributorChanges = defineEndpoint<SaveContributorChangesResul
         "Each contributor can appear only once per batch."
       ),
   }),
+});
+
+/** The caller's own pending invitations that have not expired, as the trips page shows them. */
+export const listMyInvitations = defineEndpoint<MyInvitations>()({
+  method: "GET",
+  path: "/api/v1/invitations",
+  params: z.object({}),
+  body: z.strictObject({}),
 });
 
 const invitationParams = z.object({ invitationId: uuid });

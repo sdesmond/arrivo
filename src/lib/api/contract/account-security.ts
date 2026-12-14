@@ -3,6 +3,7 @@ import {
   TripDeletionAction,
   type MfaEnrollmentConfirmed,
   type MfaEnrollmentStart,
+  type MfaStatus,
   type RecoveryCodesIssued,
   type SessionEnded,
   type SessionSummary,
@@ -16,6 +17,14 @@ const sessionParams = z.object({ id: z.uuid().toLowerCase() });
 export const listSessions = defineEndpoint<SessionSummary[]>()({
   method: "GET",
   path: "/api/v1/me/sessions",
+  params: z.object({}),
+  body: z.strictObject({}),
+});
+
+/** Whether two-factor sign-in is on for the caller, since when, and how many recovery codes are unused. */
+export const getMfaStatus = defineEndpoint<MfaStatus>()({
+  method: "GET",
+  path: "/api/v1/me/mfa",
   params: z.object({}),
   body: z.strictObject({}),
 });

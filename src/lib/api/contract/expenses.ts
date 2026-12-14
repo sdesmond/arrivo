@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ExpenseCategory, type Expense, type ExpenseWithConversionFlag } from "@/data/types";
+import { ExpenseCategory, type CrossTripExpenses, type Expense, type ExpenseWithConversionFlag } from "@/data/types";
 import { FIELD_LIMITS, isValidIsoDate, MAX_EXPENSE_AMOUNT, overLimitMessage } from "@/lib/validation-limits";
 import { isSupportedCurrencyCode } from "@/lib/currencies";
 import { defineEndpoint } from "../endpoint";
@@ -13,6 +13,27 @@ export const listExpenses = defineEndpoint<{ expenses: Expense[] }>()({
   path,
   params,
   body: z.strictObject({}),
+});
+
+const rangeDate = (label: string) =>
+  z
+    .string({ error: `${label} is required.` })
+    .refine(isValidIsoDate, { message: `${label} must be a date (YYYY-MM-DD).` });
+
+/**
+ * Trips the caller owns or edits that overlap the range (or have no dates), with all of their expenses. The range
+ * selects trips, not expenses: a client filters by `date` itself. Viewer trips are never included.
+ */
+export const listExpensesInRange = defineEndpoint<CrossTripExpenses>()({
+  method: "GET",
+  path: "/api/v1/expenses",
+  params: z.object({}),
+  body: z
+    .strictObject({ startDate: rangeDate("Start date"), endDate: rangeDate("End date") })
+    .refine((range) => range.startDate <= range.endDate, {
+      message: "Start date must not be after end date.",
+      path: ["startDate"],
+    }),
 });
 
 /** Whole cents only: tolerant of float noise such as 0.07 * 100. */

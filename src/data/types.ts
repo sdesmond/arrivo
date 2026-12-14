@@ -704,6 +704,12 @@ export interface Expense {
   updatedAt?: string;
 }
 
+/** Trips the caller owns or edits that overlap a date range, with all of their expenses. */
+export interface CrossTripExpenses {
+  trips: Trip[];
+  expenses: Expense[];
+}
+
 /** An expense create's response: `conversionError` is set when the rate lookup failed and it saved unconverted. */
 export type ExpenseWithConversionFlag = Expense & { conversionError?: true };
 
@@ -899,6 +905,11 @@ export interface PendingInvitation {
   inviterUsername: string;
   role: CollaboratorRole;
   expiresAt: string;
+}
+
+/** What `GET /api/v1/invitations` sends: the caller's pending, unexpired invitations. */
+export interface MyInvitations {
+  invitations: PendingInvitation[];
 }
 
 export type AcceptInvitationResult = { status: "accepted"; tripId: string };

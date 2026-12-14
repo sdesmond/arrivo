@@ -5,6 +5,7 @@ import {
   declineInvitation,
   getCollaborators,
   listInvitableUsers,
+  listMyInvitations,
   MAX_CONTRIBUTOR_CHANGES,
   saveContributorChanges,
 } from "./sharing";
@@ -136,4 +137,10 @@ it("defines self-departure: DELETE, lowercased trip id, empty strict body, decla
   expect(leaveTrip.params.safeParse({ tripId: "trip-1" }).success).toBe(false);
   expect(leaveTrip.body.parse({})).toEqual({});
   expect(leaveTrip.body.safeParse({ extra: true }).success).toBe(false);
+});
+
+it("reads the caller's invitations with no input", () => {
+  expect(listMyInvitations).toMatchObject({ method: "GET", path: "/api/v1/invitations" });
+  expect(listMyInvitations.body.safeParse({}).success).toBe(true);
+  expect(listMyInvitations.body.safeParse({ userId: "other" }).success).toBe(false);
 });
