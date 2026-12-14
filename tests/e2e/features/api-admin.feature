@@ -194,6 +194,18 @@ Feature: Admin API
     Then the admin API answered 409 with code "conflict"
     And the admin API error is stale
 
+  Scenario: A missing MFA target is 404, not a change of admin access
+    Given I am signed in as an admin for the admin API
+    When I require MFA for an unknown user expecting "false" through the admin API
+    Then the admin API answered 404 with code "not_found"
+
+  Scenario: Malformed JSON on an admin route is 400 and writes nothing
+    Given I am signed in as an admin for the admin API
+    When I send malformed JSON to the admin add-user route
+    Then the admin API answered 400 with code "bad_request"
+    When I send a non-object JSON body to the admin add-user route
+    Then the admin API answered 400 with code "bad_request"
+
   Scenario: A non-admin is forbidden from changing a role or an MFA requirement
     Given I am signed in as a non-admin for the admin API
     When I set the role of an unknown user to "admin" through the admin API

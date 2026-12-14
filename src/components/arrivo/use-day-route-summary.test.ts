@@ -81,6 +81,15 @@ describe("useDayRouteSummary", () => {
     await waitFor(() => expect(result.current.routeSummary).toEqual({ status: "unavailable" }));
   });
 
+  it("falls back to unavailable when the fetch answers 422", async () => {
+    mockApi.mockRejectedValueOnce(
+      Object.assign(new Error("Check the submitted fields."), { status: 422, code: "validation_failed" })
+    );
+    const { result } = renderHook(() => useDayRouteSummary(makeEvents(), "trip-1", "drive", null));
+
+    await waitFor(() => expect(result.current.routeSummary).toEqual({ status: "unavailable" }));
+  });
+
   it("does not issue a second request when a content-identical events array rerenders", async () => {
     const events = makeEvents();
     const { result, rerender } = renderHook(

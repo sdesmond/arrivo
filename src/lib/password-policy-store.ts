@@ -94,7 +94,8 @@ export async function savePasswordPolicy(
   return database.transaction((transaction) =>
     guardTransactionDeadline(transaction, async (): Promise<PasswordPolicyCommitResult> => {
       const scope = await lockAppAndUsersForUpdate(transaction, [caller.id]);
-      if (!scope.appLocked || !scope.lockedUserIds.has(caller.id.toLowerCase())) return { status: "forbidden" };
+      if (!scope.appLocked) return { status: "app-unavailable" };
+      if (!scope.lockedUserIds.has(caller.id.toLowerCase())) return { status: "forbidden" };
       const rows = await transaction.execute(sql`
       select users.role, users.password_hash as "passwordHash", users.session_version as "sessionVersion",
         ${POLICY_COLUMNS}

@@ -64,17 +64,21 @@ it.each([
   expect(service).not.toHaveBeenCalled();
 });
 
-it.each([
-  ["{", { body: ["Malformed JSON body."] }],
-  ["null", { body: ["Expected an object body."] }],
-  [
-    JSON.stringify({ ...input, password: "🙂".repeat(SIGN_IN_PASSWORD_MAX_LENGTH + 1) }),
-    { password: ["Password is too long."] },
-  ],
-])("rejects malformed or over-limit input before calling the service", async (body, fields) => {
+it.each([["{"], ["null"], ["[]"]])("answers malformed or non-object body %s 400 bad_request", async (body) => {
+  const response = await POST(request(body), context);
+  expect(response.status).toBe(400);
+  expect((await response.json()).error.code).toBe("bad_request");
+  expect(service).not.toHaveBeenCalled();
+});
+
+it("rejects an over-limit password 422 before calling the service", async () => {
+  const body = JSON.stringify({ ...input, password: "🙂".repeat(SIGN_IN_PASSWORD_MAX_LENGTH + 1) });
   const response = await POST(request(body), context);
   expect(response.status).toBe(422);
-  expect((await response.json()).error).toMatchObject({ code: "validation_failed", fields });
+  expect((await response.json()).error).toMatchObject({
+    code: "validation_failed",
+    fields: { password: ["Password is too long."] },
+  });
   expect(service).not.toHaveBeenCalled();
 });
 

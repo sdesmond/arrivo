@@ -14,11 +14,11 @@ Every endpoint under `/api/v1`, what it takes, what it returns and how it fails.
 | `Authorization`        | An app's alternative to the session cookie, on the same endpoints                                                                                                                      | `Bearer <sessionToken>`. An unknown, expired or revoked token is 401 `unauthenticated` with no cookie fallback. Sent with a nonempty `arrivo_session` cookie: 400 `bad_request`.                                                                                     |
 | `X-Arrivo-Client: web` | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic)                                                                                    | With the origin check, this is the CSRF guard. Missing or wrong: 403 `forbidden`. A bearer request is exempt.                                                                                                                                                        |
 | Same origin            | A cookie request to any endpoint except `GET /api/v1/meta` and the [map tile](#get-apiv1mapsstatic)                                                                                    | `Sec-Fetch-Site: same-origin`, or when the browser sends no `Sec-Fetch-Site`, an `Origin` (or for a GET, `Referer`) matching the app's public URL.                                                                                                                   |
-| `Content-Type`         | Every non-GET                                                                                                                                                                          | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload. Anything else is 403 `forbidden`.                                                                                                         |
+| `Content-Type`         | Every non-GET                                                                                                                                                                          | `application/json`, or `multipart/form-data` for the three document uploads, the cover image upload and the avatar upload; any other endpoint refuses multipart. Anything else is 403 `forbidden`.                                                                   |
 | `Idempotency-Key`      | Optional, only where an endpoint says **yes**                                                                                                                                          | 1 to 255 characters after trimming. Sending it to an endpoint that does not accept it is 400 `bad_request`. See [Idempotency-Key](#idempotency-key).                                                                                                                 |
 | `If-Match`             | Optional, on the edit (PATCH) and delete of trip content: trip, day, event, day note, trip note, checklist, checklist item, reservation, expense, document, packing list, packing item | One strong entity-tag holding the row `version` you read, such as `"3"`. A different stored version is 412 `version_mismatch` and nothing is written. Malformed, or sent to any other endpoint (GET included): 400 `bad_request`. See [Row versions](#row-versions). |
 
-- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON or a non-object body is 400 `bad_request` by default. [Account deletion](#post-apiv1medelete) returns 422 `validation_failed` for these bodies. Top-level body fields are checked strictly. An unknown field is 422 `validation_failed` except for the [event distance](#post-apiv1tripstripidroutingdistance), [day summary](#post-apiv1tripstripidroutingday-summary) and [schedule conflicts](#post-apiv1tripstripidroutingconflicts) queries, where it is 400 `bad_request`.
+- **JSON bodies** must be a JSON object, including on `DELETE` (most deletes name the trip in the body, see [Deletes](#deletes)). Malformed JSON or a non-object body is 400 `bad_request` on every endpoint, nothing written. Top-level body fields are checked strictly, and a failed field, an unknown one included, is 422 `validation_failed` on every endpoint. `multipart/form-data` is accepted only where an endpoint says so (the uploads); sent to any other endpoint it is 403 `forbidden`, like any other wrong content type.
 - **GET parameters** go in the query string. A field repeated in the query is 400 `bad_request`.
 - **Ids** are UUIDs and are compared case-insensitively; responses use lowercase. A malformed id in the path is 422 with the error under the parameter's name (for example `eventId`).
 - **Partial updates.** `PATCH` changes only the fields sent. Where a field is listed as nullable, `null` clears it; an absent field is kept.
@@ -464,7 +464,7 @@ Returns whether the caller is an app admin, read from the current database row o
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `{ name: string | null, username: string }`
 
-Partial edit. Body (strict, every key optional): `name` (trimmed, at most 100 characters; empty clears it), `username` (3–30 characters, letters, numbers, dots, dashes, underscores; stored lowercased), `dateFormat` (`MM/DD/YYYY` or `DD/MM/YYYY`), `currency` (3-letter ISO code), `distanceUnit` (`imperial` or `metric`), `transitMode` (`walk`, `drive`, `transit` or `null`), `walkThresholdMeters` (positive integer up to 5000, or `null`), `defaultCoverType` (`photo`, `map`, `graphic`), `passportNumber` (at most 20), `passportExpiry` (`YYYY-MM-DD` or `null`), `passportNationality` (at most 50), `knownTravelerNumber` (at most 20), `warningThreshold` and `dangerThreshold` (whole numbers from 0 to 100). An omitted key is unchanged; an explicit `null` clears `passportNumber`, `passportExpiry`, `passportNationality`, `knownTravelerNumber`, `transitMode` and `walkThresholdMeters`. Any other key, such as `role`, returns 422 `validation_failed` and writes nothing. A failed `username` rule is reported under `fields.username` with a message naming the rule (length, or allowed characters). An empty body returns 200 with the current `name` and `username` and writes nothing.
+Partial edit. Body (strict, every key optional): `name` (trimmed, at most 100 characters; empty clears it), `username` (3–30 characters, letters, numbers, dots, dashes, underscores; stored lowercased), `dateFormat` (`MM/DD/YYYY` or `DD/MM/YYYY`), `currency` (3-letter ISO code), `distanceUnit` (`imperial` or `metric`), `transitMode` (`walk`, `drive`, `transit` or `null`), `walkThresholdMeters` (positive integer up to 5000, or `null`), `defaultCoverType` (`photo`, `map`, `graphic`), `passportNumber` (trimmed, at most 20), `passportExpiry` (`YYYY-MM-DD` or `null`), `passportNationality` (trimmed, at most 50), `knownTravelerNumber` (trimmed, at most 20), `warningThreshold` and `dangerThreshold` (whole numbers from 0 to 100). A blank document field (`passportNumber`, `passportNationality`, `knownTravelerNumber`) after trimming is stored as `null`. An omitted key is unchanged; an explicit `null` clears `passportNumber`, `passportExpiry`, `passportNationality`, `knownTravelerNumber`, `transitMode` and `walkThresholdMeters`. Any other key, such as `role`, returns 422 `validation_failed` and writes nothing. A failed `username` rule is reported under `fields.username` with a message naming the rule (length, or allowed characters). An empty body returns 200 with the current `name` and `username` and writes nothing.
 
 The warning threshold must stay below the danger threshold; a sent value is checked against the stored value of the other. A passport or known traveler number is stored encrypted, and setting one on a server without `DATA_ENCRYPTION_KEY` returns 422 `validation_failed`; clearing needs no key. A username already taken returns 409 `conflict` ("That username is taken."). A real username change records one `username_changed` activity event with the previous username. Repeating a request with the same `Idempotency-Key` and body returns the original response without writing or recording activity again.
 
@@ -486,7 +486,7 @@ Removes the profile photo and, after the change commits, its file. Body: `{}`. R
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `LoyaltyNumber`
 
-Adds a loyalty number to the end of the caller's list. Body (strict): `id` (a client-chosen UUID, stored lowercased), `programName` (trimmed, required, at most 100 characters) and `memberNumber` (trimmed, required, at most 50). Answers with the row: `id`, `programName`, `memberNumber` and `position`. A blank or over-limit value returns 422 `validation_failed` with the message under `fields.programName` or `fields.memberNumber`, and writes nothing.
+Adds a loyalty number to the end of the caller's list. Body (strict): `id` (a client-chosen UUID, stored lowercased), `programName` (trimmed, required, at most 100 characters) and `memberNumber` (trimmed, required, at most 50). A list holds at most 50 loyalty numbers: a new row beyond that returns 422 `validation_failed` and writes nothing. Answers with the row: `id`, `programName`, `memberNumber` and `position`. A blank or over-limit value returns 422 `validation_failed` with the message under `fields.programName` or `fields.memberNumber`, and writes nothing.
 
 Follows the client id rules below: repeating the same `id` with the same content returns the stored row without writing; the same `id` with different content returns 409 `conflict`; an `id` owned by another user returns 404 `not_found`; the `id` of a number deleted within the last 30 days returns 409 `conflict`. Repeating a request with the same `Idempotency-Key` and body returns the original response without writing again, or 409 `conflict` if that row has since been removed or changed.
 
@@ -500,7 +500,7 @@ Removes one of the caller's own loyalty numbers and remembers its `id` for 30 da
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `WishlistDestination`
 
-Adds a destination to the end of the caller's wishlist. Body (strict): `id` (a client-chosen UUID, stored lowercased) and `name` (trimmed, required, at most 100 characters). Answers with the row: `id`, `name` and `position`. A blank or over-limit `name` returns 422 `validation_failed` with the message under `fields.name`, and writes nothing. The client id, retry and replay rules are the same as for `POST /api/v1/me/loyalty-numbers`.
+Adds a destination to the end of the caller's wishlist. Body (strict): `id` (a client-chosen UUID, stored lowercased) and `name` (trimmed, required, at most 100 characters). A wishlist holds at most 100 destinations: a new row beyond that returns 422 `validation_failed` and writes nothing. Answers with the row: `id`, `name` and `position`. A blank or over-limit `name` returns 422 `validation_failed` with the message under `fields.name`, and writes nothing. The client id, retry and replay rules are the same as for `POST /api/v1/me/loyalty-numbers`.
 
 ### DELETE /api/v1/me/wishlist/:id
 
@@ -512,7 +512,7 @@ Removes one of the caller's own wishlist destinations and remembers its `id` for
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `{ id }`
 
-Appends a companion at the next position. The strict JSON body requires a client-chosen UUID `id` (stored lowercased) and a trimmed `name` of 1–50 characters. Optional nullable fields are `age` (integer from 0 to 120), `passportNumber` (up to 20 characters), `passportExpiry` (valid date in `YYYY-MM-DD` format), `passportNationality` (up to 50 characters), `knownTravelerNumber` (up to 20 characters), and `username`. Blank optional text is treated as null. Invalid fields return 422 `validation_failed` with field details. A new companion beyond the limit of 20 returns 422.
+Appends a companion at the next position. The strict JSON body requires a client-chosen UUID `id` (stored lowercased) and a trimmed `name` of 1–50 characters. Optional nullable fields are `age` (integer from 0 to 120), `passportNumber` (up to 20 characters), `passportExpiry` (valid date in `YYYY-MM-DD` format), `passportNationality` (up to 50 characters), `knownTravelerNumber` (up to 20 characters), and `username` (trimmed, at most 30 characters, the same length as an account username). Blank optional text is treated as null. A row already stored over a new limit stays readable; limits apply on write. Invalid fields return 422 `validation_failed` with field details. A new companion beyond the limit of 20 returns 422.
 
 An existing ID with the same normalized content returns its ID even at the limit. An ID with different content or a deletion in the last 30 days returns 409 `conflict`. A foreign ID returns 404 `not_found`. Keyed replay checks the current owner and returns 409 if the companion was removed or its content changed. Replay stores only the ID as the response.
 
@@ -584,7 +584,8 @@ Success returns 200 with `{ "signedOut": true, "redirectTo": "/sign-in" }` and e
 - 401 `unauthenticated` for a missing or revoked session, including one revoked individually (for example signed out from another device) while the request waited for the account lock. Nothing is deleted.
 - 403 for a cross-site request or a session restricted to MFA enrollment.
 - 409 `conflict` when the caller is the last completed admin or shared-trip choices are stale. Only the stale conflict includes `error.stale: true`. Arrivo's profile dialog refreshes shared trips before the user retries.
-- 422 `validation_failed` for a malformed body or a wrong, empty, or over-limit password. Password errors use `error.fields.password`.
+- 400 `bad_request` for malformed JSON or a body that is not an object.
+- 422 `validation_failed` for a failed field or a wrong, empty, or over-limit password. Password errors use `error.fields.password`.
 - 429 `locked_out` with `Retry-After` when the [attempt budget](#account-security) is spent.
 
 ### POST /api/v1/me/mfa
@@ -1297,7 +1298,7 @@ Returns the travel distance and time from one point to another, for example from
 
 Returns `{ status: "ready", distanceMeters, durationSeconds }`. A cached route is reused for 24 hours. Each Mapbox Directions call costs one `mapboxRouting` token. Returns `{ status: "unavailable" }`, not an error, when there is no fresh cached route and the provider cannot supply one or the budget has [run out](#routing). Mapbox has no transit profile, so a `transit` lookup with no fresh cached route is `unavailable`.
 
-400 `bad_request` for malformed JSON, an invalid body field, an unknown top-level field or any idempotency header. Only unknown top-level fields are rejected; extra keys inside `origin` and `destination` are ignored. 404 `not_found` when the trip does not exist or is inaccessible. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
+400 `bad_request` for malformed JSON, a body that is not an object or any idempotency header. 422 `validation_failed` for an invalid body field or an unknown top-level field. Only unknown top-level fields are rejected; extra keys inside `origin` and `destination` are ignored. 404 `not_found` when the trip does not exist or is inaccessible. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
 ### POST /api/v1/trips/:tripId/routing/day-summary
 
@@ -1315,7 +1316,7 @@ Returns `{ status: "ready", totalDistanceMeters, totalDurationSeconds, hopCount 
 
 Each Mapbox Directions call costs one `mapboxRouting` token, so a hop that also needs a walking route can cost two. Hops left when the budget [runs out](#routing) are not routed and are missing from the totals and `hopCount`; which hops those are is not guaranteed.
 
-400 `bad_request` for malformed JSON, invalid body fields (including event UUIDs), too many events or any idempotency header. 404 `not_found` when the trip is inaccessible or any event does not belong to it. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
+400 `bad_request` for malformed JSON, a body that is not an object or any idempotency header. 422 `validation_failed` for invalid body fields (including event UUIDs), too many events or an unknown top-level field. 404 `not_found` when the trip is inaccessible or any event does not belong to it. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
 ### POST /api/v1/trips/:tripId/routing/conflicts
 
@@ -1339,7 +1340,7 @@ Each Mapbox Directions call, the walking one included, costs one `mapboxRouting`
 
 Returns `[]` when nothing conflicts or fewer than two events have coordinates and both times. A hop the provider cannot route reports no conflict, so `[]` is also the answer when no hop can be routed.
 
-400 `bad_request` for malformed JSON, invalid body fields (including event UUIDs), too many events or any idempotency header. 404 `not_found` when the trip is inaccessible or any event does not belong to it. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
+400 `bad_request` for malformed JSON, a body that is not an object or any idempotency header. 422 `validation_failed` for invalid body fields (including event UUIDs), too many events or an unknown top-level field. 404 `not_found` when the trip is inaccessible or any event does not belong to it. A malformed path `tripId` returns 422 `validation_failed`. 429 `rate_limited` includes `Retry-After` in seconds.
 
 ## Sharing
 
@@ -1582,7 +1583,8 @@ The strict JSON body requires numeric `days` and `expectedDays`, each one of 30,
 - 401 `unauthenticated` for a signed-out caller.
 - 403 `forbidden` when the caller lacks or lost admin access, including under the store lock.
 - 409 `conflict` with `error.stale: true` when the expected value differs. Read retention again before retrying.
-- 422 `validation_failed` for invalid JSON values or fields.
+- 422 `validation_failed` for invalid values or fields.
+- 503 `app_unavailable` when Arrivo is not set up yet; nothing was changed.
 - 503 `activity_unavailable` when the store cannot save retention.
 
 ### GET /api/v1/admin/overview/:metric
@@ -1617,7 +1619,7 @@ Creates a pending account and answers its setup link, the only copy: it is never
 
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
 - 409 `conflict` when the username exists in any case; nothing was written.
-- 422 `validation_failed` with `fields.username` for an invalid username, or for a malformed body.
+- 422 `validation_failed` with `fields.username` for an invalid username or a failed field.
 - 503 `origin_unavailable` when neither `NEXTAUTH_URL` nor `AUTH_URL` is a usable http(s) address, so no link can be built; nothing was written.
 - 503 `app_unavailable` or `retry_later`; nothing was changed.
 
@@ -1630,7 +1632,7 @@ Sets a user's role. The strict JSON body is `{ role }`, a string that must be `a
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
 - 404 `not_found` when the user does not exist.
 - 409 `conflict` when the target is the only finished admin ("Make another user an admin first.") or an account that has not finished setup is made an admin.
-- 422 `validation_failed` with `fields.role` for an unknown role, or for a malformed body or `id`.
+- 422 `validation_failed` with `fields.role` for an unknown role, a failed field or an `id` that is not a UUID.
 - 503 `app_unavailable` or `retry_later`; nothing was changed.
 
 ### PUT /api/v1/admin/users/:id/mfa-requirement
@@ -1639,10 +1641,11 @@ Sets a user's role. The strict JSON body is `{ role }`, a string that must be `a
 
 Sets one user's two-factor requirement. The strict JSON body is `{ required, expected }`, both booleans: `expected` is the value the client last saw for that user. Returns the saved value. A retry of a save that committed answers 409 `stale`.
 
-- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access, or when the target user does not exist (there is no 404).
+- 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
+- 404 `not_found` when the target user does not exist.
 - 409 `conflict` with `error.stale: true` when `expected` differs from the saved value.
-- 422 `validation_failed` for a malformed body or `id`.
-- 503 `mfa_policy_unavailable`; nothing was changed. 503 `key_unavailable` when `required` is `true` and the server has no `DATA_ENCRYPTION_KEY`.
+- 422 `validation_failed` for a failed field or an `id` that is not a UUID.
+- 503 `app_unavailable` when Arrivo is not set up yet. 503 `mfa_policy_unavailable`; nothing was changed. 503 `key_unavailable` when `required` is `true` and the server has no `DATA_ENCRYPTION_KEY`.
 
 ### GET /api/v1/admin/users/:id/deletion
 
@@ -1667,7 +1670,7 @@ An admin deleting their own account gets `{ "signedOut": true, "redirectTo": "/s
 - 401 `unauthenticated` when the session ended; nothing was deleted.
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
 - 409 `conflict` with `error.stale: true` when the outcomes moved since the preview or the target no longer exists. Nothing was deleted; read the preview again and confirm the new outcome. A 409 without `stale` means the target is the last finished admin.
-- 422 `validation_failed` for a malformed body or `id`.
+- 422 `validation_failed` for a failed field or an `id` that is not a UUID.
 - 429 `rate_limited`; wait the `Retry-After` seconds. Nothing was deleted.
 - 503 `app_unavailable` or `retry_later`; nothing was changed. 503 `deadline_exceeded` rolled back, so retrying is safe.
 
@@ -1690,7 +1693,7 @@ Replaces a pending account's setup link; earlier links stop working. The strict 
 
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
 - 409 `conflict` with `error.stale: true` when the target is completed or no longer exists. Nothing was issued.
-- 422 `validation_failed` for a malformed body or `id`.
+- 422 `validation_failed` for a failed field or an `id` that is not a UUID.
 - 503 `origin_unavailable` when no `NEXTAUTH_URL` (or `AUTH_URL`) is configured; nothing was written. 503 `app_unavailable` or `retry_later`; nothing was changed.
 
 ### POST /api/v1/admin/users/:id/password-reset
@@ -1701,7 +1704,7 @@ Issues a one-hour password-reset link for a completed account other than the cal
 
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access.
 - 409 `conflict` with `error.stale: true` when the target is the caller, is still pending or no longer exists. Nothing was issued.
-- 422 `validation_failed` for a malformed body or `id`.
+- 422 `validation_failed` for a failed field or an `id` that is not a UUID.
 - 503 `origin_unavailable` when no `NEXTAUTH_URL` (or `AUTH_URL`) is configured; nothing was written. 503 `app_unavailable` or `retry_later`; nothing was changed.
 
 ### GET /api/v1/admin/security/password-policy
@@ -1722,7 +1725,7 @@ Saves the password rules. The strict JSON body is `{ policy, expected }`: `polic
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access, including loss under the app lock.
 - 409 `conflict` with `error.stale: true` when `expected` differs from the saved rules. Nothing was saved; read the rules again and save deliberately.
 - 422 `validation_failed` when the rules break their bounds or either value is malformed; `error.fields` is keyed by the failing rule when one is named.
-- 503 `password_policy_unavailable`; nothing was changed.
+- 503 `app_unavailable` when Arrivo is not set up yet. 503 `password_policy_unavailable`; nothing was changed.
 
 ### PUT /api/v1/admin/security/mfa-policy
 
@@ -1732,5 +1735,5 @@ Sets the instance-wide two-factor requirement. The strict JSON body is `{ requir
 
 - 403 `forbidden`, no `requiredRole`, when the caller is not an admin or lost admin access, including loss under the app lock.
 - 409 `conflict` with `error.stale: true` when `expected` differs from the saved value.
-- 422 `validation_failed` for a malformed body.
-- 503 `mfa_policy_unavailable`; nothing was changed. 503 `key_unavailable` when `required` is `true` and the server has no `DATA_ENCRYPTION_KEY`.
+- 422 `validation_failed` for a failed field.
+- 503 `app_unavailable` when Arrivo is not set up yet. 503 `mfa_policy_unavailable`; nothing was changed. 503 `key_unavailable` when `required` is `true` and the server has no `DATA_ENCRYPTION_KEY`.

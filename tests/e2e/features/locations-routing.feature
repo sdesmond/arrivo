@@ -21,3 +21,13 @@ Feature: Locations and routing through the API
     And the dashboard shows the cached distance to "Museum"
     And the dashboard still shows the cached distance to "Museum" after reload
     And no legacy location or routing request was made
+
+  Scenario: A failed routing query field is 422 and malformed JSON is 400
+    Given my active trip has a started stop and an upcoming stop without a location
+    And I am signed in
+    When I open my active trip
+    And I post a routing distance query with an unknown field
+    Then the routing query answered 422 with code "validation_failed"
+    When I post a routing distance query with malformed JSON
+    Then the routing query answered 400 with code "bad_request"
+

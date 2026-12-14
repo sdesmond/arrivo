@@ -117,6 +117,18 @@ describe("useRouteForEvent", () => {
       expect(result.current.routeResult).toEqual({ status: "unavailable" });
     });
 
+    it("returns unavailable when the fetch answers 422", async () => {
+      mockApi.mockRejectedValue(
+        Object.assign(new Error("Check the submitted fields."), { status: 422, code: "validation_failed" })
+      );
+      mockGeolocation((success) => success(fakePosition));
+      const { result } = renderHook(() => useRouteForEvent(makeEvent(), "trip-1", "walk"));
+
+      await flushMicrotasks();
+
+      expect(result.current.routeResult).toEqual({ status: "unavailable" });
+    });
+
     it("returns routeResult null when getCurrentPosition fails despite granted permission", async () => {
       mockGeolocation((_success, error) => {
         error?.({ code: 1, message: "denied" } as GeolocationPositionError);

@@ -1,4 +1,4 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type APIResponse, type Page } from "@playwright/test";
 import { getFloatingNow } from "../../../src/components/arrivo/active-trip-summary-events";
 import { TransitMode, type GeoCoords } from "../../../src/data/types";
 import { formatDistance } from "../../../src/lib/utils";
@@ -126,4 +126,40 @@ Then(
 
 Then("no legacy location or routing request was made", async ({ page }) => {
   expect(legacyRequests.get(page)).toEqual([]);
+});
+
+const routingAnswers = new WeakMap<Page, APIResponse>();
+
+async function postRoutingDistance(page: Page, tripId: string, data: string): Promise<void> {
+  routingAnswers.set(
+    page,
+    await page.request.post(`/api/v1/trips/${tripId}/routing/distance`, {
+      headers: {
+        "x-arrivo-client": "web",
+        "content-type": "application/json",
+        origin: new URL(page.url()).origin,
+      },
+      data,
+    })
+  );
+}
+
+When("I post a routing distance query with an unknown field", async ({ page, scenario }) => {
+  const query = {
+    origin: STARTED_STOP,
+    destination: SEARCHED_STOP,
+    transitMode: TransitMode.Drive,
+    unexpected: true,
+  };
+  await postRoutingDistance(page, scenario.currentTrip!.id, JSON.stringify(query));
+});
+
+When("I post a routing distance query with malformed JSON", async ({ page, scenario }) => {
+  await postRoutingDistance(page, scenario.currentTrip!.id, "{");
+});
+
+Then("the routing query answered {int} with code {string}", async ({ page }, status: number, code: string) => {
+  const response = routingAnswers.get(page)!;
+  expect(response.status()).toBe(status);
+  expect((await response.json()).error.code).toBe(code);
 });

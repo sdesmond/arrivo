@@ -156,6 +156,19 @@ describe("useScheduleConflicts", () => {
     expect(mockApi).toHaveBeenCalledTimes(2);
   });
 
+  it("falls back to no conflicts when the request answers 422", async () => {
+    const { result, rerender } = renderHook(
+      ({ eventsArg }: { eventsArg: TripEvent[] }) => useScheduleConflicts(eventsArg, "trip-1", "drive", null),
+      { initialProps: { eventsArg: makeEvents() } }
+    );
+    await waitFor(() => expect(result.current).toEqual([conflict]));
+    mockApi.mockRejectedValueOnce(
+      Object.assign(new Error("Check the submitted fields."), { status: 422, code: "validation_failed" })
+    );
+    rerender({ eventsArg: makeEvents() });
+    await waitFor(() => expect(result.current).toEqual([]));
+  });
+
   it("re-fetches when the underlying events change", async () => {
     const events = makeEvents();
     const { result, rerender } = renderHook(

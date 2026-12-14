@@ -441,6 +441,10 @@ When("a cross-site page asks the API to delete my account with my password", asy
   });
 });
 
+When("I ask the API to delete my account with malformed JSON", async ({ page }) => {
+  state(page).response = await (await apiClient(page)).post("/api/v1/me/delete", { headers: headers(page), data: "{" });
+});
+
 When("I delete my account through the API", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
   scenario.setValue("api-delete:account-id", user.id);

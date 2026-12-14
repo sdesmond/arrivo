@@ -94,6 +94,13 @@ describe("savePasswordPolicyAsAdmin", () => {
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
   });
 
+  it("maps an unready app to AdminUnavailableError", async () => {
+    mocks.savePasswordPolicy.mockResolvedValue({ status: "app-unavailable" });
+    expect(await failureOf(() => savePasswordPolicyAsAdmin(actor, { policy, expected: policy }))).toMatchObject({
+      reason: "app-unavailable",
+    });
+  });
+
   it("maps stale to a 409 with stale: true", async () => {
     mocks.savePasswordPolicy.mockResolvedValue({ status: "stale" });
     const error = await failureOf(() => savePasswordPolicyAsAdmin(actor, { policy, expected: policy }));
@@ -181,6 +188,18 @@ describe("saveMfaPolicyAsAdmin", () => {
     expect(await failureOf(() => saveMfaPolicyAsAdmin(actor, { required: true, expected: false }))).toBeInstanceOf(
       AdminForbiddenError
     );
+  });
+
+  it("maps an unready app to AdminUnavailableError and a missing target to 404", async () => {
+    mocks.saveMfaPolicy.mockResolvedValue({ status: "app-unavailable" });
+    expect(await failureOf(() => saveMfaPolicyAsAdmin(actor, { required: true, expected: false }))).toMatchObject({
+      reason: "app-unavailable",
+    });
+    mocks.saveMfaPolicy.mockResolvedValue({ status: "not-found" });
+    expect(await failureOf(() => saveMfaPolicyAsAdmin(actor, { required: true, expected: false }))).toMatchObject({
+      status: 404,
+      code: "not_found",
+    });
   });
 
   it("maps stale to a 409 with stale: true", async () => {

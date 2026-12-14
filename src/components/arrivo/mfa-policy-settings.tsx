@@ -23,6 +23,8 @@ const ERRORS = {
   forbidden: "Your admin access changed. Reload before saving again.",
   unavailable: "Two-factor policy is unavailable. Try again.",
   invalid: "Invalid policy change.",
+  "app-unavailable": "Arrivo isn't set up yet. Nothing was changed.",
+  "not-found": "That user no longer exists. Reload before saving again.",
   "key-unavailable": "Set DATA_ENCRYPTION_KEY on the server before requiring two-factor authentication.",
 };
 
@@ -125,6 +127,8 @@ export async function saveRequirement(
     if (failure.kind === "forbidden") return { status: "forbidden" };
     if (failure.kind === "stale") return { status: "stale" };
     if (failure.kind === "invalid") return { status: "invalid" };
+    if (failure.kind === "not-found") return { status: "not-found" };
+    if (failure.error.code === "app_unavailable") return { status: "app-unavailable" };
     if (failure.error.code === "key_unavailable") return { status: "key-unavailable" };
     return { status: "unavailable" };
   }

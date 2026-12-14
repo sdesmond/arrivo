@@ -5,5 +5,5 @@ import { deleteAdminAccount } from "@/lib/services/admin-users";
 export const POST = apiRoute(
   contract,
   ({ actor, params, body }) => deleteAdminAccount(actor, params.id, body.fingerprint),
-  { admin: true, requireJsonBody: true }
+  { admin: true }
 );

@@ -438,7 +438,12 @@ it("rejects a JSON body sent to a multipart endpoint", async () => {
 });
 it("does not accept a multipart body on a JSON endpoint", async () => {
   const response = await route(multipartRequest(), context);
-  expect(response.status).toBe(400);
+  expect(response.status).toBe(403);
+  expect(handler).not.toHaveBeenCalled();
+});
+it("refuses multipart on a JSON endpoint for a bearer request too", async () => {
+  const response = await route(multipartRequest(undefined, { authorization: "Bearer app-token" }), context);
+  expect(response.status).toBe(403);
   expect(handler).not.toHaveBeenCalled();
 });
 it("raises the proxy body buffer above the 25 MB document limit plus form overhead", () => {

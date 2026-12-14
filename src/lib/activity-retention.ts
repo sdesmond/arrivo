@@ -50,7 +50,8 @@ export async function saveActivityRetention(
   return database.transaction((transaction) =>
     guardTransactionDeadline(transaction, async (): Promise<ActivityRetentionCommitResult> => {
       const scope = await lockAppAndUsersForUpdate(transaction, [caller.id]);
-      if (!scope.appLocked || !scope.lockedUserIds.has(caller.id.toLowerCase())) return { status: "forbidden" };
+      if (!scope.appLocked) return { status: "app-unavailable" };
+      if (!scope.lockedUserIds.has(caller.id.toLowerCase())) return { status: "forbidden" };
       const rows = await transaction.execute(sql`
         select users.id, users.username, users.role, users.password_hash as "passwordHash",
           users.session_version as "sessionVersion", state.activity_retention_days as days

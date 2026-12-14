@@ -218,6 +218,12 @@ Feature: Account security API
     Then the account security API answered 403 with code "forbidden"
     And my session still works
 
+  Scenario: A malformed deletion body is 400 and the account survives
+    Given a signed-in user for the account security API
+    When I ask the API to delete my account with malformed JSON
+    Then the account security API answered 400 with code "bad_request"
+    And my session still works
+
   Scenario: Deleting an account ends the session and records one deletion
     Given a signed-in user for the account security API
     When I delete my account through the API

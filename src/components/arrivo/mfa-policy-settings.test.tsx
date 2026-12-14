@@ -22,6 +22,8 @@ vi.mock("@/lib/api/client", async (original) => {
       if (result.status === "csrf") throw refuse(403, "forbidden");
       if (result.status === "other-403") throw refuse(403, "future_refusal");
       if (result.status === "invalid") throw refuse(422, "validation_failed");
+      if (result.status === "not-found") throw refuse(404, "not_found");
+      if (result.status === "app-unavailable") throw refuse(503, "app_unavailable");
       if (result.status === "key-unavailable") throw refuse(503, "key_unavailable");
       throw refuse(503, "mfa_policy_unavailable");
     },
@@ -71,6 +73,8 @@ describe("MfaPolicySettings", () => {
     ["invalid", "Invalid policy change"],
     ["key-unavailable", "DATA_ENCRYPTION_KEY"],
     ["unavailable", "unavailable"],
+    ["not-found", "no longer exists"],
+    ["app-unavailable", "isn't set up"],
   ])("explains a %s refusal and keeps the saved value", async (status, text) => {
     save.mockResolvedValue({ status });
     render(<MfaPolicySettings required={false} />);

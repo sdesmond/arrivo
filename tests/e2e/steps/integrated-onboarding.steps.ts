@@ -249,8 +249,11 @@ Given("authorized protected resources and a captured mutation exist", async ({ p
 });
 
 function refusesData(response: APIResponse): void {
-  expect(response.status() >= 300 && response.status() < 400).toBe(true);
-  expect(new URL(response.headers().location, "http://localhost").pathname === "/sign-in").toBe(true);
+  // Pages redirect to sign-in; the stream and stored-file routes authenticate themselves and answer 401.
+  if (response.status() !== 401) {
+    expect(response.status() >= 300 && response.status() < 400).toBe(true);
+    expect(new URL(response.headers().location, "http://localhost").pathname === "/sign-in").toBe(true);
+  }
   expect(response.headers()["content-type"]?.includes("text/event-stream") === true).toBe(false);
 }
 

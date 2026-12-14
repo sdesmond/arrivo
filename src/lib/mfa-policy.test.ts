@@ -90,8 +90,19 @@ describe("MFA policy", () => {
     });
     mocks.lock.mockResolvedValue({ appLocked: false, lockedUserIds: new Set() });
     await expect(saveMfaPolicy(store as never, { id: "actor", sessionVersion: 2 }, true, false)).resolves.toEqual({
-      status: "forbidden",
+      status: "app-unavailable",
     });
+  });
+  it("answers not-found for a missing target and forbidden for a missing actor", async () => {
+    const store = database(actor);
+    mocks.lock.mockResolvedValue({ appLocked: true, lockedUserIds: new Set(["actor"]) });
+    await expect(
+      saveMfaPolicy(store as never, { id: "actor", sessionVersion: 2 }, true, false, "gone")
+    ).resolves.toEqual({ status: "not-found" });
+    mocks.lock.mockResolvedValue({ appLocked: true, lockedUserIds: new Set(["target"]) });
+    await expect(
+      saveMfaPolicy(store as never, { id: "actor", sessionVersion: 2 }, true, false, "target")
+    ).resolves.toEqual({ status: "forbidden" });
   });
 });
 

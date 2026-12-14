@@ -14,10 +14,12 @@ import { withIdempotency } from "@/lib/api/idempotency";
 import { dbLoyaltyToType, dbWishlistToType } from "@/lib/db-mappers";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { lockUserForUpdate } from "@/lib/row-locks";
+import { MAX_LOYALTY_NUMBERS, MAX_WISHLIST_DESTINATIONS } from "@/lib/validation-limits";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";
 import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";
 import { TripNotFoundError } from "./trip-access";
+import { ValidationFailedError } from "./validation-failed-error";
 
 const LOYALTY_REUSED = "This ID was already used for a different loyalty number.";
 const WISHLIST_REUSED = "This ID was already used for a different destination.";
@@ -69,10 +71,15 @@ export async function addLoyaltyNumber(
               return dbLoyaltyToType(existing);
             }
             await refuseRecentlyDeleted(transaction, "loyalty-number", body.id);
-            const [{ nextPosition }] = await transaction
-              .select({ nextPosition: sql<number>`coalesce(max(${userLoyaltyNumbers.position}), -1) + 1` })
+            const [{ count, nextPosition }] = await transaction
+              .select({
+                count: sql<number>`count(*)::int`,
+                nextPosition: sql<number>`coalesce(max(${userLoyaltyNumbers.position}), -1) + 1`,
+              })
               .from(userLoyaltyNumbers)
               .where(eq(userLoyaltyNumbers.userId, actor.userId));
+            if (count >= MAX_LOYALTY_NUMBERS)
+              throw new ValidationFailedError(`Loyalty number limit reached (${MAX_LOYALTY_NUMBERS} maximum).`);
             const [row] = await transaction
               .insert(userLoyaltyNumbers)
               .values({
@@ -177,10 +184,17 @@ export async function addWishlistDestination(
               return dbWishlistToType(existing);
             }
             await refuseRecentlyDeleted(transaction, "wishlist-destination", body.id);
-            const [{ nextPosition }] = await transaction
-              .select({ nextPosition: sql<number>`coalesce(max(${userWishlistDestinations.position}), -1) + 1` })
+            const [{ count, nextPosition }] = await transaction
+              .select({
+                count: sql<number>`count(*)::int`,
+                nextPosition: sql<number>`coalesce(max(${userWishlistDestinations.position}), -1) + 1`,
+              })
               .from(userWishlistDestinations)
               .where(eq(userWishlistDestinations.userId, actor.userId));
+            if (count >= MAX_WISHLIST_DESTINATIONS)
+              throw new ValidationFailedError(
+                `Wishlist destination limit reached (${MAX_WISHLIST_DESTINATIONS} maximum).`
+              );
             const [row] = await transaction
               .insert(userWishlistDestinations)
               .values({ id: body.id, userId: actor.userId, name: body.name, position: nextPosition })

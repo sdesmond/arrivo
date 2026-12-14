@@ -193,7 +193,9 @@ Then(
       "/api/trips/00000000-0000-0000-0000-000000000000/events",
     ]) {
       const response = await page.request.get(path, { maxRedirects: 0 });
-      expect(response.headers().location).toContain("/mfa-enrollment");
+      // These routes authenticate themselves and answer the pending session in the API error envelope.
+      expect(response.status()).toBe(403);
+      expect((await response.json()).error.code).toBe("mfa_enrollment_required");
       expect(response.headers()["content-type"] ?? "").not.toContain("text/event-stream");
     }
     // v1 routes answer the pending session themselves instead of redirecting.

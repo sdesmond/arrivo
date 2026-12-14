@@ -7,5 +7,4 @@ export const GET = apiRoute(getActivityRetention, ({ actor }) => readActivityRet
 // A changed save advances the baseline, so repeating the same expected value gives a stale 409.
 export const PUT = apiRoute(putActivityRetention, ({ actor, body }) => saveActivityRetentionAsAdmin(actor, body), {
   admin: true,
-  requireJsonBody: true,
 });
