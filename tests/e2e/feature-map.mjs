@@ -1457,6 +1457,21 @@ export const FEATURE_MAP = [
     // Avatar upload and swap store and queue files.
     ...STORAGE,
   ]),
+  entry(
+    "api-phone-reads",
+    [
+      ...API_CORE,
+      "src/app/api/v1/invitations/route.ts",
+      "src/app/api/v1/me/mfa/route.ts",
+      "src/app/api/v1/expenses/route.ts",
+      "src/lib/services/page-reads.ts",
+      "src/lib/invitations.ts",
+      "src/lib/mfa-store.ts",
+      "src/lib/queries.ts",
+      "src/lib/spending.ts",
+    ],
+    ["api-phone-reads"]
+  ),
   entry("api-account-security", [
     // Its scenarios sign in with a password and finish through the code step.
     ...SIGN_IN,
