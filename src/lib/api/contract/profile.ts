@@ -7,7 +7,7 @@ import {
   type UserProfile,
   type WishlistDestination,
 } from "@/data/types";
-import { validateUsername } from "@/lib/username";
+import { USERNAME_MAX_LENGTH, validateUsername } from "@/lib/username";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/utils";
 import {
   FIELD_LIMITS,
@@ -39,6 +39,16 @@ const hasNoNullCharacter = (value: string | null | undefined) => !value?.include
 const NULL_CHARACTER_ERROR = "Text must not contain a null character.";
 const limited = (label: string, max: number) =>
   z.string().max(max, overLimitMessage(label, max)).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR);
+/** Trimmed; blank stores as null, like a cleared field. */
+const nullableCompanionText = (schema: z.ZodString) =>
+  schema
+    .nullable()
+    .transform((value) => value || null)
+    .optional();
+const limitedCompanionText = (label: string, max: number) =>
+  nullableCompanionText(
+    z.string().trim().max(max, overLimitMessage(label, max)).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR)
+  );
 const percentage = (label: string) =>
   z
     .number()
@@ -79,14 +89,14 @@ export const updateProfileBody = z.strictObject({
     .nullable()
     .optional(),
   defaultCoverType: z.enum(Object.values(CoverType) as [CoverType, ...CoverType[]], "Invalid cover type.").optional(),
-  passportNumber: limited("Passport number", FIELD_LIMITS.passportNumber).nullable().optional(),
+  passportNumber: limitedCompanionText("Passport number", FIELD_LIMITS.passportNumber),
   passportExpiry: z
     .string()
     .refine(isValidIsoDate, { message: "Passport expiry must be a valid date (YYYY-MM-DD)." })
     .nullable()
     .optional(),
-  passportNationality: limited("Nationality", FIELD_LIMITS.passportNationality).nullable().optional(),
-  knownTravelerNumber: limited("Known traveler number", FIELD_LIMITS.knownTravelerNumber).nullable().optional(),
+  passportNationality: limitedCompanionText("Nationality", FIELD_LIMITS.passportNationality),
+  knownTravelerNumber: limitedCompanionText("Known traveler number", FIELD_LIMITS.knownTravelerNumber),
   warningThreshold: percentage("Warning threshold").optional(),
   dangerThreshold: percentage("Danger threshold").optional(),
 });
@@ -128,15 +138,6 @@ const required = (message: string, label: string, max: number) =>
     .refine(hasNoNullCharacter, NULL_CHARACTER_ERROR);
 const listItemParams = z.object({ id: z.uuid().toLowerCase() });
 
-const nullableCompanionText = (schema: z.ZodString) =>
-  schema
-    .nullable()
-    .transform((value) => value || null)
-    .optional();
-const limitedCompanionText = (label: string, max: number) =>
-  nullableCompanionText(
-    z.string().trim().max(max, overLimitMessage(label, max)).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR)
-  );
 const companionFields = z.strictObject({
   name: required("Companion name is required.", "Companion name", FIELD_LIMITS.companionName),
   age: z
@@ -150,7 +151,7 @@ const companionFields = z.strictObject({
   passportExpiry: updateProfileBody.shape.passportExpiry,
   passportNationality: limitedCompanionText("Nationality", FIELD_LIMITS.passportNationality),
   knownTravelerNumber: limitedCompanionText("Known traveler number", FIELD_LIMITS.knownTravelerNumber),
-  username: nullableCompanionText(z.string().trim()).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR),
+  username: limitedCompanionText("Username", USERNAME_MAX_LENGTH),
 });
 
 export const addCompanion = defineEndpoint<{ id: string }>()({

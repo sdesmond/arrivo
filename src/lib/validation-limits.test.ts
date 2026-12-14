@@ -11,6 +11,8 @@ import {
   MAX_BUDGET_TOTAL,
   MAX_EXPENSE_AMOUNT,
   MAX_ITINERARY_POSITION,
+  MAX_LOYALTY_NUMBERS,
+  MAX_WISHLIST_DESTINATIONS,
   overLimitMessage,
   SIGN_IN_PASSWORD_MAX_LENGTH,
   validateExpenseAmountInput,
@@ -121,5 +123,14 @@ describe("sign-in password length", () => {
     expect(clampSignInPassword(emojiAtCap)).toBe(emojiAtCap);
     expect(clampSignInPassword(emojiAtCap + "😀😀")).toBe(emojiAtCap);
     expect(clampSignInPassword("a")).toBe("a");
+  });
+});
+
+describe("per-user list caps", () => {
+  it("exports positive whole-number caps", () => {
+    for (const cap of [MAX_LOYALTY_NUMBERS, MAX_WISHLIST_DESTINATIONS]) {
+      expect(Number.isInteger(cap)).toBe(true);
+      expect(cap).toBeGreaterThan(0);
+    }
   });
 });

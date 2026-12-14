@@ -26,6 +26,7 @@ vi.mock("@/lib/field-encryption", () => ({
 import { ConflictError } from "./conflict-error";
 import { TripNotFoundError } from "./trip-access";
 import { ValidationFailedError } from "./validation-failed-error";
+import { USERNAME_MAX_LENGTH } from "@/lib/username";
 import { getProfile, updateProfile } from "./profile";
 
 const actor = { userId: "user-1" };
@@ -63,6 +64,18 @@ it("reads the profile through getUserById", async () => {
   await expect(getProfile(actor, { x: 1 })).rejects.toThrow();
   mocks.getUserById.mockResolvedValue(null);
   await expect(getProfile(actor)).rejects.toBeInstanceOf(TripNotFoundError);
+});
+
+it("returns a stored companion username longer than the write limit unchanged", async () => {
+  const longUsername = "a".repeat(USERNAME_MAX_LENGTH + 10);
+  mocks.getUserById.mockResolvedValue({
+    id: "user-1",
+    companions: [{ id: "c1", name: "Alex", username: longUsername }],
+  });
+  await expect(getProfile(actor)).resolves.toEqual({
+    id: "user-1",
+    companions: [{ id: "c1", name: "Alex", username: longUsername }],
+  });
 });
 
 it("writes only the sent keys and normalizes the name", async () => {

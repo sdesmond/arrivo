@@ -28,7 +28,9 @@ vi.mock("./deletion-records", () => ({
 }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidate }));
 
+import { MAX_LOYALTY_NUMBERS, MAX_WISHLIST_DESTINATIONS } from "@/lib/validation-limits";
 import { ConflictError } from "./conflict-error";
+import { ValidationFailedError } from "./validation-failed-error";
 import { TripNotFoundError } from "./trip-access";
 import {
   addLoyaltyNumber,
@@ -95,6 +97,7 @@ beforeEach(() => {
 describe.each([
   {
     label: "loyalty number",
+    cap: MAX_LOYALTY_NUMBERS,
     resource: "loyalty-number",
     table: userLoyaltyNumbers,
     add: addLoyaltyNumber,
@@ -107,6 +110,7 @@ describe.each([
   },
   {
     label: "wishlist destination",
+    cap: MAX_WISHLIST_DESTINATIONS,
     resource: "wishlist-destination",
     table: userWishlistDestinations,
     add: addWishlistDestination,
@@ -117,9 +121,9 @@ describe.each([
     expected: { id, name: "Kyoto", position: 3 },
     inserted: { id, userId: "user", name: "Kyoto", position: 4 },
   },
-])("$label", ({ resource, table, add, remove, body, differing, row, expected, inserted }) => {
+])("$label", ({ cap, resource, table, add, remove, body, differing, row, expected, inserted }) => {
   it("inserts a trimmed row last under the client-id lock, then the user lock", async () => {
-    selectResults = [[], [], [{ nextPosition: 4 }]];
+    selectResults = [[], [], [{ count: 1, nextPosition: 4 }]];
     mocks.values.mockReturnValue({ returning: async () => [row] });
     await expect(add(actor, body, replay)).resolves.toEqual(expected);
     expect(mocks.lockIds).toHaveBeenCalledWith(expect.anything(), [`${resource}:${id}`]);
@@ -128,6 +132,20 @@ describe.each([
     expect(mocks.values).toHaveBeenCalledWith(inserted);
     expect(mocks.refuseRecentlyDeleted).toHaveBeenCalledWith(expect.anything(), resource, id);
     expect(mocks.revalidate).toHaveBeenCalledWith("/profile");
+  });
+
+  it("refuses a new row at the per-user cap with a limit message and writes nothing", async () => {
+    selectResults = [[], [], [{ count: cap, nextPosition: cap }]];
+    await expect(add(actor, body)).rejects.toMatchObject({ message: expect.stringContaining(String(cap)) });
+    selectResults = [[], [], [{ count: cap, nextPosition: cap }]];
+    await expect(add(actor, body)).rejects.toBeInstanceOf(ValidationFailedError);
+    expect(mocks.insert).not.toHaveBeenCalled();
+    expect(mocks.revalidate).not.toHaveBeenCalled();
+  });
+
+  it("still answers a retry of an existing row when the list is at the cap", async () => {
+    selectResults = [[{ userId: "user" }], [row]];
+    await expect(add(actor, body)).resolves.toEqual(expected);
   });
 
   it("returns the existing row without writing or revalidating on a retry of the same content", async () => {

@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { MAX_AVATAR_UPLOAD_BYTES } from "@/lib/utils";
+import { USERNAME_MAX_LENGTH } from "@/lib/username";
 import {
   addCompanion,
   addLoyaltyNumber,
@@ -199,4 +200,23 @@ it("requires every field, rejects blanks, unknown keys and overruns with the lim
     "Destination name must be 100 characters or fewer."
   );
   expect(deleteLoyaltyNumber.params.safeParse({ id: "nope" }).success).toBe(false);
+});
+
+it.each(["passportNumber", "passportNationality", "knownTravelerNumber"])(
+  "trims profile %s and stores a blank as null",
+  (field) => {
+    expect(updateProfile.body.parse({ [field]: "  AB1  " })).toEqual({ [field]: "AB1" });
+    expect(updateProfile.body.parse({ [field]: "   " })).toEqual({ [field]: null });
+    expect(updateProfile.body.parse({ [field]: null })).toEqual({ [field]: null });
+    expect(updateProfile.body.parse({})).toEqual({});
+  }
+);
+
+it("limits a companion username to the username length, measured after trimming", () => {
+  expect(
+    addCompanion.body.safeParse({ id, name: "Alex", username: ` ${"a".repeat(USERNAME_MAX_LENGTH)} ` }).success
+  ).toBe(true);
+  const result = updateCompanion.body.safeParse({ username: "a".repeat(USERNAME_MAX_LENGTH + 1) });
+  expect(result.success).toBe(false);
+  expect(result.error?.issues[0].path).toEqual(["username"]);
 });
