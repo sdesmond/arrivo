@@ -9,8 +9,14 @@ vi.mock("@/lib/services/trips", () => ({ updateTrip: update, getTrip: read, dele
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { DELETE, GET, PATCH } from "./route";
 import { deleteTrip, getTrip, updateTrip } from "@/lib/api/contract/trips";
+import { tripResponse } from "@/lib/api/response/expenses";
+import { tripDetailResponse } from "@/lib/api/response/trips";
 it("registers the idempotent route and forwards the request", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === updateTrip)?.[2]).toEqual({ idempotent: {}, ifMatch: true });
+  expect(apiRoute.mock.calls.find((call) => call[0] === updateTrip)?.[2]).toEqual({
+    idempotent: {},
+    ifMatch: true,
+    response: tripResponse,
+  });
   const actor = { userId: "user" };
   const replay = { key: "retry", method: "PATCH", path: "/test" };
   const body = { name: "Trip" };
@@ -19,7 +25,10 @@ it("registers the idempotent route and forwards the request", async () => {
 });
 
 it("registers the snapshot route with an ETag and forwards the request", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === getTrip)?.[2]).toEqual({ etag: true });
+  expect(apiRoute.mock.calls.find((call) => call[0] === getTrip)?.[2]).toEqual({
+    etag: true,
+    response: tripDetailResponse,
+  });
   const actor = { userId: "user" };
   await (GET as unknown as (input: unknown) => Promise<unknown>)({ actor, params: { tripId: "trip" } });
   expect(read).toHaveBeenCalledWith(actor, "trip");

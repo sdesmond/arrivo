@@ -7,12 +7,13 @@ vi.mock("@/lib/services/itinerary-notes", () => ({ createDayNote: create }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { POST } from "./route";
 import { createDayNote } from "@/lib/api/contract/itinerary-notes";
+import { noteResponse } from "@/lib/api/response/notes";
 const handler = POST as unknown as (input: unknown) => Promise<unknown>;
 
 it("registers POST with its create contract and Idempotency-Key support", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(createDayNote);
   expect(apiRoute.mock.calls[0][1]).toBe(POST);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: noteResponse });
 });
 
 it("adapts the validated actor, day and body to the service, with replay metadata", async () => {

@@ -8,11 +8,12 @@ vi.mock("@/lib/services/checklists", () => ({ updateChecklistItem: update, delet
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { PATCH, DELETE } from "./route";
 import { updateChecklistItem, deleteChecklistItem } from "@/lib/api/contract/checklists";
+import { checklistItemResponse } from "@/lib/api/response/checklists";
 const handler = PATCH as unknown as (input: unknown) => Promise<unknown>;
 it("registers PATCH with its exact partial-update contract", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(updateChecklistItem);
   expect(apiRoute.mock.calls[0][1]).toBe(PATCH);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true, response: checklistItemResponse });
 });
 it("registers DELETE with its exact deletion contract, declared as 204", () => {
   expect(apiRoute.mock.calls[1][0]).toBe(deleteChecklistItem);

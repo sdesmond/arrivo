@@ -1,9 +1,9 @@
 import "server-only";
 import { z } from "zod";
-import type { CrossTripExpenses, Expense, Trip } from "@/data/types";
+import type { CrossTripExpenses, Expense, ExpenseWithConversionFlag, Trip } from "@/data/types";
 import { defineResponse, OMIT } from "./define-response";
 
-const expense = defineResponse<Expense>()("Expense", {
+const expenseFields = {
   id: z.uuid(),
   version: z.number().int().min(1),
   tripId: z.uuid(),
@@ -34,10 +34,29 @@ const expense = defineResponse<Expense>()("Expense", {
   note: z.string().optional(),
   createdAt: z.iso.datetime().optional(),
   updatedAt: z.iso.datetime().optional(),
+};
+
+/** An expense as `dbExpenseToType` maps it. */
+export const expenseResponse = defineResponse<Expense>()("Expense", expenseFields);
+
+/** An expense create or update: `conversionError` is set when the rate lookup failed and the expense saved unconverted. */
+export const expenseWithConversionResponse = defineResponse<ExpenseWithConversionFlag>()("ExpenseWithConversion", {
+  ...expenseFields,
+  conversionError: z.literal(true).optional(),
 });
 
-/** A trip as `listExpensesForUserInRange` maps it: the row plus `dayTotal` when it has days, never the list-only or nested fields. */
-const trip = defineResponse<Trip>()("Trip", {
+/** What `GET /api/v1/trips/:tripId/expenses` sends. */
+export const expenseListResponse = defineResponse<{ expenses: Expense[] }>()("ExpenseList", {
+  expenses: z.array(expenseResponse.schema as z.ZodType<Expense>),
+});
+
+/** What `POST /api/v1/trips/:tripId/expenses/recalculate` sends. */
+export const recalculatedResponse = defineResponse<{ recalculated: true }>()("Recalculated", {
+  recalculated: z.literal(true),
+});
+
+/** A trip row as `dbTripToType` maps it, plus `dayTotal` where a query adds it; never the list-only or nested fields. */
+export const tripResponse = defineResponse<Trip>()("Trip", {
   id: z.uuid(),
   version: z.number().int().min(1),
   status: z.enum(["upcoming", "active", "past"]),
@@ -69,6 +88,6 @@ const trip = defineResponse<Trip>()("Trip", {
 
 /** What `GET /api/v1/expenses` sends: trips overlapping the range with every expense on them. */
 export const crossTripExpensesResponse = defineResponse<CrossTripExpenses>()("CrossTripExpenses", {
-  trips: z.array(trip.schema as z.ZodType<Trip>),
-  expenses: z.array(expense.schema as z.ZodType<Expense>),
+  trips: z.array(tripResponse.schema as z.ZodType<Trip>),
+  expenses: z.array(expenseResponse.schema as z.ZodType<Expense>),
 });

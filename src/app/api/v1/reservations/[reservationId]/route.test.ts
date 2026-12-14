@@ -13,11 +13,13 @@ vi.mock("@/lib/services/reservations", () => ({
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { DELETE, GET, PATCH } from "./route";
 import { deleteReservation, getReservation, updateReservation } from "@/lib/api/contract/reservations";
+import { reservationResponse } from "@/lib/api/response/reservations";
 
 it("registers GET and idempotent PATCH and forwards their inputs", async () => {
   expect(apiRoute.mock.calls[0][0]).toBe(getReservation);
+  expect(apiRoute.mock.calls[0][2]).toEqual({ response: reservationResponse });
   expect(apiRoute.mock.calls[1][0]).toBe(updateReservation);
-  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {}, ifMatch: true });
+  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {}, ifMatch: true, response: reservationResponse });
   expect(apiRoute.mock.calls[2][0]).toBe(deleteReservation);
   const input = {
     actor: { userId: "user" },

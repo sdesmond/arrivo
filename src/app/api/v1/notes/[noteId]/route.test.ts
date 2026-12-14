@@ -8,10 +8,11 @@ vi.mock("@/lib/services/trip-notes", () => ({ updateTripNote: update, deleteTrip
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { DELETE, PATCH } from "./route";
 import { deleteTripNote, updateTripNote } from "@/lib/api/contract/trip-notes";
+import { tripNoteResponse } from "@/lib/api/response/notes";
 it("registers PATCH and DELETE with their contracts and Idempotency-Key opted in", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(updateTripNote);
   expect(apiRoute.mock.calls[0][1]).toBe(PATCH);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true, response: tripNoteResponse });
   expect(apiRoute.mock.calls[1][0]).toBe(deleteTripNote);
   expect(apiRoute.mock.calls[1][1]).toBe(DELETE);
   expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {}, ifMatch: true });

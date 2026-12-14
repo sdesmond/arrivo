@@ -10,9 +10,14 @@ vi.mock("@/lib/api/route", () => ({ apiRoute }));
 vi.mock("next/headers", () => ({ headers: readHeaders }));
 import { GET, POST } from "./route";
 import { createTrip, listTrips } from "@/lib/api/contract/trips";
+import { tripResponse } from "@/lib/api/response/expenses";
+import { tripListResponse } from "@/lib/api/response/trips";
 
 it("registers the idempotent create route and passes the locale as an option", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === createTrip)?.[2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls.find((call) => call[0] === createTrip)?.[2]).toEqual({
+    idempotent: {},
+    response: tripResponse,
+  });
   readHeaders.mockResolvedValue(new Headers({ "accept-language": "en-GB" }));
   const actor = { userId: "user" };
   const replay = { key: "retry", method: "POST", path: "/api/v1/trips" };
@@ -29,7 +34,7 @@ it("passes an empty locale when the header is absent", async () => {
 });
 
 it("registers the list route without idempotency and forwards the request", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === listTrips)?.[2]).toBeUndefined();
+  expect(apiRoute.mock.calls.find((call) => call[0] === listTrips)?.[2]).toEqual({ response: tripListResponse });
   const actor = { userId: "user" };
   await (GET as unknown as (input: unknown) => Promise<unknown>)({ actor, params: {}, body: {} });
   expect(list).toHaveBeenCalledWith(actor, {});

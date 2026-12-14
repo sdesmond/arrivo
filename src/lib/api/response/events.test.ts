@@ -2,7 +2,7 @@
 import { expect, it } from "vitest";
 import type { events } from "@/db/schema";
 import { dbEventToType } from "@/lib/db-mappers";
-import { eventResponse } from "./events";
+import { eventResponse, tripEventDetailResponse } from "./events";
 
 const row = {
   version: 4,
@@ -57,4 +57,22 @@ it("carries the row version and refuses a body without it", () => {
   delete withoutVersion.version;
   expect(eventResponse.schema.safeParse(withoutVersion).success).toBe(false);
   expect(eventResponse.schema.safeParse({ ...body, version: "4" }).success).toBe(false);
+});
+
+it("accepts a stored event with expense and docs and a reservation-derived event in the detail shape", () => {
+  const stored = JSON.parse(JSON.stringify(dbEventToType(row)));
+  expect(tripEventDetailResponse.schema.safeParse(stored).success).toBe(true);
+  const linked = {
+    version: 1,
+    id: `linked-${row.tripId}-start`,
+    tripId: row.tripId,
+    name: "Depart",
+    startAt: "2026-08-02T19:00:00.000Z",
+    linkedReservationId: row.tripId,
+    reservationType: "flight",
+    position: -9_000_000_000_000,
+  };
+  expect(tripEventDetailResponse.schema.safeParse(linked).success).toBe(true);
+  expect(tripEventDetailResponse.schema.safeParse({ ...stored, docs: [], location: {} }).success).toBe(false);
+  expect(tripEventDetailResponse.schema.safeParse({ ...linked, reservationType: "boat" }).success).toBe(false);
 });

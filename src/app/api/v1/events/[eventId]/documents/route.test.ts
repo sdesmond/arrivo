@@ -7,10 +7,11 @@ vi.mock("@/lib/services/documents", () => ({ uploadEventDocument: upload }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { POST } from "./route";
 import { uploadEventDocument } from "@/lib/api/contract/documents";
+import { documentResponse } from "@/lib/api/response/documents";
 it("registers POST with the multipart upload contract and no Idempotency-Key replay", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(uploadEventDocument);
   expect(apiRoute.mock.calls[0][1]).toBe(POST);
-  expect(apiRoute.mock.calls[0][2]).toBeUndefined();
+  expect(apiRoute.mock.calls[0][2]).toEqual({ response: documentResponse });
 });
 it("forwards actor, trip, body and file to the service", async () => {
   const file = new File(["%PDF-1.4"], "pass.pdf", { type: "application/pdf" });

@@ -8,13 +8,14 @@ vi.mock("@/lib/services/documents", () => ({ updateDocument: update, removeDocum
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { PATCH, DELETE } from "./route";
 import { updateDocument as renameDocument, deleteDocument as removeDocument } from "@/lib/api/contract/documents";
+import { documentResponse } from "@/lib/api/response/documents";
 const handler = PATCH as unknown as (input: unknown) => Promise<unknown>;
 const deleteHandler = DELETE as unknown as (input: unknown) => Promise<unknown>;
 
 it("registers PATCH with its partial-update contract and Idempotency-Key support", () => {
   expect(apiRoute.mock.calls[0][0]).toBe(renameDocument);
   expect(apiRoute.mock.calls[0][1]).toBe(PATCH);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, ifMatch: true, response: documentResponse });
 });
 
 it("registers DELETE with its deletion contract and Idempotency-Key support", () => {
