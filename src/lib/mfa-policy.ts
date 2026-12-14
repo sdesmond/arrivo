@@ -55,18 +55,17 @@ export async function saveMfaPolicy(
       let userIds = targetUserId ? [actor.id, targetUserId] : [actor.id];
       if (resetIndividuals) {
         const singleton = await lockAppAndUsersForUpdate(transaction, []);
-        if (!singleton.appLocked) return { status: "forbidden" };
+        if (!singleton.appLocked) return { status: "app-unavailable" };
         const accounts = await transaction.execute(sql`select id from users order by id`);
         userIds = accounts.map((account) => String(account.id).toLowerCase()).sort();
       }
       const scope = await lockAppAndUsersForUpdate(transaction, userIds);
-      if (
-        !scope.appLocked ||
-        userIds.some((userId) => !scope.lockedUserIds.has(userId.toLowerCase())) ||
-        !scope.lockedUserIds.has(actor.id.toLowerCase()) ||
-        (targetUserId && !scope.lockedUserIds.has(targetUserId.toLowerCase()))
-      )
-        return { status: "forbidden" };
+      if (!scope.appLocked) return { status: "app-unavailable" };
+      if (!scope.lockedUserIds.has(actor.id.toLowerCase())) return { status: "forbidden" };
+      if (userIds.some((userId) => !scope.lockedUserIds.has(userId.toLowerCase()))) {
+        const targetMissing = targetUserId && !scope.lockedUserIds.has(targetUserId.toLowerCase());
+        return { status: targetMissing ? "not-found" : "forbidden" };
+      }
       const currentColumn = targetUserId
         ? sql`(select mfa_required from users where id = ${targetUserId})`
         : sql`state.mfa_required`;

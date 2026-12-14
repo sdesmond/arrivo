@@ -175,7 +175,7 @@ describe("saving the policy", () => {
   it("refuses a missing singleton and a missing actor", async () => {
     execute.mockResolvedValueOnce([]);
     expect(await savePasswordPolicy(database, actor, STRICT, DEFAULT_PASSWORD_POLICY)).toEqual({
-      status: "forbidden",
+      status: "app-unavailable",
     });
     execute.mockResolvedValueOnce([{ id: true }]).mockResolvedValueOnce([]);
     expect(await savePasswordPolicy(database, actor, STRICT, DEFAULT_PASSWORD_POLICY)).toEqual({

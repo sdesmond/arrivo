@@ -159,10 +159,11 @@ it.each([
   ["non-numeric coordinate", JSON.stringify({ ...valid, destination: { lat: "1", lng: 2 } })],
   ["non-finite coordinate", '{"origin":{"lat":1e400,"lng":2},"destination":{"lat":1,"lng":2},"transitMode":"walk"}'],
   ["unknown mode", JSON.stringify({ ...valid, transitMode: "boat" })],
-])("rejects %s with a v1 400 without routing", async (_label, body) => {
+])("rejects %s with a v1 400 or 422 without routing", async (label, body) => {
   const response = await post(body);
-  expect(response.status).toBe(400);
-  expect(await response.json()).toMatchObject({ error: { code: "bad_request" } });
+  const malformed = label === "malformed JSON" || label === "array body";
+  expect(response.status).toBe(malformed ? 400 : 422);
+  expect(await response.json()).toMatchObject({ error: { code: malformed ? "bad_request" : "validation_failed" } });
   expect(mocks.distance).not.toHaveBeenCalled();
 });
 

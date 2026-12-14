@@ -133,10 +133,11 @@ it.each([
   ["unknown mode", JSON.stringify({ ...valid, transitMode: "boat" })],
   ["invalid threshold", JSON.stringify({ ...valid, walkThresholdMeters: "400" })],
   ["too many events", JSON.stringify({ ...valid, events: Array(MAX_ROUTE_EVENTS + 1).fill(events[0]) })],
-])("rejects %s with a v1 400 before querying event membership", async (_label, body) => {
+])("rejects %s with a v1 400 or 422 before querying event membership", async (label, body) => {
   const response = await POST(request(body), context);
-  expect(response.status).toBe(400);
-  expect(await response.json()).toMatchObject({ error: { code: "bad_request" } });
+  const malformed = label === "malformed JSON" || label === "array body";
+  expect(response.status).toBe(malformed ? 400 : 422);
+  expect(await response.json()).toMatchObject({ error: { code: malformed ? "bad_request" : "validation_failed" } });
   expect(mocks.membership).not.toHaveBeenCalled();
   expect(mocks.summary).not.toHaveBeenCalled();
 });

@@ -23,8 +23,6 @@ interface ApiRouteOptions<Result> {
   etag?: boolean;
   /** Let a session that still owes MFA enrollment through; every other route answers it 403 `mfa_enrollment_required`. */
   allowEnrollment?: boolean;
-  /** Require JSON and report malformed JSON and non-object bodies as body field errors. */
-  requireJsonBody?: true;
   /** Admin-only: a signed-in caller who is not an app admin is refused 403 `forbidden` before anything is read. */
   admin?: true;
 }
@@ -35,7 +33,6 @@ interface ApiRouteOptions<Result> {
 interface PublicRouteOptions<Result> {
   public: true;
   response?: ResponseSchema<Result>;
-  requireJsonBody?: true;
   /** Browser-only: `X-Arrivo-Client: app` is refused 422 on `client`, as a body and header that disagree are. */
   webOnly?: true;
 }
@@ -131,14 +128,7 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
   options: ApiRouteOptions<Result> & { public?: true; webOnly?: true } = {}
 ): RouteHandler {
   function invalidJson(message: string): ApiError {
-    return options.requireJsonBody
-      ? new ApiError({
-          status: 422,
-          code: "validation_failed",
-          message: "Check the submitted fields.",
-          fields: { body: [message] },
-        })
-      : new ApiError({ status: 400, code: "bad_request", message });
+    return new ApiError({ status: 400, code: "bad_request", message });
   }
 
   const budgetMs = endpoint.multipart ? UPLOAD_DEADLINE_MS : REQUEST_DEADLINE_MS;
@@ -167,9 +157,9 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
       // token yet, so the header alone stands for an app there; the service refuses a body that disagrees with it.
       const appRequest = options.public ? isAppClientRequest(request.headers) : bearer;
       if (appRequest) {
-        if (endpoint.method !== "GET") assertJsonContentType(request, !options.requireJsonBody && !options.public);
+        if (endpoint.method !== "GET") assertJsonContentType(request, !!endpoint.multipart);
       } else if (endpoint.method === "GET") assertWebRead(request);
-      else assertWebMutation(request, !options.requireJsonBody && !options.public);
+      else assertWebMutation(request, !!endpoint.multipart);
       if (actor) {
         if (options.admin) await requireApiAdmin(actor);
         assertWithinRateLimit("api", actor.userId);

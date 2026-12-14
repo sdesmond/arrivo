@@ -104,6 +104,7 @@ it.each([true, false])("schedules maintenance on successful save when changed is
 it.each([
   ["stale", 409, { code: "conflict", stale: true }],
   ["forbidden", 403, { code: "forbidden" }],
+  ["app-unavailable", 503, { code: "app_unavailable" }],
   ["invalid", 422, { code: "validation_failed" }],
   ["failure", 503, { code: "activity_unavailable" }],
 ] as const)("maps %s save outcome without side effects", async (status, responseStatus, error) => {

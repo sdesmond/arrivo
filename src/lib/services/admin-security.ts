@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/db";
 import type { Actor, PasswordPolicy } from "@/data/types";
-import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
+import { AdminForbiddenError, AdminUnavailableError, ApiError } from "@/lib/api/errors";
 import { saveMfaPolicy } from "@/lib/mfa-policy";
 import { readPasswordPolicyForAdmin, savePasswordPolicy } from "@/lib/password-policy-store";
 import { RequestDeadlineError } from "./request-deadline-error";
@@ -66,6 +66,8 @@ export async function savePasswordPolicyAsAdmin(
   switch (result.status) {
     case "forbidden":
       throw new AdminForbiddenError();
+    case "app-unavailable":
+      throw new AdminUnavailableError("app-unavailable");
     case "stale":
       throw staleFailure("Password rules changed since you loaded them. Review them and save again.");
     case "invalid":
@@ -100,6 +102,10 @@ export async function saveMfaPolicyAsAdmin(
   switch (result.status) {
     case "forbidden":
       throw new AdminForbiddenError();
+    case "app-unavailable":
+      throw new AdminUnavailableError("app-unavailable");
+    case "not-found":
+      throw new ApiError({ status: 404, code: "not_found", message: "That user no longer exists." });
     case "stale":
       throw staleFailure("The two-factor policy changed since you loaded it. Reload and try again.");
     case "invalid":

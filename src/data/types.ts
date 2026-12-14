@@ -253,7 +253,7 @@ export type ActivityRetentionReadResult =
   ({ status: "ok" } & ActivityRetentionInspection) | { status: "forbidden" | "unavailable" };
 export type ActivityRetentionCommitResult =
   | { status: "ok"; days: ActivityRetentionDays; changed: boolean; actor: ActivityIdentity }
-  | { status: "invalid" | "stale" | "forbidden" };
+  | { status: "invalid" | "stale" | "forbidden" | "app-unavailable" };
 
 /**
  * Instance-wide new-password policy. Applies only where a password is chosen, never at sign-in. A class minimum of 0
@@ -299,7 +299,7 @@ export type PasswordPolicySaveResult =
 export type PasswordPolicyCommitResult =
   | { status: "ok"; policy: PasswordPolicy; changed: boolean }
   | { status: "invalid"; error: string; field?: PasswordPolicyField }
-  | { status: "stale" | "forbidden" };
+  | { status: "stale" | "forbidden" | "app-unavailable" };
 
 export interface AppUserSummary {
   mfaRequired?: boolean;
@@ -1523,7 +1523,7 @@ export interface MfaPolicy {
 }
 export type MfaPolicySaveResult =
   | { status: "ok"; required: boolean }
-  | { status: "invalid" | "forbidden" | "stale" | "unavailable" | "key-unavailable" };
+  | { status: "invalid" | "forbidden" | "stale" | "unavailable" | "key-unavailable" | "app-unavailable" | "not-found" };
 
 export interface Actor {
   userId: string;

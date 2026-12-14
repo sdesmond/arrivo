@@ -7,5 +7,4 @@ export const GET = apiRoute(getPasswordPolicy, ({ actor }) => readPasswordPolicy
 // No `Idempotency-Key`: `expected` already makes a repeat of a committed save a stale 409.
 export const PUT = apiRoute(savePasswordPolicy, ({ actor, body }) => savePasswordPolicyAsAdmin(actor, body), {
   admin: true,
-  requireJsonBody: true,
 });

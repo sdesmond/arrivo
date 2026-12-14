@@ -8,6 +8,5 @@ export const PUT = apiRoute(
   ({ actor, params, body }) => saveAdminUserMfaRequirement(actor, params.id, body),
   {
     admin: true,
-    requireJsonBody: true,
   }
 );

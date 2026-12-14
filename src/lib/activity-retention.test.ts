@@ -77,7 +77,7 @@ describe("activity retention", () => {
   });
   it("refuses missing app and missing actor", async () => {
     execute.mockResolvedValueOnce([]);
-    expect(await saveActivityRetention(database, actor, 30, 90)).toEqual({ status: "forbidden" });
+    expect(await saveActivityRetention(database, actor, 30, 90)).toEqual({ status: "app-unavailable" });
     execute.mockResolvedValueOnce([{ id: true }]).mockResolvedValueOnce([]);
     expect(await saveActivityRetention(database, actor, 30, 90)).toEqual({ status: "forbidden" });
   });

@@ -9,5 +9,4 @@ export const GET = apiRoute(getSetupLinkTarget, ({ params }) => checkAdminSetupL
 // No `idempotent` option: the response carries a secret setup link, so a keyed request is a 400.
 export const POST = apiRoute(regenerateSetupLink, ({ actor, params }) => regenerateAdminSetupLink(actor, params.id), {
   admin: true,
-  requireJsonBody: true,
 });

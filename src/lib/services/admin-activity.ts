@@ -12,7 +12,7 @@ import { recordActivity } from "@/lib/activity";
 import { scheduleActivityMaintenance } from "@/lib/activity-maintenance";
 import { decodeActivityCursor, encodeActivityCursor, readActivityPage } from "@/lib/activity-queries";
 import { readActivityRetention, saveActivityRetention } from "@/lib/activity-retention";
-import { AdminForbiddenError, ApiError } from "@/lib/api/errors";
+import { AdminForbiddenError, AdminUnavailableError, ApiError } from "@/lib/api/errors";
 import { RequestDeadlineError } from "./request-deadline-error";
 import { ValidationFailedError } from "./validation-failed-error";
 import { revalidateSafely } from "@/lib/services/revalidate-safely";
@@ -79,6 +79,8 @@ export async function saveActivityRetentionAsAdmin(
   switch (result.status) {
     case "forbidden":
       throw new AdminForbiddenError();
+    case "app-unavailable":
+      throw new AdminUnavailableError("app-unavailable");
     case "stale":
       throw new ApiError({
         status: 409,

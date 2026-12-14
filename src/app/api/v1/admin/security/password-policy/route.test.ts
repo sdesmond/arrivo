@@ -120,8 +120,11 @@ it("answers a non-admin 403 forbidden on both methods and touches nothing", asyn
   expect(mocks.save).not.toHaveBeenCalled();
 });
 
-it.each([[{ policy, expected: policy, extra: 1 }], ["not json"]])("answers the bad body %j 422", async (body) => {
+it.each([
+  [{ policy, expected: policy, extra: 1 }, 422],
+  ["not json", 400],
+])("answers the bad body %j %i", async (body, status) => {
   const response = await put(body);
-  expect(response.status).toBe(422);
+  expect(response.status).toBe(status);
   expect(mocks.save).not.toHaveBeenCalled();
 });
