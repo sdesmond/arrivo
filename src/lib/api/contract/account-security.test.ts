@@ -5,6 +5,7 @@ import {
   confirmMfaEnrollment,
   deleteAccount,
   disableMfa,
+  getMfaStatus,
   listSessions,
   regenerateRecoveryCodes,
   removeSession,
@@ -135,4 +136,10 @@ it("accepts bounded Unicode passwords and strict account deletion choices", () =
   expect(deleteAccount.body.safeParse({ password, choices: [{ tripId: "bad", action: "delete" }] }).success).toBe(
     false
   );
+});
+
+it("declares GET /api/v1/me/mfa with no input", () => {
+  expect(getMfaStatus).toMatchObject({ method: "GET", path: "/api/v1/me/mfa" });
+  expect(getMfaStatus.body.safeParse({}).success).toBe(true);
+  expect(getMfaStatus.body.safeParse({ enabled: true }).success).toBe(false);
 });
