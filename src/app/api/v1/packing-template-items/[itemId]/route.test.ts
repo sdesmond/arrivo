@@ -10,10 +10,12 @@ vi.mock("@/lib/services/packing-template-items", () => ({
 }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { PATCH, DELETE } from "./route";
+import { packingTemplateItemResponse } from "@/lib/api/response/packing-templates";
 import { updatePackingTemplateItem, deletePackingTemplateItem } from "@/lib/api/contract/packing-templates";
 it("registers idempotent update and delete and forwards the requests", async () => {
   expect(apiRoute.mock.calls.map((call) => call[0])).toEqual([updatePackingTemplateItem, deletePackingTemplateItem]);
-  for (const call of apiRoute.mock.calls) expect(call[2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: packingTemplateItemResponse });
+  expect(apiRoute.mock.calls[1][2]).toEqual({ idempotent: {} });
   const input = {
     actor: { userId: "user" },
     params: { itemId: "item" },

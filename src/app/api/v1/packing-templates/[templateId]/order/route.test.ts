@@ -6,10 +6,11 @@ const { reorder, apiRoute } = vi.hoisted(() => ({
 vi.mock("@/lib/services/packing-template-items", () => ({ reorderPackingTemplateItems: reorder }));
 vi.mock("@/lib/api/route", () => ({ apiRoute }));
 import { PUT } from "./route";
+import { packingTemplateOrderResponse } from "@/lib/api/response/packing-templates";
 import { reorderPackingTemplateItems } from "@/lib/api/contract/packing-templates";
 it("registers an idempotent reorder and forwards the request", async () => {
   expect(apiRoute.mock.calls[0][0]).toBe(reorderPackingTemplateItems);
-  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: packingTemplateOrderResponse });
   const input = {
     actor: { userId: "user" },
     params: { templateId: "template" },

@@ -6,10 +6,11 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/services/sharing", () => ({ rescindInvitation: mocks.service }));
 vi.mock("@/lib/api/route", () => ({ apiRoute: mocks.apiRoute }));
 import { DELETE } from "./route";
+import { successStatusResponse } from "@/lib/api/response/sharing";
 import { rescindInvitation } from "@/lib/api/contract/sharing";
 it("registers idempotent route and forwards trip, invitation and replay", async () => {
   expect(mocks.apiRoute.mock.calls[0][0]).toBe(rescindInvitation);
-  expect(mocks.apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(mocks.apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: successStatusResponse });
   const replay = { key: "key", method: "DELETE", path: "/p" };
   const input = {
     actor: { userId: "user" },

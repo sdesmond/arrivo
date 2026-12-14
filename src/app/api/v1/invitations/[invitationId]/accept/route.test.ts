@@ -6,11 +6,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/services/sharing", () => ({ acceptInvitation: mocks.service }));
 vi.mock("@/lib/api/route", () => ({ apiRoute: mocks.apiRoute }));
 import { POST } from "./route";
+import { acceptInvitationResponse } from "@/lib/api/response/sharing";
 import { acceptInvitation } from "@/lib/api/contract/sharing";
 it("registers the contract as an idempotent route", () => {
   expect(mocks.apiRoute.mock.calls[0][0]).toBe(acceptInvitation);
   expect(mocks.apiRoute.mock.calls[0][1]).toBe(POST);
-  expect(mocks.apiRoute.mock.calls[0][2]).toEqual({ idempotent: {} });
+  expect(mocks.apiRoute.mock.calls[0][2]).toEqual({ idempotent: {}, response: acceptInvitationResponse });
 });
 it("forwards the actor, invitation id and replay request to the sharing service", async () => {
   const replay = { key: "key", method: "POST", path: "/p" };
