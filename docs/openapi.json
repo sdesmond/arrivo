@@ -4309,9 +4309,14 @@
                     ]
                   },
                   "username": {
-                    "type": [
-                      "string",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 30
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   },
                   "id": {
@@ -4515,9 +4520,14 @@
                     ]
                   },
                   "username": {
-                    "type": [
-                      "string",
-                      "null"
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 30
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 },

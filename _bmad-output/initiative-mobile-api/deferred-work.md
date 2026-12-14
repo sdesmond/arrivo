@@ -567,6 +567,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
   summary: Profile API limits — decide before epic 14 (mobile contracts), since each changes the public contract.
   evidence: Epic 9 retro L5-L7 (2026-12-02). Profile `passportNumber`, `passportNationality`, `knownTravelerNumber` (`contract/profile.ts:58,64-65`) are not trimmed or blank-to-null like companion fields (`nullableCompanionText`, :102-108). Loyalty and wishlist have no per-user cap (`profile-lists.ts:72-85`, `:180-187`) while companions cap at `MAX_COMPANIONS`; `GET /me` returns all rows unpaginated. Companion `username` has no length limit (`contract/profile.ts:130`, `docs/api-v1.md:313`).
+  completed: 2026-12-13 by story 14.7: profile document fields trim and store blank as null, loyalty numbers cap at 50 (`MAX_LOYALTY_NUMBERS`), wishlist destinations at 100 (`MAX_WISHLIST_DESTINATIONS`), companion `username` at `USERNAME_MAX_LENGTH`; limits apply on write only, `GET /me` stays unpaginated. Tests: `contract/profile.test.ts`, `profile-lists.test.ts`, `api-profile.feature`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
   summary: Two unit-test flakes made coverage pass only on retry.
@@ -581,6 +582,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: A lost confirm response leaves MFA on with recovery codes unrecoverable and no documented recovery path.
   evidence: Confirm ends the session in the same request, so a retry is 401; needs a product decision (regenerate codes after sign-in vs. re-deliverable codes).
   disposition: 2026-12-03 — deferred by decision: product choice. Current path: sign in (session ended, MFA on) and regenerate through `POST /me/mfa/recovery-codes`; document that in the self-hosting docs when epic 14 fixes the mobile contract.
+  completed: 2026-12-13 by story 14.7: the sign-in then `POST /me/mfa/recovery-codes` path is documented in `docs/self-hosting.md` (Recovering an account).
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-enroll-in-mfa-through-the-api-plan.md`
   summary: POST /api/v1/me/mfa has no per-account limit beyond the generic API rate limit.
   evidence: Each call writes a pending secret and renders a QR code; the confirm endpoint has the mfa throttle, start does not.
@@ -609,6 +611,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Sibling of 10.6's JSON-only guard: `/me/password`, `/me/mfa/confirm`, `/me/mfa/recovery-codes` and `/me/mfa/disable` do not set `requireJsonBody`.
   evidence: Setting it changes malformed-JSON answers from 400 `bad_request` to 422 `validation_failed` and stops multipart passing the CSRF check, a public contract change the sweep may not make.
   disposition: 2026-12-03 — deferred to epic 14 (mobile contracts), which decides error-shape changes together.
+  completed: 2026-12-13 by story 14.7: one rule in `apiRoute` (malformed JSON or non-object body is 400 `bad_request`, a failed field 422, multipart only where `endpoint.multipart` is declared, else 403); `requireJsonBody` removed. Tests: `route.test.ts`, `json-body-errors.test.ts`, `api.feature`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-refactor-sweep-plan.md`
   summary: Sibling of 10.6's stale-version-before-bcrypt check: `changePassword` hashes the new password before the version lock.
   evidence: Intentional (hash outside the transaction, version checked under the lock) and recorded in story 10.3's design notes; a revoked session costs one wasted hash.
@@ -694,6 +697,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Answer an unready app with 503 `app_unavailable` from the security and retention stores, and a missing per-user MFA target with 404 or 409 instead of 403 (retro AV-5, L-3).
   evidence: `password-policy-store.ts`, `activity-retention.ts` and `mfa-policy.ts` return `forbidden` for `!scope.appLocked` while `account-creation.ts` returns `AppUnavailable`; a deleted MFA target reads as "Your admin access changed" while role change answers 404.
   disposition: 2026-12-06 — deferred to epic 14 (contract freeze); both change public answers.
+  completed: 2026-12-13 by story 14.7: the three stores return `app-unavailable` (503 `app_unavailable`) and `mfa-policy` returns `not-found` (404 `not_found`) for a missing target user. Tests: `activity-retention.test.ts`, `password-policy-store.test.ts`, `mfa-policy.test.ts`, `admin-security.test.ts`, `admin-activity.test.ts`, `api-admin.feature`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Decide and record whether the admin guard should run before or after the rate limit (retro L-4).
   evidence: `route.ts` runs `requireApiAdmin` (a database read) before `assertWithinRateLimit`, so a non-admin's refused calls never spend their budget; the order was a plan decision with no recorded reason.

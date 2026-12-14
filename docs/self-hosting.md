@@ -145,6 +145,10 @@ shows. Nothing changes until the user opens the link and picks a new password. F
 everywhere and forgets their trusted browsers. Their two-factor setup stays as it was, so they still need
 their authenticator app or a recovery code to sign in afterwards.
 
+#### A user turned on two-factor but lost the recovery codes shown at the end of setup
+
+If the confirmation response was lost, two-factor is on but the codes were never seen. Sign in with the password and an authenticator code, then regenerate the codes through `POST /api/v1/me/mfa/recovery-codes` (password and a current authenticator code). The old codes stop working.
+
 #### A regular user lost both their phone and their recovery codes
 
 Arrivo has no recovery path for this yet: the password reset above keeps two-factor on, and the server command
