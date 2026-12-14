@@ -52,3 +52,17 @@ Feature: Profile API
     Then the stored user and companion document numbers are ciphertext that decrypts to the original values
     When I read my profile through the API
     Then my profile and companion include the original document numbers
+
+  Scenario: A blank travel document field is stored as null
+    Given a signed-in user with loyalty numbers, wishlist destinations and companions for the profile API
+    When I patch my passport number to blanks through the API
+    Then the profile API answered 200
+    And my stored passport number is null
+
+  Scenario: A loyalty number past the per-user cap is refused and nothing is written
+    Given a signed-in user with loyalty numbers, wishlist destinations and companions for the profile API
+    And my loyalty list is at the per-user cap
+    When I add one more loyalty number through the API
+    Then the profile API answered 422 with code "validation_failed"
+    And my loyalty list still holds the capped number of rows
+

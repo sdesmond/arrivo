@@ -166,3 +166,11 @@ Then("the admin API answered 200 with MFA requirement {string}", async ({ page }
   expect(response.status()).toBe(200);
   expect(await response.json()).toEqual({ required: state === "on" });
 });
+
+async function postRawBody(page: Page, body: string) {
+  responses.get(page)!.push(await (await apiClient(page)).post(USERS_PATH, { headers: jsonHeaders(page), data: body }));
+}
+
+When("I send malformed JSON to the admin add-user route", async ({ page }) => postRawBody(page, "{"));
+
+When("I send a non-object JSON body to the admin add-user route", async ({ page }) => postRawBody(page, "[]"));

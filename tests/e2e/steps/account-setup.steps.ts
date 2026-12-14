@@ -125,6 +125,11 @@ Then("requesting {string} with only the setup context redirects to sign-in", asy
     headers: { cookie: `${SETUP_COOKIE}=${setupCookie!.value}` },
     maxRedirects: 0,
   });
+  // Pages redirect to sign-in; the stream and stored-file routes authenticate themselves and answer 401.
+  if (path.startsWith("/api/")) {
+    expect(response.status()).toBe(401);
+    return;
+  }
   expect(response.status()).toBeGreaterThanOrEqual(300);
   expect(response.status()).toBeLessThan(400);
   expect(new URL(response.headers().location, "http://localhost").pathname).toBe("/sign-in");

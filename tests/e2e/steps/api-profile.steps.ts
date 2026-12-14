@@ -5,6 +5,7 @@ import { userCompanions, userLoyaltyNumbers, userWishlistDestinations, users } f
 import { decryptField, isEncryptedField } from "../../../src/lib/field-encryption";
 import { apiClient, markAnonymousApiRole } from "../anonymous-api";
 import { withE2EDb } from "../e2e-db";
+import { MAX_LOYALTY_NUMBERS } from "../../../src/lib/validation-limits";
 import { Given, Then, When } from "../fixtures";
 
 interface ProfileApiState {
@@ -284,4 +285,55 @@ Then("my profile and companion include the original document numbers", async ({ 
   expect(body.companions).toEqual(
     expect.arrayContaining([expect.objectContaining({ id: current.documentCompanionId, ...companionDocuments })])
   );
+});
+
+When("I patch my passport number to blanks through the API", async ({ page }) => {
+  await patchProfile(page, { passportNumber: "   " });
+});
+
+Then("my stored passport number is null", async ({ page }) => {
+  const [row] = await withE2EDb((database) =>
+    database
+      .select({ passportNumber: users.passportNumber })
+      .from(users)
+      .where(eq(users.id, state(page).userId))
+  );
+  expect(row.passportNumber).toBeNull();
+});
+
+async function loyaltyCount(userId: string): Promise<number> {
+  const rows = await withE2EDb((database) =>
+    database.select({ id: userLoyaltyNumbers.id }).from(userLoyaltyNumbers).where(eq(userLoyaltyNumbers.userId, userId))
+  );
+  return rows.length;
+}
+
+Given("my loyalty list is at the per-user cap", async ({ page }) => {
+  const { userId } = state(page);
+  const missing = MAX_LOYALTY_NUMBERS - (await loyaltyCount(userId));
+  await withE2EDb((database) =>
+    database.insert(userLoyaltyNumbers).values(
+      Array.from({ length: missing }, (_unused, index) => ({
+        userId,
+        programName: `Cap Air ${index}`,
+        memberNumber: `C-${index}`,
+        position: 10 + index,
+      }))
+    )
+  );
+  expect(await loyaltyCount(userId)).toBe(MAX_LOYALTY_NUMBERS);
+});
+
+When("I add one more loyalty number through the API", async ({ page }) => {
+  const response = await (
+    await apiClient(page)
+  ).post("/api/v1/me/loyalty-numbers", {
+    headers: writeHeaders(page),
+    data: { id: randomUUID(), programName: "One Too Many", memberNumber: "X-1" },
+  });
+  state(page).responses.push(response);
+});
+
+Then("my loyalty list still holds the capped number of rows", async ({ page }) => {
+  expect(await loyaltyCount(state(page).userId)).toBe(MAX_LOYALTY_NUMBERS);
 });
