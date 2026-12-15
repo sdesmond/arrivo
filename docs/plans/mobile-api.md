@@ -414,7 +414,7 @@ _6b. Mobile prerequisites._
 - `/meta` capabilities.
 - A longer idempotency window.
 - Runtime response schemas, and a generated OpenAPI document with a drift test.
-- Delta sync only if snapshot sizes justify it.
+- Delta sync only if snapshot sizes justify it. Measured: not needed ([ADR](../decisions/adr-trip-snapshot-delta-sync.md)).
 
 Each slice in phases 2–4 follows the same steps:
 
