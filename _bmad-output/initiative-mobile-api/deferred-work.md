@@ -192,6 +192,7 @@
   summary: Replace caught unique-violation recovery inside invitation transaction with conflict-safe insertion.
   evidence: Pre-existing writer catches PostgreSQL unique violation inside transaction; database marks transaction aborted, so later statements cannot persist a typed replay result. Cooperating writers serialize through existing account and trip locks.
   disposition: 2026-11-22 — not planned for this sprint.
+  completed: 2026-12-15 on `story/close-service-setup-gaps`; the invitation insert uses `ON CONFLICT DO NOTHING` on the pending partial index and answers `invite-conflict` when no row comes back, so the transaction is no longer aborted. A reused client-supplied invitation id now fails as a primary-key violation instead of being reported as `invite-conflict`. Tests: `membership-writes.test.ts`, `services/sharing.test.ts`.
 - source_plan: `epic-sharing-api/story-apply-contributor-changes-through-the-api-plan.md`
   summary: Move deletion-concurrency contributor-change fixtures from the unused `saveContributorChangesWrite` wrapper onto the service/PATCH path.
   evidence: Production batches now run lock, locked role recheck and idempotency read/upsert in `services/sharing.ts`; `deletion-concurrency.steps.ts:161-191` still calls the outer writer, so real-lock interleavings with account deletion are verified only for a path production no longer uses (same as 4.1 `inviteContributorWrite`).
@@ -372,6 +373,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-reservations-budget-api/story-edit-and-delete-expenses-through-the-api-plan.md`
   summary: An expense saved with a failed conversion cannot be retried by re-saving unchanged values (the unchanged patch is a no-op).
   evidence: Matrix row "Unchanged patch" returns the stored row; the unconverted-expense toast says "Edit it later to retry".
+  completed: 2026-12-15 on `story/close-service-setup-gaps`; an unchanged save of an expense with no stored conversion retries it: a success is stored, a failure returns the row with `conversionError` and writes nothing, and a case where no conversion applies (same currency) writes nothing. Tests: `services/expenses.test.ts`, `api-trips.feature` "Saving an unconverted expense again retries the conversion".
 
 - source_plan: epic-reservations-budget-api/story-refactor-sweep-plan.md
   summary: Expanded reservation date controls need a touch-target and font scaling audit.
@@ -727,6 +729,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Decide and record whether the admin guard should run before or after the rate limit (retro L-4).
   evidence: `route.ts` runs `requireApiAdmin` (a database read) before `assertWithinRateLimit`, so a non-admin's refused calls never spend their budget; the order was a plan decision with no recorded reason.
   disposition: 2026-12-06 — deferred to a decision; no target epic yet.
+  completed: 2026-12-15 on `story/close-service-setup-gaps`; the guard stays before the limit. A refused non-admin spends no budget and costs one indexed read; recorded in `docs/decisions/adr-api-contracts.md` ("Admin guard runs before the rate limit"). Test already in place: `api/route.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Show a correct message when the session end fails after a committed admin self-deletion (retro L-6).
   evidence: If `endApiSession` throws after the commit, the route returns 500 and the dialog says "Couldn't delete the account. Try again." for an account that is already gone.
@@ -813,6 +816,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Own-account deletion has no deadlock retry mapping (retro L-1).
   evidence: `account-deletion.ts` never calls `isRetryableTransactionError`, unlike admin deletion and the other account stores, so a deadlock there answers 500.
   disposition: 2026-12-07 — deferred: needs a lock cycle during a one-off action; nothing is written and a second click works.
+  completed: 2026-12-15 on `story/close-service-setup-gaps`; a deadlock or serialization failure answers `AccountDeletionFailure.Retry`, which the service maps to 409 "Your account couldn't be deleted just now. Try again.", like admin deletion. Tests: `account-deletion.test.ts`, `services/account-password.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
   summary: Plain sign-out can be undone by a request that answers after it (retro RT-2).
   evidence: `signOutAction` leaves the device row active, so a session cookie re-issued by an in-flight request stays valid. Not observed.
@@ -848,14 +852,17 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
   summary: `POST /api/v1/setup` has no name length cap and no per-IP rate limit.
   evidence: The old action had neither and the intent excludes a per-user budget, but the route is public while setup is open, so an anonymous caller can post oversized names or many hashing requests.
+  completed: 2026-12-15 on `story/close-service-setup-gaps`; the setup `name` is capped at the profile limit (100) and refuses a null character with 422 under `name`, before any hashing. No per-IP limit: the route answers only until the first account exists and a closed app refuses before hashing, so the budget would guard a window that closes with the first account. Tests: `services/app-setup.test.ts`, `app-bootstrap.feature`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
   summary: Setup maps any unique violation from `bootstrapFirstAccount` to "That username is taken."
   evidence: Pre-existing in the action; the app-state row lock means only the username index can collide on a fresh app, so this is unverified for any other constraint.
+  completed: 2026-12-15 on `story/close-service-setup-gaps`; only a violation of `users_username_lower_unique` answers "That username is taken."; any other unique violation propagates as a 500. `isUniqueViolationOn` in `sql-state.ts`. Tests: `sql-state.test.ts`, `services/app-setup.test.ts`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
   summary: A null character in the setup `name` is not refused with 422 like other free-text endpoints, so it likely reaches Postgres and answers 500.
   evidence: The old action did not refuse it either; unverified against Postgres here.
+  completed: 2026-12-15 on `story/close-service-setup-gaps`; refused with 422 under `name` (see the setup name cap entry). Test: `app-bootstrap.feature` "A setup name with a null character is refused".
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
   summary: `AGENTS.md` still says "four auth-boundary `actions.ts` files" and lists app-bootstrap steps among the server-action waits; three action files remain.

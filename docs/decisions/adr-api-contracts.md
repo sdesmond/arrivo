@@ -26,6 +26,12 @@ Aborting `fetch` does not stop the server, so a write the client timed out on co
 - **Scope.** API writes through `runTripWrite`, or through a service or store that calls `guardTransactionDeadline` on its own transaction (profile, packing templates, sharing, account security, and every admin store). Server actions run without a deadline.
 - **Later.** Ordering a client's own writes past this needs version checks (`If-Match`) or a per-resource sequence; that is a mobile-phase decision, together with last-write-wins versus conflict detection for collaborators' edits. Event edits and deletes now take `If-Match`: see [If-Match refuses stale trip-content edits](adr-if-match-refuses-stale-trip-content-edits.md).
 
+## Admin guard runs before the rate limit
+
+Date: 2026-12-15. Status: accepted.
+
+`apiRoute` runs the `admin: true` guard (`requireApiAdmin`, one indexed read) after sign-in and the origin check and before the rate limit. A refused non-admin spends no rate-limit budget, so their repeated 403s are not throttled. That is accepted: the caller is already signed in, each refusal costs one indexed primary-key read, and a 403 gives nothing to guess at (sign-in and setup throttle themselves). The budget is per user, so the order cannot affect anyone else. Limiting first would only charge budget for requests that never run. `route.test.ts` pins the order.
+
 ## Multipart uploads
 
 Date: 2026-11-12. Status: accepted.
