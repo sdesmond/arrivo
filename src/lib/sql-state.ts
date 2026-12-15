@@ -16,3 +16,18 @@ export function hasSqlState(error: unknown, codes: ReadonlySet<string> | string)
 export function isRetryableTransactionError(error: unknown): boolean {
   return hasSqlState(error, RETRYABLE_SQLSTATES);
 }
+
+/** A unique violation of the named constraint or index; another unique violation is a different failure. */
+export function isUniqueViolationOn(error: unknown, constraint: string): boolean {
+  let current: unknown = error;
+  for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth++) {
+    const {
+      code,
+      cause,
+      constraint_name: name,
+    } = current as { code?: unknown; cause?: unknown; constraint_name?: unknown };
+    if (code === "23505" && name === constraint) return true;
+    current = cause;
+  }
+  return false;
+}
