@@ -27,7 +27,10 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
   const [deletingTrip, setDeletingTrip] = useState<Trip | null>(null);
   const [newTripOpen, setNewTripOpen] = useState(false);
   const creation = useApiMutation(createTripEndpoint);
-  const isCreating = creation.isPending;
+  // The dialog stays up until the push to the new trip lands, so the control stays busy for that gap and a second
+  // click cannot send another create.
+  const [created, setCreated] = useState(false);
+  const isCreating = creation.isPending || created;
   // A retry of the same draft reuses its id, so the server sees one trip however many times it is sent.
   const draftId = useRef<{ fingerprint: string; id: string } | null>(null);
   const [savingTrip, startTripSave] = useTransition();
@@ -111,6 +114,7 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
       {
         onSuccess: (trip) => {
           draftId.current = null;
+          setCreated(true);
           router.push(`/trips/${trip.id}?new=1`);
         },
       }
@@ -209,7 +213,10 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
     nextInDays,
     setEditingTrip,
     setDeletingTrip,
-    setNewTripOpen,
+    setNewTripOpen: (open: boolean) => {
+      if (open) setCreated(false);
+      setNewTripOpen(open);
+    },
     setPendingDraft,
     setMobileTab,
     closeTripEditSheet,

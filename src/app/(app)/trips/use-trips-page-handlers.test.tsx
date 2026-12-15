@@ -108,6 +108,18 @@ describe("useTripsPageHandlers", () => {
     expect(mockPush).toHaveBeenCalledWith("/trips/trip-new?new=1");
   });
 
+  it("keeps the dialog's create control busy after the trip saves, until the dialog is opened again", async () => {
+    vi.mocked(api).mockResolvedValueOnce({ id: "trip-new" } as never);
+    const { result } = renderHook(() => useTripsPageHandlers(datedEntries, NOW));
+    await act(async () => {
+      await result.current.submitCreateTrip({ title: "Fresh Trip" });
+    });
+    expect(mockPush).toHaveBeenCalledWith("/trips/trip-new?new=1");
+    expect(result.current.isCreating).toBe(true);
+    act(() => result.current.setNewTripOpen(true));
+    expect(result.current.isCreating).toBe(false);
+  });
+
   it("still creates a trip where crypto.randomUUID is unavailable (plain-HTTP self-hosting)", async () => {
     vi.mocked(api).mockResolvedValueOnce({ id: "trip-new" } as never);
     const { result } = renderHook(() => useTripsPageHandlers(datedEntries, NOW));
