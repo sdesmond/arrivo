@@ -27,12 +27,11 @@ const itemRow = {
   labelId: null,
 } as unknown as typeof packingTemplateItems.$inferSelect;
 
-it("matches a mapped template, with and without a creation time", () => {
+it("matches a mapped template, which always carries its creation time", () => {
   expect(packingTemplateResponse.schema.safeParse(wire(dbTemplateToType(templateRow))).success).toBe(true);
-  expect(
-    packingTemplateResponse.schema.safeParse(wire(dbTemplateToType({ ...templateRow, createdAt: null } as never)))
-      .success
-  ).toBe(true);
+  const { createdAt: _createdAt, ...withoutCreatedAt } = wire(dbTemplateToType(templateRow)) as Record<string, unknown>;
+  void _createdAt;
+  expect(packingTemplateResponse.schema.safeParse(withoutCreatedAt).success).toBe(false);
   expect(
     packingTemplateResponse.schema.safeParse({ ...wire(dbTemplateToType(templateRow)), userId: "x" }).success
   ).toBe(false);

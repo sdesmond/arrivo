@@ -723,7 +723,7 @@ const BASE_TEMPLATE: PackingTemplateRow = {
   id: "template-1",
   userId: "user-1",
   name: "Beach Weekend",
-  createdAt: null,
+  createdAt: new Date("2026-06-01T09:00:00.000Z"),
 };
 
 describe("dbTemplateToType", () => {
@@ -733,7 +733,7 @@ describe("dbTemplateToType", () => {
     expect(result).toEqual({
       id: "template-1",
       name: "Beach Weekend",
-      createdAt: undefined,
+      createdAt: "2026-06-01T09:00:00.000Z",
     });
   });
 

@@ -328,7 +328,7 @@ export function dbTemplateToType(row: typeof packingTemplates.$inferSelect): Pac
   return {
     id: row.id,
     name: row.name,
-    createdAt: row.createdAt?.toISOString() ?? undefined,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
