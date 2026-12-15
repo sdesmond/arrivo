@@ -867,3 +867,4 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/story-give-every-trip-row-a-version-plan.md`
   summary: Only the event response has a `version` schema/OpenAPI entry; other resources and a cross-day event move bump rule need schemas and docs.
   evidence: Other resources have no response schemas (response/pending.ts); day_id change bumps because only position is excluded.
+  completed: 2026-12-15 by story 14.13: every trip-content resource now has a response schema carrying `version` (stories 14.9 to 14.11); `docs/api-v1.md` Ordering says a cross-day event move changes `version`.

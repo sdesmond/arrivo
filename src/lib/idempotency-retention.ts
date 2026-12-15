@@ -2,12 +2,13 @@ import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import { IDEMPOTENCY_RETENTION_MS } from "@/lib/idempotency-window";
 
-export { IDEMPOTENCY_RETENTION_MS };
-
 /**
  * How long an `idempotency_keys` row is kept. The sweep deletes rows by age, so no replay record may expire later than
- * this: API replay caps its expiry here and packing's template window reads it. The value lives in `idempotency-window.ts`.
+ * this: API replay caps its expiry here, and the deletion-record and invitation-intent checks read it. The value lives in
+ * `idempotency-window.ts`.
  */
+export { IDEMPOTENCY_RETENTION_MS };
+
 export const IDEMPOTENCY_SWEEP_BATCH = 1000;
 export const IDEMPOTENCY_SWEEP_MAX_BATCHES = 20;
 

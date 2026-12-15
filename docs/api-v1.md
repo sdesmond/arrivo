@@ -125,7 +125,7 @@ Deletes are idempotent: deleting a row that is already gone succeeds (204) once 
 
 ### Ordering
 
-Ordering never changes an event's `version` (a change of `position` alone does not), so a client that read an event before its day was reordered can still save it with `If-Match`.
+Ordering never changes an event's `version` (a change of `position` alone does not), so a client that read an event before its day was reordered can still save it with `If-Match`. Moving an event to another day does change `version`.
 
 Ordering endpoints replace the whole order with the list sent. The list must name exactly the items there now; a missing, extra or foreign id means the client's view is stale, and the answer is 409 `conflict` so it refreshes instead of overwriting another editor's change.
 
