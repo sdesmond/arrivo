@@ -385,6 +385,44 @@ describe("updateExpense", () => {
     expect(mocks.computeConversions).not.toHaveBeenCalled();
   });
 
+  describe("saving an unconverted expense unchanged", () => {
+    const unconverted = { ...stored, convertedAmountTrip: null };
+    const fetched = {
+      ...nullFields,
+      convertedAmountTrip: "13.5",
+      conversionRateTrip: "1.08",
+      convertedCurrencyTrip: "USD",
+    };
+
+    it("retries the conversion and stores it when the lookup now succeeds", async () => {
+      mocks.computeConversions.mockResolvedValue({ fields: fetched });
+      const { transaction, state } = editTransaction({ row: unconverted });
+      const changed = run(transaction);
+      await expect(updateExpense(actor, id, {})).resolves.toMatchObject({ id, convertedAmountTrip: 13.5 });
+      expect(mocks.computeConversions).toHaveBeenCalledWith(tripId, "user", 12.5, "EUR", "2026-08-01", transaction);
+      expect(state.set).toEqual({ ...fetched, updatedAt: expect.any(Date) });
+      expect(changed).toHaveBeenCalledTimes(1);
+    });
+
+    it("stays unconverted, flagged and unwritten, when the lookup still fails", async () => {
+      mocks.computeConversions.mockResolvedValue({ fields: nullFields, conversionError: true });
+      const { transaction, state } = editTransaction({ row: unconverted });
+      const changed = run(transaction);
+      await expect(updateExpense(actor, id, { note: "Lunch" })).resolves.toMatchObject({ conversionError: true });
+      expect(state.set).toBeUndefined();
+      expect(changed).not.toHaveBeenCalled();
+    });
+
+    it("writes nothing when no conversion applies, as for an expense in the trip's own currency", async () => {
+      const { transaction, state } = editTransaction({ row: unconverted });
+      const changed = run(transaction);
+      await expect(updateExpense(actor, id, {})).resolves.toMatchObject({ id });
+      expect(mocks.computeConversions).toHaveBeenCalledTimes(1);
+      expect(state.set).toBeUndefined();
+      expect(changed).not.toHaveBeenCalled();
+    });
+  });
+
   it("links and clears links and the note", async () => {
     const linked = editTransaction({ event: true });
     run(linked.transaction);
