@@ -355,7 +355,10 @@ async function inlineEditPatchPath(page: Page): Promise<string> {
 
 When("I edit the reservation provider to {string}", async ({ page }, newProvider: string) => {
   await page.getByRole("button", { name: "Original Hotel Name", exact: true }).click();
-  const input = page.getByRole("textbox", { name: "Provider" });
+  // Scoped to the row: the add-reservation form's "Provider *" input can still be mounted and also matches the name.
+  const input = page
+    .locator('[data-testid^="reservation-row-"]')
+    .getByRole("textbox", { name: "Provider", exact: true });
   await input.fill(newProvider);
   const saved = waitForApiResponse(page, { method: "PATCH", path: await inlineEditPatchPath(page) });
   await input.press("Enter");
