@@ -72,6 +72,9 @@ export async function deleteAccount(
         "You're the only admin with a finished account. Make another account an admin before deleting yours."
       );
     }
+    if (result.reason === AccountDeletionFailure.Retry) {
+      throw new ConflictError("Your account couldn't be deleted just now. Try again.");
+    }
     throw new ApiError({
       status: 409,
       code: "conflict",

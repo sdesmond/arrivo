@@ -367,6 +367,10 @@ describe("deleteAccount", () => {
     [AccountDeletionFailure.Unauthorized, { status: 401, code: "unauthenticated" }],
     [AccountDeletionFailure.Stale, { status: 409, code: "conflict", stale: true }],
     [
+      AccountDeletionFailure.Retry,
+      { status: 409, code: "conflict", message: "Your account couldn't be deleted just now. Try again." },
+    ],
+    [
       AccountDeletionFailure.LastAdmin,
       {
         status: 409,

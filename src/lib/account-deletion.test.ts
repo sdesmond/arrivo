@@ -155,6 +155,19 @@ describe("deleteOwnAccount — lock order and last-admin guard", () => {
 
     await expect(deleteOwnAccount(failing, ME, [], 0)).rejects.toThrow("db down");
   });
+
+  it.each(["40P01", "40001"])("answers a retryable %s as a retry, with nothing written", async (code) => {
+    const { database, writes } = createDatabase({
+      ownedTrips: [SOLO_TRIP],
+      tripLockError: new Error("deadlock detected", { cause: { code } }),
+    });
+
+    await expect(deleteOwnAccount(database, ME, [], 0)).resolves.toEqual({
+      ok: false,
+      reason: AccountDeletionFailure.Retry,
+    });
+    expect(writes).toEqual([]);
+  });
 });
 
 describe("deleteOwnAccount — shared trip handoff", () => {
