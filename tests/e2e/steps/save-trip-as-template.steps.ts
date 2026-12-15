@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { packingItems, packingTemplateItems, packingTemplates, tripPackingLists } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
 import { E2E_TRIP_ALT_START_DATE, E2E_TRIP_ALT_THIRD_DATE } from "../e2e-seed-data";
@@ -132,14 +132,14 @@ When("I confirm the save dialog with the name {string}", async ({ page }, name: 
 
 Then(
   "the template {string} holds exactly {string} and {string}",
-  async ({}, name: string, first: string, second: string) => {
+  async ({ scenario }, name: string, first: string, second: string) => {
     await expect
       .poll(async () =>
         withE2EDb(async (db) => {
           const templates = await db
             .select({ id: packingTemplates.id })
             .from(packingTemplates)
-            .where(eq(packingTemplates.name, name));
+            .where(and(eq(packingTemplates.name, name), eq(packingTemplates.userId, scenario.currentUser!.id)));
           if (templates.length !== 1) return `templates:${templates.length}`;
           const items = await db
             .select({ text: packingTemplateItems.text, position: packingTemplateItems.position })
