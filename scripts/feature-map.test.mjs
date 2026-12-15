@@ -142,10 +142,10 @@ describe("feature-map consistency", async () => {
     expect(tagsFor("src/app/(app)/trips/[tripId]/use-packing-handlers.test.tsx")).toEqual([]);
   });
 
-  it("scopes the public API metadata route and its contract to the api feature only", () => {
+  it("scopes the public API metadata route and its contract to the api and phone-flow features only", () => {
     const tagsFor = (path) =>
       FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map((feature) => feature.tag);
-    expect(tagsFor("src/app/api/v1/meta/route.ts")).toEqual(["@feat:api"]);
+    expect(tagsFor("src/app/api/v1/meta/route.ts")).toEqual(["@feat:api", "@feat:api-phone-flow"]);
     expect(tagsFor("src/lib/api/contract/meta.ts")).toContain("@feat:api");
     expect(SHARED_GLOBS.some((glob) => matchesAnyGlob("src/app/api/v1/meta/route.ts", [glob]))).toBe(false);
   });
@@ -325,6 +325,7 @@ describe("feature-map consistency", async () => {
       "@feat:api-days-events",
       "@feat:api-documents-covers",
       "@feat:api-live-updates",
+      "@feat:api-phone-flow",
       "@feat:api-profile",
       "@feat:api-row-version",
       "@feat:api-trips",
