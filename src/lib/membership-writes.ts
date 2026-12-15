@@ -3,7 +3,6 @@ import type { db } from "@/db";
 import { collaborators, days, invitations, trips, users } from "@/db/schema";
 import { CollaboratorRole } from "@/data/types";
 import type { ContributorChange, InviteContributorResult } from "@/data/types";
-import { isUniqueViolation } from "@/lib/error-utils";
 import { applyInvitationResend } from "@/lib/invitation-resend";
 import { lockUsersThenTripForUpdate } from "@/lib/account-lifecycle-locks";
 import { lockTripForUpdate, TRIP_NOT_FOUND_MESSAGE, type DbTransaction } from "@/lib/row-locks";
@@ -169,8 +168,11 @@ export async function inviteContributorInTransaction(
     await transaction.delete(invitations).where(eq(invitations.id, declinedInvitation.id));
   }
 
-  try {
-    await transaction.insert(invitations).values({
+  // A unique violation caught here would abort the whole transaction and lose this typed result, so a pending
+  // invitation written since the read above is detected with ON CONFLICT DO NOTHING instead.
+  const inserted = await transaction
+    .insert(invitations)
+    .values({
       ...(input.id ? { id: input.id } : {}),
       tripId,
       inviteeId,
@@ -178,16 +180,18 @@ export async function inviteContributorInTransaction(
       status: "pending",
       expiresAt,
       invitedBy: inviterId,
-    });
-  } catch (error) {
-    if (isUniqueViolation(error)) {
-      return {
-        status: "error",
-        message: "This person was just invited by someone else. Try again.",
-        errorCode: "invite-conflict",
-      };
-    }
-    throw error;
+    })
+    .onConflictDoNothing({
+      target: [invitations.tripId, invitations.inviteeId],
+      where: sql`${invitations.status} = 'pending'`,
+    })
+    .returning({ id: invitations.id });
+  if (inserted.length === 0) {
+    return {
+      status: "error",
+      message: "This person was just invited by someone else. Try again.",
+      errorCode: "invite-conflict",
+    };
   }
   return { status: "invited" };
 }
