@@ -235,6 +235,12 @@ Feature: Trips, currency, dates and reservations API
     Then the create trip API answers 409 with code "conflict"
     And the create trip API wrote nothing new
 
+  Scenario: A trip create retried after the owner edited the trip returns the trip
+    Given a new trip id and name for the create trip API
+    When I create the trip through the API, edit its name elsewhere, and retry the create
+    Then the retried create trip API answers 200 with the edited name
+    And creating the trip again under another name answers 409 with code "conflict"
+
   Scenario: A trip UUID owned by someone else is hidden
     Given a new trip id and name for the create trip API
     And a trip owned by someone else that I cannot see

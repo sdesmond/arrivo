@@ -57,6 +57,33 @@ When("I create the trip through the API under another name", async ({ page }) =>
   await postTrip(page, { id: current.tripId, name: `${current.name} renamed` });
 });
 
+When("I create the trip through the API, edit its name elsewhere, and retry the create", async ({ page }) => {
+  const current = state(page);
+  const data = { id: current.tripId, name: current.name };
+  await postTrip(page, data);
+  await withE2EDb((database) =>
+    database
+      .update(trips)
+      .set({ name: `${current.name} edited` })
+      .where(eq(trips.id, current.tripId))
+  );
+  await postTrip(page, data);
+});
+
+Then("the retried create trip API answers 200 with the edited name", async ({ page }) => {
+  const current = state(page);
+  const retry = current.responses.at(-1)!;
+  expect(retry.status()).toBe(200);
+  expect((await retry.json()).name).toBe(`${current.name} edited`);
+});
+
+Then("creating the trip again under another name answers 409 with code {string}", async ({ page }, code: string) => {
+  const current = state(page);
+  const response = await postTrip(page, { id: current.tripId, name: `${current.name} other` });
+  expect(response.status()).toBe(409);
+  expect((await response.json()).error.code).toBe(code);
+});
+
 When("I create a trip through the API spanning {int} days", async ({ page }, count: number) => {
   const current = state(page);
   const end = new Date(Date.UTC(2031, 0, 1) + (count - 1) * 86_400_000).toISOString().slice(0, 10);

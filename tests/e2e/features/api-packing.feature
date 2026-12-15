@@ -138,6 +138,20 @@ Feature: Packing lists and templates API
     Then both packing list creations return 200 for one list at position 2
     And creating the same id with another name returns 409 and the name is unchanged
 
+  Scenario: A packing list create retried after a rename returns the renamed list
+    Given a scenario-owned packing list API fixture
+    And my checklist API role is "editor"
+    When I create a packing list through the API, rename it elsewhere, and retry the create
+    Then the retried packing list creation returns 200 with the renamed list
+    And creating that id under a third name returns 409 and the renamed list stays
+
+  Scenario: Adding an item to a full packing list is refused
+    Given a scenario-owned packing list API fixture
+    And my checklist API role is "editor"
+    And the kept packing list already holds 1000 items
+    When I add an item to the kept packing list through the API
+    Then the packing list API returns 422 with code "validation_failed"
+
   Scenario Outline: A packing list name over the limit is rejected without changes
     Given a scenario-owned packing list API fixture
     And my checklist API role is "editor"
@@ -226,6 +240,14 @@ Feature: Packing lists and templates API
     And my checklist API role is "editor"
     When I pull those templates twice with the same key and once with a fresh key
     Then the packing pull API replays counts and ignores the foreign template
+
+  Scenario: Pulling templates past the list cap is refused
+    Given a scenario-owned packing list API fixture
+    And owned and foreign templates for the packing pull API
+    And my checklist API role is "editor"
+    And the kept packing list already holds 1000 items
+    When I attempt the packing template pull API
+    Then the packing pull API refuses the pull as over the list cap and adds nothing
 
   Scenario Outline: Template pull requires editor access
     Given a scenario-owned packing list API fixture
