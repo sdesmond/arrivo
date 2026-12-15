@@ -49,6 +49,12 @@ Feature: Trips, currency, dates and reservations API
     When I PATCH trip currency to EUR with conversion using the failing key
     Then trip currency conversion is rolled back
 
+  Scenario: Saving an unconverted expense again retries the conversion
+    Given my checklist API role is "editor"
+    And a EUR expense without a conversion exists in a USD trip
+    When I save that expense again without changing it
+    Then the expense is converted to USD
+
   Scenario: Recalculation and currency PATCH persist identical mixed conversions
     When I recalculate and PATCH equivalent mixed-currency trips
     Then both trips have identical trip conversion fields
