@@ -49,6 +49,7 @@
   evidence: Pre-existing (the retired action and `updateEventSchema` had no ordering check). Needs a merged-state check in `services/events.ts` returning 422.
   tracked: https://github.com/sdesmond/arrivo/issues/504 (needs the overnight-capable time dialog first; the plain-event dialog cannot express overnight spans).
   disposition: 2026-11-22 — not planned for this sprint; external issue remains open.
+  retained: 2026-12-15 — tracked in GitHub issue #504; a 422 needs the overnight-capable time dialog first. Keep #504 open past the initiative and note it in the PR to `main` as a known contract gap.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-itinerary-api/story-edit-one-event-through-the-api-plan.md`
   summary: No API reference documents `PATCH /api/v1/events/:eventId` or the pilot endpoints.
@@ -212,6 +213,7 @@
   summary: Investigate whether a refresh transition can remain unresolved and block the shared refresh queue.
   evidence: Unverified; demonstrate a reachable transition that never settles or unmounts before adding recovery.
   disposition: 2026-11-22 — not planned for this sprint.
+  completed: 2026-12-15 on `chore/close-deferred-work`; closed by the refresh stall fix above.
 
 - source_plan: `epic-trips-packing-api/story-add-packing-items-and-sections-through-the-api-plan.md`
   summary: Investigate whether deleted packing UUIDs need tombstones to prevent delayed creation retries from recreating deleted sections or items.
@@ -235,6 +237,7 @@
   summary: Prevent deletion notifications from reaching a newly created trip that reuses the deleted trip ID.
   evidence: The previous action and current service publish after the deleting transaction commits, allowing UUID reuse before publication.
   disposition: 2026-11-22 — not planned for this sprint; retain for future prioritization.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): trip deletes write a deletion record and create calls `refuseRecentlyDeleted(…, "trip", …)` (`services/trips.ts:228`), so a deleted id cannot return inside the 30-day window (14.6).
 - source_plan: story-delete-a-trip-through-the-api-plan.md
   summary: Clean up owned trip cover files when deleting a trip.
   evidence: The previous delete action removed document files but did not remove stored trip covers.
@@ -289,11 +292,13 @@
   summary: F17: The trip snapshot ETag is cache-only; PATCH and DELETE ignore `If-Match`, and `docs/api-v1.md` does not say so.
   evidence: Document cache-only, last-write-wins semantics, or add `If-Match` support when the mobile client needs it.
   disposition: 2026-11-22 — not planned for this sprint; retain for future prioritization.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): stories 14.3/14.4 (`e3808724`): `If-Match` is refused-stale on every trip-content PATCH/DELETE.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-trips-packing-api/epic-trips-packing-api-retrospective.md`
   summary: F19: Minor items: a stale `packing-actions.ts` comment in `src/lib/api/idempotency.ts`; the `deleted` flag in `deleteTrip`'s authorize is not reset per call (theoretical); the refresh queue can stall on a never-settling transition (already deferred under 5.1).
   evidence: Clean up when next touching those files.
   disposition: 2026-11-22 — theoretical deleted flag and duplicate refresh-queue investigation are not planned for this sprint; retain the maintenance comment separately.
+  disposition: 2026-12-15 — the stale `packing-actions.ts` comment is gone (14.13 `119d2358`); the remaining items are tracked in the close-deferred-work plan.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-trips-packing-api/epic-trips-packing-api-retrospective.md`
   summary: AV1: Services import route-folder code: `src/lib/services/trips.ts` and `trip-date-change.ts` import `@/app/(app)/trips/create-trip-days` and `date-sync`.
@@ -309,6 +314,7 @@
   summary: PR #568 review bot fails "Tests: Source files changed without matching tests" on `src/lib/api/idempotency.ts`, which only had a comment reworded.
   evidence: The comment still described the deleted `saveTripListAsTemplate` raw-key path; the edit has no runtime change, so no test applies. Accepted as-is for #568. Fix later by either reverting the wording or teaching `scripts/pr-review` to ignore comment-only source edits.
   disposition: 2026-11-22 — still open. `scripts/pr-review/review.mjs` passes parsed files to `checkTests`; `scripts/pr-review/review.test.mjs` tests source-without-test failure, with no comment-only exception. Follow up in the review tool with comment-aware classification and regression tests; no runtime test is warranted for the original comment.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): fixed 2026-11-22 (see the follow-up evidence on this entry).
 
 - source_plan: `epic-packing-templates-api/story-open-rename-and-delete-owned-templates-plan.md`
   summary: Verify whether existing templates have null creation timestamps and handle keyed replay for those records.
@@ -324,11 +330,13 @@
   summary: Template item create accepts a before/after anchor in a different section than the supplied `labelId`.
   evidence: Flat position places the item inside the anchor's block while `labelId` points elsewhere; the old server action had the same flaw.
   disposition: 2026-11-22 — confirmed, contract decision outstanding. `createPackingTemplateItem` validates the label and anchor independently against the template, then inserts at the anchor position with the supplied `labelId`. `groupPackingItems` displays the item under that label regardless of its flat position. Decide and document cross-section anchor semantics with API clients before changing accepted inputs or placement; add API regression coverage for the chosen behavior.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): the contract was chosen and documented 2026-11-22.
 
 - source_plan: `epic-packing-templates-api/story-reorder-template-items-across-sections-plan.md`
   summary: Investigate how the template editor displays noncanonical section ordering accepted by the order API.
   evidence: Unverified whether interleaved API order creates a visible mismatch; compare a persisted interleaved order with the grouped editor rendering.
   disposition: 2026-11-22 — mismatch confirmed by code trace, contract decision outstanding. Reorder validates membership and section references, then stores positions in request order. For positions `A label, B label, A child, B child`, `groupPackingItems` sorts labels and their children separately by position; `PackingListSortable` renders `A label, A child, B label, B child`, then ungrouped items. Thus flat API order differs from grouped display even after reload; membership remains correct. Decide whether to document this representation or introduce compatible canonicalization, and add persisted API-to-editor coverage before changing semantics.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): the contract was chosen and documented 2026-11-22.
 - source_plan: `epic-packing-templates-api/story-reorder-template-items-across-sections-plan.md`
   summary: Measure reorder transaction limits for unusually large packing templates.
   evidence: The service updates changed items individually under a transaction deadline; a representative large-template test would establish the practical limit.
@@ -342,6 +350,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - Interleaved reorder: the API persists requested flat positions; editor groups by membership and sorts within groups. Service, grouping and API-to-editor scenario cover this behavior; documentation now distinguishes the representations.
 - Reorder measurements: on a newly migrated disposable local database, PostgreSQL 17.11 and Node 26.3.1, the real service completed three all-changed reorders at 100 items in 111.54/111.51/88.37 ms, 500 in 424.46/400.75/433.15 ms, 1,000 in 767.45/744.34/746.66 ms, and 2,000 in 1497.25/1573.12/1554.38 ms. All completed inside the 20 s deadline. A separate forced 1 s deadline at each size reached an AFTER UPDATE sleep trigger, failed closed, and verified the original positions after rollback; elapsed times including verification were 1016.41/1010.09/1010.03/1015.25 ms respectively. An earlier 1 ms run did not prove an update had occurred and is superseded by this test. The harness calls the actual service with Next cache revalidation mocked; it excludes HTTP and deployment latency. It creates and deletes only its own user, template and items; the disposable database was removed. To repeat, create and migrate a local database named `arrivo_benchmark_<suffix>`, set `BENCHMARK_DATABASE_URL` to its PostgreSQL URL, then run `node scripts/benchmark-template-reorder.mjs --confirm-disposable`. These local observations establish no universal limit. Repeat with representative latency and load before deciding on batching or a supported bound.
 - Review bot: complete immutable base/head sources are compared using TypeScript parse trees and token text; missing or invalid versions fall back to test requirements. Secret scanning continues against the complete diff. Review-bot regression tests cover comment changes, code and literal changes, automatic semicolon insertion, types and unavailable versions.
+  disposition: 2026-12-15 — measured (see the follow-up evidence); the remaining action, a cap on template reorder size, is story C of the close-deferred-work plan.
 
 
 
@@ -376,10 +385,12 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: epic-reservations-budget-api/story-refactor-sweep-plan.md
   summary: Add deterministic concurrency coverage for cross-trip foreign-key cascades.
   evidence: The browser outline verifies sequential retries after DELETE. An interleaved upload through a surviving trip would verify that removing a parent row lock permits an unrecorded deletion.
+  discarded: 2026-12-15 — the race needs an upload through a document whose ancestry spans two trips; since 3.4 mixed ancestry is a 404 for every document write (`document-ancestry.ts`), so the interleaving cannot be driven. The sequential cascade is proven in `admin-account-deletion.feature`.
 - source_plan: `fix/account-deletion-records` (validator run, 2026-11-26)
   summary: Two E2E scenarios failed in the full affected run but passed alone: `trip-live-refresh.feature` "A contributor viewing the trip is redirected when it is deleted elsewhere" and `trips.feature` "Changing the trip's transit mode via the Getting Around section".
   evidence: Two full affected runs (947 and 949 passed). The transit scenario failed in both ("aria-pressed" Expected "true", Received "false"); the redirect scenario failed once (a locator expected 0 elements, received 2). Each passed 3 of 3 alone and with their whole features (18 passed). No baseline run on a clean `feature/api-v1`, so not confirmed pre-existing; suspected load timing.
   completed: 2026-11-26 on `fix/trip-edit-sheet-stale-draft` for the transit scenario (cause below, under the next entry). The redirect scenario was not investigated and did not recur in that branch's load runs, which did not include `trip-live-refresh.feature`.
+  disposition: 2026-12-15 — the `trip-live-refresh` redirect half is discarded: one failure (2026-11-26), none since; the repeat rule already covers a second failure and 14.14's full run is the watch.
 - source_plan: `refactor/lib-without-app-imports` (full E2E run, 2026-11-26)
   summary: Full suite run: 1355 passed, 2 failed, both passed alone. `trips.feature` "Changing the trip's transit mode via the Getting Around section" failed again (third full run in a row), and `budget.feature` "Recalculated conversions persist after changing trip currency" failed at "And I recalculate budget conversions".
   evidence: Isolated re-run of both with `node scripts/run-e2e.mjs --server=kill "--grep=..."`: 3 passed (the budget scenario has two examples). 7.9 recorded one budget recalculation scenario failing once under load. Not established why; the transit scenario is now the most frequent load failure and the likeliest first thing to investigate.
@@ -469,11 +480,13 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
     Fix options: (1) patch Next so a discarded action settles its promise with the current state (fixes every trigger and hook; re-check on each Next bump; report upstream); (2) app-level recovery: the coordinator detects discards and re-runs the refresh, and the hooks stop relying on `isPending`; (3) defer our own history writes until the queue is idle: covers only tab switches, and the late write collapsed day 1 in the throttled scenario.
     Partial option-3 attempt and the throttled regression scenario are in the local stash "template-reuse: partial queueHistoryWrite fix + throttled regression scenario (refresh discard stall)" on `fix/template-reuse-flake`.
     Separate test-only bug: `the template {string} holds exactly ...` (`save-trip-as-template.steps.ts`) looks templates up by name across all users, so parallel copies of a scenario collide (seen with `--repeat-each`).
+  completed: 2026-12-15 on `chore/close-deferred-work`; reproduced on Next 16.4.6, where no Next patch fixed it; the refresh coordinator now releases a refresh that a history change lands on, and `useApiMutation`'s `isPending` ignores the refresh transition. Tests: `refresh-coordinator.test.ts`, `use-api-mutation.test.tsx`, the throttled `template-reuse` scenario (10 of 10; `@feat:template-reuse|reservations|budget` 341 of 341 over 10 repeats on 3 workers). Upstream: vercel/next.js#100489.
 
 - source_plan: none
   summary: Stabilize the `reservations` scenario "A lodging reservation and its budget survive reload until the lodging is deleted", whose currency-button click timed out under full-suite load.
   evidence: Full run on `fix/template-reuse-flake` (2026-11-30, 4 workers): `budget.steps.ts:154` click on the budget dialog's `Currency:` button resolved the element but never completed within 30 s. Passed 3 of 3 alone. Unrelated to that branch (E2E runner flag and a skipped scenario). Cause unverified; the dialog may still be animating or covered when the click fires.
   recurrence: 2026-12-08 on `story/13-4-end-sessions-on-user-sessions` (full run, same click). The log shows the button found but not stable, a same-URL navigation (`?tab=budget`), then the button detached and never back, so the edit sheet most likely closed or remounted under the click. 15 of 15 repeats passed, and 3 of 3 with every RSC request delayed 1.5 s after the expense save, so a late refresh alone does not trigger it. Cause still unverified; next step is a trace of a failing run to see what removes the sheet.
+  completed: 2026-12-15 on `chore/close-deferred-work`; did not recur once the stall was fixed: 10 repeats on 3 workers, no failure.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Log a safe cause when a Directions lookup fails.
@@ -502,6 +515,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-locations-routing-api/story-refactor-sweep-plan.md`
   summary: Find why switching trip tabs right after saving an expense can reload the whole page.
   evidence: Medium, cause unverified. In four traced E2E runs the page issued document requests for `?tab=budget` then `?tab=res` after the Reservations tab click that followed an expense save, which closes any open drawer. Suspected: a router refresh still pending when `handleTabChange` calls `history.pushState`. Settle it by reproducing by hand and tracing what triggers the navigation.
+  completed: 2026-12-15 on `chore/close-deferred-work`; did not recur once the stall was fixed (341 of 341 over 10 repeats on 3 workers); no separate cause established.
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: Close the epic 8 logging and cover search items D2–D6 (safe Directions failure log, static tile `not configured` log, safe trip cover log, close cover suggestions on return to the active query, 44px cover search input).
   evidence: Split from the epic 8 deferred-work plan on 2026-11-29 so `route_cache` retention ships alone; each item keeps its original story 8.7 entry above.
@@ -509,10 +523,12 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: Investigate (time box ~2 h) and fix only an established cause for the full-page reload when switching trip tabs right after saving an expense (D7).
   evidence: Split from the epic 8 deferred-work plan on 2026-11-29; cause unverified, needs reproduction first. See the story 8.7 entry above.
+  completed: 2026-12-15 on `chore/close-deferred-work`; did not recur once the stall was fixed (341 of 341 over 10 repeats on 3 workers); no separate cause established.
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: Run the shared maintenance pass (activity, idempotency and route-cache sweeps) on instances that serve only `/api/v1` traffic or sit idle.
   evidence: `scheduleActivityMaintenance` is called only from `src/app/(app)/layout.tsx` and `src/app/(app)/admin/activity/actions.ts`, throttled to 12 h per process, so an API-only instance never deletes expired `route_cache`, `idempotency_keys` or activity rows. Medium; pre-existing, surfaced by the route-cache retention review.
   disposition: 2026-12-06 — still deferred per the epic 11 decision: not an admin-API cleanup; take it with the API-only deployment work.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): 14.6 (`8d6a402c`) schedules maintenance from `apiRoute`; an idle instance accrues nothing to sweep.
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-8-deferred-work.md`
   summary: The `template-reuse` "checklist titled \"Reuse Kit\" should appear in day 1" timeout now recurs in every full-suite run, so it needs a real fix, not a retry.
   evidence: Failed in both full runs on `fix/epic-8-deferred-work` (2026-11-29 and 2026-11-30), after one failure each in stories 8.5 and 8.6; passes alone. Failure snapshot: day 1 still "0 stops" and no checklist after the awaited create POST. The snapshot's day buttons read Fri Jan 1 to Sun Jan 3 while the trip header says Jan 11 to Jan 13, 2027, which may point at how the inserted checklist picks its day. Unverified.
@@ -588,6 +604,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: POST /api/v1/me/mfa has no per-account limit beyond the generic API rate limit.
   evidence: Each call writes a pending secret and renders a QR code; the confirm endpoint has the mfa throttle, start does not.
   disposition: 2026-12-03 — deferred by decision: the generic `api` rate limit bounds it and each call only overwrites one pending secret; add a per-account budget only if abuse shows up.
+  discarded: 2026-12-15 — the 2026-12-03 decision stands: the generic `api` limit bounds it and each call only overwrites one pending secret. No abuse signal exists.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-account-security-api/story-regenerate-recovery-codes-and-turn-off-mfa-through-the-api-plan.md`
   summary: Regenerating recovery codes and turning MFA off record no activity event.
@@ -688,6 +705,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: `tests/e2e/feature-map.mjs` is about 1,600 lines.
   evidence: Config rather than logic; per-area modules would only move the lines.
   disposition: 2026-12-06 — logged, not split; split per area when it passes 2,000 lines.
+  discarded: 2026-12-15 — it is a config file; the entry's own evidence says per-area modules "would only move the lines", and `feature-map.test.mjs` already enforces its correctness. The 2,000-line threshold rule is dropped.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Give the admin components one `ApiClientError` mapping helper, and the admin services one safe-revalidate helper (retro AV-2).
@@ -753,10 +771,12 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   evidence: A cache failure there would turn a committed write into a 500; `revalidateSafely` now exists and only admin services use it.
   disposition: 2026-12-07 — deferred: guarding changes failure behavior, outside this cleanup-only sweep. Revisit when one of these services next changes, or a committed write answers 500 from revalidation.
   widened: 2026-12-07 by the epic 12 retrospective (AV-2). `revalidatePath` throws only outside a request and has never failed in a route.
+  discarded: 2026-12-15 — `revalidatePath` throws only outside a request context; every caller runs inside a route handler and it has never failed in a route (retro AV-2). A guard would add code for an unreachable path.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-share-admin-helpers-and-rename-the-write-lock-module-plan.md`
   summary: Packing scenario "Ungrouped items render below labeled sections" failed once in the full suite and passed on rerun.
   evidence: New label not visible after a successful save on 2026-12-07; cause not established.
   disposition: 2026-12-07 — deferred: cause not established. Revisit if the scenario fails again.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): fixed 2026-12-08 (see the follow-up on this entry).
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-web-api-cleanup/story-rewrite-agents-md-for-api-conventions-plan.md`
   summary: Comments outside story 12.5's named files still describe server actions as the write path.
@@ -781,6 +801,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Make live-update streams and stored files usable by the phone app before it ships (phase 6b).
   evidence: `/api/users/me/events`, `/api/trips/:id/events` and `/api/storage/` sit outside `/api/v1`, authenticate with the page helper `requireUser()` (redirects, no 401), and are not in the `src/proxy.ts` public paths, so a bearer-only request would likely be stopped there once 6a checks the session cookie. Phase 6b in `docs/plans/mobile-api.md` lists none of this.
   disposition: 2026-12-07 — deferred to phase 6b, which now lists it: no phone app yet.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): story 14.5 (`ee757241`) made live-update streams and stored files usable by the phone.
 
 - source_plan: `_bmad-output/initiative-mobile-api/plan-epic-12-retrospective-remediation.md`
   summary: Own-account deletion has no deadlock retry mapping (retro L-1).
@@ -833,38 +854,47 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-create-the-first-admin-through-the-api-plan.md`
   summary: `AGENTS.md` still says "four auth-boundary `actions.ts` files" and lists app-bootstrap steps among the server-action waits; three action files remain.
   evidence: This change removed `src/app/(auth)/actions.ts`; edits to agent-context files are deferred by the review rules.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): the text is gone; `AGENTS.md` now says lint rejects `"use server"` throughout `src`.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-unified-sessions/story-retire-auth-js-and-the-last-server-actions-plan.md`
   summary: App Activity scenario "Rescinding a pending invitation records one private Activity row" missed its Created invitation row under broad affected E2E load.
   evidence: The persisted invitation audit row passed the database assertions. Concurrent scenarios displaced it from the first unfiltered page. The assertion now selects the scenario actor before checking the row.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): the entry records its own fix: the assertion selects the scenario actor.
 
 
 - source_plan: epic-unified-sessions/story-drop-the-adapter-tables-and-document-the-upgrade-plan.md
   summary: Automate populated upgrade checks for future migrations that might remove active session data.
   evidence: Schema-only drift checks and clean E2E fixtures cannot detect rows removed during upgrades. Migration 0018 has exact SQL assertions and passed a separate populated PostgreSQL 17 upgrade.
+  discarded: 2026-12-15 — no planned migration removes data and 0018 had its one-off populated check. A generic harness for a hypothetical migration is speculative; a destructive migration gets its own populated check in its own story.
 
 - source_plan: epic-unified-sessions/story-drop-the-adapter-tables-and-document-the-upgrade-plan.md
   summary: Intermittent password-reset E2E timeout in “A replacement makes an opened reset context unavailable”.
   evidence: The affected run timed out waiting for the Password field in password-reset.steps.ts. The scenario passed in 1.6s on isolated rerun against the same production build.
+  discarded: 2026-12-15 — one failure (2026-12-10), none since; the repeat rule already covers a second failure and 14.14's full run is the watch.
 
 - source_plan: epic-unified-sessions/story-security-review-of-database-sessions-and-auth-endpoints-plan.md
   summary: Reserve an account-setup completion attempt before hashing the submitted password.
   evidence: Concurrent submissions holding a valid setup link can each reach bcrypt. Transactional link consumption permits only one completion to commit. Deferred as availability hardening during ticket 13.13.
+  discarded: 2026-12-15 — only the holder of a valid, single-use setup link reaches bcrypt, and that holder can already take the account. It is not an anonymous amplification path.
 
 - source_plan: epic-unified-sessions/plan-epic-13-size-and-e2e-audit.md
   summary: Files over 250 lines after epic 13 are not split; the 250-line cap applies to components and route files only.
   evidence: Only `src/components/arrivo/auth-forms.tsx` (193 to 272) breached the cap; split into `auth-forms.tsx` (154), `admin-setup-form.tsx` (113) and `auth-form-support.ts`. Left whole, one cohesive module each: `src/lib/authorize-credentials.ts` (333), `src/lib/authorize-credentials.test.ts` (885), `src/lib/api/route.test.ts` (653), `src/lib/db-session.test.ts` (385), `src/lib/services/auth-session.test.ts` (294), `auth-forms.test.tsx` and the E2E step files grown by epic 13 (`api-account-security`, `auth`, `app-bootstrap`, `password-reset`, `profile`). Registry or single-file-by-design: `tests/e2e/feature-map.mjs` (1975), `src/data/types.ts` (1542), `src/db/schema.ts` (679). Pre-existing and barely grown: `app-activity.steps.ts`, `packing-tab.steps.ts`, `password-policy.steps.ts`.
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): informational record, no action.
 
 - source_plan: epic-unified-sessions/plan-epic-13-size-and-e2e-audit.md
   summary: Epic 13 E2E scenarios kept because unit tests cannot reproduce what they prove.
   evidence: Row-lock races (two revoked-before-write scenarios, single-use MFA challenge with two valid factors, session removal waiting for the account lock) need real Postgres. Cookie scoping, replayed cookies and bearer flows (setup cookie scope, sign-out replay, app bearer sign-in, app MFA, legacy cookie redirect) need the real HTTP stack. "The code step locks after repeated wrong codes", "A refused factor leaves the two-factor challenge usable" and the two app-bootstrap setup-refusal scenarios assert route wiring and persisted rows that `auth-throttle.test.ts`, `auth-session.test.ts` and `app-setup.test.ts` mock. Removed as covered by unit tests: unauthenticated list/remove session (`route.test.ts` 401 gate), unknown-session 404 (`account-sessions.test.ts`), bearer plus session cookie 400 (`route.test.ts` "refuses a bearer token sent with a session cookie").
+  completed: 2026-12-15 on `chore/close-deferred-work` (already done; closed in the deferred-work triage): informational record, no action.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/story-give-every-trip-row-a-version-plan.md`
   summary: Client-built placeholder objects use `version: 1` (place-row, reservation-cost-chip, draft items); use the server version before 14.3 sends If-Match.
   evidence: Optimistic expense is created then converted, so the server row can already be at 2.
+  discarded: 2026-12-15 — the web client sends no `If-Match`, so the placeholder version is never sent; the phone builds its own rows from responses. Reopen only if the web client adopts `If-Match`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/story-give-every-trip-row-a-version-plan.md`
   summary: Rows restored after deletion restart at version 1 and may match a stale client version (unverified).
   evidence: Settle by checking the restore path (deletion-records) before 14.3.
+  discarded: 2026-12-15 — it needs a client offline past the 30-day deletion record, holding version 1 of a row someone recreated under the same client id; version 1 is also any fresh row's version, so it is indistinguishable from a legitimate first edit. Not worth a schema change.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/story-give-every-trip-row-a-version-plan.md`
   summary: Only the event response has a `version` schema/OpenAPI entry; other resources and a cross-day event move bump rule need schemas and docs.
   evidence: Other resources have no response schemas (response/pending.ts); day_id change bumps because only position is excluded.
