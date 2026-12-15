@@ -102,7 +102,11 @@ Tests first:
 
 Verify: `template-reuse` and the throttled scenario pass 10 of 10; `@feat:reservations|@feat:budget|@feat:template-reuse` `--repeat-each=10` on 3 workers with no failure.
 
-### C. Settle the remaining trip and packing write contracts (before 14.14)
+### C. Settle the remaining trip and packing write contracts (before 14.14) — built 2026-12-15 on `story/settle-write-contracts`; validator PASS (lint, tsc, build, coverage 10,218 tests, full E2E 1,545)
+
+**Branch workflow:** `story/settle-write-contracts`, stacked on `chore/close-deferred-work` (#709). PR base is that branch until #709 merges, then `feature/api-v1`.
+
+**Added on request:** item creation caps. A trip list, a template and save-as-template refuse growth past 1,000 items (`MAX_PACKING_LIST_ITEMS`); lists already over 1,000 stay but cannot grow or be reordered.
 
 Each item changes a public answer, so it lands before the freeze. Update `docs/api-v1.md`, run `npm run api:openapi`.
 

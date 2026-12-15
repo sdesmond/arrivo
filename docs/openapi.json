@@ -7419,6 +7419,7 @@
                 "type": "object",
                 "properties": {
                   "items": {
+                    "maxItems": 1000,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -7449,6 +7450,7 @@
                     }
                   },
                   "expectedItems": {
+                    "maxItems": 1000,
                     "type": "array",
                     "items": {
                       "type": "object",
@@ -10574,6 +10576,7 @@
                 "type": "object",
                 "properties": {
                   "templateIds": {
+                    "maxItems": 50,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -13428,7 +13431,8 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "createdAt"
         ]
       },
       "PackingTemplateDetail": {
@@ -13453,7 +13457,8 @@
             },
             "required": [
               "id",
-              "name"
+              "name",
+              "createdAt"
             ]
           },
           "items": {
@@ -13654,7 +13659,8 @@
               },
               "required": [
                 "id",
-                "name"
+                "name",
+                "createdAt"
               ]
             }
           }
