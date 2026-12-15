@@ -10,6 +10,7 @@
     "setup:dev": "node scripts/setup-dev.mjs",
     "test": "vitest",
     "test:coverage": "vitest run --coverage",
+    "measure:snapshot": "node scripts/measure-trip-snapshot.mjs",
     "api:openapi": "vitest run src/lib/api/openapi.test.ts -u",
     "test:e2e": "node scripts/run-e2e.mjs --server=kill",
     "test:e2e:affected": "node scripts/run-e2e.mjs --server=kill --affected",
