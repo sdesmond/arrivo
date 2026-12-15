@@ -295,6 +295,25 @@ export const FEATURE_MAP = [
     [...API_SHARED_STEMS, "api-live-updates"]
   ),
   entry(
+    "api-phone-flow",
+    [
+      ...API_CORE,
+      ...SIGN_IN,
+      ...SIGN_OUT,
+      "src/app/api/v1/meta/**",
+      "src/app/api/v1/trips/**",
+      "src/app/api/v1/checklist-items/**",
+      "src/app/api/users/me/events/**",
+      "src/app/api/trips/*/events/**",
+      "src/proxy.ts",
+      "src/lib/mfa.ts",
+      "src/lib/trip-events.ts",
+      "src/lib/services/trip-write-effects.ts",
+      ...STORAGE,
+    ],
+    [...API_SHARED_STEMS, "api-phone-flow", "mfa"]
+  ),
+  entry(
     "api-days-events",
     [
       ...API_CORE,
