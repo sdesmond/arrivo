@@ -9,7 +9,9 @@ import { PUT } from "./route";
 import { changePassword } from "@/lib/api/contract/account-security";
 
 it("registers PUT without idempotency and changes the actor's password from the body", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === changePassword)?.[2]).toBeUndefined();
+  expect(apiRoute.mock.calls.find((call) => call[0] === changePassword)?.[2]).toEqual({
+    response: expect.objectContaining({ name: "SessionEnded" }),
+  });
   const actor = { userId: "user", sessionVersion: 3 };
   const body = { currentPassword: "old-password", newPassword: "new-password" };
   await (PUT as unknown as (input: unknown) => Promise<unknown>)({ actor, params: {}, body });

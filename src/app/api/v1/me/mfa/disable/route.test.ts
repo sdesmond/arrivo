@@ -11,7 +11,7 @@ import { disableMfa } from "@/lib/api/contract/account-security";
 it("registers POST for completed sessions only, without idempotency, and passes the body through", async () => {
   const call = apiRoute.mock.calls.find((entry) => entry[0] === disableMfa);
   expect(call).toBeDefined();
-  expect(call?.[2]).toBeUndefined();
+  expect(call?.[2]).toEqual({ response: expect.objectContaining({ name: "SessionEnded" }) });
   const actor = { userId: "user", sessionVersion: 3 };
   const body = { password: "pw", code: "123456" };
   service.mockResolvedValue("answer");

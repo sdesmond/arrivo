@@ -9,7 +9,9 @@ import { DELETE } from "./route";
 import { removeSession } from "@/lib/api/contract/account-security";
 
 it("registers DELETE without idempotency and removes the session for the actor", async () => {
-  expect(apiRoute.mock.calls.find((call) => call[0] === removeSession)?.[2]).toBeUndefined();
+  expect(apiRoute.mock.calls.find((call) => call[0] === removeSession)?.[2]).toEqual({
+    response: expect.objectContaining({ name: "SessionEnded" }),
+  });
   const actor = { userId: "user", sessionVersion: 3 };
   remove.mockResolvedValue(null);
   await expect(
