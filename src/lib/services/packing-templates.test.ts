@@ -199,6 +199,19 @@ it("rejects an empty list without writing", async () => {
   expect(mocks.insert).not.toHaveBeenCalled();
   expect(mocks.afterTripWrite).not.toHaveBeenCalled();
 });
+it("refuses to save a list over the item cap as a template, without writing", async () => {
+  selectResults = [
+    [listRow],
+    [],
+    [],
+    Array.from({ length: 1001 }, (_, index) => item(`item-${index}`, { position: index })),
+  ];
+  await expect(savePackingListAsTemplate(actor, listId, saveBody)).rejects.toMatchObject({
+    fields: { listId: ["A template holds at most 1000 items."] },
+  });
+  expect(mocks.insert).not.toHaveBeenCalled();
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+});
 it("hides a missing list and a list of another trip", async () => {
   selectResults = [[]];
   await expect(savePackingListAsTemplate(actor, listId, saveBody)).rejects.toBeInstanceOf(TripNotFoundError);

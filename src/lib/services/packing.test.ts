@@ -2,6 +2,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { idempotencyKeys, packingItems, tripPackingLists } from "@/db/schema";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 const mocks = vi.hoisted(() => ({
+  assertTripListHasRoom: vi.fn(),
+  recordCreation: vi.fn(),
+  matchesRecordedCreation: vi.fn(),
   select: vi.fn(),
   update: vi.fn(),
   delete: vi.fn(),
@@ -29,6 +32,11 @@ vi.mock("./trip-write", async (original) => {
   return { ...actual, runTripWrite: mocks.runTripWrite.mockImplementation(actual.runTripWrite) };
 });
 vi.mock("./trip-write-effects", () => ({ afterTripWrite: mocks.afterTripWrite }));
+vi.mock("./packing-limits", () => ({ assertTripListHasRoom: mocks.assertTripListHasRoom }));
+vi.mock("./creation-records", () => ({
+  recordCreation: mocks.recordCreation,
+  matchesRecordedCreation: mocks.matchesRecordedCreation,
+}));
 vi.mock("./deletion-records", () => ({
   recordDeletions: mocks.recordDeletions,
   refuseRecentlyDeleted: mocks.refuseRecentlyDeleted,
@@ -312,6 +320,27 @@ it("replays a compatible client ID without changing order or emitting effects", 
   expect(mocks.update).not.toHaveBeenCalled();
   expect(mocks.afterTripWrite).not.toHaveBeenCalled();
 });
+it("checks the list has room before adding an item, and refuses a full list without writing", async () => {
+  const { createPackingItem } = await import("./packing");
+  const newId = "123e4567-e89b-12d3-a456-426614174099";
+  const queue = [[], [], [{ position: 4 }]];
+  mocks.select.mockReturnValue({ from: () => ({ where: async () => queue.shift() ?? [] }) });
+  mocks.insert.mockReturnValue({ values: () => ({ returning: async () => [stored(newId, 5, { name: "Boots" })] }) });
+  await createPackingItem(actor, tripId, { id: newId, name: "Boots", listId: null });
+  expect(mocks.assertTripListHasRoom).toHaveBeenCalledWith(mocks, tripId, null);
+  vi.clearAllMocks();
+  mocks.select.mockReturnValue({ from: () => ({ where: async () => [] }) });
+  mocks.assertTripListHasRoom.mockRejectedValueOnce(new ValidationFailedError("full", {}));
+  await expect(createPackingItem(actor, tripId, { id: newId, name: "Boots", listId: null })).rejects.toBeInstanceOf(
+    ValidationFailedError
+  );
+  expect(mocks.insert).not.toHaveBeenCalled();
+});
+it("does not check the cap when an existing item is replayed", async () => {
+  const { createPackingItem } = await import("./packing");
+  await createPackingItem(actor, tripId, { id: itemId, name: "Socks", listId: null });
+  expect(mocks.assertTripListHasRoom).not.toHaveBeenCalled();
+});
 it("rejects conflicting client ID content", async () => {
   const { createPackingItem } = await import("./packing");
   await expect(createPackingItem(actor, tripId, { id: itemId, name: "Boots", listId: null })).rejects.toBeInstanceOf(
@@ -488,6 +517,35 @@ it("creates a list at the end and replays the same ID and name without effects",
   expect(mocks.insert).not.toHaveBeenCalled();
   expect(mocks.afterTripWrite).not.toHaveBeenCalled();
 });
+it("records what a new list was created from", async () => {
+  const { createPackingList } = await import("./packing");
+  const queue: unknown[][] = [[], [], [{ maxPosition: null }]];
+  mocks.select.mockReturnValue({
+    from: (table: unknown) => ({ where: async () => (table === tripPackingLists ? (queue.shift() ?? []) : []) }),
+  });
+  mocks.insert.mockReturnValue({ values: () => ({ returning: async () => [{ ...listRow(), position: 0 }] }) });
+  await createPackingList(actor, tripId, { id: listId, name: " Beach " });
+  expect(mocks.recordCreation).toHaveBeenCalledWith(mocks, actor.userId, "packing-list", listId, {
+    id: listId,
+    name: "Beach",
+  });
+});
+it("returns the list for a retry that matches its recorded creation, though it was renamed since", async () => {
+  const { createPackingList } = await import("./packing");
+  listStore({ ...listRow(), name: "Renamed" });
+  mocks.matchesRecordedCreation.mockResolvedValueOnce(true);
+  await expect(createPackingList(actor, tripId, { id: listId, name: "Beach" })).resolves.toMatchObject({
+    name: "Renamed",
+  });
+  expect(mocks.insert).not.toHaveBeenCalled();
+  expect(mocks.recordCreation).not.toHaveBeenCalled();
+});
+it("answers 409 for a retry whose body differs from the recorded creation", async () => {
+  const { createPackingList } = await import("./packing");
+  listStore(listRow());
+  mocks.matchesRecordedCreation.mockResolvedValueOnce(false);
+  await expect(createPackingList(actor, tripId, { id: listId, name: "Beach" })).rejects.toBeInstanceOf(ConflictError);
+});
 it("starts the first list at position 0", async () => {
   const { createPackingList } = await import("./packing");
   const queue: unknown[][] = [[], [], [{ maxPosition: null }]];
@@ -618,6 +676,39 @@ it("pulls owned templates into the chosen list and maps duplicate sections acros
     expect.objectContaining({ listId, name: "Boots", labelId: "new-label", position: 6 })
   );
   expect(mocks.afterTripWrite).toHaveBeenCalledOnce();
+});
+
+it("refuses a pull that would push the list past 1000 items, which rolls back its inserts", async () => {
+  const { pullTemplatesOntoTrip } = await import("./packing");
+  const existing = Array.from({ length: 999 }, (_, index) => ({
+    id: `existing-${index}`,
+    name: `Item ${index}`,
+    isLabel: false,
+    position: index,
+  }));
+  const queries: unknown[][] = [
+    [{ id: first }],
+    existing,
+    [
+      { id: "one", text: "Socks", isLabel: false, labelId: null },
+      { id: "two", text: "Boots", isLabel: false, labelId: null },
+    ],
+  ];
+  mocks.select.mockReturnValue({
+    from: () => ({
+      where: () => {
+        const rows = queries.shift() ?? [];
+        return Object.assign(Promise.resolve(rows), { orderBy: async () => rows });
+      },
+    }),
+  });
+  const values = vi.fn().mockImplementation(() => ({ returning: async () => [{ id: "new" }] }));
+  mocks.insert.mockReturnValue({ values });
+  await expect(pullTemplatesOntoTrip(actor, tripId, { templateIds: [first] })).rejects.toMatchObject({
+    fields: { templateIds: ["A packing list holds at most 1000 items."] },
+  });
+  expect(values).toHaveBeenCalledTimes(1);
+  expect(mocks.afterTripWrite).not.toHaveBeenCalled();
 });
 
 it("rejects invalid lists and revoked access without writing", async () => {

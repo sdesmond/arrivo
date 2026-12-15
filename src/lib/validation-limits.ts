@@ -42,6 +42,11 @@ export const FIELD_LIMITS = {
   countryCode: 2,
 } as const;
 
+/** Most items one packing list or template holds; the order endpoints take the whole list, so this is their cap too. */
+export const MAX_PACKING_LIST_ITEMS = 1000;
+/** Most templates one pull request names; each adds its own item reads under the trip lock. */
+export const MAX_PULL_TEMPLATES = 50;
+
 export type FieldLimitKey = keyof typeof FIELD_LIMITS;
 
 /** Postgres `numeric(12,2)` holds < 10^10; keep a round, human ceiling well inside it. */

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { PackingItem, PackingItemOrder, TripPackingList, PullTemplatesResult } from "@/data/types";
-import { FIELD_LIMITS, overLimitMessage } from "@/lib/validation-limits";
+import { FIELD_LIMITS, MAX_PACKING_LIST_ITEMS, MAX_PULL_TEMPLATES, overLimitMessage } from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 const uuid = z.uuid().toLowerCase();
 const params = z.object({ itemId: uuid });
@@ -32,7 +32,7 @@ export const reorderPackingItems = defineEndpoint<PackingItemOrder>()({
     listId: uuid.nullable(),
     items: z
       .array(z.strictObject({ id: uuid, labelId: uuid.nullable() }))
-      .max(1000)
+      .max(MAX_PACKING_LIST_ITEMS)
       .refine((items) => new Set(items.map((item) => item.id)).size === items.length, {
         message: "Each item can appear once.",
       }),
@@ -95,5 +95,5 @@ export const pullTemplatesOntoTrip = defineEndpoint<PullTemplatesResult>()({
   method: "POST",
   path: "/api/v1/trips/:tripId/packing/pull-templates",
   params: z.object({ tripId: uuid }),
-  body: z.strictObject({ templateIds: z.array(uuid), listId: uuid.nullable().optional() }),
+  body: z.strictObject({ templateIds: z.array(uuid).max(MAX_PULL_TEMPLATES), listId: uuid.nullable().optional() }),
 });

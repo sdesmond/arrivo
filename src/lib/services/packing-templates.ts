@@ -22,6 +22,7 @@ import { ConflictError } from "./conflict-error";
 import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";
 import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, runTripWrite } from "./trip-write";
+import { MAX_PACKING_LIST_ITEMS } from "@/lib/validation-limits";
 import { ValidationFailedError } from "./validation-failed-error";
 
 export async function listPackingTemplates(
@@ -142,6 +143,10 @@ export async function savePackingListAsTemplate(
         .from(packingItems)
         .where(and(eq(packingItems.tripId, tripId), eq(packingItems.listId, listId)))
         .orderBy(asc(packingItems.position));
+      if (items.length > MAX_PACKING_LIST_ITEMS)
+        throw new ValidationFailedError(`A template holds at most ${MAX_PACKING_LIST_ITEMS} items.`, {
+          listId: [`A template holds at most ${MAX_PACKING_LIST_ITEMS} items.`],
+        });
       if (items.length === 0)
         throw new ValidationFailedError("This packing list has no items to save.", {
           listId: ["This packing list has no items to save."],
