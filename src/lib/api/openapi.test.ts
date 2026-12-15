@@ -33,12 +33,11 @@ vi.mock("@/db", () => ({ db: {} }));
 vi.mock("@/lib/api/auth", () => ({ requireApiUser: vi.fn() }));
 vi.mock("@/lib/auth-helpers", () => ({ assertTripAccess: vi.fn() }));
 
-import { buildOpenApi, OPENAPI_COMMAND, pendingDrift, type OpenApiRoute } from "./openapi";
+import { buildOpenApi, OPENAPI_COMMAND, routesMissingResponse, type OpenApiRoute } from "./openapi";
 import { getMeta } from "./contract/meta";
 import { getStaticMap } from "./contract/maps";
 import { metaResponse } from "./response/meta";
 import { errorResponseSchema } from "./response/error";
-import { PENDING_RESPONSE_SCHEMAS } from "./response/pending";
 
 const contractModules = import.meta.glob(["./contract/*.ts", "!./contract/*.test.ts"], { eager: true }) as Record<
   string,
@@ -271,23 +270,18 @@ describe("buildOpenApi", () => {
   });
 });
 
-describe("response schema list", () => {
-  it("equals the endpoints that have no response schema, so it can only shrink", () => {
-    const { unlisted, stale } = pendingDrift(routes, PENDING_RESPONSE_SCHEMAS);
-    expect(unlisted, `Add a response schema (preferred) to: ${unlisted.join(", ")}`).toEqual([]);
-    expect(stale, `Remove from response/pending.ts, they have a schema now: ${stale.join(", ")}`).toEqual([]);
+describe("response schemas", () => {
+  it("covers every endpoint that sends a JSON body", () => {
+    const missing = routesMissingResponse(routes);
+    expect(missing, `Add a response schema (see response/events.ts) to: ${missing.join(", ")}`).toEqual([]);
   });
 
-  it("names a new endpoint that has no schema and is not listed", () => {
-    expect(pendingDrift([stubRoute(stubEndpoint)], []).unlisted).toEqual(["POST /api/v1/things/:thingId"]);
-    expect(pendingDrift([stubRoute(stubEndpoint)], ["POST /api/v1/things/:thingId", "GET /gone"]).stale).toEqual([
-      "GET /gone",
-    ]);
+  it("names a new endpoint that has no schema, and skips 204 and map tile routes", () => {
+    expect(routesMissingResponse([stubRoute(stubEndpoint)])).toEqual(["POST /api/v1/things/:thingId"]);
     expect(
-      pendingDrift(
-        [stubRoute(stubEndpoint, { response: { name: "Thing", schema: z.object({}) } })],
-        ["POST /api/v1/things/:thingId"]
-      )
-    ).toEqual({ unlisted: [], stale: ["POST /api/v1/things/:thingId"] });
+      routesMissingResponse([stubRoute(stubEndpoint, { response: { name: "Thing", schema: z.object({}) } })])
+    ).toEqual([]);
+    expect(routesMissingResponse([stubRoute({ ...stubEndpoint, status: 204 })])).toEqual([]);
+    expect(routesMissingResponse([stubRoute(stubEndpoint, { auth: "map-tile" })])).toEqual([]);
   });
 });

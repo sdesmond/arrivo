@@ -45,7 +45,7 @@ function post(body: unknown, extraHeaders: Record<string, string> = {}) {
 
 const added = {
   ok: true,
-  userId: "new-1",
+  userId: "123e4567-e89b-42d3-a456-426614174000",
   username: "alex.q",
   token: "secret-token",
   expiresAt: "2026-12-06T00:00:00.000Z",
@@ -66,7 +66,7 @@ it("adds the account and answers the one-time setup link with two events", async
   expect(response.status).toBe(200);
   expect(response.headers.get("cache-control")).toBe("no-store");
   expect(await response.json()).toEqual({
-    userId: "new-1",
+    userId: "123e4567-e89b-42d3-a456-426614174000",
     username: "alex.q",
     setupUrl: "https://arrivo.example/account-setup/open?token=secret-token",
     expiresAt: added.expiresAt,

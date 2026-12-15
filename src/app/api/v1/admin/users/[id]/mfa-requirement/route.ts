@@ -1,4 +1,5 @@
 import { apiRoute } from "@/lib/api/route";
+import { mfaRequiredResponse } from "@/lib/api/response/admin";
 import { saveUserMfaRequirement as contract } from "@/lib/api/contract/admin";
 import { saveAdminUserMfaRequirement } from "@/lib/services/admin-users";
 
@@ -6,7 +7,5 @@ import { saveAdminUserMfaRequirement } from "@/lib/services/admin-users";
 export const PUT = apiRoute(
   contract,
   ({ actor, params, body }) => saveAdminUserMfaRequirement(actor, params.id, body),
-  {
-    admin: true,
-  }
+  { admin: true, response: mfaRequiredResponse }
 );
