@@ -1,12 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import {
-  SESSION_COOKIE,
-  SHORT_SESSION_MS,
-  carriesSessionCookie,
-  isAppClientRequest,
-  readBearerToken,
-} from "./session-policy";
+import { SHORT_SESSION_MS, carriesSessionCookie, isAppClientRequest, readBearerToken } from "./session-policy";
 
 describe("readBearerToken", () => {
   it.each([

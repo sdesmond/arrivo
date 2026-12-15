@@ -37,8 +37,6 @@ export const getAppRole = defineEndpoint<AppRoleStatus>()({
 // PostgreSQL text cannot store NUL, so free text bound for a text column refuses it with a field error.
 const hasNoNullCharacter = (value: string | null | undefined) => !value?.includes("\0");
 const NULL_CHARACTER_ERROR = "Text must not contain a null character.";
-const limited = (label: string, max: number) =>
-  z.string().max(max, overLimitMessage(label, max)).refine(hasNoNullCharacter, NULL_CHARACTER_ERROR);
 /** Trimmed; blank stores as null, like a cleared field. */
 const nullableCompanionText = (schema: z.ZodString) =>
   schema
