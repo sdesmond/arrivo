@@ -137,7 +137,7 @@ function buildOperation(route: OpenApiRoute, schemas: Record<string, JsonSchema>
         content: { "image/*": { schema: { type: "string", format: "binary" } } },
       };
     } else {
-      responses["200"] = { description: "Success. The body has no response schema yet." };
+      responses["200"] = { description: "Success." };
     }
   }
   if (status === 204 || endpoint.noContentWhenNull) responses["204"] = { description: "Success with no body." };
@@ -229,18 +229,12 @@ export function buildOpenApi(routes: OpenApiRoute[], errorEnvelope: { name: stri
 }
 
 /**
- * The endpoints that send a JSON body without a response schema that are not on the list, and listed ones that no
- * longer apply. A 204 answer and the map tile image have no JSON body to describe.
+ * The endpoints that send a JSON body but have no response schema, as `METHOD /path`. A 204 answer and the map tile
+ * image have no JSON body to describe. Every route needs one, so openapi.test.ts requires this to be empty.
  */
-export function pendingDrift(
-  routes: OpenApiRoute[],
-  pending: readonly string[]
-): { unlisted: string[]; stale: string[] } {
-  const actual = routes
+export function routesMissingResponse(routes: OpenApiRoute[]): string[] {
+  return routes
     .filter((route) => !route.response && route.endpoint.status !== 204 && route.auth !== "map-tile")
-    .map((route) => routeKey(route.endpoint));
-  return {
-    unlisted: actual.filter((key) => !pending.includes(key)).sort(),
-    stale: pending.filter((key) => !actual.includes(key)).sort(),
-  };
+    .map((route) => routeKey(route.endpoint))
+    .sort();
 }
