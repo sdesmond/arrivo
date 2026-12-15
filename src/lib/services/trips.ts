@@ -16,7 +16,8 @@ import {
 import { withIdempotency } from "@/lib/api/idempotency";
 import { isSupportedCurrencyCode, normalizeCurrencyCode } from "@/lib/currencies";
 import { dbTripToType, isTransitMode } from "@/lib/db-mappers";
-import { recalculateTripExpenses } from "./expense-conversions";
+import { matchesRecordedCreation, recordCreation } from "./creation-records";
+import { prefetchTripConversions, recalculateTripExpenses } from "./expense-conversions";
 import { createTripInTransaction } from "@/lib/membership-writes";
 import { getNow } from "@/lib/mock-date";
 import { getTripDetail, listTripsForUser } from "@/lib/queries";
@@ -78,6 +79,13 @@ export async function updateTrip(
       resolution: ["Required with a confirmation."],
     });
   }
+  if (convertCurrency && !patch.budgetCurrency) {
+    throw new ValidationFailedError("Name the budget currency to convert to.", {
+      budgetCurrency: ["Required with convertCurrency."],
+    });
+  }
+  // Rates come from a slow outside service, so they are fetched before the trip lock rather than under it.
+  const prefetched = convertCurrency ? await prefetchTripConversions(tripId, patch.budgetCurrency ?? null) : undefined;
   const changesDates = startDate !== undefined || endDate !== undefined;
   let queued: QueuedFileDeletion[] = [];
   const saved = await runTripWrite(
@@ -120,7 +128,7 @@ export async function updateTrip(
           dateColumns = { startDate: change.startDate, endDate: change.endDate };
         }
         if (convertCurrency && patch.budgetCurrency) {
-          await recalculateTripExpenses(transaction, tripId, patch.budgetCurrency);
+          await recalculateTripExpenses(transaction, tripId, patch.budgetCurrency, prefetched);
         }
         if (Object.keys(patch).length === 0 && !dateColumns) return dbTripToType(current);
         const [updated] = await transaction
@@ -221,13 +229,20 @@ export async function createTrip(
             created = undefined;
             const [existing] = await transaction.select().from(trips).where(eq(trips.id, body.id));
             if (existing) {
-              if (!isSameTrip(existing, body))
+              // Compare against what the create asked for; the row may have been edited since. Rows made before
+              // creation records existed fall back to comparing the live row.
+              const recorded = await matchesRecordedCreation(transaction, actor.userId, "trip", body.id, body);
+              if (recorded === false || (recorded === undefined && !isSameTrip(existing, body)))
                 throw new ConflictError("This ID was already used for a different trip.");
               return dbTripToType(existing);
             }
             await refuseRecentlyDeleted(transaction, "trip", body.id);
             const result = await createTripInTransaction(transaction, actor.userId, (owner) => {
-              const preferredCurrency = owner.currency ?? detectPreferredCurrency(options.acceptLanguage ?? "");
+              // A stored account currency this build no longer supports must not fail a request that never sent one.
+              const preferredCurrency = [
+                owner.currency ?? undefined,
+                detectPreferredCurrency(options.acceptLanguage ?? ""),
+              ].find((code) => code !== undefined && isSupportedCurrencyCode(normalizeCurrencyCode(code) ?? ""));
               const resolvedTransitMode = body.transitMode ?? owner.transitMode ?? TransitMode.Drive;
               return {
                 tripValues: {
@@ -251,6 +266,7 @@ export async function createTrip(
                 },
               };
             });
+            await recordCreation(transaction, actor.userId, "trip", body.id, body);
             const [row] = await transaction.select().from(trips).where(eq(trips.id, result.tripId));
             created = result;
             return dbTripToType(row);
@@ -319,6 +335,8 @@ export async function deleteTrip(
         { actor, request: replay, payload: body },
         {
           authorize: async () => {
+            // A retried transaction runs this again, and the trip may be gone by then.
+            deleted = false;
             await lockClientIds(transaction, [`trip:${tripId}`]);
             try {
               await lockTrip(transaction, tripId);

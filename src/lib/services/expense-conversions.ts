@@ -2,7 +2,7 @@ import "server-only";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { expenses, trips, users } from "@/db/schema";
-import { convertDual, recalculate, recalculateAll } from "@/lib/currency";
+import { convertDual, recalculate, recalculateAll, type RecalculateResult } from "@/lib/currency";
 import { dbExpenseToType } from "@/lib/db-mappers";
 import type { Actor, IdempotentRequest } from "@/data/types";
 import type { DbTransaction } from "@/lib/row-locks";
@@ -85,20 +85,52 @@ export async function computeConversions(
   }
 }
 
-/** Recalculate every trip conversion in the caller's transaction. */
+type ExpenseRow = typeof expenses.$inferSelect;
+
+/** Identifies the state a rate was fetched for, so a row edited since is fetched again rather than trusted. */
+function rowFingerprint(row: ExpenseRow): string {
+  return [row.id, row.amount, row.currency, row.date, row.updatedAt?.getTime()].join("|");
+}
+
+/** Rates fetched before the trip lock is taken, so a slow rate service never holds the lock. */
+export interface PrefetchedConversions {
+  currency: string;
+  fingerprints: Set<string>;
+  results: RecalculateResult[];
+}
+
+/** Fetches the rates a recalculation to `currency` needs. Call it before `lockTrip`; it takes no lock. */
+export async function prefetchTripConversions(
+  tripId: string,
+  currency: string | null
+): Promise<PrefetchedConversions | undefined> {
+  if (!currency) return undefined;
+  const target = currency.toUpperCase();
+  const rows = await db.select().from(expenses).where(eq(expenses.tripId, tripId));
+  const results = await recalculateAll(rows.map(dbExpenseToType), target);
+  return { currency: target, fingerprints: new Set(rows.map(rowFingerprint)), results };
+}
+
+/**
+ * Recalculate every trip conversion in the caller's transaction. Rows covered by `prefetched` reuse its rates; a row
+ * added or edited since is fetched here.
+ */
 export async function recalculateTripExpenses(
   transaction: DbTransaction,
   tripId: string,
-  currency: string | null
+  currency: string | null,
+  prefetched?: PrefetchedConversions
 ): Promise<number> {
   const rows = await transaction.select().from(expenses).where(eq(expenses.tripId, tripId));
-  const mapped = rows.map(dbExpenseToType);
   if (!currency) {
-    await recalculate(mapped, "");
+    await recalculate(rows.map(dbExpenseToType), "");
     return 0;
   }
   const target = currency.toUpperCase();
-  const results = await recalculateAll(mapped, target);
+  const usable = prefetched?.currency === target ? prefetched : undefined;
+  const covered = new Set(rows.filter((row) => usable?.fingerprints.has(rowFingerprint(row))).map((row) => row.id));
+  const fetched = await recalculateAll(rows.filter((row) => !covered.has(row.id)).map(dbExpenseToType), target);
+  const results = [...(usable?.results.filter((result) => covered.has(result.expenseId)) ?? []), ...fetched];
   const native = rows
     .filter((row) => row.currency.toUpperCase() === target)
     .map((row) => ({ expenseId: row.id, convertedAmount: row.amount, rate: 1 }));
@@ -126,6 +158,8 @@ export async function recalculateExpenseConversions(
   tripId = contract.params.parse({ tripId }).tripId;
   const body = contract.body.parse(input);
   await requireTripRole(tripId, actor.userId, "editor");
+  const [current] = await db.select({ budgetCurrency: trips.budgetCurrency }).from(trips).where(eq(trips.id, tripId));
+  const prefetched = await prefetchTripConversions(tripId, current?.budgetCurrency ?? null);
   return runTripWrite(actor, tripId, { replay, payload: body }, (transaction, markChanged) => ({
     authorize: async () => {
       await lockTrip(transaction, tripId);
@@ -137,7 +171,7 @@ export async function recalculateExpenseConversions(
         .from(trips)
         .where(eq(trips.id, tripId));
       if (!trip) throw new TripNotFoundError();
-      if (await recalculateTripExpenses(transaction, tripId, trip.budgetCurrency)) markChanged();
+      if (await recalculateTripExpenses(transaction, tripId, trip.budgetCurrency, prefetched)) markChanged();
       return { recalculated: true as const };
     },
   }));

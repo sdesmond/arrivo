@@ -46,8 +46,10 @@ const mocks = vi.hoisted(() => ({
   after: vi.fn(),
   recordDeletions: vi.fn(),
   refuseRecentlyDeleted: vi.fn(),
+  recordCreation: vi.fn(),
+  matchesRecordedCreation: vi.fn(),
 }));
-vi.mock("@/db", () => ({ db: { transaction: mocks.transaction, update: mocks.dbUpdate } }));
+vi.mock("@/db", () => ({ db: { transaction: mocks.transaction, update: mocks.dbUpdate, select: mocks.select } }));
 vi.mock("@/lib/api/idempotency", () => ({ withIdempotency: mocks.idempotent }));
 vi.mock("@/lib/request-deadline", () => ({
   guardTransactionDeadline: (_transaction: unknown, work: () => Promise<unknown>) => work(),
@@ -80,6 +82,10 @@ vi.mock("@/lib/currency", () => ({ recalculateAll: mocks.recalculate }));
 vi.mock("./deletion-records", () => ({
   recordDeletions: mocks.recordDeletions,
   refuseRecentlyDeleted: mocks.refuseRecentlyDeleted,
+}));
+vi.mock("./creation-records", () => ({
+  recordCreation: mocks.recordCreation,
+  matchesRecordedCreation: mocks.matchesRecordedCreation,
 }));
 import { ConfirmationRequiredError } from "./confirmation-required-error";
 import { ConflictError } from "./conflict-error";
@@ -129,11 +135,12 @@ it("locks and rechecks editor access, preserving omitted metadata", async () => 
     expect.any(Function)
   );
 });
-it("recalculates within the write transaction and aborts on failure", async () => {
+it("fetches rates before the write transaction and aborts on failure", async () => {
   mocks.recalculate.mockRejectedValueOnce(new Error("conversion failed"));
   await expect(updateTrip(actor, tripId, { budgetCurrency: "eur", convertCurrency: true })).rejects.toThrow(
     "conversion failed"
   );
+  expect(mocks.run).not.toHaveBeenCalled();
   expect(mocks.update).not.toHaveBeenCalledWith(trips);
   expect(mocks.recalculate).toHaveBeenCalledWith([], "EUR");
   expect(mocks.select).toHaveBeenCalled();
@@ -167,10 +174,23 @@ it("rejects missing rows before or after updating", async () => {
   await expect(updateTrip(actor, tripId, { name: "New" })).rejects.toThrow();
 });
 
-it("ignores a conversion flag without a currency or metadata", async () => {
-  await updateTrip(actor, tripId, { convertCurrency: true });
+it("refuses a conversion flag without a budget currency instead of ignoring it", async () => {
+  await expect(updateTrip(actor, tripId, { convertCurrency: true })).rejects.toBeInstanceOf(ValidationFailedError);
+  expect(mocks.run).not.toHaveBeenCalled();
   expect(mocks.update).not.toHaveBeenCalled();
-  expect(mocks.markChanged).not.toHaveBeenCalled();
+});
+it("fetches rates before taking the trip lock", async () => {
+  const order: string[] = [];
+  mocks.recalculate.mockImplementation(async () => {
+    order.push("rates");
+    return [];
+  });
+  mocks.lock.mockImplementation(async () => {
+    order.push("lock");
+  });
+  await updateTrip(actor, tripId, { budgetCurrency: "EUR", convertCurrency: true });
+  expect(order[0]).toBe("rates");
+  expect(order).toContain("lock");
 });
 it("resets native-currency expenses while converting other expenses", async () => {
   const native = {
@@ -517,6 +537,33 @@ it("creates the trip under the client id, then records, covers and revalidates a
   expect(mocks.revalidate).toHaveBeenCalledWith("/trips");
 });
 
+it("records what a new trip was created from", async () => {
+  stubCreate();
+  selectResults = [[], [], [storedRow]];
+  await createTrip(actor, { id: newId, name: "Paris" });
+  expect(mocks.recordCreation).toHaveBeenCalledWith(
+    expect.anything(),
+    "user",
+    "trip",
+    newId,
+    expect.objectContaining({ id: newId, name: "Paris" })
+  );
+});
+it("returns the trip for a retry that matches its recorded creation, though the owner has edited it since", async () => {
+  stubCreate();
+  selectResults = [[], [{ ...storedRow, name: "Edited elsewhere" }]];
+  mocks.matchesRecordedCreation.mockResolvedValueOnce(true);
+  await expect(createTrip(actor, { id: newId, name: "Paris" })).resolves.toMatchObject({ name: "Edited elsewhere" });
+  expect(mocks.recordCreation).not.toHaveBeenCalled();
+  expect(mocks.createInTransaction).not.toHaveBeenCalled();
+});
+it("answers 409 for a body that differs from the recorded creation, even if it matches the live row", async () => {
+  stubCreate();
+  selectResults = [[], [storedRow]];
+  mocks.matchesRecordedCreation.mockResolvedValueOnce(false);
+  await expect(createTrip(actor, { id: newId, name: "Paris" })).rejects.toBeInstanceOf(ConflictError);
+  expect(mocks.createInTransaction).not.toHaveBeenCalled();
+});
 it("refuses a recently deleted trip id before creating anything", async () => {
   stubCreate();
   selectResults = [[], []];
@@ -713,17 +760,38 @@ it("accepts an end date with no start date as a dateless trip", async () => {
   expect(preparedValues().days).toMatchObject({ date: null });
 });
 
-it("rejects an unsupported account currency inside the transaction", async () => {
+async function createWithOwnerCurrency(currency: string | null, body: Record<string, unknown> = {}) {
   stubCreate();
-  selectResults = [[], []];
+  selectResults = [[], [], [storedRow]];
+  let budgetCurrency: unknown;
   mocks.createInTransaction.mockImplementationOnce(
-    async (_transaction: unknown, _owner: string, prepare: (owner: unknown) => unknown) => {
-      await prepare({ id: "user", username: "traveler", name: null, currency: "ZZZ", transitMode: null });
+    async (
+      _transaction: unknown,
+      _owner: string,
+      prepare: (owner: unknown) => { tripValues: { budgetCurrency: unknown } }
+    ) => {
+      budgetCurrency = prepare({ id: "user", username: "traveler", name: null, currency, transitMode: null }).tripValues
+        .budgetCurrency;
       return { tripId: newId, ...created };
     }
   );
-  await expect(createTrip(actor, { id: newId, name: "Paris" })).rejects.toBeInstanceOf(ValidationFailedError);
-  expect(mocks.recordCreated).not.toHaveBeenCalled();
+  await createTrip(actor, { id: newId, name: "Paris", ...body }, undefined, { acceptLanguage: "en-GB" });
+  return budgetCurrency;
+}
+
+it("falls back to the Accept-Language currency when the stored account currency is unsupported", async () => {
+  await expect(createWithOwnerCurrency("ZZZ")).resolves.toBe("GBP");
+  expect(mocks.recordCreated).toHaveBeenCalled();
+});
+
+it("keeps a supported stored account currency ahead of the Accept-Language one", async () => {
+  await expect(createWithOwnerCurrency("EUR")).resolves.toBe("EUR");
+});
+
+it("still refuses an unsupported currency the request named", async () => {
+  stubCreate();
+  await expect(createTrip(actor, { id: newId, name: "Paris", budgetCurrency: "ZZZ" })).rejects.toThrow();
+  expect(mocks.transaction).not.toHaveBeenCalled();
 });
 
 it("falls back to drive for an unknown stored transit mode and to the username for the seat name", async () => {
@@ -1038,7 +1106,7 @@ it("refuses a stale trip edit, an empty one included, and writes nothing", async
   expect(mocks.markChanged).not.toHaveBeenCalled();
 });
 
-it("refuses a stale date change before any preview, queued file or conversion", async () => {
+it("refuses a stale date change before any preview, queued file or conversion write", async () => {
   await expect(
     updateTrip(
       actor,
@@ -1050,7 +1118,7 @@ it("refuses a stale date change before any preview, queued file or conversion", 
   ).rejects.toBeInstanceOf(VersionMismatchError);
   expect(mocks.applyDateChange).not.toHaveBeenCalled();
   expect(mocks.queueDeletions).not.toHaveBeenCalled();
-  expect(mocks.recalculate).not.toHaveBeenCalled();
+  // Rates are fetched before the lock, so the lookup may have run; no conversion or trip row is written.
   expect(mocks.update).not.toHaveBeenCalled();
 });
 
@@ -1090,6 +1158,26 @@ it("refuses a stale trip delete and keeps the trip, its files, its records and i
   expect(mocks.recordDeletions).not.toHaveBeenCalled();
   expect(mocks.publishTrip).not.toHaveBeenCalled();
   expect(mocks.purge).not.toHaveBeenCalled();
+});
+
+it("answers a retried delete as already gone when the trip vanished between attempts", async () => {
+  stubCreate();
+  mocks.idempotent.mockImplementationOnce(
+    async (
+      _transaction: unknown,
+      _input: unknown,
+      steps: { authorize: () => Promise<void>; mutate: () => Promise<unknown> }
+    ) => {
+      // The first attempt authorizes, then the transaction retries; the second finds the trip gone.
+      await steps.authorize();
+      mocks.lock.mockRejectedValueOnce(new TripNotFoundError());
+      await steps.authorize();
+      return { value: await steps.mutate(), replayed: false };
+    }
+  );
+  await expect(deleteTrip(actor, tripId, {})).resolves.toBeNull();
+  expect(mocks.recordDeletions).not.toHaveBeenCalled();
+  expect(mocks.publishTrip).not.toHaveBeenCalled();
 });
 
 it("answers a delete of a trip that is already gone with any expectedVersion", async () => {

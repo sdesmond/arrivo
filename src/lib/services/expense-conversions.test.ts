@@ -103,9 +103,13 @@ function transaction(rows: unknown[], currency: string | null = "EUR") {
     .fn()
     .mockReturnValueOnce({ from: () => ({ where: async () => [{ budgetCurrency: currency }] }) })
     .mockReturnValueOnce({ from: () => ({ where: async () => rows }) });
-  return { select, update, writes };
+  return { select, update, writes, rows, currency };
 }
 function runWith(tx: ReturnType<typeof transaction>) {
+  // The pre-lock read the rate prefetch makes through the shared client: the trip's currency, then its expenses.
+  mocks.select
+    .mockReturnValueOnce({ from: () => ({ where: async () => [{ budgetCurrency: tx.currency }] }) })
+    .mockReturnValueOnce({ from: () => ({ where: async () => tx.rows }) });
   mocks.run.mockImplementation(async (_actor, _trip, _options, steps) => {
     const work = steps(tx, mocks.mark);
     await work.authorize();
@@ -115,7 +119,9 @@ function runWith(tx: ReturnType<typeof transaction>) {
 it("recalculates foreign and native amounts under the lock", async () => {
   const tx = transaction([native, foreign]);
   runWith(tx);
-  mocks.recalculateAll.mockResolvedValue([{ expenseId: "foreign", convertedAmount: 92, rate: 0.92 }]);
+  mocks.recalculateAll.mockImplementation(async (rows: unknown[]) =>
+    rows.length ? [{ expenseId: "foreign", convertedAmount: 92, rate: 0.92 }] : []
+  );
   await expect(recalculateExpenseConversions({ userId: "user" }, tripId, {})).resolves.toEqual({ recalculated: true });
   expect(mocks.role).toHaveBeenCalledWith(tripId, "user", "editor");
   expect(mocks.lock).toHaveBeenCalledWith(tx, tripId);
@@ -126,6 +132,54 @@ it("recalculates foreign and native amounts under the lock", async () => {
   ]);
   expect(mocks.mark).toHaveBeenCalledOnce();
   for (const fields of tx.writes) expect(fields).toEqual(expect.objectContaining({ updatedAt: expect.any(Date) }));
+});
+it("fetches rates before the lock and reuses them for unchanged rows under it", async () => {
+  const order: string[] = [];
+  const tx = transaction([native, foreign]);
+  runWith(tx);
+  mocks.recalculateAll.mockImplementation(async (rows: unknown[]) => {
+    order.push(rows.length ? "rates" : "none-needed");
+    return rows.length ? [{ expenseId: "foreign", convertedAmount: 92, rate: 0.92 }] : [];
+  });
+  mocks.lock.mockImplementation(async () => {
+    order.push("lock");
+  });
+  await recalculateExpenseConversions({ userId: "user" }, tripId, {});
+  expect(order).toEqual(["rates", "lock", "none-needed"]);
+  expect(tx.writes).toEqual([
+    expect.objectContaining({ convertedAmountTrip: "92", convertedCurrencyTrip: "EUR" }),
+    expect.objectContaining({ convertedAmountTrip: "35.00", conversionRateTrip: "1" }),
+  ]);
+});
+it("fetches rates under the lock for an expense added or edited after the prefetch", async () => {
+  const added = { ...foreign, id: "added", amount: "5.00" };
+  const tx = transaction([native, foreign, added]);
+  runWith(tx);
+  // The pre-lock read saw only the first two rows.
+  mocks.select.mockReset();
+  mocks.select
+    .mockReturnValueOnce({ from: () => ({ where: async () => [{ budgetCurrency: "EUR" }] }) })
+    .mockReturnValueOnce({ from: () => ({ where: async () => [native, foreign] }) });
+  mocks.recalculateAll
+    .mockResolvedValueOnce([{ expenseId: "foreign", convertedAmount: 92, rate: 0.92 }])
+    .mockResolvedValueOnce([{ expenseId: "added", convertedAmount: 4.6, rate: 0.92 }]);
+  await recalculateExpenseConversions({ userId: "user" }, tripId, {});
+  expect(mocks.recalculateAll).toHaveBeenCalledTimes(2);
+  expect(mocks.recalculateAll.mock.calls[1][0]).toEqual([expect.objectContaining({ id: "added" })]);
+  expect(tx.writes).toHaveLength(3);
+});
+it("ignores rates fetched for a different currency than the trip has under the lock", async () => {
+  const tx = transaction([foreign]);
+  runWith(tx);
+  mocks.select.mockReset();
+  mocks.select
+    .mockReturnValueOnce({ from: () => ({ where: async () => [{ budgetCurrency: "GBP" }] }) })
+    .mockReturnValueOnce({ from: () => ({ where: async () => [foreign] }) });
+  mocks.recalculateAll
+    .mockResolvedValueOnce([{ expenseId: "foreign", convertedAmount: 80, rate: 0.8 }])
+    .mockResolvedValueOnce([{ expenseId: "foreign", convertedAmount: 92, rate: 0.92 }]);
+  await recalculateExpenseConversions({ userId: "user" }, tripId, {});
+  expect(tx.writes).toEqual([expect.objectContaining({ convertedAmountTrip: "92", convertedCurrencyTrip: "EUR" })]);
 });
 it("checks null currency through the legacy stale-row calculation", async () => {
   const tx = transaction([], null);
