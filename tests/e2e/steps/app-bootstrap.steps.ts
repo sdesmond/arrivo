@@ -244,26 +244,31 @@ Then("Username is focused", async ({ page }) => {
   await expect(page.getByLabel("Username", { exact: true })).toBeFocused();
 });
 
-When("I submit admin setup with {string} set to {string}", async ({ page, scenario }, field: string, value: string) => {
-  const username = field === "username" ? value : scenario.uniqueUsername("invalid");
-  scenario.setValue(SIGN_UP_USERNAME_KEY, username);
-  const fields: Record<string, string> = {
-    username,
-    name: "Setup Admin",
-    password: SIGN_UP_PASSWORD,
-    confirmPassword: SIGN_UP_PASSWORD,
-    [field]: value,
-  };
-  for (const [name, inputValue] of Object.entries(fields))
-    await page.locator('input[name="' + name + '"]').fill(inputValue);
-  // Exercise authoritative server validation even when native required/minlength would block submission.
-  await page.locator("form").evaluate((form) => {
-    form.setAttribute("novalidate", "");
-  });
-  const response = waitForSetupResponse(page);
-  await page.getByRole("button", { name: "Create admin account" }).click();
-  expect((await response).status()).toBe(422);
-});
+When(
+  "I submit admin setup with {string} set to {string}",
+  async ({ page, scenario }, field: string, rawValue: string) => {
+    // A feature file cannot hold a NUL, so `\0` stands for one.
+    const value = rawValue.replaceAll("\\0", "\0");
+    const username = field === "username" ? value : scenario.uniqueUsername("invalid");
+    scenario.setValue(SIGN_UP_USERNAME_KEY, username);
+    const fields: Record<string, string> = {
+      username,
+      name: "Setup Admin",
+      password: SIGN_UP_PASSWORD,
+      confirmPassword: SIGN_UP_PASSWORD,
+      [field]: value,
+    };
+    for (const [name, inputValue] of Object.entries(fields))
+      await page.locator('input[name="' + name + '"]').fill(inputValue);
+    // Exercise authoritative server validation even when native required/minlength would block submission.
+    await page.locator("form").evaluate((form) => {
+      form.setAttribute("novalidate", "");
+    });
+    const response = waitForSetupResponse(page);
+    await page.getByRole("button", { name: "Create admin account" }).click();
+    expect((await response).status()).toBe(422);
+  }
+);
 
 Then("I see setup error {string}", async ({ page }, error: string) => {
   await expect(page.locator("#form-error")).toHaveText(error);

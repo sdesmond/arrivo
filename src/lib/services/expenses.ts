@@ -204,7 +204,33 @@ export async function updateExpense(
         const changedKeys = (Object.keys(changes) as (keyof ExpenseChanges)[]).filter(
           (key) => !sameValue(key, current, changes)
         );
-        if (changedKeys.length === 0) return dbExpenseToType(current);
+        if (changedKeys.length === 0) {
+          // Saving an expense whose conversion failed is the retry the create toast promises. Both columns empty
+          // means no conversion was stored; when none applies (same currency) the lookup is skipped and nothing is written.
+          if (current.convertedAmountTrip != null || current.convertedAmountProfile != null) {
+            return dbExpenseToType(current);
+          }
+          const retried = await computeConversions(
+            tripId,
+            actor.userId,
+            Number(current.amount),
+            current.currency,
+            current.date,
+            transaction
+          );
+          if (retried.conversionError) return { ...dbExpenseToType(current), conversionError: true as const };
+          if (retried.fields.convertedAmountTrip === null && retried.fields.convertedAmountProfile === null) {
+            return dbExpenseToType(current);
+          }
+          const [converted] = await transaction
+            .update(expenses)
+            .set({ ...retried.fields, updatedAt: getNow() })
+            .where(eq(expenses.id, expenseId))
+            .returning();
+          if (!converted) throw new TripNotFoundError();
+          markChanged();
+          return dbExpenseToType(converted);
+        }
 
         const nextEventId = changes.eventId === undefined ? current.eventId : changes.eventId;
         const nextReservationId = changes.reservationId === undefined ? current.reservationId : changes.reservationId;

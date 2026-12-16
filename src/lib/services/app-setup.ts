@@ -8,13 +8,17 @@ import type { createFirstAdmin as createFirstAdminEndpoint } from "@/lib/api/con
 import { ApiError } from "@/lib/api/errors";
 import { bootstrapFirstAccount } from "@/lib/app-bootstrap";
 import { isAppSetupOpen } from "@/lib/app-setup";
-import { isUniqueViolation } from "@/lib/error-utils";
 import { PASSWORD_BCRYPT_COST, PASSWORD_POLICY_UNAVAILABLE_ERROR, validateNewPassword } from "@/lib/password-policy";
 import { readPasswordPolicy } from "@/lib/password-policy-store";
+import { isUniqueViolationOn } from "@/lib/sql-state";
 import { detectPreferredCurrency } from "@/lib/utils";
 import { normalizeUsername, validateUsername } from "@/lib/username";
+import { FIELD_LIMITS, overLimitMessage } from "@/lib/validation-limits";
 import { fieldRefusal } from "./account-security-internal";
 import { signInWithPassword } from "./auth-session";
+
+/** The case-insensitive username index (schema.ts); any other unique violation is not a taken username. */
+const USERNAME_UNIQUE_INDEX = "users_username_lower_unique";
 
 function setupComplete(): ApiError {
   return new ApiError({ status: 409, code: "conflict", message: "Setup is already complete. Sign in to continue." });
@@ -45,6 +49,11 @@ export async function createFirstAdmin(
   const usernameError = validateUsername(username);
   if (usernameError) throw fieldRefusal("username", usernameError);
   if (!name) throw fieldRefusal("name", "Name is required.");
+  if (name.length > FIELD_LIMITS.profileName) {
+    throw fieldRefusal("name", overLimitMessage("Name", FIELD_LIMITS.profileName));
+  }
+  // PostgreSQL text cannot store NUL, so it would surface as a 500 after the hash was paid for.
+  if (name.includes("\0")) throw fieldRefusal("name", "Text must not contain a null character.");
 
   let policy: PasswordPolicy;
   try {
@@ -69,7 +78,7 @@ export async function createFirstAdmin(
   try {
     result = await bootstrapFirstAccount(db, { username, name, passwordHash, currency });
   } catch (error) {
-    if (isUniqueViolation(error)) throw fieldRefusal("username", "That username is taken.");
+    if (isUniqueViolationOn(error, USERNAME_UNIQUE_INDEX)) throw fieldRefusal("username", "That username is taken.");
     throw error;
   }
   if (!result.ok) throw setupComplete();

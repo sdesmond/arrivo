@@ -122,7 +122,11 @@ Each item changes a public answer, so it lands before the freeze. Update `docs/a
 
 Tests first: `src/lib/services/expense-conversions.test.ts` and `src/lib/services/trips.test.ts` (fingerprint replay after an edit returns the trip; different body 409; FX called before the lock; unsupported default falls back; authorize retry resets the flag), `src/lib/services/packing.test.ts` (list fingerprint replay; pull over 1,000 refused with nothing inserted), `src/lib/api/contract/packing.test.ts`, `src/lib/api/contract/packing-templates.test.ts`, `src/lib/api/contract/trips.test.ts`, `src/db/schema.test.ts` and the generated migration; E2E `api-trips` / `api-packing` features: "A trip create retried after an edit on another device returns the trip", "Pulling templates past the list cap is refused".
 
-### D. Close small service and setup gaps
+### D. Close small service and setup gaps — built 2026-12-15 on `story/close-service-setup-gaps`
+
+**Branch workflow:** `story/close-service-setup-gaps`, stacked on `story/settle-write-contracts` (#710). PR base is that branch until #710 and #709 merge, then `feature/api-v1`.
+
+**Corrections found while building:** (701) the plan said a refused non-admin is "already under the generic `api` limit"; the guard runs before the limit, so a refused non-admin is not throttled. The ADR records that, and why it is acceptable. The `route.test.ts` case pinning the order already existed. (190) a client-supplied invitation id that collides on the primary key is no longer reported as `invite-conflict`; it fails as the primary-key violation it is. (357) E2E cannot make the rate lookup fail (`E2E_MODE` stubs rates), so the scenario seeds an unconverted row and checks the retry stores a conversion; the failure branch is unit-tested.
 
 | Entry | Fix |
 | --- | --- |

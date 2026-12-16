@@ -365,7 +365,7 @@ Body (strict): `client` (`"web"`), `username`, `name`, `password` and `confirmPa
 
 On success the response sets `arrivo_session` as [password sign-in](#post-apiv1authsession) does with `keepSignedIn: true`, the account is the app admin, and one account-created activity event is recorded. If that sign-in fails after the account was created (a throttle, a database error), the admin exists and the call answers as the sign-in does; sign in at `/sign-in`.
 
-- 422 `validation_failed` with the message under the field: `username` (the format message, or "That username is taken."), `name` ("Name is required.") or `password` (the rule message, "Confirm your password." or "Passwords do not match."). A refused password also carries `policy`, the rules now in force. Nothing is written.
+- 422 `validation_failed` with the message under the field: `username` (the format message, or "That username is taken."), `name` ("Name is required.", more than 100 characters after trimming, or a null character) or `password` (the rule message, "Confirm your password." or "Passwords do not match."). A refused password also carries `policy`, the rules now in force. Nothing is written.
 - 503 `password_policy_unavailable` when the password rules cannot be read. Nothing is written.
 - 429 `locked_out` with `Retry-After` when the sign-in that follows account creation is throttled; the admin exists, so sign in at `/sign-in` once it passes.
 - 409 `conflict` ("Setup is already complete. Sign in to continue.") once any account has finished setup, including a second attempt. Nothing is written and no session is issued.
@@ -583,7 +583,7 @@ Success returns 200 with `{ "signedOut": true, "redirectTo": "/sign-in" }` and e
 
 - 401 `unauthenticated` for a missing or revoked session, including one revoked individually (for example signed out from another device) while the request waited for the account lock. Nothing is deleted.
 - 403 for a cross-site request or a session restricted to MFA enrollment.
-- 409 `conflict` when the caller is the last completed admin or shared-trip choices are stale. Only the stale conflict includes `error.stale: true`. Arrivo's profile dialog refreshes shared trips before the user retries.
+- 409 `conflict` when the caller is the last completed admin, shared-trip choices are stale, or the database rolled the deletion back on a deadlock ("Your account couldn't be deleted just now. Try again."; nothing was deleted, and the same request may succeed). Only the stale conflict includes `error.stale: true`. Arrivo's profile dialog refreshes shared trips before the user retries.
 - 400 `bad_request` for malformed JSON or a body that is not an object.
 - 422 `validation_failed` for a failed field or a wrong, empty, or over-limit password. Password errors use `error.fields.password`.
 - 429 `locked_out` with `Retry-After` when the [attempt budget](#account-security) is spent.
@@ -740,7 +740,7 @@ Send `{}`. Recalculates every expense against the trip's persisted budget curren
 
 **Role** editor · **`Idempotency-Key`** yes · **Success** `200` `Expense & { conversionError?: true }`
 
-Partial update with the create's fields and limits, except `id`. A field that is absent is left alone; `null` clears `note`, `eventId` or `reservationId`. `currency` is trimmed and uppercased. The merged result links to at most one event or reservation, and a new target must belong to the expense's trip; both links, or a missing or foreign target, return 422 and write nothing. Conversions are recomputed only when the amount, currency or date differs from the stored value; a note-only or link-only edit keeps the stored converted totals and does no rate lookup. A failed lookup still saves, unconverted, and the response carries `conversionError: true`. A body that changes nothing (including `{}`) returns the stored expense and writes nothing. Unknown fields and failed checks return 422; viewers receive 403, and unknown or inaccessible expenses, or a role revoked while waiting for the trip lock, 404.
+Partial update with the create's fields and limits, except `id`. A field that is absent is left alone; `null` clears `note`, `eventId` or `reservationId`. `currency` is trimmed and uppercased. The merged result links to at most one event or reservation, and a new target must belong to the expense's trip; both links, or a missing or foreign target, return 422 and write nothing. Conversions are recomputed only when the amount, currency or date differs from the stored value; a note-only or link-only edit keeps the stored converted totals and does no rate lookup. A failed lookup still saves, unconverted, and the response carries `conversionError: true`. A body that changes nothing (including `{}`) writes nothing and returns the stored expense, except when the expense has no stored conversion (a failed lookup earlier): the conversion is tried again, so saving unchanged is the retry. A success stores it; another failure returns the expense with `conversionError: true` and writes nothing. Unknown fields and failed checks return 422; viewers receive 403, and unknown or inaccessible expenses, or a role revoked while waiting for the trip lock, 404.
 
 Honors `If-Match`: a stale version is 412 `version_mismatch` and writes nothing, even for a body that would change nothing (see [Row versions](#row-versions)).
 

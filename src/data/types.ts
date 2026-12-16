@@ -963,6 +963,8 @@ export const AccountDeletionFailure = {
   Unauthorized: "unauthorized",
   Stale: "stale",
   LastAdmin: "last-admin",
+  /** A deadlock or serialization failure: nothing was written and the same request may succeed. */
+  Retry: "retry",
 } as const;
 export type AccountDeletionFailure = (typeof AccountDeletionFailure)[keyof typeof AccountDeletionFailure];
 

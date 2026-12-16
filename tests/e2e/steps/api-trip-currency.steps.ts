@@ -22,6 +22,34 @@ Given("a USD expense exists for trip currency conversion", async ({ scenario }) 
     });
   });
 });
+Given("a EUR expense without a conversion exists in a USD trip", async ({ scenario }) => {
+  await withE2EDb(async (database) => {
+    await database.update(trips).set({ budgetCurrency: "USD" }).where(eq(trips.id, scenario.currentTrip!.id));
+    await database.insert(expenses).values({
+      tripId: scenario.currentTrip!.id,
+      category: "Food",
+      amount: "100",
+      currency: "EUR",
+      date: "2025-01-01",
+    });
+  });
+});
+When("I save that expense again without changing it", async ({ page, scenario }) => {
+  const [expense] = await withE2EDb((database) =>
+    database.select({ id: expenses.id }).from(expenses).where(eq(expenses.tripId, scenario.currentTrip!.id))
+  );
+  state(page).response = await (
+    await apiClient(page)
+  ).patch(`/api/v1/expenses/${expense.id}`, { headers: headers(page), data: {} });
+});
+Then("the expense is converted to USD", async ({ page, scenario }) => {
+  expect(state(page).response?.status()).toBe(200);
+  expect(await state(page).response?.json()).toMatchObject({ convertedCurrencyTrip: "USD", convertedAmountTrip: 108 });
+  const [expense] = await withE2EDb((database) =>
+    database.select().from(expenses).where(eq(expenses.tripId, scenario.currentTrip!.id))
+  );
+  expect([expense.convertedCurrencyTrip, Number(expense.convertedAmountTrip)]).toEqual(["USD", 108]);
+});
 When("I PATCH trip currency to EUR with conversion", async ({ page, scenario }) => {
   state(page).response = await (
     await apiClient(page)

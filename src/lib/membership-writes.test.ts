@@ -438,10 +438,13 @@ describe("inviteContributorInTransaction", () => {
       invitationStatus?: string;
       lockRows?: unknown[][];
       insertError?: Error;
+      /** The insert matched a pending invitation written since the read, so ON CONFLICT DO NOTHING returned no row. */
+      conflict?: boolean;
       resendMissing?: boolean;
     } = {}
   ) {
     const writes: Array<{ table: unknown; values?: unknown }> = [];
+    const conflictTargets: unknown[] = [];
     const reads = [
       [{ role: "manager" }],
       options.collaborator ? [{ id: "member" }] : [],
@@ -452,10 +455,17 @@ describe("inviteContributorInTransaction", () => {
       execute: async () => lockRows.shift() ?? [{ id: "locked" }],
       select: () => ({ from: () => ({ where: async () => reads.shift() ?? [] }) }),
       insert: (table: unknown) => ({
-        values: async (values: unknown) => {
-          if (options.insertError) throw options.insertError;
-          writes.push({ table, values });
-        },
+        values: (values: unknown) => ({
+          onConflictDoNothing: (config: unknown) => ({
+            returning: async () => {
+              if (options.insertError) throw options.insertError;
+              conflictTargets.push(config);
+              if (options.conflict) return [];
+              writes.push({ table, values });
+              return [{ id: "new" }];
+            },
+          }),
+        }),
       }),
       delete: (table: unknown) => ({
         where: async () => {
@@ -478,6 +488,7 @@ describe("inviteContributorInTransaction", () => {
         transaction: async (run: (value: typeof transaction) => Promise<unknown>) => run(transaction),
       } as unknown as MembershipDatabase,
       writes,
+      conflictTargets,
     };
   }
   const input = {
@@ -520,11 +531,17 @@ describe("inviteContributorInTransaction", () => {
     await expect(inviteContributorWrite(database, input)).resolves.toMatchObject({ errorCode: "already-collaborator" });
     expect(writes).toEqual([]);
   });
-  it("returns typed conflict for unique violation and propagates unexpected insert failure", async () => {
-    const conflict = Object.assign(new Error("duplicate"), { code: "23505" });
-    await expect(
-      inviteContributorWrite(invitationDatabase({ insertError: conflict }).database, input)
-    ).resolves.toMatchObject({ errorCode: "invite-conflict" });
+  it("returns the typed conflict, without aborting the transaction, when a pending invitation appeared since the read", async () => {
+    const { database, writes } = invitationDatabase({ conflict: true });
+    await expect(inviteContributorWrite(database, input)).resolves.toMatchObject({ errorCode: "invite-conflict" });
+    expect(writes).toEqual([]);
+  });
+  it("targets the pending-invitation partial index and propagates an unexpected insert failure", async () => {
+    const { database, conflictTargets } = invitationDatabase();
+    await inviteContributorWrite(database, input);
+    expect(conflictTargets).toEqual([
+      expect.objectContaining({ target: [invitations.tripId, invitations.inviteeId], where: expect.anything() }),
+    ]);
     await expect(
       inviteContributorWrite(invitationDatabase({ insertError: new Error("rollback") }).database, input)
     ).rejects.toThrow("rollback");
@@ -589,9 +606,14 @@ describe("inviteContributorInTransaction", () => {
     const transaction = {
       select: () => ({ from: () => ({ where: async () => [] }) }),
       insert: () => ({
-        values: async (values: unknown) => {
-          inserted.push(values);
-        },
+        values: (values: unknown) => ({
+          onConflictDoNothing: () => ({
+            returning: async () => {
+              inserted.push(values);
+              return [{ id: "client-id" }];
+            },
+          }),
+        }),
       }),
     };
     await expect(

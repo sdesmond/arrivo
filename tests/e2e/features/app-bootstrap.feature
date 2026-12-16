@@ -95,6 +95,14 @@ Feature: First-run admin setup
     When I sign up with the username of an existing account
     Then I should see that the username is taken
 
+  Scenario: A setup name with a null character is refused
+    Given the app has not been set up yet
+    And I am on the admin setup page
+    When I submit admin setup with "name" set to "Ada\0Lovelace"
+    Then I see setup error "Text must not contain a null character."
+    And no account was created for that username
+    And setup remains open after reload
+
   Scenario Outline: Invalid setup is rejected on server and app stays fresh
     Given the app has not been set up yet
     And I am on the admin setup page

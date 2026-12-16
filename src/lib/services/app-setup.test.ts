@@ -153,13 +153,40 @@ describe("createFirstAdmin", () => {
     expect(mocks.signInWithPassword).not.toHaveBeenCalled();
   });
 
+  it("refuses a name over the profile limit and one with a null character, before any hashing", async () => {
+    const tooLong = await refusal(createFirstAdmin({ ...BODY, name: "n".repeat(101) }, new Headers()));
+    expect(tooLong.status).toBe(422);
+    expect(tooLong.fields).toEqual({ name: ["Name must be 100 characters or fewer."] });
+    const withNull = await refusal(createFirstAdmin({ ...BODY, name: "Ada\0Lovelace" }, new Headers()));
+    expect(withNull.fields).toEqual({ name: ["Text must not contain a null character."] });
+    expect(mocks.hash).not.toHaveBeenCalled();
+    nothingWritten();
+  });
+
+  it("accepts a name of exactly the limit once trimmed", async () => {
+    await createFirstAdmin({ ...BODY, name: ` ${"n".repeat(100)} ` }, new Headers());
+    expect(mocks.bootstrapFirstAccount).toHaveBeenCalledWith(
+      { marker: "db" },
+      expect.objectContaining({ name: "n".repeat(100) })
+    );
+  });
+
   it("answers 422 under username when it is taken", async () => {
-    mocks.bootstrapFirstAccount.mockRejectedValue(new Error("Failed query", { cause: { code: "23505" } }));
+    mocks.bootstrapFirstAccount.mockRejectedValue(
+      new Error("Failed query", { cause: { code: "23505", constraint_name: "users_username_lower_unique" } })
+    );
     const error = await refusal(createFirstAdmin(BODY, new Headers()));
     expect(error.status).toBe(422);
     expect(error.fields).toEqual({ username: ["That username is taken."] });
     expect(mocks.recordActivity).not.toHaveBeenCalled();
     expect(mocks.signInWithPassword).not.toHaveBeenCalled();
+  });
+
+  it("does not call another unique violation a taken username", async () => {
+    const other = new Error("Failed query", { cause: { code: "23505", constraint_name: "users_pkey" } });
+    mocks.bootstrapFirstAccount.mockRejectedValue(other);
+    await expect(createFirstAdmin(BODY, new Headers())).rejects.toBe(other);
+    expect(mocks.recordActivity).not.toHaveBeenCalled();
   });
 
   it("rethrows other insert failures", async () => {

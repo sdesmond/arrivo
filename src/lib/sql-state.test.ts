@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { hasSqlState, isRetryableTransactionError } from "./sql-state";
+import { hasSqlState, isRetryableTransactionError, isUniqueViolationOn } from "./sql-state";
 
 /** An error whose SQLSTATE sits `depth` causes below the one thrown. */
 function wrapped(code: string, depth: number): unknown {
@@ -38,4 +38,23 @@ describe("isRetryableTransactionError", () => {
   it("does not retry another failure", () => {
     expect(isRetryableTransactionError(wrapped("23505", 0))).toBe(false);
   });
+});
+
+describe("isUniqueViolationOn", () => {
+  const violation = (constraint: unknown, depth = 1) => {
+    let error: unknown = { code: "23505", constraint_name: constraint };
+    for (let i = 0; i < depth; i++) error = new Error("wrapped", { cause: error });
+    return error;
+  };
+
+  it("matches the named constraint through wrapping", () => {
+    expect(isUniqueViolationOn(violation("users_username_lower_unique", 2), "users_username_lower_unique")).toBe(true);
+  });
+
+  it.each([violation("users_pkey"), violation(undefined), { code: "23503", constraint_name: "x" }, new Error("x")])(
+    "refuses %j",
+    (error) => {
+      expect(isUniqueViolationOn(error, "x")).toBe(false);
+    }
+  );
 });
