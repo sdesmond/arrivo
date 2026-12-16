@@ -20,6 +20,9 @@ process.env.TZ = E2E_TIMEZONE;
 // worker, 6 workers plus the shared servers stay inside the default max_connections (100) and 8 do not.
 const defaultWorkers = Math.min(6, Math.max(2, Math.floor(availableParallelism() / 2)));
 const workers = Number(process.env.PLAYWRIGHT_WORKERS ?? defaultWorkers);
+// Repeats each selected browser scenario this many times, to reproduce a load flake: PLAYWRIGHT_REPEAT_EACH=16 with
+// --grep. Not the setup project: its sign-ins share one account and do not survive repeating.
+const repeatEach = Number(process.env.PLAYWRIGHT_REPEAT_EACH ?? 1);
 const reuseExistingServer = process.env.E2E_REUSE_SERVER === "true";
 
 const testDir = defineBddConfig({
@@ -72,6 +75,7 @@ export default defineConfig<PlaywrightTestOptions, E2EWorkerOptions>({
     { name: "fixtures", testMatch: /(scenario|security-policy)-fixture\.spec\.ts/, testDir: "tests/e2e" },
     {
       name: "chromium",
+      repeatEach,
       testIgnore: bootstrapFeature,
       use: { ...devices["Desktop Chrome"], storageState: "tests/e2e/.auth/user.json" },
       dependencies: ["setup"],

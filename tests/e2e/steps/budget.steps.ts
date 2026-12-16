@@ -162,9 +162,12 @@ When("I change its budget currency to EUR without conversion", async ({ page, sc
 });
 
 When("I recalculate budget conversions", async ({ page, scenario }) => {
+  // Armed before the click, so the click's actionability wait and the POST share this one budget; the 5 s default
+  // is tight when the whole suite loads the server.
   const response = waitForApiResponse(page, {
     method: "POST",
     path: `/api/v1/trips/${scenario.currentTrip!.id}/expenses/recalculate`,
+    timeoutMs: 15_000,
   });
   await page.getByRole("button", { name: "Recalculate Conversions" }).click();
   await response;
