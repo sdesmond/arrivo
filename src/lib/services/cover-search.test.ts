@@ -15,7 +15,7 @@ vi.mock("@mapbox/search-js-core", async (original) => ({
   SessionToken: vi.fn(function () {}),
 }));
 import { MapboxError } from "@mapbox/search-js-core";
-import { searchCoverImages, resolveDestinationCenter } from "./cover-search";
+import { searchCoverImages, resolveDestinationCenter, trackUnsplashDownload } from "./cover-search";
 import { MAX_COVER_SEARCH_PAGE, MAX_COVER_SEARCH_PAGE_SIZE } from "@/lib/validation-limits";
 const actor = { userId: "user-1" };
 // Provider failures are logged: keep them out of the test output and open to assertions.
@@ -551,5 +551,53 @@ describe("failure logging", () => {
     await searchCoverImages(actor, "Paris");
 
     expect(logged()).toEqual([]);
+  });
+});
+
+describe("download tracking", () => {
+  const url = "https://api.unsplash.com/photos/abc/download?ixid=1";
+  const mockFetch = vi.fn();
+  beforeEach(() => {
+    mockFetch.mockReset().mockResolvedValue({ ok: true });
+    vi.stubGlobal("fetch", mockFetch);
+    vi.stubEnv("UNSPLASH_ACCESS_KEY", "key");
+    vi.stubEnv("E2E_UNSPLASH_STUB", "");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+
+  it("calls the download endpoint with the access key and no redirects", async () => {
+    await trackUnsplashDownload(url);
+    expect(mockFetch).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ headers: { Authorization: "Client-ID key" }, redirect: "error" })
+    );
+  });
+  it("does nothing without a key or in E2E mode", async () => {
+    vi.stubEnv("UNSPLASH_ACCESS_KEY", "");
+    await trackUnsplashDownload(url);
+    vi.stubEnv("UNSPLASH_ACCESS_KEY", "key");
+    vi.stubEnv("E2E_UNSPLASH_STUB", "true");
+    await trackUnsplashDownload(url);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+  it("logs a failure and never rejects", async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 403 }).mockRejectedValueOnce(new Error("offline"));
+    await expect(trackUnsplashDownload(url)).resolves.toBeUndefined();
+    await expect(trackUnsplashDownload(url)).resolves.toBeUndefined();
+    expect(console.error).toHaveBeenCalledTimes(2);
+  });
+  it("keeps a result's download URL only when it is Unsplash's", async () => {
+    const photo = (download: string) => ({
+      id: "abc",
+      urls: { regular: "https://images.unsplash.com/photo" },
+      user: { name: "Photo", links: { html: "https://unsplash.com/@photo" } },
+      links: { download_location: download },
+    });
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [photo(url), photo("https://evil.test/x")] }),
+    });
+    const results = await searchCoverImages(actor, "Paris");
+    expect(results.map((result) => result.downloadUrl)).toEqual([url, undefined]);
   });
 });

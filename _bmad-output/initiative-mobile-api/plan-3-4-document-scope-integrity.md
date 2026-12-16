@@ -1,7 +1,6 @@
 ---
 title: "Preserve document scope integrity during reservation deletion"
 type: bugfix
-ticket: "4"
 created: "2026-11-12"
 status: built
 baseline_revision: "153b6e1998119010e3bfef322a89db3fcf1fddff"

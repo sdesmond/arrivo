@@ -3,7 +3,7 @@ title: "Verify the phone flow end to end"
 type: "feature"
 ticket: "14"
 created: "2026-12-15"
-status: "built"
+status: done
 baseline_revision: "2827c120328c872bb75f0174dc51f1889f18c10b"
 route: "full"
 route_source: "auto"

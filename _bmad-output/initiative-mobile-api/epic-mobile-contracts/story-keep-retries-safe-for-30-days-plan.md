@@ -1,9 +1,9 @@
 ---
 title: "Keep retries safe for 30 days"
 type: "feature"
-ticket: "14.6"
+ticket: "6"
 created: "2026-12-13"
-status: "built"
+status: done
 baseline_revision: "e495135addba9f3c1b4b9499219aa53113e39a08"
 route: "full"
 route_source: "auto"

@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
-import { isHttpUrl } from "@/lib/url-policy";
+import { isHttpUrl, isUnsplashDownloadUrl } from "@/lib/url-policy";
 import { MAX_COVER_SEARCH_PAGE, MAX_COVER_SEARCH_PAGE_SIZE } from "@/lib/validation-limits";
 import { MAX_COVER_PHOTOGRAPHER_LENGTH } from "@/lib/api/contract/covers";
 import { SearchBoxCore, SessionToken } from "@mapbox/search-js-core";
@@ -30,6 +30,7 @@ const unsplashResult = z.object({
     name: z.string().trim().min(1).max(MAX_COVER_PHOTOGRAPHER_LENGTH),
     links: z.object({ html: httpUrl }),
   }),
+  links: z.object({ download_location: z.string() }).nullish().catch(null),
   alt_description: z.string().nullish(),
   description: z.string().nullish(),
 });
@@ -196,12 +197,14 @@ export async function searchCoverImages(
       const parsed = unsplashResult.safeParse(candidate);
       if (!parsed.success) continue;
       const result = parsed.data;
+      const downloadUrl = result.links?.download_location;
       results.push({
         id: result.id,
         url: result.urls.regular,
         photographer: result.user.name,
         photographerUrl: result.user.links.html,
         alt: result.alt_description ?? result.description ?? "",
+        ...(downloadUrl && isUnsplashDownloadUrl(downloadUrl) ? { downloadUrl } : {}),
       });
     }
     const dropped = body.data.results.length - results.length;
@@ -215,5 +218,25 @@ export async function searchCoverImages(
     throw new Error("Unsplash search request failed: Unknown error");
   } finally {
     clearTimeout(timeout);
+  }
+}
+
+/**
+ * Tells Unsplash a photo was picked, as its API guidelines require. The cover is already saved when this runs, so a
+ * failure is only logged.
+ */
+export async function trackUnsplashDownload(downloadUrl: string): Promise<void> {
+  const key = process.env.UNSPLASH_ACCESS_KEY;
+  if (!key || process.env.E2E_UNSPLASH_STUB === "true") return;
+  const signal = AbortSignal.timeout(5_000);
+  try {
+    const response = await fetch(downloadUrl, {
+      signal,
+      redirect: "error",
+      headers: { Authorization: `Client-ID ${key}` },
+    });
+    if (!response.ok) throw new ProviderResponseError(`Unsplash download error: ${response.status}`, response.status);
+  } catch (error) {
+    console.error("[unsplash] Download tracking failed:", describeProviderFailure(error, signal));
   }
 }

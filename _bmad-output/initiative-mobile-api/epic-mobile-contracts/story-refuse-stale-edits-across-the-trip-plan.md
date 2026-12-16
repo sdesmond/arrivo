@@ -1,9 +1,9 @@
 ---
 title: "Refuse stale edits across the trip"
 type: "feature"
-ticket: "14.4"
+ticket: "4"
 created: "2026-12-11"
-status: "built"
+status: done
 baseline_revision: "f5f65098eef16cce9822fba9f281a425243b9beb"
 route: "full"
 route_source: "auto"

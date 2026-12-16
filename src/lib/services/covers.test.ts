@@ -13,10 +13,12 @@ const mocks = vi.hoisted(() => ({
   input: undefined as unknown,
   discard: vi.fn(),
   put: vi.fn(),
+  track: vi.fn(),
   committed: [] as Record<string, unknown>[],
 }));
 vi.mock("@/db", () => ({ db: { select: () => ({ from: () => ({ where: async () => mocks.committed }) }) } }));
 vi.mock("@/lib/storage/storage-adapter", () => ({ getStorageAdapter: () => ({ put: mocks.put }) }));
+vi.mock("./cover-search", () => ({ trackUnsplashDownload: mocks.track }));
 vi.mock("./trip-access", async (original) => ({
   ...(await original<typeof import("./trip-access")>()),
   requireTripRole: mocks.role,
@@ -288,4 +290,25 @@ it.each([{ extra: true }, "nope"])("validates the body and trip id before access
   await expect(uploadTripCoverImage(actor, "bad", {}, gif())).rejects.toThrow();
   expect(mocks.role).not.toHaveBeenCalled();
   expect(mocks.put).not.toHaveBeenCalled();
+});
+it("reports an Unsplash download only when the picked cover is saved", async () => {
+  const coverDownloadUrl = "https://api.unsplash.com/photos/abc/download?ixid=1";
+  await setTripCover(actor, tripId, { ...body, coverDownloadUrl });
+  expect(mocks.track).toHaveBeenCalledExactlyOnceWith(coverDownloadUrl);
+  expect(mocks.update).toHaveBeenCalledWith(body);
+
+  mocks.track.mockClear();
+  mocks.replay = true;
+  await setTripCover(actor, tripId, { ...body, coverDownloadUrl });
+  mocks.replay = false;
+  mocks.row = { name: "Locked name", ...body };
+  await setTripCover(actor, tripId, { ...body, coverDownloadUrl });
+  await setTripCover(actor, tripId, body);
+  expect(mocks.track).not.toHaveBeenCalled();
+});
+it("refuses a download URL outside Unsplash", async () => {
+  await expect(
+    setTripCover(actor, tripId, { ...body, coverDownloadUrl: "https://evil.test/photos/a/download" })
+  ).rejects.toThrow();
+  expect(mocks.update).not.toHaveBeenCalled();
 });

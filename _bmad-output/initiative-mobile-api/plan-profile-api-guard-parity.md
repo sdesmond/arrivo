@@ -1,7 +1,6 @@
 ---
 title: "Profile API guard parity"
 type: "bugfix"
-ticket: ""
 created: "2026-12-02"
 status: "built"
 baseline_revision: "feb412b6e9d56866a15bbe47fb8dba0b28b819fa"

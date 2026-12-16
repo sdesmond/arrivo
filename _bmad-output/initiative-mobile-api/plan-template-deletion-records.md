@@ -1,7 +1,6 @@
 ---
 title: "Record packing template deletions so a late create cannot bring a template back"
 type: "bugfix"
-ticket: ""
 created: "2026-11-23"
 status: "built"
 baseline_revision: "21064866"

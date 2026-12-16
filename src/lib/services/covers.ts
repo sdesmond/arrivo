@@ -13,6 +13,7 @@ import { getStorageAdapter } from "@/lib/storage/storage-adapter";
 import { assertUploadContentMatchesType, assertValidCoverUpload, createUploadStorageName } from "@/lib/upload-policy";
 import { isOwnTripCoverFile, isValidCoverImageUrl } from "@/lib/url-policy";
 import { deriveGraphicCover } from "@/lib/utils";
+import { trackUnsplashDownload } from "./cover-search";
 import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, runTripWrite } from "./trip-write";
 import { ValidationFailedError } from "./validation-failed-error";
@@ -33,11 +34,17 @@ async function writeCover(
   actor: Actor,
   tripId: string,
   payload: unknown,
-  selection: { coverImageUrl: string; coverPhotographer?: string | null; coverPhotographerUrl?: string | null } | null,
+  selection: {
+    coverImageUrl: string;
+    coverPhotographer?: string | null;
+    coverPhotographerUrl?: string | null;
+    coverDownloadUrl?: string | null;
+  } | null,
   replay?: IdempotentRequest
 ): Promise<null> {
   await requireTripRole(tripId, actor.userId, "editor");
   let queued: QueuedFileDeletion[] = [];
+  let saved = false;
   await runTripWrite<null>(actor, tripId, { replay, payload }, (transaction, markChanged) => ({
     authorize: async () => {
       await lockTrip(transaction, tripId);
@@ -45,6 +52,7 @@ async function writeCover(
     },
     mutate: async () => {
       queued = [];
+      saved = false;
       const [current] = await transaction
         .select({
           name: trips.name,
@@ -68,10 +76,13 @@ async function writeCover(
         return null;
       await transaction.update(trips).set(next).where(eq(trips.id, tripId));
       queued = await queueReplacedCover(transaction, tripId, current.coverImageUrl, next.coverImageUrl);
+      saved = true;
       markChanged();
       return null;
     },
   }));
+  // Not awaited: the answer must not wait on Unsplash.
+  if (saved && selection?.coverDownloadUrl) void trackUnsplashDownload(selection.coverDownloadUrl);
   if (queued.length) await removeQueuedFiles(queued);
   return null;
 }

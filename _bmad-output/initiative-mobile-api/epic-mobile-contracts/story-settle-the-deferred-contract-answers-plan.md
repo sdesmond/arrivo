@@ -1,9 +1,9 @@
 ---
 title: "Settle the deferred contract answers"
 type: "feature"
-ticket: "14.7"
+ticket: "7"
 created: "2026-12-13"
-status: "built"
+status: done
 baseline_revision: "27e3b6c47d7c7763466222a4407d4080f7bc5464"
 route: "full"
 route_source: "auto"

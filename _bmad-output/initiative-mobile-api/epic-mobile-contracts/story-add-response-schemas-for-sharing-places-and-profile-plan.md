@@ -3,7 +3,7 @@ title: "Add response schemas for sharing, places and profile"
 type: "feature"
 ticket: "10"
 created: "2026-12-14"
-status: "built"
+status: done
 baseline_revision: "bd2ed5eec57df615f12cd16db249b2bd1f1f3ff3"
 route: "full"
 route_source: "auto"

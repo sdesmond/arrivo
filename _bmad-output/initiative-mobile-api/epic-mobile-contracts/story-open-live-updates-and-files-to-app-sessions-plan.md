@@ -1,9 +1,9 @@
 ---
 title: "Open live updates and files to app sessions"
 type: "feature"
-ticket: "14.5"
+ticket: "5"
 created: "2026-12-11"
-status: "built"
+status: done
 baseline_revision: "df78849379b70fb203a49ca262da0f7928fd1eb4"
 route: "full"
 route_source: "auto"

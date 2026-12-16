@@ -3,7 +3,7 @@ title: "Add response schemas for trip content"
 type: "feature"
 ticket: "9"
 created: "2026-12-14"
-status: "built"
+status: done
 baseline_revision: "7f37e97a2f7d62a46dbea3ef919109604e63e174"
 route: "full"
 route_source: "auto"

@@ -92,3 +92,19 @@ export function isValidCoverImageUrl(value: string, tripId?: string): boolean {
 export function assertValidCoverImageUrl(value: string, tripId?: string): void {
   if (!isValidCoverImageUrl(value, tripId)) throw new Error("Invalid cover image URL.");
 }
+
+/** Unsplash's per-photo download endpoint. The server calls it with its access key, so nothing else may pass. */
+export function isUnsplashDownloadUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    url.origin === "https://api.unsplash.com" &&
+    !url.username &&
+    !url.password &&
+    /^\/photos\/[\w-]+\/download$/.test(url.pathname)
+  );
+}

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { assertJsonContentType, assertWebMutation, assertWebRead } from "./csrf";
+import { assertJsonContentType, assertSingleCredential, assertWebMutation, assertWebRead } from "./csrf";
 
 it("refuses multipart on JSON-only mutations", () => {
   const multipart = request({ "content-type": "multipart/form-data; boundary=example" });
@@ -137,4 +137,12 @@ it("checks only the content type for a request without browser credentials", () 
   expect(() => assertJsonContentType(bare("multipart/form-data; boundary=x"))).not.toThrow();
   expect(() => assertJsonContentType(bare("multipart/form-data; boundary=x"), false)).toThrow();
   expect(() => assertJsonContentType(bare("text/plain"))).toThrow();
+});
+it("refuses a bearer token sent together with a session cookie", () => {
+  const cookie = "arrivo_session=abc";
+  expect(() => assertSingleCredential(new Headers({ authorization: "Bearer token", cookie }))).toThrow(
+    "Send either a bearer token or a session cookie, not both."
+  );
+  expect(() => assertSingleCredential(new Headers({ authorization: "Bearer token" }))).not.toThrow();
+  expect(() => assertSingleCredential(new Headers({ cookie }))).not.toThrow();
 });

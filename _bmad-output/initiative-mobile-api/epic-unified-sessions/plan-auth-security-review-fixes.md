@@ -1,7 +1,6 @@
 ---
 title: "Fix session revocation, MFA challenge reuse, and first-admin client policy"
 type: "bugfix"
-ticket: ""
 created: "2026-12-10"
 status: "done"
 baseline_revision: "6020fc7ad7c1a072fa4dee880fc083a182ca7e86"

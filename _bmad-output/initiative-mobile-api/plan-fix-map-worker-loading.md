@@ -1,7 +1,6 @@
 ---
 title: "Load the map worker when opening the trip map"
 type: "bugfix"
-ticket: ""
 created: "2026-11-28"
 status: "built"
 baseline_revision: "d6c0d263641a92e40cd03d018982602eea6882fa"

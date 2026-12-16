@@ -84,6 +84,7 @@ export function CoverImageGrid({
                   url: item.url,
                   photographer: item.photographer,
                   photographerUrl: item.photographerUrl,
+                  downloadUrl: item.downloadUrl,
                 })
               }
               style={{

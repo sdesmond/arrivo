@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { DEFAULT_PASSWORD_POLICY } from "@/data/types";
 import { ApiClientError } from "@/lib/api/client";
@@ -38,7 +38,8 @@ it("says the rules are unavailable without showing a form", async () => {
 it("shows the generic unavailable page for an unusable link", async () => {
   api.mockResolvedValue({ state: "unavailable" });
   render(<AdminRecoveryPageClient />);
-  expect(await screen.findByRole("heading", { name: "Recovery link unavailable" })).toHaveFocus();
+  const heading = await screen.findByRole("heading", { name: "Recovery link unavailable" });
+  await waitFor(() => expect(heading).toHaveFocus());
 });
 
 it("ignores a stale status response from a superseded effect", async () => {

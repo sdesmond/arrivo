@@ -135,7 +135,7 @@ Every trip-content row carries `version`, an integer that starts at 1: the `Trip
 
 A database trigger raises `version` by exactly 1 when a row's content changes, whichever path wrote it, including indirect ones: a trip date change that renumbers days, an expense conversion, a reservation that widens the trip, a removed packing section, an ownership transfer. These leave it unchanged: a write that stores the same values, a change of `position` alone (day, packing and note ordering), and `updated_at` alone. The cover the server fills in right after a trip is created does not count either, so a new trip stays at 1 until someone edits it.
 
-Each row versions itself: toggling a checklist item raises the item's version, not its checklist's. A client can send the version it read as `If-Match: "<version>"` on the edit and the delete of any of those rows to refuse a change that would overwrite someone else's (see [the decision](decisions/adr-if-match-refuses-stale-trip-content-edits.md)); reorders, packing sections, creates, templates, the profile, sharing and admin endpoints do not accept it. A stale edit is refused even when its body would change nothing, and a stale trip date change is 412 rather than a preview. Deleting a row that is already gone is still 204, whatever `If-Match` says. The check runs after authorization and after the `Idempotency-Key` replay lookup, so a retry of a save that already landed replays its stored response. Without the header a write behaves as before. Because the snapshot `ETag` hashes the payload, a version change also changes the tag.
+Each row versions itself: toggling a checklist item raises the item's version, not its checklist's. So a delete with `If-Match` checks only the row being deleted: deleting a checklist, packing list, day or trip still removes children that changed after you read them. A client can send the version it read as `If-Match: "<version>"` on the edit and the delete of any of those rows to refuse a change that would overwrite someone else's (see [the decision](decisions/adr-if-match-refuses-stale-trip-content-edits.md)); reorders, packing sections, creates, templates, the profile, sharing and admin endpoints do not accept it. A stale edit is refused even when its body would change nothing, and a stale trip date change is 412 rather than a preview. Deleting a row that is already gone is still 204, whatever `If-Match` says. The check runs after authorization and after the `Idempotency-Key` replay lookup, so a retry of a save that already landed replays its stored response. Without the header a write behaves as before. Because the snapshot `ETag` hashes the payload, a version change also changes the tag.
 
 ## Types
 
@@ -243,6 +243,7 @@ interface CoverImageSearchResult {
   photographer: string;
   photographerUrl?: string;
   alt: string;
+  downloadUrl?: string; // send back as coverDownloadUrl when this photo is picked
 }
 
 interface LocationSuggestion {
@@ -1195,11 +1196,12 @@ Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismat
 
 Sets the cover to an image URL, typically a result from [cover image search](#get-apiv1cover-images).
 
-| Field                  | Type                     | Notes                                                                                                                  |
-| ---------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `coverImageUrl`        | string                   | Required. An `http(s)` URL, a built-in graphic, a [map cover](#get-apiv1mapsstatic), or this trip's own uploaded cover |
-| `coverPhotographer`    | string 1–200, or `null`  | Attribution; trimmed                                                                                                   |
-| `coverPhotographerUrl` | `http(s)` URL, or `null` | Attribution link                                                                                                       |
+| Field                  | Type                                  | Notes                                                                                                                                     |
+| ---------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `coverImageUrl`        | string                                | Required. An `http(s)` URL, a built-in graphic, a [map cover](#get-apiv1mapsstatic), or this trip's own uploaded cover                    |
+| `coverPhotographer`    | string 1–200, or `null`               | Attribution; trimmed                                                                                                                      |
+| `coverPhotographerUrl` | `http(s)` URL, or `null`              | Attribution link                                                                                                                          |
+| `coverDownloadUrl`     | the result's `downloadUrl`, or `null` | Send it with a searched photo: the server reports the pick to Unsplash after saving. Only `https://api.unsplash.com/photos/<id>/download` |
 
 A map cover is the relative path `/api/v1/maps/static?lat=<lat>&lng=<lng>`, with those two query fields and no others, both in range. The earlier `/api/mapbox/static` path is 422; a trip still stored with it reads back with the new path.
 

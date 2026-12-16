@@ -1,7 +1,6 @@
 ---
 title: Preserve pending event-edit intent
 type: bugfix
-ticket: ""
 created: "2026-11-11"
 status: built
 baseline_revision: "45e85e74756587a9e3ad64a18c26d2983cbf0ef4"

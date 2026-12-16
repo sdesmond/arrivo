@@ -650,12 +650,15 @@ export interface CoverImageSearchResult {
   photographer: string;
   photographerUrl?: string;
   alt: string;
+  /** Unsplash's download endpoint for this photo; send it back when the photo is picked. */
+  downloadUrl?: string;
 }
 
 export interface CoverImageSelection {
   url: string;
   photographer?: string;
   photographerUrl?: string;
+  downloadUrl?: string;
 }
 
 export interface EventLocation {

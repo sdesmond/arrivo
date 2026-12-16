@@ -1,7 +1,6 @@
 ---
 title: Fix common packing and trip update issues
 type: bugfix
-ticket: ""
 created: "2026-11-22"
 status: built
 baseline_revision: "46ad1d1c39cc51d0c23ec50e796bc9be16564a20"

@@ -4,13 +4,13 @@ import type { z } from "zod";
 import type { Actor, IdempotentRequest } from "@/data/types";
 import { MULTIPART_OVERHEAD_BYTES, type Endpoint } from "./endpoint";
 import { requireApiAdmin, requireApiUser } from "./auth";
-import { assertJsonContentType, assertWebMutation, assertWebRead } from "./csrf";
+import { assertJsonContentType, assertWebMutation, assertSingleCredential, assertWebRead } from "./csrf";
 import { ApiError, errorResponse } from "./errors";
 import { concretePath, parseIdempotencyKey } from "./idempotency";
 import { checkResponse, type ResponseSchema } from "./response/define-response";
 import { scheduleActivityMaintenance } from "@/lib/activity-maintenance";
 import { assertWithinRateLimit } from "@/lib/rate-limit";
-import { carriesSessionCookie, isAppClientRequest, readBearerToken } from "@/lib/session-policy";
+import { isAppClientRequest, readBearerToken } from "@/lib/session-policy";
 import { REQUEST_DEADLINE_MS, UPLOAD_DEADLINE_MS, runWithRequestDeadline } from "@/lib/request-deadline";
 interface ApiRouteOptions<Result> {
   /** Checked against the body in unit tests and the E2E build; see `checkResponse`. */
@@ -137,13 +137,7 @@ export function apiRoute<Result, Params extends z.ZodType, Body extends z.ZodTyp
   async function handle(request: Request, context: { params: Promise<Record<string, string>> }): Promise<Response> {
     try {
       const bearer = readBearerToken(request.headers) !== undefined;
-      // Two credentials leave no way to say which one is meant, and the cookie one would need the checks the bearer skips.
-      if (bearer && carriesSessionCookie(request.headers))
-        throw new ApiError({
-          status: 400,
-          code: "bad_request",
-          message: "Send either a bearer token or a session cookie, not both.",
-        });
+      assertSingleCredential(request.headers);
       if (options.public && options.webOnly && isAppClientRequest(request.headers))
         throw new ApiError({
           status: 422,

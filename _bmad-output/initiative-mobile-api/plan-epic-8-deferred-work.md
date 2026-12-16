@@ -1,7 +1,6 @@
 ---
 title: "Delete expired route_cache rows (epic 8 deferred D1)"
 type: "bugfix"
-ticket: ""
 created: "2026-11-29"
 status: "built"
 baseline_revision: "da0794d9fff1110dbd6ffb2013d82c50afa4ad79"

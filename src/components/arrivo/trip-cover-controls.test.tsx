@@ -29,7 +29,12 @@ vi.mock("@/components/arrivo/cover-image-picker", () => ({
     onClose,
   }: {
     onClose: () => void;
-    onImageSelected: (image: { url: string; photographer?: string; photographerUrl?: string }) => void;
+    onImageSelected: (image: {
+      url: string;
+      photographer?: string;
+      photographerUrl?: string;
+      downloadUrl?: string;
+    }) => void;
   }) => (
     <div data-testid="cover-image-picker">
       <button
@@ -38,6 +43,7 @@ vi.mock("@/components/arrivo/cover-image-picker", () => ({
             url: "https://images.example.com/selected-cover.jpg",
             photographer: "Casey Camera",
             photographerUrl: "https://unsplash.com/@caseycamera",
+            downloadUrl: "https://api.unsplash.com/photos/casey/download",
           })
         }
       >
@@ -234,6 +240,7 @@ describe("TripCoverControls", () => {
           coverImageUrl: "https://images.example.com/selected-cover.jpg",
           coverPhotographer: "Casey Camera",
           coverPhotographerUrl: "https://unsplash.com/@caseycamera",
+          coverDownloadUrl: "https://api.unsplash.com/photos/casey/download",
         },
       });
     });

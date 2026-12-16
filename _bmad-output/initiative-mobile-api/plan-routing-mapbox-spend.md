@@ -1,7 +1,6 @@
 ---
 title: "Bound Mapbox Directions spend on the routing endpoints"
 type: "bugfix"
-ticket: ""
 created: "2026-11-30"
 status: "built"
 baseline_revision: "fc68f42c5dddf0db70ebd70402091b6e41988410"

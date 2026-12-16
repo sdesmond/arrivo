@@ -1,5 +1,6 @@
 ---
 type: epic
+status: done
 title: "Mobile API contracts and prerequisites"
 parent: initiative-mobile-api
 covers: [R9, R7]

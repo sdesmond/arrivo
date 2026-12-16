@@ -1,8 +1,8 @@
 import "server-only";
 import type { Actor } from "@/data/types";
-import { carriesSessionCookie, readBearerToken } from "@/lib/session-policy";
 import { requireApiUser } from "./auth";
-import { ApiError, errorResponse } from "./errors";
+import { assertSingleCredential } from "./csrf";
+import { errorResponse } from "./errors";
 
 interface StreamRouteInput<Params> {
   request: Request;
@@ -21,13 +21,7 @@ export function streamRoute<Params = Record<string, string>>(
 ): (request: Request, context?: { params: Promise<Params> }) => Promise<Response> {
   return async (request, context) => {
     try {
-      // Same rule as `apiRoute`: two credentials leave no way to say which one is meant.
-      if (readBearerToken(request.headers) !== undefined && carriesSessionCookie(request.headers))
-        throw new ApiError({
-          status: 400,
-          code: "bad_request",
-          message: "Send either a bearer token or a session cookie, not both.",
-        });
+      assertSingleCredential(request.headers);
       const actor = await requireApiUser();
       return await handler({ request, actor, params: (await context?.params) ?? ({} as Params) });
     } catch (error) {
