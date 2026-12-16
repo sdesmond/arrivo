@@ -5,7 +5,10 @@ import { TripNotFoundError } from "@/lib/services/trip-access";
 const { update, remove, auth } = vi.hoisted(() => ({ update: vi.fn(), remove: vi.fn(), auth: vi.fn() }));
 vi.mock("@/lib/services/companions", () => ({ updateCompanion: update, deleteCompanion: remove }));
 vi.mock("@/lib/api/auth", () => ({ requireApiUser: auth }));
-vi.mock("@/lib/api/csrf", () => ({ assertWebMutation: vi.fn() }));
+vi.mock("@/lib/api/csrf", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/csrf")>()),
+  assertWebMutation: vi.fn(),
+}));
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rate-limit")>()),
   assertWithinRateLimit: vi.fn(),

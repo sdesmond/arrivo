@@ -5,7 +5,10 @@ import { ValidationFailedError } from "@/lib/services/validation-failed-error";
 const { create, auth } = vi.hoisted(() => ({ create: vi.fn(), auth: vi.fn() }));
 vi.mock("@/lib/services/companions", () => ({ addCompanion: create }));
 vi.mock("@/lib/api/auth", () => ({ requireApiUser: auth }));
-vi.mock("@/lib/api/csrf", () => ({ assertWebMutation: vi.fn() }));
+vi.mock("@/lib/api/csrf", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/csrf")>()),
+  assertWebMutation: vi.fn(),
+}));
 vi.mock("@/lib/rate-limit", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/rate-limit")>()),
   assertWithinRateLimit: vi.fn(),
