@@ -66,6 +66,12 @@ public address, not the app's internal IP or container address. `NEXTAUTH_URL` t
 `AUTH_URL` when both are set. Account links use this configured address rather than request or proxy
 headers; without a valid configured address, Arrivo refuses to generate them.
 
+Over plain HTTP, Arrivo also checks every sign-in and save against this address, because browsers don't
+say which site sent a request there. If people open Arrivo at an address other than `NEXTAUTH_URL` (an IP
+address instead of a host name, or another port), sign-in and saves fail with "Request origin is not
+allowed." Set it to the one address everyone uses. Over HTTPS the browser reports the sending site itself,
+so this doesn't apply.
+
 To use a different host port, change the left number in `"4850:4850"`, e.g. `"8080:4850"`. To run a
 fixed release instead of the newest, change the image tag, e.g. `ghcr.io/sdesmond/arrivo:0.4.1`. Then
 upgrades happen only when you change it.
@@ -92,6 +98,9 @@ isn't reachable around it.
 Arrivo sends `X-Content-Type-Options`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy` and
 `Strict-Transport-Security` on every response, so another site can't frame it. If your proxy sets the same headers,
 remove them there or have the proxy overwrite them, or clients receive each twice. Browsers ignore HSTS over plain HTTP.
+
+Place and cover searches are sent as URL query strings, so a proxy that logs full request URLs records what people
+type there, which can include home or lodging addresses. Log paths without query strings if that matters to you.
 
 Set the address users open (the public reverse-proxy address when applicable) under `app.environment` in your Compose file:
 
@@ -208,7 +217,23 @@ Tell users who are signed in solely through the old Auth.js flow to sign in once
 Users with an active Arrivo session can keep using it. Keep your existing secret and public URL
 configuration when updating.
 
+- Anyone partway through a two-factor sign-in when you update starts it again, because each sign-in
+  ticket now works only once (`0019_young_dracula`).
+- A setup, password reset or recovery link opened before the update shows "link unavailable" until it
+  is opened again from the original link.
+- Sign-in and first-admin setup need JavaScript in the browser.
+- Over plain HTTP, check that `NEXTAUTH_URL` is the exact address people open (see
+  [Configuration](#configuration)).
+
 To roll back across migration `0018`, restore the pre-upgrade PostgreSQL backup before starting the older image.
+
+## API
+
+The web app makes every change through a versioned JSON API under `/api/v1`, and other clients can use
+it too: browsers with the session cookie, apps with their own sign-in sessions. The endpoints, roles,
+limits and errors are in [api-v1.md](https://github.com/sdesmond/arrivo/blob/main/docs/api-v1.md), and an
+OpenAPI description is in
+[openapi.json](https://github.com/sdesmond/arrivo/blob/main/docs/openapi.json).
 
 ## Backup and restore
 
@@ -247,6 +272,7 @@ Start with `docker ps -a` and `docker logs arrivo`. A healthy install shows `arr
 | `manifest unknown` when pulling               | The image tag names a release that doesn't exist                                                                                                                  |
 | `port is already allocated`                   | Change the left number in the `ports` line                                                                                                                        |
 | Sign-in redirects to `localhost` or loops     | Set `NEXTAUTH_URL` to the exact address users open, including scheme and port; use the public reverse-proxy address if applicable                                 |
+| "Request origin is not allowed."              | Over plain HTTP, the address in the browser must match `NEXTAUTH_URL` exactly, including scheme and port ([Configuration](#configuration))                        |
 | Two-factor ticket fails after restore         | Restart sign-in. Pending two-factor tickets require the same auth secret, so carry over your configured secret or `storage/.arrivo/auth-secret`.                  |
 | An admin is locked out of two-factor sign-in  | See [Recovering an account](#recovering-an-account); `docker exec arrivo node /app/admin-recovery.mjs their-username https://your-address` prints a recovery link |
 | Someone doesn't know their username           | `docker exec arrivo-db psql -U arrivo -d arrivo -c "select name, username from users"` lists every account                                                        |

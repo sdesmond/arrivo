@@ -2,6 +2,88 @@
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-16
+
+### Upgrading
+
+- **Back up PostgreSQL and the `storage` folder before updating.** Nine database migrations (`0014`–`0022`) apply
+  as the app starts; source installs run `npm run db:migrate` first. Migration `0018` removes the old Auth.js tables,
+  so to roll back to 0.10.0 you must restore that backup.
+- Sign-in now uses Arrivo's own database sessions. Anyone whose only sign-in came through the old Auth.js flow must
+  sign in once after the update; other sessions keep working. Anyone partway through a two-factor sign-in when you
+  update has to start it again.
+- Setup, password reset and recovery links that someone opened before the update show "link unavailable" until they
+  open the original link again.
+- Over plain HTTP, `NEXTAUTH_URL` (or `AUTH_URL`) must be exactly the address people type in the browser, scheme and
+  port included. If it differs, sign-in and every save fail with "Request origin is not allowed." Installs served over
+  HTTPS are not affected.
+- Sign-in and first-admin setup now need JavaScript in the browser; the no-JavaScript fallback is gone.
+
+### Added
+
+- A versioned JSON API under `/api/v1`, which the web app now uses for every change it makes. Apps can sign in to it
+  with their own sessions. See [`docs/api-v1.md`](docs/api-v1.md) and the OpenAPI description in
+  [`docs/openapi.json`](docs/openapi.json).
+- Admin **Activity** records when someone turns two-factor authentication on or off or regenerates their recovery
+  codes, and its filter lists those actions.
+
+### Changed
+
+- **Profile → Security** lists browsers and apps together under **Browsers and apps**, each with a **Sign out**
+  button (was **Your browsers** with **Remove**). A browser signed out this way still skips the two-factor code at
+  its next sign-in if it was trusted.
+- The budget **Warning %** goes up to 90%, and raising it to **Danger %** or above moves Danger 10 points higher.
+- New packing sections, in trip lists and templates, appear above the existing sections.
+- Checklist, packing and document controls have 44px touch targets, so those rows are slightly taller. The
+  reservation date editor's time inputs are taller and resize with the font-size setting.
+- A save that gets no answer within 30 seconds shows "The request timed out. Try again." instead of hanging.
+- The confirmation for a trip date change that drops days now says how many reservation files will be deleted.
+- Location searches travel as URL query strings, so a reverse proxy's access log can record what people type there,
+  including home or lodging addresses.
+- Mapbox use is lower: route lookups are counted per Directions call, transit lookups no longer call Mapbox, and the
+  Now Card's distance reuses cached routes for small moves. A map image that Mapbox doesn't start sending within
+  10 seconds fails instead of hanging.
+- Mapbox and Unsplash failures are logged as one `[maps]` or `[covers]` line naming the cause.
+- With `UNSPLASH_ACCESS_KEY` set, picking a searched cover tells Unsplash about the download, as its API guidelines
+  require.
+- Records that make a retried save safe are kept for 30 days instead of 24 hours, so a retry after a long outage
+  can't create a duplicate.
+
+### Fixed
+
+- Schedule conflicts show on days that also have a reservation.
+- Rapid edits to an event keep the latest value, and closing a note or leaving a tab while a save is in flight no
+  longer loses it.
+- Adding a note, event or checklist no longer saves it twice when Enter is followed by a click elsewhere. A retried
+  or double-submitted create (checklist, item, trip, document, cover) no longer makes a duplicate.
+- Clearing a day's subtitle saves.
+- Documents between 10 MB and 25 MB upload.
+- Saving a map cover works, and the photo grid still loads when the map lookup fails. Picking a place in cover
+  search no longer searches again, and only the latest pick applies.
+- Creating a trip no longer stalls when Mapbox is slow.
+- Reopening a trip's edit sheet right after saving shows the saved values.
+- Saving a template from a trip with several packing lists saves only the open list. Pulling a template keeps both
+  entries when a section and an item share a name. A failed template rename keeps the original title, and a failed
+  list create keeps what you typed.
+- Preference edits made while a save is in progress are kept.
+- The Profile page no longer crashes when a display name is only spaces.
+- Deleting your account or turning off two-factor no longer stalls or shows an error after it succeeded.
+- A failed sign-out shows a message instead of an error page.
+- The recovery-codes dialog's buttons fit narrow screens.
+- Live updates (role changes, trip deletion, sharing) reach open pages.
+- Trip covers are removed from storage when their trip is deleted or the cover is replaced. Files of a deleted event
+  are cleaned up even if the server stops partway through.
+- Expired route-cache and retry records are deleted by the regular maintenance pass.
+
+### Security
+
+- Account lockouts hold during a burst of parallel wrong passwords or codes: the lockout starts at the configured
+  limit instead of after every in-flight guess has been checked.
+- A two-factor sign-in ticket works only once.
+- A session that was signed out can no longer change the password, change two-factor settings or delete the
+  account.
+- First-admin setup accepts only browser requests from Arrivo's own address.
+
 ## [0.10.0] - 2026-11-27
 
 ### Upgrading
@@ -278,7 +360,8 @@
 - Passport and Known Traveler Numbers are encrypted at rest (AES-256-GCM). Docker installs encrypt existing values
   during the upgrade.
 
-[Unreleased]: https://github.com/sdesmond/arrivo/compare/v0.10.0...HEAD
+[Unreleased]: https://github.com/sdesmond/arrivo/compare/v0.11.0...HEAD
+[0.11.0]: https://github.com/sdesmond/arrivo/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sdesmond/arrivo/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/sdesmond/arrivo/compare/v0.8.0...v0.9.0
 [0.8.0]: https://github.com/sdesmond/arrivo/compare/v0.7.0...v0.8.0
