@@ -5,8 +5,8 @@ import { DEFAULT_PASSWORD_POLICY, UserRole, type PasswordPolicy } from "../../..
 import { savePasswordPolicy, type PasswordPolicyDatabase } from "../../../src/lib/password-policy-store";
 import { Given, When, Then } from "../fixtures";
 import type { PolicyAppRegistry } from "../fixtures";
-import { waitForServerActionResponse } from "../server-action";
 import { cloneSecurityPolicyUserMother, type SecurityPolicyUser } from "../security-policy-fixture";
+import { reloadPage } from "../page-reload";
 
 // Every scenario here runs against its own app and database (see security-policy-fixture.ts): password rules are one
 // row that all other scenarios read, so they are never changed on the shared E2E database.
@@ -40,7 +40,7 @@ function user(policyApp: PolicyAppRegistry, role: string): SecurityPolicyUser {
 /**
  * Waits for the page to finish loading. It deliberately does not wait for "networkidle" (the dev server keeps
  * connections open, so it never settles). Hydration is handled where it matters: `fillField` retries until its value
- * sticks, and `clickAndWaitForAction` retries a click until its server action fires.
+ * sticks, and the submit helper starts watching the response before clicking.
  */
 async function settle(page: Page) {
   await page.waitForLoadState("load");
@@ -99,7 +99,7 @@ When("the {string} browser opens the Security settings", async ({ policyApp }, l
 
 When("the {string} browser reloads the Security settings", async ({ policyApp }, label: string) => {
   const page = policyApp.browser(label);
-  await page.reload();
+  await reloadPage(page);
   await settle(page);
   await expect(page.getByRole("heading", { name: "Password rules", level: 3 })).toBeVisible();
 });
@@ -112,20 +112,25 @@ When(
 );
 
 /**
- * Clicks until the server action fires, so a click that lands before hydration is simply retried. The response is armed
- * before each click and awaited after it: a reload right afterwards must not abort the in-flight save.
+ * Clicks until the API save answers, so a click that lands before hydration is simply retried. The response is armed
+ * before each click and awaited after it: a reload right afterwards must not abort the in-flight save. Any status
+ * settles the wait: a stale save is a legitimate 409, and each scenario asserts its own outcome.
  */
-async function clickAndWaitForAction(page: Page, button: Locator, pathIncludes: string) {
+async function clickAndWaitForSave(page: Page, button: Locator) {
   let lastError: unknown;
   for (let attempt = 0; attempt < 8; attempt++) {
-    const response = waitForServerActionResponse(page, { pathIncludes, timeoutMs: 5_000 });
+    const response = page.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === "PUT" &&
+        new URL(candidate.url()).pathname === "/api/v1/admin/security/password-policy",
+      { timeout: 5_000 }
+    );
     await button.click();
     try {
       await response;
       return;
     } catch (error) {
-      // A click before hydration never reaches React; a failed (non-2xx) action must not be retried.
-      if (error instanceof Error && error.message.includes("failed with status")) throw error;
+      // A click before hydration never reaches React, so no request fires: retry.
       lastError = error;
     }
   }
@@ -134,7 +139,7 @@ async function clickAndWaitForAction(page: Page, button: Locator, pathIncludes: 
 
 When("the {string} browser saves the password rules", async ({ policyApp }, label: string) => {
   const page = policyApp.browser(label);
-  await clickAndWaitForAction(page, page.getByRole("button", { name: "Save password rules" }), "/admin/security");
+  await clickAndWaitForSave(page, page.getByRole("button", { name: "Save password rules" }));
 });
 
 When("the {string} browser tries to save invalid password rules", async ({ policyApp }, label: string) => {
@@ -196,7 +201,10 @@ const directResults = new WeakMap<PolicyAppRegistry, unknown>();
 async function directSave(policyApp: PolicyAppRegistry, role: string, policy: unknown) {
   const database = policyApp.app.database as unknown as PasswordPolicyDatabase;
   const expected = await policyApp.app.readPolicy();
-  directResults.set(policyApp, await savePasswordPolicy(database, user(policyApp, role).id, policy, expected));
+  const { id } = user(policyApp, role);
+  const [{ session_version: sessionVersion }] = await policyApp.app
+    .client`select session_version from users where id = ${id}`;
+  directResults.set(policyApp, await savePasswordPolicy(database, { id, sessionVersion }, policy, expected));
 }
 
 When("the policy {word} tries to save valid password rules directly", async ({ policyApp }, role: string) => {
@@ -241,6 +249,10 @@ Then("the policy member's stored password and sessions are untouched", async ({ 
 
 interface FlowDriver {
   postPath: string;
+  /** The submitting request's method; the form actions post, the profile dialog PUTs to the API. Default POST. */
+  method?: string;
+  /** Status of a refused submit: a form action re-renders with 200, the API answers 422. Default 200. */
+  refusedStatus?: number;
   open(policyApp: PolicyAppRegistry, page: Page): Promise<void>;
   newPassword(page: Page): Locator;
   confirmation(page: Page): Locator;
@@ -258,7 +270,8 @@ function currentCode(secret: string): string {
 
 const FLOWS: Record<string, FlowDriver> = {
   setup: {
-    postPath: "/setup",
+    postPath: "/api/v1/setup",
+    refusedStatus: 422,
     async open(_policyApp, page) {
       await page.goto("/setup");
       await settle(page);
@@ -272,7 +285,8 @@ const FLOWS: Record<string, FlowDriver> = {
     submit: (page) => page.getByRole("button", { name: "Create admin account" }),
   },
   "account setup": {
-    postPath: "/account-setup",
+    postPath: "/api/v1/account-setup/complete",
+    refusedStatus: 422,
     async open(policyApp, page) {
       await page.goto(await policyApp.app.issueLink("setup", user(policyApp, "pending"), user(policyApp, "admin")));
       await expect(page).toHaveURL(/\/account-setup$/);
@@ -287,7 +301,8 @@ const FLOWS: Record<string, FlowDriver> = {
     submit: (page) => page.getByRole("dialog", SETUP_DIALOG).getByRole("button", { name: "Save and continue" }),
   },
   reset: {
-    postPath: "/account-reset",
+    postPath: "/api/v1/password-reset/complete",
+    refusedStatus: 422,
     async open(policyApp, page) {
       await page.goto(await policyApp.app.issueLink("reset", user(policyApp, "member"), user(policyApp, "admin")));
       await expect(page).toHaveURL(/\/account-reset$/);
@@ -299,7 +314,8 @@ const FLOWS: Record<string, FlowDriver> = {
     submit: (page) => page.getByRole("button", { name: "Reset password" }),
   },
   recovery: {
-    postPath: "/account-recovery",
+    postPath: "/api/v1/admin-recovery/complete",
+    refusedStatus: 422,
     async open(policyApp, page) {
       await page.goto(await policyApp.app.issueLink("recovery", user(policyApp, "admin")));
       await expect(page).toHaveURL(/\/account-recovery$/);
@@ -316,7 +332,9 @@ const FLOWS: Record<string, FlowDriver> = {
     submit: (page) => page.getByRole("button", { name: "Recover account" }),
   },
   profile: {
-    postPath: "/profile",
+    postPath: "/api/v1/me/password",
+    method: "PUT",
+    refusedStatus: 422,
     async open(policyApp, page) {
       await signIn(page, user(policyApp, "member"));
       await page.goto("/profile");
@@ -427,7 +445,7 @@ When("the {string} browser starts watching for requests", async ({ policyApp }, 
   const posts: string[] = [];
   watchedPosts.set(page, posts);
   page.on("request", (request) => {
-    if (request.method() === "POST") posts.push(request.url());
+    if (request.method() !== "GET") posts.push(request.url());
   });
 });
 
@@ -444,7 +462,8 @@ async function submitForm(policyApp: PolicyAppRegistry, label: string, name: str
   await driver.confirmation(page).fill(password);
   const response = page.waitForResponse(
     (candidate) =>
-      candidate.request().method() === "POST" && new URL(candidate.url()).pathname.startsWith(driver.postPath),
+      candidate.request().method() === (driver.method ?? "POST") &&
+      new URL(candidate.url()).pathname.startsWith(driver.postPath),
     { timeout: ACTION_TIMEOUT_MS }
   );
   await driver.submit(page).click();
@@ -454,8 +473,8 @@ async function submitForm(policyApp: PolicyAppRegistry, label: string, name: str
 When(
   "the {string} browser submits the {string} form with the password {string} and it is refused",
   async ({ policyApp }, label: string, name: string, password: string) => {
-    // A refusal re-renders the same page with an alert; nothing is saved.
-    expect((await submitForm(policyApp, label, name, password)).status()).toBe(200);
+    // A refusal shows an alert on the same page; nothing is saved.
+    expect((await submitForm(policyApp, label, name, password)).status()).toBe(flow(name).refusedStatus ?? 200);
   }
 );
 

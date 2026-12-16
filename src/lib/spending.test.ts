@@ -5,6 +5,7 @@ import type { Expense, Trip } from "@/data/types";
 
 function makeTrip(overrides: Partial<Trip> = {}): Trip {
   return {
+    version: 1,
     id: "trip-1",
     status: "past",
     name: "Trip",
@@ -16,6 +17,7 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
 
 function makeExpense(overrides: Partial<Expense> = {}): Expense {
   return {
+    version: 1,
     id: "expense-1",
     tripId: "trip-1",
     category: ExpenseCategory.Food,

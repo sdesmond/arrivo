@@ -1,20 +1,34 @@
 import { expect, type Page } from "@playwright/test";
-import { and, eq } from "drizzle-orm";
-import { activityEvents, collaborators, trips, users } from "../../../src/db/schema";
+import { and, eq, inArray } from "drizzle-orm";
+import {
+  activityEvents,
+  collaborators,
+  expenses,
+  idempotencyKeys,
+  reservations,
+  trips,
+  users,
+} from "../../../src/db/schema";
 import {
   CollaboratorRole,
+  DEFAULT_PASSWORD_POLICY,
   UserRole,
   type AdminDeletionOutcome,
   type AdminDeletionPreview,
   type AdminDeletionPreviewResult,
 } from "../../../src/data/types";
-import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion";
+import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion-admin";
+import { addUser, type AddUserDatabase } from "../../../src/lib/account-creation";
+import { changeUserRole, type RoleChangeDatabase } from "../../../src/lib/account-role-changes";
+import { regenerateSetupLink, type SetupLinkRegenerationDatabase } from "../../../src/lib/setup-link-regeneration";
+import { savePasswordPolicy, type PasswordPolicyDatabase } from "../../../src/lib/password-policy-store";
+import { saveActivityRetention, type ActivityRetentionDatabase } from "../../../src/lib/activity-retention";
 import { After, Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
 import { createAdminDeletionFixture, type AdminDeletionFixture } from "../admin-account-deletion-fixture";
 import { createLockGate } from "../role-service-fixture";
 import type { ScenarioFixtureContext, ScenarioTripRecord, ScenarioUserRecord } from "../scenario-fixture";
+import { reloadPage } from "../page-reload";
 
 type Scenario = ScenarioFixtureContext;
 
@@ -73,30 +87,62 @@ Given("a completed account owns a private trip shared with two editors", async (
   await seedOwnedTrip(scenario, [CollaboratorRole.Editor, CollaboratorRole.Editor]);
 });
 
+const TRIP_ROWS_KEY = "adminDeletionTripRows";
+
+Given("that trip has a reservation with a cost", async ({ scenario }) => {
+  const { trip } = seededOf(scenario);
+  const rows = await withE2EDb(async (database) => {
+    const [reservation] = await database
+      .insert(reservations)
+      .values({ tripId: trip.id, type: "lodging", provider: scenario.uniqueName("Hotel") })
+      .returning({ id: reservations.id });
+    const [expense] = await database
+      .insert(expenses)
+      .values({
+        tripId: trip.id,
+        reservationId: reservation.id,
+        category: "Lodging",
+        amount: "120.00",
+        currency: "USD",
+        date: "2026-06-01",
+      })
+      .returning({ id: expenses.id });
+    return { reservationId: reservation.id, expenseId: expense.id };
+  });
+  scenario.setValue(TRIP_ROWS_KEY, rows);
+});
+
+Then("deletion records remember the trip, its reservation and its cost", async ({ scenario }) => {
+  const { trip } = seededOf(scenario);
+  const { reservationId, expenseId } = scenario.getValue<{ reservationId: string; expenseId: string }>(TRIP_ROWS_KEY)!;
+  const keys = [`deleted:trip:${trip.id}`, `deleted:reservation:${reservationId}`, `deleted:expense:${expenseId}`];
+  const recorded = await withE2EDb((database) =>
+    database.select({ key: idempotencyKeys.key }).from(idempotencyKeys).where(inArray(idempotencyKeys.key, keys))
+  );
+  expect(recorded.map(({ key }) => key).sort()).toEqual([...keys].sort());
+});
+
 async function reviewDeletionOf(page: Page, scenario: Scenario, username: string) {
-  // Capture the preview before the router can cancel its streamed response.
-  const capturePreview = async (route: import("@playwright/test").Route) => {
-    if (route.request().method() !== "POST") return route.fallback();
-    const upstream = await route.fetch();
-    scenario.setValue(REVIEW_BODY_KEY, await upstream.text());
-    await route.fulfill({ response: upstream });
-  };
-  await page.route("**/admin/users", capturePreview);
-  try {
-    const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users", timeoutMs: 15_000 });
-    const trigger = page.getByRole("button", { name: `Delete account: ${username}`, exact: true });
-    const dialog = page.getByRole("dialog");
-    // A click before the page hydrates opens nothing, so retry until the dialog is up.
-    await expect(async () => {
-      if (!(await dialog.isVisible())) await trigger.click();
-      await expect(dialog).toBeVisible({ timeout: 1_500 });
-    }).toPass({ timeout: 10_000 });
-    await response;
-    // An account with no trips has no outcome copy, so the enabled confirm button says the review arrived.
-    await expect(dialog.getByRole("button", { name: /^Delete account$/ })).toBeEnabled();
-  } finally {
-    await page.unroute("**/admin/users", capturePreview);
-  }
+  // Opening the dialog GETs the review from the API. Keep the full payload the admin received so the scenario can
+  // check it exposes no private detail. Arm before the click: the retry loop below may click more than once.
+  const reviewResponse = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      /\/api\/v1\/admin\/users\/[^/]+\/deletion$/.test(new URL(response.url()).pathname),
+    { timeout: 15_000 }
+  );
+  const trigger = page.getByRole("button", { name: `Delete account: ${username}`, exact: true });
+  const dialog = page.getByRole("dialog");
+  // A click before the page hydrates opens nothing, so retry until the dialog is up.
+  await expect(async () => {
+    if (!(await dialog.isVisible())) await trigger.click();
+    await expect(dialog).toBeVisible({ timeout: 1_500 });
+  }).toPass({ timeout: 10_000 });
+  const review = await reviewResponse;
+  if (!review.ok()) throw new Error(`Deletion review GET failed with status ${review.status()}.`);
+  scenario.setValue(REVIEW_BODY_KEY, await review.text());
+  // An account with no trips has no outcome copy, so the enabled confirm button is what says the review arrived.
+  await expect(page.getByRole("dialog").getByRole("button", { name: /^Delete account$/ })).toBeEnabled();
 }
 
 When("I review deleting the completed account", async ({ page, scenario }) => {
@@ -136,7 +182,11 @@ Then("the review exposes no trip or collaborator detail", async ({ page, scenari
 });
 
 When("I confirm the reviewed deletion", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  // Any status settles the wait: a stale fingerprint is a legitimate 409, and each scenario asserts its own outcome.
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "POST" && candidate.url().includes("/api/v1/admin/users/"),
+    { timeout: 15_000 }
+  );
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /^Delete account$/ })
@@ -144,12 +194,33 @@ When("I confirm the reviewed deletion", async ({ page }) => {
   await response;
 });
 
+// The request reaches the server first, so only a refreshed list can show what it did.
+When("the deletion commits but is answered with a server error", async ({ page }) => {
+  await page.route("**/api/v1/admin/users/*/delete", async (route) => {
+    const committed = await route.fetch();
+    expect(committed.status()).toBe(200);
+    await route.fulfill({ status: 500, json: { error: { code: "server_error", message: "Something went wrong." } } });
+  });
+});
+
+Then("I am told the deletion could not be confirmed", async ({ page }) => {
+  await expect(page.getByText("Couldn't confirm the deletion. Review Users.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+Then("the refreshed Users list no longer shows the account", async ({ page, scenario }) => {
+  const { owner } = seededOf(scenario);
+  await expect(page.getByRole("list", { name: "App users" })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Delete account: ${owner.username}`, exact: true })).toHaveCount(0);
+});
+
 When("I confirm deleting my own account after review", async ({ page, scenario }) => {
   await page
     .getByRole("dialog")
     .getByRole("button", { name: /^Delete account$/ })
     .click();
-  // Success answers the action POST with signOut's redirect, sent only after the transaction commits.
+  // Success answers the API POST with the sign-out body, sent only after the transaction commits; the dialog then
+  // pushes the redirect it names.
   await page.waitForURL("**/sign-in**", { timeout: 15_000 });
   scenario.signOut();
 });
@@ -213,7 +284,7 @@ Then("the completed account is gone and its trip no longer exists", async ({ sce
 });
 
 Then("I am still signed in on Users", async ({ page }) => {
-  await page.reload();
+  await reloadPage(page);
   await expect(page.getByRole("list", { name: "App users" })).toBeVisible();
 });
 
@@ -424,3 +495,62 @@ Then("trip {word} is still owned by {word}", async ({ scenario }, trip: string, 
 Then("exactly {int} completed admin remains", async ({ scenario }, count: number) => {
   expect(await fixtureOf(scenario).completedAdminCount()).toBe(count);
 });
+
+// ── Session version under the locks: the stores 11.9 changed, against real Postgres ────────────────────────────
+const STALE_ACTOR_KEY = "adminDeletionStaleActor";
+const STORE_STATE_KEY = "adminDeletionStoreState";
+
+When(
+  "the admin {word} signs in again elsewhere while an older session waits",
+  async ({ scenario }, adminKey: string) => {
+    const fixture = fixtureOf(scenario);
+    scenario.setValue(STALE_ACTOR_KEY, await fixture.actor(adminKey));
+    await fixture.moveSessionOn(adminKey);
+    // Taken after the bump, so a later difference can only be a store write.
+    scenario.setValue(STORE_STATE_KEY, await fixture.adminStoreState());
+  }
+);
+
+Then(
+  "every admin store refuses that older session of {word} and writes nothing",
+  async ({ scenario }, memberKey: string) => {
+    const fixture = fixtureOf(scenario);
+    const actor = scenario.getValue<{ id: string; sessionVersion: number }>(STALE_ACTOR_KEY)!;
+    const database = fixture.database();
+    const refusals = {
+      "account creation": await addUser(database as unknown as AddUserDatabase, actor, {
+        username: "newcomer",
+      }),
+      "role change": await changeUserRole(database as unknown as RoleChangeDatabase, actor, {
+        targetUserId: fixture.userId(memberKey),
+        role: UserRole.Admin,
+      }),
+      "setup-link regeneration": await regenerateSetupLink(
+        database as unknown as SetupLinkRegenerationDatabase,
+        actor,
+        fixture.userId(memberKey)
+      ),
+      "password policy": await savePasswordPolicy(
+        database as unknown as PasswordPolicyDatabase,
+        actor,
+        { ...DEFAULT_PASSWORD_POLICY, minLength: DEFAULT_PASSWORD_POLICY.minLength + 1 },
+        DEFAULT_PASSWORD_POLICY
+      ),
+      retention: await saveActivityRetention(database as unknown as ActivityRetentionDatabase, actor, 30, 90),
+    };
+    const reasons = Object.fromEntries(
+      Object.entries(refusals).map(([store, outcome]) => [
+        store,
+        "ok" in outcome ? (outcome.ok ? "accepted" : outcome.reason) : outcome.status,
+      ])
+    );
+    expect(reasons).toEqual({
+      "account creation": "forbidden",
+      "role change": "forbidden",
+      "setup-link regeneration": "forbidden",
+      "password policy": "forbidden",
+      retention: "forbidden",
+    });
+    expect(await fixture.adminStoreState()).toBe(scenario.getValue<string>(STORE_STATE_KEY));
+  }
+);

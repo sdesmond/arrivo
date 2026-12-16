@@ -1,6 +1,8 @@
 import { after } from "next/server";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
+import { purgeExpiredIdempotencyKeys } from "@/lib/idempotency-retention";
+import { purgeExpiredRouteCache } from "@/lib/route-cache-retention";
 
 export type ActivityMaintenanceDatabase = Pick<typeof db, "transaction">;
 // Independent namespace scoped to the active schema; never shares lifecycle or per-partition writer locks.
@@ -35,6 +37,14 @@ export async function cleanupActivity(
         delete from activity_events events using candidates, policy
         where events.id = candidates.id and events.ended_at < policy.cutoff
       `);
+      // Consumed sign-in challenges whose tickets have expired can no longer be replayed, so their rows are dead weight.
+      await transaction.execute(sql`
+        delete from consumed_mfa_challenges where challenge_id in (
+          select challenge_id from consumed_mfa_challenges
+          where expires_at < ${now.toISOString()}::timestamptz
+          order by expires_at limit 500 for update skip locked
+        )
+      `);
     });
   } catch (error) {
     failure("cleanup", error);
@@ -63,7 +73,16 @@ function intervalMs(): number {
 export function scheduleActivityMaintenance(nowMs: number = Date.now()): void {
   if (nowMs - lastScheduledAt < intervalMs()) return;
   try {
-    after(() => cleanupActivity());
+    // Housekeeping shares the pass: it also deletes expired replay records and route rows past their reuse window,
+    // and retries stored-file deletions left queued by a crash or storage failure.
+    after(async () => {
+      await cleanupActivity();
+      await purgeExpiredIdempotencyKeys();
+      await purgeExpiredRouteCache();
+      // Loaded here, not at the top: E2E fixtures import this module under plain Node, where `server-only` throws.
+      const { drainPendingFileDeletions } = await import("@/lib/file-cleanup");
+      await drainPendingFileDeletions();
+    });
     lastScheduledAt = nowMs;
   } catch (error) {
     failure("schedule", error);

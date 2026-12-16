@@ -22,12 +22,14 @@ interface MockDragOverlayProps extends Record<string, unknown> {
   children: ReactNode;
 }
 interface MockChecklistItemProps {
+  onToggleItem?: (itemId: string) => void;
   checklist: { id: string; items: unknown[] };
   isDraft?: boolean;
   onCommitDraft?: (firstItemContent?: string) => void;
   onCancelDraft?: () => void;
 }
 interface MockPlaceRowProps {
+  onUpdate: (event: import("@/data/types").EventUpdateIntent) => void;
   place: { id: string; name: string; linkedReservationId?: string };
   isDraft?: boolean;
   onCreate?: (name: string) => void;
@@ -87,13 +89,16 @@ vi.mock("@dnd-kit/utilities", () => ({
   CSS: { Transform: { toString: vi.fn(() => undefined) } },
 }));
 
-vi.mock("@/lib/route-client", () => ({
-  getDayRouteSummary: vi.fn().mockResolvedValue({ status: "unavailable" }),
-  getDayScheduleConflicts: vi.fn().mockResolvedValue([]),
-}));
+vi.mock("@/lib/api/client", async (original) => {
+  const { dayScheduleConflicts } = await import("@/lib/api/contract/routing");
+  return {
+    ...(await original<typeof import("@/lib/api/client")>()),
+    api: vi.fn(async (endpoint: unknown) => (endpoint === dayScheduleConflicts ? [] : { status: "unavailable" })),
+  };
+});
 
 vi.mock("./checklist-item", () => ({
-  ChecklistItem: ({ checklist, isDraft, onCommitDraft, onCancelDraft }: MockChecklistItemProps) => {
+  ChecklistItem: ({ checklist, isDraft, onCommitDraft, onCancelDraft, onToggleItem }: MockChecklistItemProps) => {
     if (isDraft) {
       return (
         <input
@@ -116,12 +121,24 @@ vi.mock("./checklist-item", () => ({
         />
       );
     }
-    return <div data-testid={`checklist-item-${checklist.id}`} />;
+    return (
+      <div data-testid={`checklist-item-${checklist.id}`}>
+        <button onClick={() => onToggleItem?.("item")}>Toggle API item</button>
+      </div>
+    );
   },
 }));
 
 vi.mock("./place-row", () => ({
-  PlaceRow: ({ place, isDraft, onCreate, onCancelDraft, onLinkedEventTap, isHighlighted }: MockPlaceRowProps) => {
+  PlaceRow: ({
+    place,
+    onUpdate,
+    isDraft,
+    onCreate,
+    onCancelDraft,
+    onLinkedEventTap,
+    isHighlighted,
+  }: MockPlaceRowProps) => {
     if (isDraft) {
       return (
         <input
@@ -160,6 +177,7 @@ vi.mock("./place-row", () => ({
     return (
       <div data-testid={`place-row-${place.id}`} data-highlighted={String(!!isHighlighted)}>
         {place.name}
+        <button onClick={() => onUpdate({ id: place.id, note: undefined })}>Save event intent</button>
       </div>
     );
   },
@@ -176,6 +194,7 @@ function Wrapper({ children }: MockChildrenProps) {
 }
 
 const scheduledEvent: TripEvent = {
+  version: 1,
   id: "ev-s1",
   name: "Museum Visit",
   startAt: "2026-05-13T10:00:00Z",
@@ -183,11 +202,7 @@ const scheduledEvent: TripEvent = {
   position: 0,
 };
 
-const unscheduledEvent: TripEvent = {
-  id: "ev-u1",
-  name: "Free Roaming",
-  position: 1,
-};
+const unscheduledEvent: TripEvent = { version: 1, id: "ev-u1", name: "Free Roaming", position: 1 };
 
 const baseDay: DayItinerary = {
   dayNumber: 1,
@@ -504,7 +519,7 @@ describe("DayCard", () => {
     await user.click(screen.getByTitle("Add event"));
     await user.type(screen.getByPlaceholderText("Event name"), "New Museum");
     await user.keyboard("{Enter}");
-    expect(onAddEvent).toHaveBeenCalledWith(baseDay.dayNumber, "New Museum", undefined, 2);
+    expect(onAddEvent).toHaveBeenCalledWith(baseDay.dayNumber, "New Museum", undefined, 2, expect.any(String));
   });
 
   it("typing note content and pressing Enter calls onAddNote", async () => {
@@ -524,7 +539,7 @@ describe("DayCard", () => {
     await user.click(screen.getByTitle("Add note"));
     await user.type(screen.getByPlaceholderText("Add a note…"), "Bring sunscreen");
     await user.keyboard("{Enter}");
-    expect(onAddNote).toHaveBeenCalledWith(baseDay.dayNumber, "Bring sunscreen", 2);
+    expect(onAddNote).toHaveBeenCalledWith(baseDay.dayNumber, "Bring sunscreen", 2, expect.any(String));
   });
 
   it("pressing Escape in event name input dismisses it", async () => {
@@ -567,6 +582,7 @@ describe("DayCard", () => {
 
   it("renders 'Insert item here' buttons between consecutive scheduled events", () => {
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -584,6 +600,7 @@ describe("DayCard", () => {
 
   it("GapZone insert button has mobile-always-visible and desktop-hover-only CSS classes", () => {
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -605,6 +622,7 @@ describe("DayCard", () => {
   it("clicking between-item '+' opens TypePicker at that gap", async () => {
     const user = userEvent.setup();
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -626,6 +644,7 @@ describe("DayCard", () => {
     const user = userEvent.setup();
     const onAddEvent = vi.fn();
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -649,13 +668,20 @@ describe("DayCard", () => {
     await user.click(screen.getByTitle("Add event"));
     await user.type(screen.getByPlaceholderText("Event name"), "Afternoon Walk");
     await user.keyboard("{Enter}");
-    expect(onAddEvent).toHaveBeenCalledWith(baseDay.dayNumber, "Afternoon Walk", "ev-s1");
+    expect(onAddEvent).toHaveBeenCalledWith(
+      baseDay.dayNumber,
+      "Afternoon Walk",
+      "ev-s1",
+      undefined,
+      expect.any(String)
+    );
   });
 
   it("inserting event after a Linked Event row falls back to insertAtPosition instead of the linked event's id", async () => {
     const user = userEvent.setup();
     const onAddEvent = vi.fn();
     const linkedEvent: TripEvent = {
+      version: 1,
       id: "linked-1",
       name: "Check-in — Torel Avantgarde",
       startAt: "2030-06-16T15:00:00Z",
@@ -681,7 +707,7 @@ describe("DayCard", () => {
     await user.click(screen.getByTitle("Add event"));
     await user.type(screen.getByPlaceholderText("Event name"), "Late Arrival Snack");
     await user.keyboard("{Enter}");
-    expect(onAddEvent).toHaveBeenCalledWith(baseDay.dayNumber, "Late Arrival Snack", undefined, 0);
+    expect(onAddEvent).toHaveBeenCalledWith(baseDay.dayNumber, "Late Arrival Snack", undefined, 0, expect.any(String));
   });
 
   it("renders inline notes from d.notes", () => {
@@ -751,7 +777,7 @@ describe("DayCard", () => {
   });
 
   it("handleDragEnd calls onReorderDayItems with typed entries when ids differ", () => {
-    const secondEvent: TripEvent = { id: "ev-u2", name: "Park Walk", position: 1 };
+    const secondEvent: TripEvent = { version: 1, id: "ev-u2", name: "Park Walk", position: 1 };
     const day = { ...baseDay, events: [{ ...scheduledEvent, position: 0 }, secondEvent] };
     const onReorderDayItems = vi.fn();
     render(
@@ -773,7 +799,7 @@ describe("DayCard", () => {
     const day: DayItinerary = {
       ...baseDay,
       events: [{ ...scheduledEvent, position: 0 }],
-      checklists: [{ id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
+      checklists: [{ version: 1, id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
     };
     const onReorderDayItems = vi.fn();
     render(
@@ -793,7 +819,7 @@ describe("DayCard", () => {
     const day: DayItinerary = {
       ...baseDay,
       events: [{ ...scheduledEvent, position: 0 }],
-      checklists: [{ id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
+      checklists: [{ version: 1, id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
     };
     const onReorderDayItems = vi.fn();
     render(
@@ -859,7 +885,7 @@ describe("DayCard", () => {
     await user.click(screen.getByTitle("Add checklist"));
     await user.type(screen.getByPlaceholderText("Add an item…"), "Sunscreen");
     await user.keyboard("{Enter}");
-    expect(onAddChecklist).toHaveBeenCalledWith(baseDay.dayNumber, 2, "Sunscreen");
+    expect(onAddChecklist).toHaveBeenCalledWith(baseDay.dayNumber, 2, "Sunscreen", expect.any(String));
   });
 
   it("Escape in checklist draft input cancels without calling onAddChecklist", async () => {
@@ -886,7 +912,7 @@ describe("DayCard", () => {
     const dayWithChecklist: DayItinerary = {
       ...baseDay,
       events: [scheduledEvent],
-      checklists: [{ id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
+      checklists: [{ version: 1, id: "cl-1", tripDayId: "day-1", position: 1, items: [] }],
     };
     render(
       <DayCard day={dayWithChecklist} onUpdateEvent={vi.fn()} onDeleteEvent={vi.fn()} onReorderDayItems={vi.fn()} />,
@@ -897,6 +923,7 @@ describe("DayCard", () => {
 
   it("handleDragEnd calls onReorderDayItems for any two events", () => {
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -921,6 +948,7 @@ describe("DayCard", () => {
 
   it("renders items in optimistic order immediately after drop, before the day prop catches up", () => {
     const secondScheduled: TripEvent = {
+      version: 1,
       id: "ev-s2",
       name: "Dinner",
       startAt: "2026-05-13T19:00:00Z",
@@ -971,7 +999,13 @@ describe("DayCard", () => {
 
   it("between-items gap onDismiss closes the TypePicker", async () => {
     const user = userEvent.setup();
-    const secondScheduled: TripEvent = { id: "ev-s2", name: "Dinner", startAt: "2026-05-13T19:00:00Z", position: 2 };
+    const secondScheduled: TripEvent = {
+      version: 1,
+      id: "ev-s2",
+      name: "Dinner",
+      startAt: "2026-05-13T19:00:00Z",
+      position: 2,
+    };
     const day: DayItinerary = { ...baseDay, events: [scheduledEvent, secondScheduled] };
     render(<DayCard day={day} onUpdateEvent={vi.fn()} onDeleteEvent={vi.fn()} onReorderDayItems={vi.fn()} />, {
       wrapper: Wrapper,
@@ -989,8 +1023,8 @@ describe("DayCard", () => {
       ...baseDay,
       dayNumber: 2,
       events: [
-        { id: "ev-loc-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
-        { id: "ev-loc-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
+        { version: 1, id: "ev-loc-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 },
+        { version: 1, id: "ev-loc-2", name: "Cafe", position: 1, locationLat: 48.86, locationLng: 2.36 },
       ],
     };
 
@@ -1020,6 +1054,7 @@ describe("DayCard", () => {
       ...baseDay,
       events: [
         {
+          version: 1,
           id: "linked-event-1",
           name: "Check-in — Torel Avantgarde",
           startAt: "2030-06-16T15:00:00Z",
@@ -1045,4 +1080,32 @@ describe("DayCard", () => {
 
     expect(onLinkedEventTap).toHaveBeenCalledWith("reservation-1");
   });
+});
+
+it("forwards the checklist item toggle through day card", async () => {
+  const onToggleChecklistItem = vi.fn();
+  const day = { ...baseDay, checklists: [{ version: 1, id: "list", tripDayId: "day", position: 0, items: [] }] };
+  render(
+    <DayCard
+      day={day}
+      initialOpen
+      onUpdateEvent={vi.fn()}
+      onDeleteEvent={vi.fn()}
+      onReorderDayItems={vi.fn()}
+      onToggleChecklistItem={onToggleChecklistItem}
+    />
+  );
+  await userEvent.click(screen.getByText("Toggle API item"));
+  expect(onToggleChecklistItem).toHaveBeenCalledWith("item");
+});
+
+it("forwards narrow event intent through day card", () => {
+  const onUpdateEvent = vi.fn();
+  render(<DayCard day={baseDay} onUpdateEvent={onUpdateEvent} onDeleteEvent={vi.fn()} onReorderDayItems={vi.fn()} />, {
+    wrapper: Wrapper,
+  });
+  act(() => {
+    screen.getAllByText("Save event intent")[0].click();
+  });
+  expect(onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ id: baseDay.events[0].id, note: undefined });
 });

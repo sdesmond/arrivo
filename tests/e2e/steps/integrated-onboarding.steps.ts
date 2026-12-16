@@ -4,10 +4,12 @@ import { credentialAuthorizations, documents, users } from "../../../src/db/sche
 import { createLocalFileSystemAdapter } from "../../../src/lib/storage/local-filesystem-adapter";
 import { E2E_STORAGE_DIRECTORY } from "../../../scripts/e2e-storage.mjs";
 import { After, Before, Given, Then, When } from "../fixtures";
+import { isSessionCookieName, storedSession } from "../session-cookie";
 import { withE2EDb } from "../e2e-db";
 import { onboardingClientHeaders, openCredentialLink, recipientContext } from "../onboarding-browser";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
+import { reloadPage } from "../page-reload";
 
 const PASSWORD = "recipient-password-1";
 const recipientOf = (scenario: ScenarioFixtureContext) => scenario.getValue<Page>("onboardingRecipient")!;
@@ -61,9 +63,13 @@ Then("the recipient must supply Name, password and confirmation for the fixed us
   await recipient.keyboard.press("Escape");
   await recipient.mouse.click(4, 4);
   await expect(dialog).toBeVisible();
-  const response = waitForServerActionResponse(recipient, { pathIncludes: "/account-setup" });
+  // A refused field answers 422, which waitForApiResponse treats as a failure.
+  const refused = recipient.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" && new URL(candidate.url()).pathname === "/api/v1/account-setup/complete"
+  );
   await dialog.getByRole("button", { name: "Save and continue" }).click();
-  await response;
+  expect((await refused).status()).toBe(422);
   await expect(dialog.getByRole("alert")).toHaveText("Name is required.");
   expect((await accountRows(scenario))[0].passwordHash === null).toBe(true);
   expect((await authorizations(scenario.getValue<string>("onboardingAccountId")!))[0].consumedAt === null).toBe(true);
@@ -73,12 +79,15 @@ Then("the recipient must supply Name, password and confirmation for the fixed us
     await visitor.goto("/sign-in");
     await visitor.getByLabel("Username", { exact: true }).fill(usernameOf(scenario));
     await visitor.getByLabel("Password", { exact: true }).fill(PASSWORD);
-    const refused = waitForServerActionResponse(visitor, { pathIncludes: "/sign-in" });
+    // A refused sign-in answers 401, which waitForApiResponse treats as a failure.
+    const refused = visitor.waitForResponse(
+      (candidate) =>
+        candidate.request().method() === "POST" && new URL(candidate.url()).pathname === "/api/v1/auth/session"
+    );
     await visitor.getByRole("button", { name: "Sign in", exact: true }).click();
-    await refused;
+    expect((await refused).status()).toBe(401);
     expect(new URL(visitor.url()).pathname === "/sign-in").toBe(true);
-    const session = await (await visitor.request.get("/api/auth/session")).json();
-    expect(Boolean(session?.user?.id)).toBe(false);
+    expect((await context.cookies()).some((cookie) => isSessionCookieName(cookie.name))).toBe(false);
   } finally {
     await context.close();
   }
@@ -89,25 +98,20 @@ When("the recipient completes setup and signs in again", async ({ scenario }) =>
   await recipient.getByLabel("Name", { exact: true }).fill("Integrated Recipient");
   await recipient.getByLabel("Password", { exact: true }).fill(PASSWORD);
   await recipient.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
-  const response = waitForServerActionResponse(recipient, {
-    pathIncludes: "/account-setup",
-    expectedStatus: 303,
+  const completion = waitForApiResponse(recipient, {
+    method: "POST",
+    path: "/api/v1/account-setup/complete",
     timeoutMs: 15_000,
   });
   await recipient.getByRole("button", { name: "Save and continue" }).click();
-  await response;
+  await completion;
   await recipient.waitForURL("**/trips");
-  const initialSession = await (await recipient.request.get("/api/auth/session")).json();
-  expect(initialSession.user?.id === scenario.getValue<string>("onboardingAccountId")).toBe(true);
+  expect((await storedSession(recipient))?.userId === scenario.getValue<string>("onboardingAccountId")).toBe(true);
   await recipient.context().clearCookies();
   await recipient.goto("/sign-in");
   await recipient.getByLabel("Username", { exact: true }).fill(usernameOf(scenario));
   await recipient.getByLabel("Password", { exact: true }).fill(PASSWORD);
-  const signIn = waitForServerActionResponse(recipient, {
-    pathIncludes: "/sign-in",
-    expectedStatus: 303,
-    timeoutMs: 15_000,
-  });
+  const signIn = waitForApiResponse(recipient, { method: "POST", path: "/api/v1/auth/session", timeoutMs: 15_000 });
   await recipient.getByRole("button", { name: "Sign in", exact: true }).click();
   await signIn;
   await recipient.waitForURL("**/trips");
@@ -115,12 +119,16 @@ When("the recipient completes setup and signs in again", async ({ scenario }) =>
 
 Then("Users and the recipient identify the original account and the link is consumed", async ({ page, scenario }) => {
   const recipient = recipientOf(scenario);
-  const session = await (await recipient.request.get("/api/auth/session")).json();
-  expect(session.user?.id === scenario.getValue<string>("onboardingAccountId")).toBe(true);
+  const profile = await (
+    await recipient.request.get("/api/v1/me", {
+      headers: { "x-arrivo-client": "web", origin: new URL(recipient.url()).origin },
+    })
+  ).json();
+  expect(profile.id === scenario.getValue<string>("onboardingAccountId")).toBe(true);
   const rows = await accountRows(scenario);
-  expect(rows.length === 1 && rows[0].id === session.user.id && rows[0].name === "Integrated Recipient").toBe(true);
+  expect(rows.length === 1 && rows[0].id === profile.id && rows[0].name === "Integrated Recipient").toBe(true);
   expect((await authorizations(rows[0].id))[0].consumedAt !== null).toBe(true);
-  await page.reload();
+  await reloadPage(page);
   const row = page.getByRole("listitem").filter({ has: page.getByText(usernameOf(scenario), { exact: true }) });
   await expect(row).toHaveCount(1);
   await expect(row).not.toContainText("Pending setup");
@@ -152,7 +160,11 @@ When("I submit the added username again with different casing", async ({ page, s
   await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
   await page.getByRole("button", { name: "Add User", exact: true }).click();
   await page.getByLabel("Username", { exact: true }).fill(usernameOf(scenario).toUpperCase());
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  // A duplicate answers 409, which waitForApiResponse treats as a failure.
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" && new URL(candidate.url()).pathname === "/api/v1/admin/users"
+  );
   await page.getByRole("button", { name: "Create account", exact: true }).click();
   await response;
 });
@@ -177,7 +189,11 @@ Given("authorized protected resources and a captured mutation exist", async ({ p
   const trip = await scenario.ensureCurrentTrip();
   await scenario.gotoCurrentTrip(page);
   await page.getByRole("button", { name: "Documents", exact: true }).click();
-  const uploaded = waitForServerActionResponse(page, { pathIncludes: `/trips/${trip.id}`, timeoutMs: 15_000 });
+  const uploaded = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/trips/${trip.id}/documents`,
+    timeoutMs: 15_000,
+  });
   await page.locator("#doc-upload").setInputFiles({
     name: "protected.pdf",
     mimeType: "application/pdf",
@@ -208,16 +224,16 @@ Given("authorized protected resources and a captured mutation exist", async ({ p
   await page.getByText("protected.pdf", { exact: true }).click();
   const input = page.getByRole("textbox");
   await input.fill("renamed-protected.pdf");
-  const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${trip.id}` });
+  // Document rename is an API PATCH, not a server action. Arm before the gesture, await before reading the row.
+  const response = waitForApiResponse(page, { method: "PATCH", path: `/api/v1/documents/${document.id}` });
   await input.press("Enter");
-  const request = (await response)!.request();
+  const request = (await response).request();
   const headers = request.headers();
-  expect(Boolean(headers["next-action"])).toBe(true);
   scenario.setValue<CapturedMutation>("onboardingMutation", {
     path: new URL(request.url()).pathname,
     headers: {
-      "next-action": headers["next-action"],
       "content-type": headers["content-type"],
+      "x-arrivo-client": headers["x-arrivo-client"],
       origin: new URL(page.url()).origin,
     },
     body: request.postDataBuffer()!,
@@ -233,19 +249,22 @@ Given("authorized protected resources and a captured mutation exist", async ({ p
 });
 
 function refusesData(response: APIResponse): void {
-  expect(response.status() >= 300 && response.status() < 400).toBe(true);
-  expect(new URL(response.headers().location, "http://localhost").pathname === "/sign-in").toBe(true);
+  // Pages redirect to sign-in; the stream and stored-file routes authenticate themselves and answer 401.
+  if (response.status() !== 401) {
+    expect(response.status() >= 300 && response.status() < 400).toBe(true);
+    expect(new URL(response.headers().location, "http://localhost").pathname === "/sign-in").toBe(true);
+  }
   expect(response.headers()["content-type"]?.includes("text/event-stream") === true).toBe(false);
 }
 
 Then(
-  "setup-only requests refuse app routes, the captured action, stored file and both feeds",
+  "setup-only requests refuse app routes, the captured mutation, stored file and both feeds",
   async ({ page, scenario }) => {
     const cookies = await page.context().cookies();
     const setupCookie = cookies.find((cookie) => cookie.name === "arrivo_account_setup");
     expect(setupCookie).toBeDefined();
-    expect(cookies.some((cookie) => cookie.name.includes("session-token"))).toBe(false);
-    // The browser only sends the cookie under /account-setup; send it by hand so these requests carry the setup context.
+    expect(cookies.some((cookie) => isSessionCookieName(cookie.name))).toBe(false);
+    // The browser only sends the cookie under /api/v1/account-setup; send it by hand so these requests carry the setup context.
     const setupContext = { cookie: `arrivo_account_setup=${setupCookie!.value}` };
     const trip = scenario.currentTrip!;
     for (const path of [
@@ -265,14 +284,18 @@ Then(
       expect((await response.text()).includes("Protected onboarding content")).toBe(false);
     }
     const mutation = scenario.getValue<CapturedMutation>("onboardingMutation")!;
-    const response = await page.request.post(mutation.path, {
+    const response = await page.request.patch(mutation.path, {
       headers: { ...mutation.headers, ...setupContext },
       data: mutation.body,
       maxRedirects: 0,
     });
-    expect(response.status() >= 300 && response.status() < 400).toBe(true);
-    const destination = response.headers().location ?? response.headers()["x-action-redirect"]?.split(";")[0];
-    expect(Boolean(destination) && new URL(destination!, "http://localhost").pathname === "/sign-in").toBe(true);
+    // A setup-only context carries no session, so the API refuses it as unauthenticated (or redirects to sign-in).
+    const refusedAsUnauthenticated = response.status() === 401;
+    const redirectedToSignIn =
+      response.status() >= 300 &&
+      response.status() < 400 &&
+      new URL(response.headers().location ?? "", "http://localhost").pathname === "/sign-in";
+    expect(refusedAsUnauthenticated || redirectedToSignIn, `captured PATCH answered ${response.status()}`).toBe(true);
     const [document] = await withE2EDb((database) =>
       database.select().from(documents).where(eq(documents.id, mutation.documentId))
     );

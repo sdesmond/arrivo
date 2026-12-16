@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import type { AccountDeletionDatabase } from "../../src/lib/account-deletion";
+import type { AccountDeletionDatabase } from "../../src/lib/account-deletion-core";
 import type { MembershipDatabase } from "../../src/lib/membership-writes";
 import type { CollaboratorRole, UserRole } from "../../src/data/types";
 import { cloneUserMother } from "./e2e-seed-data";
@@ -11,7 +11,28 @@ import type { LockGate } from "./role-service-fixture";
 
 // Tables the lifecycle service and the membership writers touch. Foreign keys between them are copied from the
 // public schema so cascades, key-share locks and deadlocks behave as they do in production.
-const TABLES = ["users", "app_state", "trips", "collaborators", "invitations", "documents", "days"];
+// Everything a trip delete cascades to is here: the account deletion records those rows as it removes them.
+const TABLES = [
+  "users",
+  "app_state",
+  "trips",
+  "collaborators",
+  "invitations",
+  "documents",
+  "days",
+  "events",
+  "reservations",
+  "expenses",
+  "notes",
+  "itinerary_notes",
+  "itinerary_checklists",
+  "checklist_items",
+  "trip_packing_lists",
+  "packing_items",
+  "idempotency_keys",
+  // The account-creation and setup-link stores write their one-time links here.
+  "credential_authorizations",
+];
 const SCHEMA_IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
 const BLOCKED_POLL_MS = 25;
 const BLOCKED_TIMEOUT_MS = 15_000;
@@ -52,6 +73,7 @@ export interface DeletionConcurrencyFixture {
   invitationId(key: string): string;
   accountExists(key: string): Promise<boolean>;
   tripOwner(tripKey: string): Promise<string | null>;
+  tripVersion(tripKey: string): Promise<number | null>;
   tripCount(): Promise<number>;
   collaboratorId(tripKey: string, userKey: string): Promise<string>;
   ownedTripCount(userKey: string): Promise<number>;
@@ -97,6 +119,11 @@ export async function createDeletionConcurrencyFixture(): Promise<DeletionConcur
     for (const table of TABLES) {
       await client.unsafe(`create table "${schema}"."${table}" (like public."${table}" including all)`);
     }
+    // LIKE copies columns, not triggers: give the trips copy the row-version trigger so a transfer's bump is observable.
+    await client.unsafe(
+      `create trigger trips_bump_version before update on "${schema}"."trips"
+         for each row execute function public.bump_row_version()`
+    );
     const foreignKeys = (await client.unsafe(
       `select conrelid::regclass::text as child, conname, pg_get_constraintdef(oid) as definition,
          confrelid::regclass::text as parent
@@ -185,6 +212,10 @@ export async function createDeletionConcurrencyFixture(): Promise<DeletionConcur
     async tripOwner(tripKey) {
       const rows = await client.unsafe(`select owner_id from "${schema}".trips where id = $1`, [tripId(tripKey)]);
       return rows.length > 0 ? (rows[0].owner_id as string) : null;
+    },
+    async tripVersion(tripKey) {
+      const rows = await client.unsafe(`select version from "${schema}".trips where id = $1`, [tripId(tripKey)]);
+      return rows.length > 0 ? (rows[0].version as number) : null;
     },
     async tripCount() {
       const rows = await client.unsafe(`select count(*)::int as total from "${schema}".trips`);

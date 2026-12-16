@@ -1,9 +1,14 @@
+const checklistMutation = vi.hoisted(() => vi.fn());
+const checklistItemMutations = vi.hoisted(() => ({ add: vi.fn(), update: vi.fn(), remove: vi.fn() }));
+const checklistDisplay = vi.hoisted(() => ({ days: undefined as TripDetailPayload["days"] | undefined }));
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState, type ReactNode } from "react";
 import { TripDetailClient } from "./page-client";
 import { LiveSyncEventType, type TripDetailPayload } from "@/data/types";
+import { ApiClientError } from "@/lib/api/client";
+import { leaveTrip } from "@/lib/api/contract/sharing";
 import { clearRevocationTicket, publishRevocationTicket } from "@/lib/revocation-ticket";
 
 const {
@@ -15,11 +20,11 @@ const {
   mockUseFocusScroll,
   mockUseTripLiveRefresh,
   mockUseBfcacheRefresh,
-  mockLeaveTrip,
+  mockApi,
   mockToastSuccess,
   mockToastError,
 } = vi.hoisted(() => ({
-  mockLeaveTrip: vi.fn(),
+  mockApi: vi.fn(),
   mockToastSuccess: vi.fn(),
   mockToastError: vi.fn(),
   tripConfettiMock: vi.fn(({ tripId }: { tripId: string }) => {
@@ -121,12 +126,22 @@ vi.mock("./trip-detail-tab-body", async () => {
     TripDetailTabBody: ({
       activeTab,
       highlightedEventId,
+      days,
       walkThresholdMeters,
       onActivateReservationsCta,
       onLinkedEventTap,
       onOpenEditDates,
+      onAddChecklistItem,
+      onUpdateChecklistItem,
+      onDeleteChecklistItem,
+      onToggleChecklistItem,
       onOpenMapTab,
     }: {
+      onAddChecklistItem?: (checklistId: string, content: string) => void;
+      onUpdateChecklistItem?: (itemId: string, content: string) => void;
+      onDeleteChecklistItem?: (itemId: string) => void;
+      onToggleChecklistItem?: (itemId: string) => void;
+      days: TripDetailPayload["days"];
       activeTab: string;
       highlightedEventId?: string | null;
       walkThresholdMeters?: number | null;
@@ -143,11 +158,16 @@ vi.mock("./trip-detail-tab-body", async () => {
       return (
         <div
           data-testid="trip-detail-tab-body"
+          data-days={JSON.stringify(days)}
           data-can-edit-trip={String(canEditTrip)}
           data-highlighted-event-id={highlightedEventId ?? ""}
           data-walk-threshold-meters={walkThresholdMeters ?? ""}
         >
           {activeTab}
+          <button onClick={() => onAddChecklistItem?.("list", "Charger")}>Add API item</button>
+          <button onClick={() => onUpdateChecklistItem?.("item", "Visa")}>Edit API item</button>
+          <button onClick={() => onDeleteChecklistItem?.("item")}>Delete API item</button>
+          <button onClick={() => onToggleChecklistItem?.("item")}>Toggle API item</button>
           <button onClick={onActivateReservationsCta}>Activate CTA</button>
           <button onClick={() => onLinkedEventTap("reservation-1")}>Tap linked event</button>
           <button onClick={onOpenEditDates}>Open edit dates</button>
@@ -186,13 +206,9 @@ vi.mock("@/components/arrivo/trip-edit-sheet", () => ({
     ) : null,
 }));
 
-vi.mock("@/app/(app)/trips/[tripId]/actions", () => ({
-  removeTripCover: vi.fn(),
-  setTripCoverWithAttribution: vi.fn(),
-}));
-
-vi.mock("@/app/(app)/trips/actions", () => ({
-  leaveTrip: mockLeaveTrip,
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: mockApi,
 }));
 
 vi.mock("sonner", () => ({
@@ -216,7 +232,8 @@ vi.mock("@/components/arrivo/trip-share-dialog", () => ({
 }));
 
 vi.mock("./use-trip-detail-handlers", () => ({
-  useTripDetailHandlers: () => ({
+  useTripDetailHandlers: (detail: TripDetailPayload) => ({
+    days: checklistDisplay.days ?? detail.days,
     newlyCreatedChecklistId: null,
     addingDay: false,
     removingDay: false,
@@ -233,10 +250,10 @@ vi.mock("./use-trip-detail-handlers", () => ({
     handleAddChecklist: vi.fn(),
     handleUpdateChecklistTitle: vi.fn(),
     handleDeleteChecklist: vi.fn(),
-    handleAddChecklistItem: vi.fn(),
-    handleUpdateChecklistItem: vi.fn(),
-    handleDeleteChecklistItem: vi.fn(),
-    handleToggleChecklistItem: vi.fn(),
+    handleAddChecklistItem: checklistItemMutations.add,
+    handleUpdateChecklistItem: checklistItemMutations.update,
+    handleDeleteChecklistItem: checklistItemMutations.remove,
+    handleToggleChecklistItem: checklistMutation,
     handleAddPackingItem: vi.fn(),
     handleRemovePackingItem: vi.fn(),
     handleTogglePackingItem: vi.fn(),
@@ -244,17 +261,14 @@ vi.mock("./use-trip-detail-handlers", () => ({
     handleTripSave: vi.fn(),
     handleTripSaveResolution: vi.fn(),
     handleDeleteTrip: vi.fn(),
+    deferTripDeletedEvent: vi.fn(),
     handleAddDay: vi.fn(),
     handleRemoveLastDay: vi.fn(),
   }),
 }));
 
 const baseDetail: TripDetailPayload = {
-  trip: {
-    id: "trip-1",
-    name: "Tokyo",
-    status: "upcoming",
-  },
+  trip: { version: 1, id: "trip-1", name: "Tokyo", status: "upcoming" },
   days: [],
   unscheduledEvents: [],
   docs: [],
@@ -302,7 +316,11 @@ describe("TripDetailClient", () => {
   it("mounts live refresh for the trip", () => {
     render(<TripDetailClient detail={baseDetail} nowISO="2026-05-24T12:00:00.000Z" dateFormat="MM/DD/YYYY" />);
 
-    expect(mockUseTripLiveRefresh).toHaveBeenCalledExactlyOnceWith("trip-1", expect.any(Function));
+    expect(mockUseTripLiveRefresh).toHaveBeenCalledExactlyOnceWith(
+      "trip-1",
+      expect.any(Function),
+      expect.any(Function)
+    );
   });
 
   it("mounts the bfcache refresh hook so a restored page re-runs its access check", () => {
@@ -464,26 +482,26 @@ describe("TripDetailClient", () => {
       await user.click(screen.getByRole("button", { name: "Cancel" }));
 
       await vi.waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
-      expect(mockLeaveTrip).not.toHaveBeenCalled();
+      expect(mockApi).not.toHaveBeenCalled();
       expect(mockRouterReplace).not.toHaveBeenCalled();
     });
 
     it("leaves the trip and returns to the trips list on success without a confirmation toast", async () => {
-      mockLeaveTrip.mockResolvedValue({ status: "success" });
+      mockApi.mockResolvedValue(null);
       const user = userEvent.setup();
       renderAs();
 
       const dialog = await openLeaveDialog(user);
       await user.click(within(dialog).getByRole("button", { name: "Leave trip" }));
 
-      expect(mockLeaveTrip).toHaveBeenCalledExactlyOnceWith("trip-1");
+      expect(mockApi).toHaveBeenCalledExactlyOnceWith(leaveTrip, { params: { tripId: "trip-1" }, body: {} });
       expect(mockRouterReplace).toHaveBeenCalledExactlyOnceWith("/trips");
       expect(mockToastSuccess).not.toHaveBeenCalled();
       expect(mockToastError).not.toHaveBeenCalled();
     });
 
     it("shows the pending state while the leave is in flight", async () => {
-      mockLeaveTrip.mockReturnValue(new Promise(() => {}));
+      mockApi.mockReturnValue(new Promise(() => {}));
       const user = userEvent.setup();
       renderAs();
 
@@ -498,7 +516,7 @@ describe("TripDetailClient", () => {
     });
 
     it("keeps the user on the trip and shows the error when the leave is rejected", async () => {
-      mockLeaveTrip.mockResolvedValue({ status: "error", message: "Managers can't leave a trip.", stale: false });
+      mockApi.mockRejectedValue(new ApiClientError(422, "validation_failed", "Managers can't leave a trip."));
       const user = userEvent.setup();
       renderAs();
 
@@ -512,7 +530,7 @@ describe("TripDetailClient", () => {
     });
 
     it("shows a generic error and stays on the trip when the request fails", async () => {
-      mockLeaveTrip.mockRejectedValue(new Error("network down"));
+      mockApi.mockRejectedValue(new Error("network down"));
       const user = userEvent.setup();
       renderAs();
 
@@ -521,19 +539,6 @@ describe("TripDetailClient", () => {
 
       expect(await within(dialog).findByRole("alert")).toHaveTextContent("Couldn't leave this trip. Try again.");
       expect(mockRouterReplace).not.toHaveBeenCalled();
-    });
-
-    it("returns to the trips list without claiming success when the membership was already gone", async () => {
-      mockLeaveTrip.mockResolvedValue({ status: "error", message: "You're no longer on this trip.", stale: true });
-      const user = userEvent.setup();
-      renderAs();
-
-      const dialog = await openLeaveDialog(user);
-      await user.click(within(dialog).getByRole("button", { name: "Leave trip" }));
-
-      expect(mockRouterReplace).toHaveBeenCalledExactlyOnceWith("/trips");
-      expect(mockToastError).toHaveBeenCalledWith("You're no longer on this trip.");
-      expect(mockToastSuccess).not.toHaveBeenCalled();
     });
 
     it("force-closes the leave confirmation when this session's own role changes", async () => {
@@ -549,7 +554,7 @@ describe("TripDetailClient", () => {
 
     function deferLeave() {
       let settle: { resolve: (value: unknown) => void; reject: (reason: unknown) => void } | undefined;
-      mockLeaveTrip.mockReturnValue(
+      mockApi.mockReturnValue(
         new Promise((resolve, reject) => {
           settle = { resolve, reject };
         })
@@ -576,7 +581,7 @@ describe("TripDetailClient", () => {
       await confirmThenForceClose(user);
 
       await act(async () => {
-        settle().resolve({ status: "error", message: "Managers can't leave a trip.", stale: false });
+        settle().reject(new ApiClientError(422, "validation_failed", "Managers can't leave a trip."));
       });
 
       expect(mockToastError).toHaveBeenCalledExactlyOnceWith("Managers can't leave a trip.");
@@ -610,25 +615,11 @@ describe("TripDetailClient", () => {
       await confirmThenForceClose(user);
 
       await act(async () => {
-        settle().resolve({ status: "success" });
+        settle().resolve(null);
       });
 
       expect(mockRouterReplace).toHaveBeenCalledExactlyOnceWith("/trips");
       expect(mockToastSuccess).not.toHaveBeenCalled();
-    });
-
-    it("still returns to the trips list when a superseded leave turns out stale", async () => {
-      const settle = deferLeave();
-      const user = userEvent.setup();
-      renderAs();
-      await confirmThenForceClose(user);
-
-      await act(async () => {
-        settle().resolve({ status: "error", message: "You're no longer on this trip.", stale: true });
-      });
-
-      expect(mockRouterReplace).toHaveBeenCalledExactlyOnceWith("/trips");
-      expect(mockToastError).toHaveBeenCalledExactlyOnceWith("You're no longer on this trip.");
     });
   });
 
@@ -643,7 +634,7 @@ describe("TripDetailClient", () => {
       <TripDetailClient
         detail={{
           ...baseDetail,
-          unscheduledEvents: [{ id: "event-1", name: "Displaced dinner", position: 0 }],
+          unscheduledEvents: [{ version: 1, id: "event-1", name: "Displaced dinner", position: 0 }],
         }}
         nowISO="2026-05-24T12:00:00.000Z"
         dateFormat="MM/DD/YYYY"
@@ -677,8 +668,8 @@ describe("TripDetailClient", () => {
         detail={{
           ...baseDetail,
           docs: [
-            { id: "doc-1", name: "Trip doc", scope: "trip", kind: "pdf" },
-            { id: "doc-2", name: "Event doc", scope: "event", kind: "pdf" },
+            { version: 1, id: "doc-1", name: "Trip doc", scope: "trip", kind: "pdf" },
+            { version: 1, id: "doc-2", name: "Event doc", scope: "event", kind: "pdf" },
           ],
         }}
         nowISO="2026-05-24T12:00:00.000Z"
@@ -694,7 +685,14 @@ describe("TripDetailClient", () => {
       <TripDetailClient
         detail={{
           ...baseDetail,
-          trip: { id: "trip-1", name: "Tokyo", status: "upcoming", startDate: "2026-05-20", endDate: "2026-05-30" },
+          trip: {
+            version: 1,
+            id: "trip-1",
+            name: "Tokyo",
+            status: "upcoming",
+            startDate: "2026-05-20",
+            endDate: "2026-05-30",
+          },
         }}
         nowISO="2026-05-24T12:00:00.000Z"
         dateFormat="MM/DD/YYYY"
@@ -1042,9 +1040,16 @@ describe("TripDetailClient", () => {
         <TripDetailClient
           detail={{
             ...baseDetail,
-            trip: { id: "trip-1", name: "Tokyo", status: "upcoming", budget: { currency: "USD", total: 1000 } },
+            trip: {
+              version: 1,
+              id: "trip-1",
+              name: "Tokyo",
+              status: "upcoming",
+              budget: { currency: "USD", total: 1000 },
+            },
             expenses: [
               {
+                version: 1,
                 id: "expense-1",
                 tripId: "trip-1",
                 category: "misc",
@@ -1069,9 +1074,16 @@ describe("TripDetailClient", () => {
         <TripDetailClient
           detail={{
             ...baseDetail,
-            trip: { id: "trip-1", name: "Tokyo", status: "upcoming", budget: { currency: "USD", total: 1000 } },
+            trip: {
+              version: 1,
+              id: "trip-1",
+              name: "Tokyo",
+              status: "upcoming",
+              budget: { currency: "USD", total: 1000 },
+            },
             expenses: [
               {
+                version: 1,
                 id: "expense-1",
                 tripId: "trip-1",
                 category: "misc",
@@ -1098,9 +1110,16 @@ describe("TripDetailClient", () => {
         <TripDetailClient
           detail={{
             ...baseDetail,
-            trip: { id: "trip-1", name: "Tokyo", status: "upcoming", budget: { currency: "USD", total: 1000 } },
+            trip: {
+              version: 1,
+              id: "trip-1",
+              name: "Tokyo",
+              status: "upcoming",
+              budget: { currency: "USD", total: 1000 },
+            },
             expenses: [
               {
+                version: 1,
                 id: "expense-1",
                 tripId: "trip-1",
                 category: "misc",
@@ -1127,9 +1146,16 @@ describe("TripDetailClient", () => {
         <TripDetailClient
           detail={{
             ...baseDetail,
-            trip: { id: "trip-1", name: "Tokyo", status: "upcoming", budget: { currency: "USD", total: 1000 } },
+            trip: {
+              version: 1,
+              id: "trip-1",
+              name: "Tokyo",
+              status: "upcoming",
+              budget: { currency: "USD", total: 1000 },
+            },
             expenses: [
               {
+                version: 1,
                 id: "expense-1",
                 tripId: "trip-1",
                 category: "misc",
@@ -1169,4 +1195,33 @@ describe("TripDetailClient", () => {
     expect(screen.getByTestId("trip-edit-sheet")).toHaveAttribute("data-highlight-dates", "false");
     vi.useRealTimers();
   });
+});
+
+it("forwards the checklist item toggle from page client", async () => {
+  render(<TripDetailClient detail={baseDetail} nowISO="2026-05-24T12:00:00.000Z" dateFormat="MM/DD/YYYY" />);
+  await userEvent.click(screen.getByText("Toggle API item"));
+  expect(checklistMutation).toHaveBeenCalledWith("item");
+});
+
+it("forwards checklist item add, edit and delete from page client", async () => {
+  render(<TripDetailClient detail={baseDetail} nowISO="2026-05-24T12:00:00.000Z" dateFormat="MM/DD/YYYY" />);
+  await userEvent.click(screen.getByText("Add API item"));
+  await userEvent.click(screen.getByText("Edit API item"));
+  await userEvent.click(screen.getByText("Delete API item"));
+  expect(checklistItemMutations.add).toHaveBeenCalledWith("list", "Charger");
+  expect(checklistItemMutations.update).toHaveBeenCalledWith("item", "Visa");
+  expect(checklistItemMutations.remove).toHaveBeenCalledWith("item");
+});
+
+it("passes optimistic handler days into itinerary rendering", () => {
+  checklistDisplay.days = [{ dayNumber: 1, label: "Optimistic day", events: [] }];
+  try {
+    render(<TripDetailClient detail={baseDetail} nowISO="2026-08-01T12:00:00Z" dateFormat="dd/MM/yyyy" />);
+    expect(screen.getByTestId("trip-detail-tab-body")).toHaveAttribute(
+      "data-days",
+      JSON.stringify(checklistDisplay.days)
+    );
+  } finally {
+    checklistDisplay.days = undefined;
+  }
 });

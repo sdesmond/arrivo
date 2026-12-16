@@ -1,4 +1,4 @@
-// Single source of truth for input caps. Server actions validate against these and client forms read them
+// Single source of truth for input caps. The server validates against these and client forms read them
 // for `maxLength`, so the two halves can't drift. Pure module: safe to import from client components.
 
 import { PASSWORD_POLICY_BOUNDS } from "@/data/types";
@@ -42,6 +42,11 @@ export const FIELD_LIMITS = {
   countryCode: 2,
 } as const;
 
+/** Most items one packing list or template holds; the order endpoints take the whole list, so this is their cap too. */
+export const MAX_PACKING_LIST_ITEMS = 1000;
+/** Most templates one pull request names; each adds its own item reads under the trip lock. */
+export const MAX_PULL_TEMPLATES = 50;
+
 export type FieldLimitKey = keyof typeof FIELD_LIMITS;
 
 /** Postgres `numeric(12,2)` holds < 10^10; keep a round, human ceiling well inside it. */
@@ -77,6 +82,8 @@ export const MAX_ROUTE_EVENTS = 100;
 export const MAX_COVER_SEARCH_PAGE_SIZE = 30;
 export const MAX_COVER_SEARCH_PAGE = 50;
 export const MAX_COMPANIONS = 20;
+export const MAX_LOYALTY_NUMBERS = 50;
+export const MAX_WISHLIST_DESTINATIONS = 100;
 export const MAX_COMPANION_AGE = 120;
 export const MAX_WALK_THRESHOLD_METERS = 5000;
 export const MAX_ITINERARY_POSITION = 10_000;

@@ -1,4 +1,9 @@
+import { findScenarioDocument } from "../document-fixture";
 import { expect } from "@playwright/test";
+import { and, eq, inArray } from "drizzle-orm";
+import { events } from "../../../src/db/schema";
+import { waitForApiResponse } from "../api-response";
+import { withE2EDb } from "../e2e-db";
 import { Before, Given, When, Then } from "../fixtures";
 import {
   E2E_DOCUMENT,
@@ -12,6 +17,7 @@ import {
   E2E_PICK_DOC,
   E2E_TRIP_START_DATE,
 } from "../e2e-seed-data";
+import { reloadPage } from "../page-reload";
 
 function escapeRegex(source: string): string {
   return source.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -75,8 +81,12 @@ Then("the pick list panel shows {string}", async ({ page }, docName: string) => 
   await expect(page.getByRole("button", { name: docName })).toBeVisible({ timeout: 5_000 });
 });
 
-When("I select {string} from the pick list", async ({ page }, docName: string) => {
+When("I select {string} from the pick list", async ({ page, scenario }, docName: string) => {
+  const document = await findScenarioDocument(scenario.currentTrip!.id, docName);
+  if (!document) throw new Error("Scenario document missing");
+  const attached = waitForApiResponse(page, { method: "PATCH", path: `/api/v1/documents/${document.id}` });
   await page.getByRole("button", { name: docName }).click();
+  await attached;
 });
 
 Then("the AddDocDialog is closed", async ({ page }) => {
@@ -99,6 +109,41 @@ When("I delete the event {string}", async ({ page }, eventName: string) => {
     .getByTitle("Delete event")
     .first()
     .click();
+});
+
+// Arm before the choice and await after it: reloading first would abort the still-in-flight DELETE.
+When("I delete the event {string} choosing {string}", async ({ page, scenario }, eventName: string, choice: string) => {
+  const currentTrip = scenario.currentTrip;
+  if (!currentTrip) throw new Error("Current scenario trip is missing.");
+  const [stored] = await withE2EDb((db) =>
+    db
+      .select({ id: events.id })
+      .from(events)
+      .where(and(eq(events.tripId, currentTrip.id), eq(events.name, eventName)))
+  );
+  expect(stored).toBeDefined();
+  const deleted = waitForApiResponse(page, { method: "DELETE", path: `/api/v1/events/${stored.id}` });
+  await page
+    .locator("div")
+    .filter({ hasText: new RegExp(`^${escapeRegex(eventName)}`) })
+    .filter({ has: page.getByTitle("Delete event") })
+    .getByTitle("Delete event")
+    .first()
+    .click();
+  await page.getByRole("button", { name: choice }).click();
+  await deleted;
+});
+
+Then("the stored events {string} and {string} no longer exist", async ({ scenario }, first: string, second: string) => {
+  const currentTrip = scenario.currentTrip;
+  if (!currentTrip) throw new Error("Current scenario trip is missing.");
+  const remaining = await withE2EDb((db) =>
+    db
+      .select({ name: events.name })
+      .from(events)
+      .where(and(eq(events.tripId, currentTrip.id), inArray(events.name, [first, second])))
+  );
+  expect(remaining).toEqual([]);
 });
 
 Then("the delete event dialog is shown", async ({ page }) => {
@@ -133,21 +178,85 @@ When("I expand the docs for event {string}", async ({ page }, eventName: string)
   await expect(page.getByRole("button", { name: `View ${E2E_MANAGE_DOC.name}` })).toBeVisible({ timeout: 5_000 });
 });
 
-When("I rename the event doc {string} to {string}", async ({ page }, oldName: string, newName: string) => {
+When("I rename the event doc {string} to {string}", async ({ page, scenario }, oldName: string, newName: string) => {
+  const document = await findScenarioDocument(scenario.currentTrip!.id, oldName);
+  if (!document) throw new Error("Scenario document missing");
   await page.getByText(oldName, { exact: true }).first().click();
   const input = page.getByRole("textbox");
   await input.fill(newName);
+  const renamed = waitForApiResponse(page, { method: "PATCH", path: `/api/v1/documents/${document.id}` });
   await input.press("Enter");
+  await renamed;
 });
 
 Then("the event doc {string} is visible", async ({ page }, docName: string) => {
   await expect(page.getByText(docName, { exact: true }).first()).toBeVisible({ timeout: 5_000 });
 });
 
-When("I promote the event doc {string} to trip level", async ({ page }, docName: string) => {
+When("I view attached document {string} on event {string}", async ({ page }, docName: string, eventName: string) => {
+  await page.getByRole("button", { name: "Itinerary", exact: true }).click();
+  if (!(await page.getByText(eventName, { exact: true }).isVisible())) {
+    await page
+      .getByRole("button", { name: dayButtonNamePattern(E2E_TRIP_START_DATE) })
+      .first()
+      .click();
+  }
+  if (!(await page.getByRole("button", { name: `Move ${docName} to trip` }).isVisible())) {
+    await page
+      .locator("div")
+      .filter({ hasText: new RegExp(`^${escapeRegex(eventName)}`) })
+      .getByTitle("Show attached documents")
+      .first()
+      .click();
+  }
+  await expect(page.getByRole("button", { name: `Move ${docName} to trip` })).toBeVisible();
+});
+
+When("I promote the event doc {string} to trip level", async ({ page, scenario }, docName: string) => {
+  const document = await findScenarioDocument(scenario.currentTrip!.id, docName);
+  if (!document) throw new Error("Scenario document missing");
+  const promoted = waitForApiResponse(page, { method: "PATCH", path: `/api/v1/documents/${document.id}` });
   await page.getByRole("button", { name: `Move ${docName} to trip` }).click();
+  await promoted;
 });
 
 Then("the event doc {string} is no longer visible in the event", async ({ page }, docName: string) => {
   await expect(page.getByRole("button", { name: `Move ${docName} to trip` })).not.toBeVisible({ timeout: 10_000 });
+});
+
+When("I upload {string} to event {string}", async ({ page, scenario }, name: string, eventName: string) => {
+  const [target] = await withE2EDb((database) =>
+    database
+      .select({ id: events.id })
+      .from(events)
+      .where(and(eq(events.tripId, scenario.currentTrip!.id), eq(events.name, eventName)))
+  );
+  await page
+    .locator('input[type="file"]')
+    .setInputFiles({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 event upload") });
+  const uploaded = waitForApiResponse(page, { method: "POST", path: `/api/v1/events/${target.id}/documents` });
+  await page.getByRole("dialog").getByRole("button", { name: "Attach", exact: true }).click();
+  await uploaded;
+  await expect(page.getByRole("dialog")).not.toBeVisible();
+});
+Then(
+  "after reload event {string} shows uploaded document {string}",
+  async ({ page }, eventName: string, name: string) => {
+    await reloadPage(page);
+    await page.getByRole("button", { name: "Itinerary", exact: true }).click();
+    const eventTitle = page.getByText(eventName, { exact: true });
+    if (!(await eventTitle.isVisible()))
+      await page
+        .getByRole("button", { name: dayButtonNamePattern(E2E_TRIP_START_DATE) })
+        .first()
+        .click();
+    const eventRow = page.locator("div").filter({ hasText: new RegExp(`^${escapeRegex(eventName)}`) });
+    await eventRow.getByTitle("Show attached documents").first().click();
+    await expect(page.getByText(name, { exact: true }).first()).toBeVisible();
+  }
+);
+
+Then("the stored document {string} is deleted", async ({ page, scenario }, name: string) => {
+  expect(await findScenarioDocument(scenario.currentTrip!.id, name)).toBeUndefined();
+  await expect(page.getByRole("button", { name: "View " + name })).not.toBeVisible();
 });

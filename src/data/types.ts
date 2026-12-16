@@ -100,10 +100,11 @@ export interface AdminRecoveryCompletionInput {
 export type AdminRecoveryCompletionResult =
   | { ok: true; userId: string; username: string; recoveryCodes: string[] }
   | { ok: false; reason: "unavailable" | "retry" | "invalid-code" };
-export type AdminRecoveryActionState =
-  | { error: string; field: "password" | "confirmPassword" | "code"; policy?: PasswordPolicy }
-  | { recoveryCodes: string[] }
-  | undefined;
+export type AdminRecoveryStatus =
+  { state: "ready"; policy: PasswordPolicy; secret: string; qrDataUrl: string } | { state: "unavailable" };
+export interface AdminRecoveryCompletion {
+  recoveryCodes: string[];
+}
 
 export interface BootstrapAccountValues {
   username: string;
@@ -112,8 +113,16 @@ export interface BootstrapAccountValues {
   currency?: string | null;
 }
 
-export type AccountSetupActionState =
-  { error: string; field: "name" | "password" | "confirmPassword"; name: string; policy?: PasswordPolicy } | undefined;
+/** What the setup page learns from its link: the form to show, the sign-out prompt, or the generic dead end. */
+export type AccountSetupStatus =
+  | { state: "ready"; username: string; policy: PasswordPolicy }
+  | { state: "sign_out_required" }
+  | { state: "unavailable" };
+
+/** What finishing setup answers. `signedIn` is false when only the sign-in after the commit was refused. */
+export interface AccountSetupResult {
+  signedIn: boolean;
+}
 
 export type BootstrapResult = { ok: true; userId: string; username: string } | { ok: false; reason: "closed" };
 
@@ -141,6 +150,10 @@ export const ActivityEventType = {
   AccountDeleted: "account_deleted",
   /** The actor is the admin; the target is the deleted completed account. Identities only, no trip detail. */
   AccountDeletedByAdmin: "account_deleted_by_admin",
+  /** The actor is the account that turned MFA on; secrets and recovery codes are never recorded. */
+  MfaEnrollmentConfirmed: "mfa_enrollment_confirmed",
+  RecoveryCodesRegenerated: "recovery_codes_regenerated",
+  MfaTurnedOff: "mfa_turned_off",
   TripCreated: "trip_created",
   /** Summary only: one row per burst of trip edits, merged by `src/lib/activity-batches.ts`. */
   TripUpdated: "trip_updated",
@@ -228,7 +241,6 @@ export interface ActivityPage {
 }
 
 export type ActivityPageResult = ({ status: "ok" } & ActivityPage) | { status: "forbidden" };
-export type ActivityLoadResult = ActivityPageResult | { status: "unavailable" };
 
 export const ACTIVITY_RETENTION_DAYS = [30, 90, 180, 365] as const;
 export type ActivityRetentionDays = (typeof ACTIVITY_RETENTION_DAYS)[number];
@@ -239,11 +251,9 @@ export interface ActivityRetentionInspection {
 }
 export type ActivityRetentionReadResult =
   ({ status: "ok" } & ActivityRetentionInspection) | { status: "forbidden" | "unavailable" };
-export type ActivityRetentionSaveResult =
-  { status: "ok"; days: ActivityRetentionDays } | { status: "invalid" | "stale" | "forbidden" | "unavailable" };
 export type ActivityRetentionCommitResult =
   | { status: "ok"; days: ActivityRetentionDays; changed: boolean; actor: ActivityIdentity }
-  | { status: "invalid" | "stale" | "forbidden" };
+  | { status: "invalid" | "stale" | "forbidden" | "app-unavailable" };
 
 /**
  * Instance-wide new-password policy. Applies only where a password is chosen, never at sign-in. A class minimum of 0
@@ -280,12 +290,6 @@ export const DEFAULT_PASSWORD_POLICY: PasswordPolicy = {
 
 export type PasswordPolicyField = keyof PasswordPolicy;
 
-export interface ChangePasswordResult {
-  error?: string;
-  /** Current rules, returned when the new password broke them so the form can refresh its checklist. */
-  policy?: PasswordPolicy;
-}
-
 export type PasswordPolicyReadResult =
   { status: "ok"; policy: PasswordPolicy } | { status: "forbidden" | "unavailable" };
 export type PasswordPolicySaveResult =
@@ -295,7 +299,7 @@ export type PasswordPolicySaveResult =
 export type PasswordPolicyCommitResult =
   | { status: "ok"; policy: PasswordPolicy; changed: boolean }
   | { status: "invalid"; error: string; field?: PasswordPolicyField }
-  | { status: "stale" | "forbidden" };
+  | { status: "stale" | "forbidden" | "app-unavailable" };
 
 export interface AppUserSummary {
   mfaRequired?: boolean;
@@ -333,28 +337,19 @@ export const RegenerateSetupLinkFailure = {
   Retry: "retry",
 } as const;
 export type RegenerateSetupLinkFailure = (typeof RegenerateSetupLinkFailure)[keyof typeof RegenerateSetupLinkFailure];
-export type RegenerateSetupLinkResult =
-  | { ok: true; userId: string; username: string; setupUrl: string; expiresAt: string }
-  | { ok: false; reason: RegenerateSetupLinkFailure; message?: string };
 export type RegenerateSetupLinkOutcome =
   | { ok: true; userId: string; username: string; token: string; expiresAt: string; actor: ActivityIdentity }
   | { ok: false; reason: Exclude<RegenerateSetupLinkFailure, "origin-unavailable"> };
 export type PasswordResetIssuanceOutcome = RegenerateSetupLinkOutcome;
-export type PasswordResetLinkResult =
-  | { ok: true; userId: string; username: string; resetUrl: string; expiresAt: string }
-  | { ok: false; reason: RegenerateSetupLinkFailure; message?: string };
-export type PasswordResetActionState =
-  { error: string; field: "password" | "confirmPassword"; policy?: PasswordPolicy } | undefined;
+export type PasswordResetStatus = { state: "ready"; policy: PasswordPolicy } | { state: "unavailable" };
+export interface PasswordResetCompletion {
+  reset: true;
+}
 export interface SetupLinkTargetState {
   userId: string;
   state: "unfinished" | "completed" | "missing";
   setupExpiresAt?: string;
 }
-
-/** `setupUrl` is the only copy of the link: it is never stored, logged or recorded in Activity. */
-export type AddUserResult =
-  | { ok: true; userId: string; username: string; setupUrl: string; expiresAt: string }
-  | { ok: false; reason: AddUserFailure; message?: string };
 
 /** Service result: the setup token (no origin) plus identities read under the lock, for the post-commit events. */
 export type AddUserOutcome =
@@ -533,32 +528,6 @@ export interface UserProfile {
   companions: Companion[];
 }
 
-export interface UpdateUserProfilePatch {
-  name?: string;
-  username?: string;
-  dateFormat?: string;
-  currency?: string;
-  distanceUnit?: string;
-  transitMode?: TransitMode | null;
-  walkThresholdMeters?: number | null;
-  defaultCoverType?: CoverType;
-  passportNumber?: string | null;
-  passportExpiry?: string;
-  passportNationality?: string | null;
-  knownTravelerNumber?: string | null;
-  warningThreshold?: number;
-  dangerThreshold?: number;
-}
-
-export interface AddLoyaltyNumberInput {
-  programName: string;
-  memberNumber: string;
-}
-
-export interface AddWishlistDestinationInput {
-  name: string;
-}
-
 export interface Companion {
   id: string;
   name: string;
@@ -569,21 +538,6 @@ export interface Companion {
   knownTravelerNumber?: string;
   username?: string;
   position: number;
-}
-
-export interface AddCompanionInput {
-  name: string;
-  age?: number;
-}
-
-export interface UpdateCompanionPatch {
-  name?: string;
-  age?: number;
-  passportNumber?: string;
-  passportExpiry?: string;
-  passportNationality?: string;
-  knownTravelerNumber?: string;
-  username?: string;
 }
 
 export const ProfileSection = {
@@ -621,6 +575,8 @@ export interface DocPreviewLine {
 
 export interface Document {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   name: string;
   kind: DocKind;
   size?: string;
@@ -648,6 +604,8 @@ export type ReservationType = (typeof ReservationType)[keyof typeof ReservationT
 
 export interface Reservation {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   type: ReservationType;
   provider: string;
@@ -692,12 +650,15 @@ export interface CoverImageSearchResult {
   photographer: string;
   photographerUrl?: string;
   alt: string;
+  /** Unsplash's download endpoint for this photo; send it back when the photo is picked. */
+  downloadUrl?: string;
 }
 
 export interface CoverImageSelection {
   url: string;
   photographer?: string;
   photographerUrl?: string;
+  downloadUrl?: string;
 }
 
 export interface EventLocation {
@@ -726,6 +687,8 @@ export interface CurrencyOption {
 
 export interface Expense {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   eventId?: string;
   reservationId?: string;
@@ -744,13 +707,49 @@ export interface Expense {
   updatedAt?: string;
 }
 
+/** Trips the caller owns or edits that overlap a date range, with all of their expenses. */
+export interface CrossTripExpenses {
+  trips: Trip[];
+  expenses: Expense[];
+}
+
+/** An expense create's response: `conversionError` is set when the rate lookup failed and it saved unconverted. */
+export type ExpenseWithConversionFlag = Expense & { conversionError?: true };
+
 // ─────────────────────────────────────────────────────────────────────────────
 // TRIP EVENT
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Event identity plus fields explicitly saved by an editor. Present undefined clears optional values. */
+export type EventUpdateIntent = Pick<TripEvent, "id"> &
+  Partial<
+    Pick<
+      TripEvent,
+      | "name"
+      | "startAt"
+      | "endAt"
+      | "locationName"
+      | "locationAddress"
+      | "locationLat"
+      | "locationLng"
+      | "confirmationNumber"
+      | "note"
+    >
+  >;
+
+/** Public `GET /api/v1/meta` body. */
+export interface ApiMeta {
+  apiVersion: number;
+  capabilities: readonly string[];
+  /** How long a retry of a keyed write, a create after a delete, or an invitation intent stays safe. */
+  idempotencyRetentionHours: number;
+}
+
 export interface TripEvent {
   // ── Identity ──────────────────────────────────────────────────────────────
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId?: string;
   dayId?: string;
 
@@ -791,6 +790,8 @@ export interface TripEvent {
 
 export interface ChecklistItem {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   checklistId: string;
   content: string;
   isChecked: boolean;
@@ -799,6 +800,8 @@ export interface ChecklistItem {
 
 export interface Checklist {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripDayId: string;
   position: number;
   title?: string;
@@ -813,6 +816,8 @@ export interface Checklist {
 
 export interface Note {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripDayId: string;
   position: number;
   content: string;
@@ -826,6 +831,8 @@ export interface Note {
 
 export interface TripNote {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   position: number;
   title?: string;
@@ -903,26 +910,27 @@ export interface PendingInvitation {
   expiresAt: string;
 }
 
-export type AcceptInvitationResult = { status: "accepted"; tripId: string } | { status: "error"; message: string };
+/** What `GET /api/v1/invitations` sends: the caller's pending, unexpired invitations. */
+export interface MyInvitations {
+  invitations: PendingInvitation[];
+}
 
-export type DeclineInvitationResult = { status: "declined" } | { status: "error"; message: string };
+export type AcceptInvitationResult = { status: "accepted"; tripId: string };
 
-export type RescindInvitationResult = { status: "success" } | { status: "error"; message: string };
+export type DeclineInvitationResult = { status: "declined" };
 
-export type DismissInvitationResult = { status: "success" } | { status: "error"; message: string };
+export type RescindInvitationResult = { status: "success" };
 
-export type ResendInvitationResult = { status: "success"; expiresAt: string } | { status: "error"; message: string };
+export type DismissInvitationResult = { status: "success" };
+
+export type ResendInvitationResult = { status: "success"; expiresAt: string };
 
 export type ContributorChange =
   | { type: "role"; collaboratorId: string; fromRole: CollaboratorRole; toRole: CollaboratorRole }
   | { type: "remove"; collaboratorId: string };
 
-export type SaveContributorChangesResult =
-  { status: "success" } | { status: "error"; message: string; stale?: boolean };
-
-// `stale` marks a caller whose membership was already gone (concurrent removal, forged trip id) —
-// the client returns to the trips list rather than reporting a successful exit.
-export type LeaveTripResult = { status: "success" } | { status: "error"; message: string; stale?: boolean };
+// Guard failures are typed API errors (409 stale, 422 invalid), so a saved batch has only one result.
+export type SaveContributorChangesResult = { status: "success" };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ACCOUNT DELETION
@@ -958,6 +966,8 @@ export const AccountDeletionFailure = {
   Unauthorized: "unauthorized",
   Stale: "stale",
   LastAdmin: "last-admin",
+  /** A deadlock or serialization failure: nothing was written and the same request may succeed. */
+  Retry: "retry",
 } as const;
 export type AccountDeletionFailure = (typeof AccountDeletionFailure)[keyof typeof AccountDeletionFailure];
 
@@ -975,11 +985,6 @@ export interface DeletedAccountSummary {
 
 export type DeleteOwnAccountResult =
   { ok: true; summary: DeletedAccountSummary } | { ok: false; reason: AccountDeletionFailure };
-
-// `stale` means the shared trips changed after the dialog loaded; the client refreshes and asks again.
-// `field: "password"` marks a failed re-authentication, so the dialog can flag the password input.
-export type DeleteAccountResult =
-  { status: "success" } | { status: "error"; message: string; stale?: boolean; field?: "password" };
 
 export const AdminDeletionFailure = {
   Forbidden: "forbidden",
@@ -1031,6 +1036,8 @@ export interface PackingProgress {
 
 export interface Trip {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   status: TripStatus;
   name: string;
   tags?: string[];
@@ -1076,6 +1083,8 @@ export interface Trip {
 
 export interface PackingItem {
   id?: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   name: string;
   done: boolean;
   tripId?: string;
@@ -1085,8 +1094,21 @@ export interface PackingItem {
   labelId?: string | null;
 }
 
+/** One packing list's complete order, as stored; `listId` null is the default list. */
+export interface PackingTemplateItemOrder {
+  items: { id: string; labelId: string | null }[];
+  expectedItems: { id: string; position: number; labelId: string | null }[];
+}
+
+export interface PackingItemOrder {
+  listId: string | null;
+  items: { id: string; labelId: string | null }[];
+}
+
 export interface TripPackingList {
   id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
   tripId: string;
   name: string;
   position: number;
@@ -1109,10 +1131,6 @@ export interface PackingTemplate {
   id: string;
   name: string;
   createdAt?: string;
-}
-
-export interface CreatePackingTemplateInput {
-  name: string;
 }
 
 export interface UpdatePackingTemplatePatch {
@@ -1199,7 +1217,7 @@ export interface WorldPin {
   label: string;
 }
 
-// ── Server Action input/patch shapes ─────────────────────────────────────────
+// ── Read-result and input/patch shapes ────────────────────────────────────────
 
 export interface TripListEntry {
   trip: Trip; // status computed at read time via getTripStatus(), not stored
@@ -1291,6 +1309,8 @@ export interface TripDateChangeConfirmation {
   noteCount: number;
   checklistCount: number;
   eventDocumentCount: number;
+  /** Files of the removed reservations, deleted with them; absent when there are none. */
+  reservationDocumentCount?: number;
 }
 
 export type UpdateTripMetadataResult =
@@ -1302,49 +1322,31 @@ export const TripCurrencyChangeMode = {
 } as const;
 export type TripCurrencyChangeMode = (typeof TripCurrencyChangeMode)[keyof typeof TripCurrencyChangeMode];
 
-export interface CreateEventInput {
-  name: string;
-  startAt?: string; // ISO datetime
-  endAt?: string;
-  locationName?: string;
-  locationAddress?: string;
-  locationLat?: number;
-  locationLng?: number;
-  confirmationNumber?: string;
-  note?: string;
-  afterEventId?: string;
-  insertAtPosition?: number;
-}
-
-export interface UpdateEventPatch {
-  name?: string;
-  startAt?: string;
-  endAt?: string;
-  locationName?: string;
-  locationAddress?: string;
-  locationLat?: number;
-  locationLng?: number;
-  confirmationNumber?: string;
-  note?: string;
-}
-
 export type DayItemType = "event" | "note" | "checklist";
 
-export interface ReorderDayItemsInput {
-  dayId: string;
-  orderedItems: { type: DayItemType; id: string }[];
+export interface DayItemRef {
+  type: DayItemType;
+  id: string;
 }
 
-export interface UpdateDayPatch {
-  label?: string;
+/** A day's complete timeline order, as stored. */
+export interface DayItemOrder {
+  dayId: string;
+  items: DayItemRef[];
+}
+
+/** A day's own fields, without its timeline items. */
+export interface DayRecord {
+  id: string;
+  /** Row version: raised by 1 on every content change, unchanged by reorders and no-op writes. */
+  version: number;
+  tripId: string;
+  dayNumber: number;
+  date?: string;
+  label: string;
   subtitle?: string;
   weather?: string;
   travelSummary?: string;
-}
-
-export interface RemoveLastDayResult {
-  status: "removed" | "confirmation-required";
-  hasPlannedContent?: boolean;
 }
 
 export interface InviteContributorInput {
@@ -1371,29 +1373,10 @@ export interface InvitableUsersResult {
   hasOtherUsers: boolean;
 }
 
-export interface AddDocumentInput {
-  tripId?: string;
-  eventId?: string;
-  reservationId?: string;
-  name: string;
-  kind: string;
-  size?: string;
-  url?: string;
-}
-
-export interface CreateTripNoteInput {
-  title?: string;
-  body?: string;
-}
-
-export interface UpdateTripNoteInput {
-  title?: string;
-  body?: string;
-}
-
-export interface ReorderTripNotesInput {
+/** A trip's complete note order as stored: every note id, first to last. */
+export interface TripNoteOrder {
   tripId: string;
-  orderedNoteIds: string[];
+  noteIds: string[];
 }
 
 export interface CreateReservationInput {
@@ -1447,22 +1430,6 @@ export interface CreateExpenseInput {
   convertedCurrencyProfile?: string | null;
 }
 
-export interface UpdateExpensePatch {
-  eventId?: string | null;
-  reservationId?: string | null;
-  category?: ExpenseCategory;
-  amount?: number;
-  currency?: string;
-  date?: string;
-  note?: string | null;
-  convertedAmountTrip?: number | null;
-  conversionRateTrip?: number | null;
-  convertedCurrencyTrip?: string | null;
-  convertedAmountProfile?: number | null;
-  conversionRateProfile?: number | null;
-  convertedCurrencyProfile?: string | null;
-}
-
 export interface AddPackingItemInput {
   name: string;
   isLabel?: boolean;
@@ -1491,14 +1458,9 @@ export interface PullTemplatesResult {
   skipped: number;
 }
 
-export interface SaveTripAsTemplateResult {
-  templateId: string;
-}
-
 // ── Account security ─────────────────────────────────────────────────────────
 
-// `code` values on the CredentialsSignin errors thrown from authorize(). They appear in Auth.js error URLs,
-// so they must never carry anything secret.
+// Codes for the typed errors thrown during credential verification.
 export const AuthErrorCode = {
   Locked: "locked",
   MfaRequired: "mfa_required",
@@ -1515,7 +1477,33 @@ export const SignInNotice = {
 export type SignInNotice = (typeof SignInNotice)[keyof typeof SignInNotice];
 
 export type SignInActionState = { error?: string; mfaRequired?: boolean } | undefined;
-export type MfaActionState = { error?: string; expired?: boolean } | undefined;
+
+// The kind of client a database session belongs to. Only the web app signs in this way today.
+export const SessionClient = {
+  Web: "web",
+  App: "app",
+} as const;
+export type SessionClient = (typeof SessionClient)[keyof typeof SessionClient];
+
+/** What sign-in answers: signed in, or a second factor is still owed. A browser gets cookies; an app gets tokens. */
+export interface SignInResult {
+  mfaRequired: boolean;
+  /** App sign-in only: the bearer token of the new session. */
+  sessionToken?: string;
+  /** App sign-in only: the token the app sends again to be recognized as this device. */
+  deviceToken?: string;
+  /** App password step only, with `mfaRequired`: the ticket the code step takes in its body. */
+  mfaTicket?: string;
+}
+
+/** The signed-in caller, whichever kind of session carried them. */
+export interface SessionUser {
+  id?: string;
+  /** The session's own row id, the same id `GET /me/sessions` lists; account-security writes lock this row. */
+  sessionId?: string;
+  sessionVersion?: number;
+  mfaEnrollmentRequired?: boolean;
+}
 
 export interface MfaStatus {
   enabled: boolean;
@@ -1533,11 +1521,12 @@ export interface SecondFactorInput {
   code: string;
 }
 
-export interface TrustedDeviceSummary {
+/** One signed-in session of the account: a browser or an app. `isCurrent` marks the one making the request. */
+export interface SessionSummary {
   id: string;
   label: string;
+  client: SessionClient;
   lastUsedAt: string;
-  mfaRememberedUntil?: string;
   isCurrent: boolean;
 }
 
@@ -1550,10 +1539,52 @@ export interface MfaPolicy {
 }
 export type MfaPolicySaveResult =
   | { status: "ok"; required: boolean }
-  | { status: "invalid" | "forbidden" | "stale" | "unavailable" | "key-unavailable" };
+  | { status: "invalid" | "forbidden" | "stale" | "unavailable" | "key-unavailable" | "app-unavailable" | "not-found" };
+
+export interface Actor {
+  userId: string;
+  /** The session's security version, when the session carries one; account-security writes lock against it. */
+  sessionVersion?: number;
+  /** The caller's own session row, which account-security writes lock so an individually revoked session is refused. */
+  sessionId?: string;
+}
+
+/** What an API call answers once it has ended the caller's session; the client navigates to `redirectTo`. */
+export interface SessionEnded {
+  signedOut: true;
+  redirectTo: string;
+}
+
+/** What confirming MFA enrollment answers: the one-time recovery codes, and the session ends in the same request. */
+export type MfaEnrollmentConfirmed = SessionEnded & { recoveryCodes: string[] };
+
+/** What regenerating recovery codes answers: the new one-time codes; the session stays. */
+export interface RecoveryCodesIssued {
+  recoveryCodes: string[];
+}
+
+/** Validated `Idempotency-Key` replay metadata; `path` is the concrete request path. */
+export interface IdempotentRequest {
+  key: string;
+  method: string;
+  path: string;
+  /** Replay window in milliseconds; defaults to 30 days. */
+  expiryMs?: number;
+}
+
+export interface ShareDialogData {
+  collaborators: Collaborator[];
+  currentCollaboratorId: string | null;
+  invitations: Invitation[];
+}
 
 /** A published release newer than the running version. */
 export interface AvailableUpdate {
   version: string;
   url: string;
+}
+
+/** The signed-in user's current app authority. */
+export interface AppRoleStatus {
+  isAdmin: boolean;
 }

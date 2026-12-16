@@ -78,6 +78,11 @@ describe("isUniqueViolation", () => {
     expect(isUniqueViolation(new Error("Failed query", { cause: { code: "23505" } }))).toBe(true);
   });
 
+  it("matches the code nested two causes deep", () => {
+    const wrapped = new Error("Failed query", { cause: { code: "23505" } });
+    expect(isUniqueViolation(new Error("Transaction failed", { cause: wrapped }))).toBe(true);
+  });
+
   it("ignores other errors", () => {
     expect(isUniqueViolation({ code: "23503" })).toBe(false);
     expect(isUniqueViolation(new Error("Failed query", { cause: { code: "23503" } }))).toBe(false);

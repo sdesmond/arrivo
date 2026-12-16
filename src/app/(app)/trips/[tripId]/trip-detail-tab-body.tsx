@@ -10,6 +10,7 @@ import { ReservationsTab } from "@/components/arrivo/reservations-tab";
 import { MapTab } from "@/components/arrivo/map-tab";
 import { TripNotesTab } from "@/components/arrivo/trip-notes-tab";
 import { TransitMode } from "@/data/types";
+import type { EventUpdateIntent } from "@/data/types";
 import type {
   DayItinerary,
   TripEvent,
@@ -49,15 +50,26 @@ export interface TripDetailTabBodyProps {
   highlightedEventId?: string | null;
   isNew?: boolean;
   newlyCreatedChecklistId?: string;
-  onUpdateEvent: (event: TripEvent) => void;
+  onUpdateEvent: (event: EventUpdateIntent) => void;
   onDeleteEvent: (id: string) => void;
   onReorderDayItems: (dayNumber: number, orderedItems: { type: DayItemType; id: string }[]) => void;
   onUpdateDay: (dayNumber: number, updates: Partial<DayItinerary>) => Promise<void>;
-  onAddEvent: (dayNumber: number, name: string, afterEventId?: string, insertAtPosition?: number) => Promise<void>;
-  onAddNote: (dayNumber: number, content: string, insertAtPosition?: number) => Promise<void>;
+  onAddEvent: (
+    dayNumber: number,
+    name: string,
+    afterEventId?: string,
+    insertAtPosition?: number,
+    clientId?: string
+  ) => Promise<void>;
+  onAddNote: (dayNumber: number, content: string, insertAtPosition?: number, clientId?: string) => Promise<void>;
   onUpdateNote: (noteId: string, content: string) => void;
   onDeleteNote: (noteId: string) => void;
-  onAddChecklist: (dayNumber: number, insertAtPosition: number, firstItemContent?: string) => Promise<void>;
+  onAddChecklist: (
+    dayNumber: number,
+    insertAtPosition: number,
+    firstItemContent?: string,
+    clientId?: string
+  ) => Promise<void>;
   onUpdateChecklistTitle: (checklistId: string, title: string | undefined) => void;
   onDeleteChecklist: (checklistId: string) => void;
   onAddChecklistItem: (checklistId: string, content: string) => void;
@@ -74,14 +86,14 @@ export interface TripDetailTabBodyProps {
   ) => Promise<void>;
   onRemovePackingItem: (id: string) => Promise<void>;
   onRemovePackingSection: (id: string, input: RemovePackingSectionInput) => Promise<void>;
-  onTogglePackingItem: (id: string) => Promise<void>;
+  onTogglePackingItem: (id: string, isPacked: boolean) => Promise<void>;
   onReorderPackingItems: (
     ordered: { id: string; labelId: string | null; position: number }[],
     onError?: () => void
   ) => void;
   onEditPackingItem: (id: string, name: string) => void;
   onPullTemplates: (templateIds: string[]) => Promise<PullTemplatesResult | undefined>;
-  onSaveAsTemplate?: (name: string) => Promise<string | undefined>;
+  onSaveAsTemplate?: (name: string, listId: string) => Promise<string | undefined>;
   onCreatePackingList: (name: string) => Promise<string | undefined>;
   onRenamePackingList: (listId: string, name: string) => Promise<void>;
   onDeletePackingList: (listId: string) => Promise<void>;

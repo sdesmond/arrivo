@@ -10,9 +10,8 @@ describe("feature-map consistency", async () => {
   const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
   const FEATURES_DIR = join(ROOT, "tests", "e2e", "features");
   const ARRIVO_DIR = join(ROOT, "src", "components", "arrivo");
-  const APP_DIR = join(ROOT, "src", "app", "(app)");
 
-  const { matchesAnyGlob } = await import("./affected-e2e.mjs");
+  const { matchesAnyGlob, mapChangedFilesToTags } = await import("./affected-e2e.mjs");
   const { FEATURE_MAP, SHARED_GLOBS, IGNORE_GLOBS } = await import("../tests/e2e/feature-map.mjs");
   const featureGlobs = FEATURE_MAP.flatMap((feature) => feature.sourceGlobs);
   const mappedOrSharedGlobs = [...SHARED_GLOBS, ...featureGlobs];
@@ -21,6 +20,183 @@ describe("feature-map consistency", async () => {
     .filter((name) => name.endsWith(".feature"))
     .map((name) => name.replace(/\.feature$/, ""));
   const mappedTags = new Set(FEATURE_MAP.map((feature) => feature.tag));
+
+  it.each([
+    [
+      "src/app/api/v1/me",
+      [
+        "/route.ts",
+        "/avatar/route.ts",
+        "/loyalty-numbers/route.ts",
+        "/loyalty-numbers/[id]/route.ts",
+        "/wishlist/route.ts",
+        "/wishlist/[id]/route.ts",
+        "/companions/route.ts",
+        "/companions/[id]/route.ts",
+      ],
+      ["@feat:api-profile", "@feat:profile"],
+    ],
+    [
+      "src/app/api/v1/me",
+      ["/delete/route.ts"],
+      ["@feat:api-account-security", "@feat:app-activity", "@feat:password-reset", "@feat:profile"],
+    ],
+    ["tests/e2e/steps", ["/api-profile.steps.ts"], ["@feat:api-profile"]],
+    ["tests/e2e/steps", ["/profile.steps.ts"], ["@feat:profile"]],
+  ])("selects profile tags for %s %j", (prefix, paths, requiredTags) => {
+    for (const path of paths) {
+      expect(
+        mapChangedFilesToTags([prefix + path], { FEATURE_MAP, SHARED_GLOBS, IGNORE_GLOBS }),
+        prefix + path
+      ).toEqual({ mode: "tags", tags: expect.arrayContaining(requiredTags) });
+    }
+  });
+
+  it("maps template lifecycle runtime to API scenarios", () => {
+    const feature = FEATURE_MAP.find((candidate) => candidate.tag === "@feat:api-packing");
+    for (const path of [
+      "src/lib/services/packing-templates.ts",
+      "src/lib/api/contract/packing-templates.ts",
+      "src/app/api/v1/packing-templates/[templateId]/route.ts",
+    ]) {
+      expect(matchesAnyGlob(path, feature.sourceGlobs)).toBe(true);
+    }
+  });
+  it("maps optimistic checklist handlers to day planning", () => {
+    const feature = FEATURE_MAP.find((candidate) => candidate.tag === "@feat:day-planning");
+    expect(matchesAnyGlob("src/app/(app)/trips/[tripId]/use-checklist-handlers.ts", feature.sourceGlobs)).toBe(true);
+  });
+  it("keeps checklist API consumers explicitly scoped during rollout", () => {
+    for (const path of [
+      "src/lib/api/route.ts",
+      "src/lib/services/checklists.ts",
+      "src/app/api/v1/checklist-items/[itemId]/route.ts",
+      "src/app/api/v1/trips/[tripId]/checklists/route.ts",
+      "src/app/api/v1/checklists/[checklistId]/route.ts",
+    ]) {
+      const tags = FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map(
+        (feature) => feature.tag
+      );
+      expect(tags).toContain("@feat:api-checklists");
+      expect(tags).toContain("@feat:day-planning");
+      expect(tags).toContain("@feat:trip-live-refresh");
+    }
+  });
+  it("owns checklist item lifecycle runtime through the API, day-planning and live-refresh features", () => {
+    for (const path of [
+      "src/app/api/v1/checklists/[checklistId]/items/route.ts",
+      "src/app/api/v1/checklist-items/[itemId]/route.ts",
+      "src/lib/api/contract/checklists.ts",
+      "src/lib/services/checklists.ts",
+    ]) {
+      const tags = FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map(
+        (feature) => feature.tag
+      );
+      expect(tags).toEqual(
+        expect.arrayContaining(["@feat:api-checklists", "@feat:day-planning", "@feat:trip-live-refresh"])
+      );
+    }
+    const dayPlanning = FEATURE_MAP.find((candidate) => candidate.tag === "@feat:day-planning");
+    for (const path of [
+      "src/app/(app)/trips/[tripId]/use-checklist-handlers.ts",
+      "src/app/(app)/trips/[tripId]/use-trip-detail-handlers.ts",
+      "src/components/arrivo/checklist-item.tsx",
+      "src/components/arrivo/checklist-item-row.tsx",
+    ])
+      expect(matchesAnyGlob(path, dayPlanning.sourceGlobs)).toBe(true);
+  });
+  it("classifies invitation lifecycle routes under their consumers", () => {
+    for (const path of [
+      "src/app/api/v1/invitations/[invitationId]/resend/route.ts",
+      "src/app/api/v1/invitations/[invitationId]/dismiss/route.ts",
+      "src/app/api/v1/trips/[tripId]/invitations/[invitationId]/route.ts",
+    ]) {
+      expect(mapChangedFilesToTags([path], { FEATURE_MAP, SHARED_GLOBS, IGNORE_GLOBS })).toEqual({
+        mode: "tags",
+        tags: expect.arrayContaining([
+          "@feat:api-sharing",
+          "@feat:app-activity",
+          "@feat:pending-invitations",
+          "@feat:trip-sharing",
+        ]),
+      });
+    }
+  });
+  it("includes lifecycle routes among packing-list consumers", () => {
+    const feature = FEATURE_MAP.find((candidate) => candidate.tag === "@feat:packing-lists");
+    for (const path of [
+      "src/lib/services/checklists.ts",
+      "src/lib/api/contract/checklists.ts",
+      "src/app/api/v1/checklists/[checklistId]/route.ts",
+      "src/app/api/v1/trips/[tripId]/checklists/route.ts",
+      "src/app/(app)/trips/[tripId]/use-packing-handlers.ts",
+    ])
+      expect(matchesAnyGlob(path, feature.sourceGlobs)).toBe(true);
+  });
+  it("keeps the packing handler in the packing tab while it also runs the packing-list scenarios", () => {
+    const tagsFor = (path) =>
+      FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map((feature) => feature.tag);
+    expect(tagsFor("src/app/(app)/trips/[tripId]/use-packing-handlers.ts")).toEqual(
+      expect.arrayContaining(["@feat:packing-tab", "@feat:packing-lists"])
+    );
+    expect(tagsFor("src/app/(app)/trips/[tripId]/use-packing-handlers.test.tsx")).toEqual([]);
+  });
+
+  it("scopes the public API metadata route and its contract to the api and phone-flow features only", () => {
+    const tagsFor = (path) =>
+      FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map((feature) => feature.tag);
+    expect(tagsFor("src/app/api/v1/meta/route.ts")).toEqual(["@feat:api", "@feat:api-phone-flow"]);
+    expect(tagsFor("src/lib/api/contract/meta.ts")).toContain("@feat:api");
+    expect(SHARED_GLOBS.some((glob) => matchesAnyGlob("src/app/api/v1/meta/route.ts", [glob]))).toBe(false);
+  });
+
+  it("scopes shared replay storage to API, checklist and packing consumers without a full-suite run", () => {
+    const tagsFor = (path) =>
+      FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map((feature) => feature.tag);
+    expect(tagsFor("src/lib/api/idempotency.ts")).toEqual(
+      expect.arrayContaining(["@feat:api", "@feat:day-planning", "@feat:trip-live-refresh", "@feat:packing-tab"])
+    );
+    expect(tagsFor("src/lib/api/idempotency.test.ts")).not.toContain("@feat:packing-tab");
+    expect(tagsFor("src/lib/services/packing-templates.ts")).toContain("@feat:save-trip-as-template");
+  });
+
+  it("runs the admin API scenarios when the admin deletion modules change", () => {
+    for (const path of ["src/lib/account-deletion-admin.ts", "src/lib/account-deletion-core.ts"]) {
+      const tags = FEATURE_MAP.filter((feature) => matchesAnyGlob(path, feature.sourceGlobs)).map(
+        (feature) => feature.tag
+      );
+      expect(tags).toContain("@feat:api-admin");
+    }
+  });
+
+  const importsHelper = (stepPath, helper) =>
+    new RegExp(`from "\\.\\./${helper}"`).test(readFileSync(join(ROOT, stepPath), "utf8"));
+
+  it.each(["api-response"])("lists tests/e2e/%s.ts on every entry whose step files import it", (name) => {
+    const helper = `tests/e2e/${name}.ts`;
+    const unlisted = FEATURE_MAP.filter(
+      (feature) =>
+        feature.sourceGlobs.some((glob) => glob.startsWith("tests/e2e/steps/") && importsHelper(glob, name)) &&
+        !matchesAnyGlob(helper, feature.sourceGlobs)
+    ).map((feature) => feature.tag);
+    expect(unlisted, `Add ${helper} to these entries in tests/e2e/feature-map.mjs: ${unlisted.join(", ")}`).toEqual([]);
+  });
+
+  it("runs the SQLSTATE walk wherever the modules that call it are reached", () => {
+    const callers = [
+      "src/lib/api/idempotency.ts",
+      "src/lib/request-deadline.ts",
+      "src/lib/error-utils.ts",
+      "src/lib/membership-writes.ts",
+      "src/lib/services/profile.ts",
+    ];
+    const unlisted = FEATURE_MAP.filter(
+      (feature) =>
+        callers.some((path) => matchesAnyGlob(path, feature.sourceGlobs)) &&
+        !matchesAnyGlob("src/lib/sql-state.ts", feature.sourceGlobs)
+    ).map((feature) => feature.tag);
+    expect(unlisted, `Add src/lib/sql-state.ts to these entries: ${unlisted.join(", ")}`).toEqual([]);
+  });
 
   it("every feature file carries its own @feat:<stem> tag", () => {
     const untagged = featureStems.filter(
@@ -72,19 +248,51 @@ describe("feature-map consistency", async () => {
     ).toEqual([]);
   });
 
-  // Unmapped runtime source now runs NO E2E (not the full suite), so server actions — the runtime
-  // files most likely to be added unmapped — must be classified. Every `(-)actions.ts` under the app
-  // routes must match a feature glob or SHARED_GLOBS.
-  it("no app server action is unmapped — each matches a feature glob or SHARED_GLOBS", () => {
-    const orphans = readdirSync(APP_DIR, { recursive: true })
-      .map((name) => String(name).replace(/\\/g, "/"))
-      .filter((name) => /actions\.ts$/.test(name) && !/\.test\.ts$/.test(name))
-      .map((name) => `src/app/(app)/${name}`)
-      .filter((path) => !matchesAnyGlob(path, mappedOrSharedGlobs));
+  // The app talks to the server through `/api/v1`. Every v1 route needs a feature of its own (shared or ignored is not
+  // enough), and the routes outside v1 are a closed list.
+  const NON_V1_ROUTES = [
+    "src/app/api/health/route.ts",
+    "src/app/api/storage/[...path]/route.ts",
+    "src/app/api/trips/[tripId]/events/route.ts",
+    "src/app/api/users/me/events/route.ts",
+  ];
+
+  function checkRoutes(routePaths) {
+    const isV1 = (path) => path.startsWith("src/app/api/v1/");
+    return {
+      unmappedV1: routePaths.filter((path) => isV1(path) && !matchesAnyGlob(path, featureGlobs)),
+      unlistedNonV1: routePaths.filter((path) => !isV1(path) && !NON_V1_ROUTES.includes(path)),
+    };
+  }
+
+  const apiRoutes = readdirSync(join(ROOT, "src", "app", "api"), { recursive: true })
+    .map((name) => `src/app/api/${String(name).replace(/\\/g, "/")}`)
+    .filter((path) => /\/route\.(js|jsx|ts|tsx)$/.test(path));
+
+  it("every v1 route matches a feature glob", () => {
+    expect(apiRoutes.filter((path) => path.startsWith("src/app/api/v1/")).length).toBeGreaterThan(50);
+    const { unmappedV1 } = checkRoutes(apiRoutes);
     expect(
-      orphans,
-      `Unmapped app server actions — add each to a feature entry or SHARED_GLOBS in tests/e2e/feature-map.mjs: ${orphans.join(", ")}`
+      unmappedV1,
+      `Unregistered v1 routes — add each to a FEATURE_MAP entry in tests/e2e/feature-map.mjs: ${unmappedV1.join(", ")}`
     ).toEqual([]);
+  });
+
+  it("has no API route outside v1 beyond the fixed list", () => {
+    const { unlistedNonV1 } = checkRoutes(apiRoutes);
+    expect(unlistedNonV1, `New routes belong under src/app/api/v1: ${unlistedNonV1.join(", ")}`).toEqual([]);
+    expect(apiRoutes, "A listed non-v1 route is gone — remove it from NON_V1_ROUTES").toEqual(
+      expect.arrayContaining(NON_V1_ROUTES)
+    );
+  });
+
+  it("reports a v1 route no feature maps, and a new route outside v1", () => {
+    const unregistered = "src/app/api/v1/not-registered/route.ts";
+    const legacy = "src/app/api/admin/update-notice/route.ts";
+    expect(checkRoutes([unregistered, legacy, "src/app/api/v1/meta/route.ts", ...NON_V1_ROUTES])).toEqual({
+      unmappedV1: [unregistered],
+      unlistedNonV1: [legacy],
+    });
   });
 
   // `src/lib/**` and `src/app/api/**` used to be blanket full-suite globs. Now each file is
@@ -114,6 +322,13 @@ describe("feature-map consistency", async () => {
     expect(tags).toEqual([
       "@feat:admin-account-deletion",
       "@feat:admin-overview",
+      "@feat:api-days-events",
+      "@feat:api-documents-covers",
+      "@feat:api-live-updates",
+      "@feat:api-phone-flow",
+      "@feat:api-profile",
+      "@feat:api-row-version",
+      "@feat:api-trips",
       "@feat:documents",
       "@feat:event-docs",
       "@feat:integrated-recovery-and-deletion",

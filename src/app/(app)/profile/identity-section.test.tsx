@@ -3,13 +3,9 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("./actions", () => ({
-  updateProfile: vi.fn().mockResolvedValue({}),
-}));
-
-vi.mock("./avatar-actions", () => ({
-  uploadAvatar: vi.fn(),
-  removeAvatar: vi.fn(),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
 }));
 
 vi.mock("sonner", () => ({
@@ -38,8 +34,13 @@ vi.mock("@/components/arrivo/form-section", () => ({
 }));
 
 import { ProfileIdentitySection } from "./identity-section";
-import { updateProfile } from "./actions";
-import { removeAvatar, uploadAvatar } from "./avatar-actions";
+import { api, ApiClientError } from "@/lib/api/client";
+import {
+  removeAvatar as removeAvatarEndpoint,
+  updateProfile as updateProfileEndpoint,
+  uploadAvatar as uploadAvatarEndpoint,
+} from "@/lib/api/contract/profile";
+const sent = (body: object) => [updateProfileEndpoint, { params: {}, body }] as const;
 import { toast } from "sonner";
 import type { UserProfile } from "@/data/types";
 
@@ -143,7 +144,7 @@ describe("ProfileIdentitySection — username", () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
     await user.click(screen.getByRole("button", { name: /save/i }));
-    expect(updateProfile).toHaveBeenCalledWith({ name: "Alice", username: "alice.w" });
+    await waitFor(() => expect(api).toHaveBeenCalledWith(...sent({ name: "Alice", username: "alice.w" })));
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
@@ -157,17 +158,18 @@ describe("ProfileIdentitySection — username", () => {
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
     await user.click(screen.getByRole("button", { name: /save/i }));
-    expect(updateProfile).toHaveBeenCalledWith({ name: "Alice Smith" });
+    await waitFor(() => expect(api).toHaveBeenCalledWith(...sent({ name: "Alice Smith" })));
   });
 
   it("toasts the server error when the username is taken", async () => {
-    vi.mocked(updateProfile).mockResolvedValueOnce({ error: "That username is taken." });
+    vi.mocked(api).mockRejectedValueOnce(new ApiClientError(409, "conflict", "That username is taken."));
     const user = userEvent.setup({ delay: null });
     render(<ProfileIdentitySection user={baseUser} />);
     const usernameInput = screen.getByLabelText("Username");
     await user.clear(usernameInput);
     await user.type(usernameInput, "bob");
     await user.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1));
     expect(toast.error).toHaveBeenCalledWith("That username is taken.");
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   });
@@ -191,11 +193,81 @@ function pngFile(size?: number): File {
   return file;
 }
 
+const uploadCalls = () => vi.mocked(api).mock.calls.filter(([endpoint]) => endpoint === uploadAvatarEndpoint);
+const removeCalls = () => vi.mocked(api).mock.calls.filter(([endpoint]) => endpoint === removeAvatarEndpoint);
+function mockAvatarCall(implementation: () => Promise<unknown>) {
+  const fallback = vi.mocked(api).getMockImplementation()!;
+  vi.mocked(api).mockImplementation(((endpoint: unknown, input: unknown) =>
+    endpoint === uploadAvatarEndpoint || endpoint === removeAvatarEndpoint
+      ? implementation()
+      : fallback(endpoint as never, input as never)) as never);
+}
+
+describe("ProfileIdentitySection — saves while editing", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function holdNextSave() {
+    let finish: () => void = () => {};
+    vi.mocked(api).mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(undefined))));
+    return () => finish();
+  }
+
+  it("keeps the section dirty when an edit was typed while the save was in flight", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onDirtyChange = vi.fn();
+    const finish = holdNextSave();
+    render(<ProfileIdentitySection user={baseUser} onDirtyChange={onDirtyChange} />);
+    const nameInput = screen.getByDisplayValue("Alice");
+    await user.type(nameInput, " Smith");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    await user.type(nameInput, "son");
+    onDirtyChange.mockClear();
+
+    await act(async () => finish());
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+    expect(screen.getByRole("button", { name: /save/i })).toBeEnabled();
+  });
+
+  it("goes clean once the saved draft is what is on screen, before the page refreshes the user", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onDirtyChange = vi.fn();
+    render(<ProfileIdentitySection user={baseUser} onDirtyChange={onDirtyChange} />);
+    await user.type(screen.getByDisplayValue("Alice"), " Smith");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+    expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
+  });
+
+  it("treats surrounding spaces on the name as unchanged", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onDirtyChange = vi.fn();
+    render(<ProfileIdentitySection user={baseUser} onDirtyChange={onDirtyChange} />);
+    await user.type(screen.getByDisplayValue("Alice"), "  ");
+    expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("sends the trimmed name", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ProfileIdentitySection user={baseUser} />);
+    await user.type(screen.getByDisplayValue("Alice"), " Smith  ");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith(...sent({ name: "Alice Smith" })));
+  });
+});
+
 describe("ProfileIdentitySection — profile photo", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(uploadAvatar).mockResolvedValue({ ok: true, image: NEW_PHOTO_URL });
-    vi.mocked(removeAvatar).mockResolvedValue({ ok: true, image: null });
+    vi.mocked(api).mockReset();
+    vi.mocked(api).mockImplementation((async (endpoint: unknown) => {
+      if (endpoint === uploadAvatarEndpoint) return { image: NEW_PHOTO_URL };
+      if (endpoint === removeAvatarEndpoint) return { image: null };
+      return { name: null, username: "x" };
+    }) as never);
   });
 
   it("shows initials and an Upload photo button when there is no photo", () => {
@@ -206,6 +278,27 @@ describe("ProfileIdentitySection — profile photo", () => {
     expect(screen.getByRole("button", { name: "Upload photo" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument();
     expect(screen.queryByText(/coming soon/i)).not.toBeInTheDocument();
+  });
+
+  it("updates fallback initials as the display name changes without mutating the photo", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ProfileIdentitySection user={baseUser} />);
+
+    expect(screen.getByText("A")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Name"), " Smith");
+
+    expect(screen.getByText("AS")).toBeInTheDocument();
+    expect(vi.mocked(api)).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the username initial when the display name is only spaces", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ProfileIdentitySection user={baseUser} />);
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "   ");
+
+    expect(screen.getByText(baseUser.username[0].toUpperCase())).toBeInTheDocument();
   });
 
   it("shows the photo with Replace and Remove buttons when one is set", () => {
@@ -259,8 +352,7 @@ describe("ProfileIdentitySection — profile photo", () => {
     chooseFile(getFileInput(container), file);
 
     await waitFor(() => expect(container.querySelector("img")).toHaveAttribute("src", NEW_PHOTO_URL));
-    const sent = vi.mocked(uploadAvatar).mock.calls[0][0];
-    expect(sent.get("file")).toBe(file);
+    expect(uploadCalls()[0][1]).toEqual({ params: {}, body: {}, file });
     expect(toast.error).not.toHaveBeenCalled();
     expect(screen.getByRole("button", { name: "Replace photo" })).toBeInTheDocument();
   });
@@ -271,7 +363,7 @@ describe("ProfileIdentitySection — profile photo", () => {
 
     chooseFile(input, pngFile());
 
-    await waitFor(() => expect(uploadAvatar).toHaveBeenCalled());
+    await waitFor(() => expect(uploadCalls()).toHaveLength(1));
     expect(input.value).toBe("");
   });
 
@@ -281,7 +373,7 @@ describe("ProfileIdentitySection — profile photo", () => {
     chooseFile(getFileInput(container), new File(["x"], "me.gif", { type: "image/gif" }));
 
     expect(toast.error).toHaveBeenCalledWith("Choose a JPG, PNG, or WEBP photo up to 5 MB.");
-    expect(uploadAvatar).not.toHaveBeenCalled();
+    expect(uploadCalls()).toHaveLength(0);
   });
 
   it("rejects a file over 5 MB client-side", () => {
@@ -290,7 +382,7 @@ describe("ProfileIdentitySection — profile photo", () => {
     chooseFile(getFileInput(container), pngFile(5 * 1024 * 1024 + 1));
 
     expect(toast.error).toHaveBeenCalledWith("Choose a JPG, PNG, or WEBP photo up to 5 MB.");
-    expect(uploadAvatar).not.toHaveBeenCalled();
+    expect(uploadCalls()).toHaveLength(0);
   });
 
   it("ignores an empty selection", () => {
@@ -298,12 +390,14 @@ describe("ProfileIdentitySection — profile photo", () => {
 
     fireEvent.change(getFileInput(container), { target: { files: [] } });
 
-    expect(uploadAvatar).not.toHaveBeenCalled();
+    expect(uploadCalls()).toHaveLength(0);
     expect(toast.error).not.toHaveBeenCalled();
   });
 
   it("shows the server message and keeps the current photo when the upload is refused", async () => {
-    vi.mocked(uploadAvatar).mockResolvedValue({ ok: false, error: "Couldn't read that image" });
+    mockAvatarCall(async () => {
+      throw new ApiClientError(422, "validation_failed", "Couldn't read that image");
+    });
     const { container } = render(<ProfileIdentitySection user={photoUser} />);
 
     chooseFile(getFileInput(container), pngFile());
@@ -312,13 +406,15 @@ describe("ProfileIdentitySection — profile photo", () => {
     expect(container.querySelector("img")).toHaveAttribute("src", PHOTO_URL);
   });
 
-  it("shows a generic error when the upload action throws", async () => {
-    vi.mocked(uploadAvatar).mockRejectedValue(new Error("db down"));
+  it("shows a generic error when the upload fails without an API error", async () => {
+    mockAvatarCall(async () => {
+      throw new Error("db down");
+    });
     const { container } = render(<ProfileIdentitySection user={baseUser} />);
 
     chooseFile(getFileInput(container), pngFile());
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't update your photo. Try again."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not save changes. Try again."));
     expect(container.querySelector("img")).toBeNull();
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Upload photo" })).not.toHaveAttribute("aria-disabled", "true")
@@ -327,8 +423,8 @@ describe("ProfileIdentitySection — profile photo", () => {
 
   it("shows a pending state, keeps focus on the button, and blocks a second pick while uploading", async () => {
     const user = userEvent.setup({ delay: null });
-    let finish: (value: { ok: true; image: string }) => void = () => {};
-    vi.mocked(uploadAvatar).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let finish: (value: { image: string }) => void = () => {};
+    mockAvatarCall(() => new Promise((resolve) => (finish = resolve as typeof finish)));
     const click = vi.spyOn(HTMLInputElement.prototype, "click");
     const { container } = render(<ProfileIdentitySection user={baseUser} />);
     screen.getByRole("button", { name: "Upload photo" }).focus();
@@ -342,7 +438,7 @@ describe("ProfileIdentitySection — profile photo", () => {
     await user.click(pending);
     expect(click).not.toHaveBeenCalled();
 
-    await act(async () => finish({ ok: true, image: NEW_PHOTO_URL }));
+    await act(async () => finish({ image: NEW_PHOTO_URL }));
     await waitFor(() => expect(screen.getByRole("button", { name: "Replace photo" })).toBeInTheDocument());
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Replace photo" }));
     click.mockRestore();
@@ -355,7 +451,8 @@ describe("ProfileIdentitySection — profile photo", () => {
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
 
     await waitFor(() => expect(container.querySelector("img")).toBeNull());
-    expect(removeAvatar).toHaveBeenCalledTimes(1);
+    expect(removeCalls()).toHaveLength(1);
+    expect(removeCalls()[0][1]).toEqual({ params: {}, body: {} });
     expect(screen.getByText("A")).toBeInTheDocument();
     expect(document.activeElement).toBe(screen.getByRole("button", { name: "Upload photo" }));
     expect(screen.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument();
@@ -363,8 +460,8 @@ describe("ProfileIdentitySection — profile photo", () => {
 
   it("shows a pending state while removing", async () => {
     const user = userEvent.setup({ delay: null });
-    let finish: (value: { ok: true; image: null }) => void = () => {};
-    vi.mocked(removeAvatar).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    let finish: (value: { image: null }) => void = () => {};
+    mockAvatarCall(() => new Promise((resolve) => (finish = resolve as typeof finish)));
     render(<ProfileIdentitySection user={photoUser} />);
 
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
@@ -372,24 +469,28 @@ describe("ProfileIdentitySection — profile photo", () => {
     const removeButton = screen.getByRole("button", { name: "Remove photo" });
     await waitFor(() => expect(removeButton).toHaveAttribute("aria-busy", "true"));
     expect(removeButton).toHaveAttribute("aria-disabled", "true");
-    await act(async () => finish({ ok: true, image: null }));
+    await act(async () => finish({ image: null }));
     await waitFor(() => expect(screen.queryByRole("button", { name: "Remove photo" })).not.toBeInTheDocument());
   });
 
   it("keeps the photo and shows an error when removal fails", async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(removeAvatar).mockRejectedValue(new Error("db down"));
+    mockAvatarCall(async () => {
+      throw new Error("db down");
+    });
     const { container } = render(<ProfileIdentitySection user={photoUser} />);
 
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
 
-    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Couldn't remove your photo. Try again."));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not save changes. Try again."));
     expect(container.querySelector("img")).toHaveAttribute("src", PHOTO_URL);
   });
 
   it("shows the server message when removal is refused", async () => {
     const user = userEvent.setup({ delay: null });
-    vi.mocked(removeAvatar).mockResolvedValue({ ok: false, error: "Nope" });
+    mockAvatarCall(async () => {
+      throw new ApiClientError(500, "server_error", "Nope");
+    });
     render(<ProfileIdentitySection user={photoUser} />);
 
     await user.click(screen.getByRole("button", { name: "Remove photo" }));
@@ -431,7 +532,7 @@ describe("ProfileIdentitySection — profile photo", () => {
   });
 
   it("keeps the in-picture control visible while a photo is uploading", async () => {
-    vi.mocked(uploadAvatar).mockReturnValue(new Promise(() => {}));
+    mockAvatarCall(() => new Promise(() => {}));
     const { container } = render(<ProfileIdentitySection user={baseUser} />);
 
     chooseFile(getFileInput(container), pngFile());

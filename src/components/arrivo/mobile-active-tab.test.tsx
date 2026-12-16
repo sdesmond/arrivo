@@ -29,6 +29,7 @@ import type { Trip, TripEvent } from "@/data/types";
 const NOW = new Date("2026-05-13T12:00:00.000Z");
 
 const activeTrip: Trip = {
+  version: 1,
   id: "trip-1",
   name: "Tokyo Adventure",
   status: "active",
@@ -36,7 +37,9 @@ const activeTrip: Trip = {
   endDate: "2026-05-20",
 };
 
-const events: TripEvent[] = [{ id: "event-1", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 }];
+const events: TripEvent[] = [
+  { version: 1, id: "event-1", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 },
+];
 
 describe("MobileActiveTab", () => {
   const originalTz = process.env.TZ;
@@ -63,7 +66,7 @@ describe("MobileActiveTab", () => {
     render(
       <MobileActiveTab
         trip={activeTrip}
-        todayEvents={[{ id: "event-2", name: "Late Dinner", startAt: "2026-05-13T20:00:00Z", position: 0 }]}
+        todayEvents={[{ version: 1, id: "event-2", name: "Late Dinner", startAt: "2026-05-13T20:00:00Z", position: 0 }]}
         now={NOW}
       />
     );
@@ -75,8 +78,10 @@ describe("MobileActiveTab", () => {
     const { container } = render(
       <MobileActiveTab
         trip={activeTrip}
-        todayEvents={[{ id: "event-untimed", name: "Free Explore", position: 0 }]}
-        summaryEvents={[{ id: "event-future-day", name: "Temple Tour", startAt: "2026-05-14T14:00:00Z", position: 0 }]}
+        todayEvents={[{ version: 1, id: "event-untimed", name: "Free Explore", position: 0 }]}
+        summaryEvents={[
+          { version: 1, id: "event-future-day", name: "Temple Tour", startAt: "2026-05-14T14:00:00Z", position: 0 },
+        ]}
         now={NOW}
       />
     );
@@ -94,6 +99,7 @@ describe("MobileActiveTab", () => {
         trip={activeTrip}
         todayEvents={[
           {
+            version: 1,
             id: "event-now",
             name: "Lunch Reservation",
             startAt: "2026-05-13T11:30:00Z",
@@ -101,6 +107,7 @@ describe("MobileActiveTab", () => {
             position: 0,
           },
           {
+            version: 1,
             id: "event-next",
             name: "Evening Walk",
             startAt: "2026-05-13T18:00:00Z",
@@ -131,6 +138,7 @@ describe("MobileActiveTab", () => {
         trip={activeTrip}
         todayEvents={[
           {
+            version: 1,
             id: "event-now",
             name: "Lunch Reservation",
             startAt: "2026-05-13T11:30:00Z",
@@ -138,6 +146,7 @@ describe("MobileActiveTab", () => {
             position: 0,
           },
           {
+            version: 1,
             id: "event-next",
             name: "Evening Walk",
             startAt: "2026-05-13T18:00:00Z",
@@ -158,7 +167,7 @@ describe("MobileActiveTab", () => {
     render(
       <MobileActiveTab
         trip={activeTrip}
-        todayEvents={[{ id: "event-untimed", name: "Free Explore", position: 0 }]}
+        todayEvents={[{ version: 1, id: "event-untimed", name: "Free Explore", position: 0 }]}
         now={NOW}
       />
     );
@@ -174,13 +183,14 @@ describe("MobileActiveTab", () => {
         trip={activeTrip}
         todayEvents={[
           {
+            version: 1,
             id: "event-past",
             name: "Morning Coffee",
             startAt: "2026-05-13T08:00:00Z",
             endAt: "2026-05-13T09:00:00Z",
             position: 0,
           },
-          { id: "event-untimed", name: "Free Explore", position: 1 },
+          { version: 1, id: "event-untimed", name: "Free Explore", position: 1 },
         ]}
         now={NOW}
       />
@@ -198,6 +208,7 @@ describe("MobileActiveTab", () => {
     render(
       <MobileActiveTab
         trip={{
+          version: 1,
           id: "trip-2",
           name: "Paris Escape",
           status: "upcoming",
@@ -220,6 +231,7 @@ describe("MobileActiveTab", () => {
         trip={activeTrip}
         todayEvents={[
           {
+            version: 1,
             id: "linked-now",
             name: "Check-in — Hotel Avenida Palace",
             startAt: "2026-05-13T11:30:00Z",
@@ -244,6 +256,7 @@ describe("MobileActiveTab", () => {
         trip={activeTrip}
         todayEvents={[
           {
+            version: 1,
             id: "event-now",
             name: "Lunch Reservation",
             startAt: "2026-05-13T11:30:00Z",
@@ -251,6 +264,7 @@ describe("MobileActiveTab", () => {
             position: 0,
           },
           {
+            version: 1,
             id: "linked-next",
             name: "Check-in — Hotel Avenida Palace",
             startAt: "2026-05-13T14:00:00Z",
@@ -278,8 +292,9 @@ describe("MobileActiveTab", () => {
       <MobileActiveTab
         trip={activeTrip}
         todayEvents={[
-          { id: "event-untimed", name: "Free Explore", position: 0 },
+          { version: 1, id: "event-untimed", name: "Free Explore", position: 0 },
           {
+            version: 1,
             id: "linked-row",
             name: "Pickup — Rental Car",
             startAt: "2026-05-13T09:00:00Z",
@@ -304,8 +319,9 @@ describe("MobileActiveTab", () => {
       <MobileActiveTab
         trip={activeTrip}
         todayEvents={[
-          { id: "event-untimed", name: "Free Explore", position: 0 },
+          { version: 1, id: "event-untimed", name: "Free Explore", position: 0 },
           {
+            version: 1,
             id: "linked-row",
             name: "Pickup — Rental Car",
             startAt: "2026-05-13T09:00:00Z",
@@ -332,6 +348,7 @@ describe("MobileActiveTab", () => {
         trip={activeTrip}
         todayEvents={[
           {
+            version: 1,
             id: "event-now",
             name: "Lunch Reservation",
             startAt: "2026-05-13T11:30:00Z",
@@ -353,6 +370,7 @@ describe("MobileActiveTab", () => {
         trip={activeTrip}
         todayEvents={[
           {
+            version: 1,
             id: "event-next",
             name: "Brunch",
             startAt: "2026-05-13T11:30:00Z",

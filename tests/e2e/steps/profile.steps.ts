@@ -1,10 +1,75 @@
-import { expect, type BrowserContext, type Page } from "@playwright/test";
+import {
+  expect,
+  request,
+  type APIRequestContext,
+  type BrowserContext,
+  type Page,
+  type Request,
+  type Route,
+} from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { collaborators, invitations, trips } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
-import { Given, When, Then } from "../fixtures";
+import { After, Given, When, Then } from "../fixtures";
 import type { ScenarioUserRecord } from "../scenario-fixture";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
+import { reloadPage } from "../page-reload";
+
+interface ProfileMutationTraffic {
+  observed: string[];
+  legacy: string[];
+  createdIds: Map<string, string>;
+  capture: (request: Request) => void;
+}
+
+const profileMutationTraffic = new WeakMap<Page, ProfileMutationTraffic>();
+const profileCollections = ["/api/v1/me/loyalty-numbers", "/api/v1/me/wishlist", "/api/v1/me/companions"];
+
+Given("I track profile mutation requests", async ({ page }) => {
+  const observed: string[] = [];
+  const legacy: string[] = [];
+  const createdIds = new Map<string, string>();
+  const origin = new URL(page.url()).origin;
+  const capture = (request: Request) => {
+    const url = new URL(request.url());
+    if (url.origin !== origin) return;
+    const method = request.method();
+    const path = url.pathname;
+    if (method === "POST" && path === "/profile" && request.headers()["next-action"]) {
+      legacy.push(`${method} ${path}`);
+    }
+    if (!["PATCH", "POST", "PUT", "DELETE"].includes(method) || !/^\/api\/v1\/me(?:\/|$)/.test(path)) return;
+    if (method === "POST" && profileCollections.includes(path)) {
+      createdIds.set(path, request.postDataJSON().id);
+    }
+    observed.push(`${method} ${path}`);
+  };
+  profileMutationTraffic.set(page, { observed, legacy, createdIds, capture });
+  page.on("request", capture);
+});
+
+Then("the migrated profile requests should use only their expected v1 mutations", async ({ page }) => {
+  const { observed, legacy, createdIds, capture } = profileMutationTraffic.get(page)!;
+  page.off("request", capture);
+  expect(legacy, "Legacy profile server-action requests").toEqual([]);
+  const [loyalty, wishlist, companions] = profileCollections;
+  for (const path of profileCollections) {
+    expect(createdIds.get(path), `Client ID created at ${path}`).toMatch(/^[\da-f-]{36}$/i);
+  }
+  expect(observed).toEqual([
+    "PATCH /api/v1/me",
+    "PUT /api/v1/me/avatar",
+    "PATCH /api/v1/me",
+    `POST ${loyalty}`,
+    `POST ${wishlist}`,
+    `POST ${companions}`,
+    `PATCH ${companions}/${createdIds.get(companions)}`,
+    `DELETE ${companions}/${createdIds.get(companions)}`,
+    `DELETE ${loyalty}/${createdIds.get(loyalty)}`,
+    `DELETE ${wishlist}/${createdIds.get(wishlist)}`,
+    "DELETE /api/v1/me/avatar",
+  ]);
+});
 
 Given("I am on the profile page", async ({ page, scenario }) => {
   await scenario.signIn(page);
@@ -39,8 +104,9 @@ When("I update my name to {string}", async ({ page }, name: string) => {
 });
 
 When("I save my Account details", async ({ page }) => {
+  const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
   await page.getByRole("button", { name: "Save" }).click();
-  await page.waitForTimeout(500);
+  await saved;
 });
 
 Then("my name {string} should appear in the sidebar", async ({ page }, name: string) => {
@@ -57,7 +123,7 @@ When("I change my username to a new one and save", async ({ page, scenario }) =>
   const usernameInput = page.locator("#profile-username");
   await expect(usernameInput).toHaveValue(user.username);
   await usernameInput.fill(username);
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
   await page.getByRole("button", { name: "Save" }).click();
   await saved;
   await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
@@ -84,14 +150,14 @@ When("I set currency to {string}", async ({ page }, currency: string) => {
 });
 
 When("I save the Preferences section", async ({ page }) => {
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
   await page.getByRole("button", { name: "Save" }).click();
   await saved;
   await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
 });
 
 Then("the currency preference should persist after reload", async ({ page }) => {
-  await page.reload();
+  await reloadPage(page);
   await page.getByRole("tab", { name: "Preferences" }).click();
   await expect(page.getByRole("button", { name: /Currency: Euro EUR/i })).toBeVisible();
 });
@@ -104,6 +170,28 @@ When("I set the walk threshold to {string}", async ({ page }, threshold: string)
   await page.getByRole("combobox", { name: "Walk if closer than" }).click();
   await page.getByRole("option", { name: threshold }).click();
 });
+
+When("I choose the highest budget warning threshold", async ({ page }) => {
+  await page.getByRole("combobox", { name: "Warning %" }).click();
+  const maxWarning = page.getByRole("option", { name: "90%", exact: true });
+  await expect(maxWarning).toBeVisible();
+  await expect(page.getByRole("option", { name: "100%", exact: true })).toHaveCount(0);
+  await maxWarning.click();
+});
+
+Then(
+  "the budget thresholds should be {string} warning and {string} danger",
+  async ({ page }, warning: string, danger: string) => {
+    for (const [label, value] of [
+      ["Warning %", warning],
+      ["Danger %", danger],
+    ]) {
+      await page.getByRole("combobox", { name: label }).click();
+      await expect(page.getByRole("option", { name: value, exact: true })).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("Escape");
+    }
+  }
+);
 
 Then("the transit mode should show {string}", async ({ page }, mode: string) => {
   await expect(page.getByRole("button", { name: mode, exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -154,12 +242,51 @@ Then("the font size should use {int} pixels with scale {string}", async ({ page 
 });
 
 When("I reload the page", async ({ page }) => {
-  await page.reload();
+  await reloadPage(page);
 });
 
 When("I type in the name field", async ({ page }) => {
   const nameInput = page.locator("#profile-name");
   await nameInput.fill("Dirty Name");
+});
+
+When("I save my Account details while typing more in the name field", async ({ page }) => {
+  // Hold the save so the extra keystroke lands while it is in flight, as it does on a slow connection.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const holdSave = async (route: Route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    await held;
+    return route.continue();
+  };
+  await page.route("**/api/v1/me", holdSave);
+  try {
+    const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
+    await page.getByRole("button", { name: "Save" }).click();
+    const nameInput = page.locator("#profile-name");
+    await nameInput.press("End");
+    await nameInput.pressSequentially("!");
+    release();
+    await saved;
+  } finally {
+    release();
+    await page.unroute("**/api/v1/me", holdSave);
+  }
+});
+
+Then("leaving the Account section for Traveler should ask to confirm", async ({ page }) => {
+  const dialog = new Promise<string>((resolve) =>
+    page.once("dialog", async (opened) => {
+      resolve(opened.message());
+      await opened.dismiss();
+    })
+  );
+  await page.getByRole("tab", { name: "Traveler" }).click();
+  expect(await dialog).toContain("unsaved changes");
+});
+
+Then("I should still be on the Account section", async ({ page }) => {
+  await expect(page.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
 });
 
 When("I accept the unsaved-changes dialog when switching to the Preferences section", async ({ page }) => {
@@ -235,10 +362,20 @@ Then(
 );
 
 When("I save my travel documents", async ({ page }) => {
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
   await page.getByRole("button", { name: "Save", exact: true }).click();
   await saved;
 });
+
+Then(
+  "my travel document fields should show {string} and {string}",
+  async ({ page }, passportNumber: string, knownTravelerNumber: string) => {
+    await expect(page.getByLabel("Passport number", { exact: true })).toHaveValue(passportNumber);
+    await expect(page.getByLabel("Known traveler number (TSA PreCheck / Global Entry)", { exact: true })).toHaveValue(
+      knownTravelerNumber
+    );
+  }
+);
 
 Then("no inline save success message should appear", async ({ page }) => {
   await expect(page.getByText("Saved", { exact: true })).toHaveCount(0);
@@ -247,7 +384,7 @@ Then("no inline save success message should appear", async ({ page }) => {
 When("I add a wishlist destination named {string}", async ({ page }, name: string) => {
   const input = page.getByPlaceholder("e.g. Kyoto, Japan");
   await input.fill(name);
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "POST", path: "/api/v1/me/wishlist" });
   await input.press("Enter");
   await saved;
   await expect(page.getByRole("tabpanel", { name: "Traveler" }).getByText(name, { exact: true })).toBeVisible();
@@ -291,14 +428,58 @@ Then("I should see the companion {string}", async ({ page }, name: string) => {
 });
 
 When("I add a companion named {string}", async ({ page }, name: string) => {
-  await page.locator("#companion-name").fill(name);
-  await page.getByRole("button", { name: "Add" }).click();
-  await page.waitForTimeout(500);
+  const panel = page.getByRole("tabpanel", { name: "Companions" });
+  await panel.getByRole("textbox", { name: "Companion name" }).fill(name);
+  const added = waitForApiResponse(page, { method: "POST", path: "/api/v1/me/companions" });
+  await panel.getByRole("button", { name: "Add", exact: true }).click();
+  await added;
 });
 
 When("I remove the companion {string}", async ({ page }, name: string) => {
+  const removed = waitForCompanionResponse(page, "DELETE");
   await page.getByRole("button", { name: `Remove ${name}` }).click();
-  await page.waitForTimeout(500);
+  await removed;
+});
+
+async function waitForCompanionResponse(page: Page, method: "PATCH" | "DELETE") {
+  const response = await page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === method && new URL(candidate.url()).pathname.startsWith("/api/v1/me/companions/")
+  );
+  expect(response.status()).toBe(method === "PATCH" ? 200 : 204);
+}
+
+When("I clear the companion age and save", async ({ page }) => {
+  const panel = page.getByRole("tabpanel", { name: "Companions" });
+  await panel.getByRole("spinbutton", { name: "Age" }).clear();
+  const saved = waitForCompanionResponse(page, "PATCH");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await saved;
+});
+
+When("I set the companion age to {int} and save", async ({ page }, age: number) => {
+  const panel = page.getByRole("tabpanel", { name: "Companions" });
+  await panel.getByRole("spinbutton", { name: "Age" }).fill(String(age));
+  const saved = waitForCompanionResponse(page, "PATCH");
+  await panel.getByRole("button", { name: "Save", exact: true }).click();
+  await saved;
+});
+
+Then("the companion age should be {string}", async ({ page }, age: string) => {
+  await expect(page.getByRole("tabpanel", { name: "Companions" }).getByRole("spinbutton", { name: "Age" })).toHaveValue(
+    age
+  );
+});
+
+When("I reload the profile page on the Companions section", async ({ page }) => {
+  await reloadPage(page);
+  await page.getByRole("tab", { name: "Companions" }).click();
+});
+
+Then("the companion age should be empty and nationality should be {string}", async ({ page }, nationality: string) => {
+  const panel = page.getByRole("tabpanel", { name: "Companions" });
+  await expect(panel.getByRole("spinbutton", { name: "Age" })).toHaveValue("");
+  await expect(panel.getByRole("textbox", { name: "Nationality" })).toHaveValue(nationality);
 });
 
 Then("the companion {string} should not be visible", async ({ page }, name: string) => {
@@ -357,19 +538,73 @@ Then("my second device should be signed out", async ({ scenario }) => {
   }
 });
 
-When("I remove my other browser", async ({ page }) => {
+When("I sign out my other browser", async ({ page }) => {
   // The list was rendered before the second device signed in.
-  await page.reload();
+  await reloadPage(page);
   await page.getByRole("tab", { name: "Security" }).click();
   const otherBrowser = page
-    .getByRole("list", { name: "Your browsers" })
+    .getByRole("list", { name: "Your sessions" })
     .getByRole("listitem")
     .filter({ hasNotText: "This browser" });
   await expect(otherBrowser).toHaveCount(1);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/profile" });
-  await otherBrowser.getByRole("button", { name: /^Remove / }).click();
-  await response;
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/sessions/")
+  );
+  await otherBrowser.getByRole("button", { name: /^Sign out / }).click();
+  expect((await response).status()).toBe(204);
   await expect(otherBrowser).toHaveCount(0);
+});
+
+// An app signs in over the API with its own request context (no browser cookies), so it holds a bearer session.
+const appSessions = new WeakMap<Page, { api: APIRequestContext; tokens: Map<string, string> }>();
+
+After(async ({ page }) => {
+  await appSessions.get(page)?.api.dispose();
+  appSessions.delete(page);
+});
+
+Given("an app is also signed in through the API as {string}", async ({ page, scenario }, label: string) => {
+  const user = await scenario.ensureCurrentUser();
+  const api = await request.newContext({
+    baseURL: new URL(page.url()).origin,
+    storageState: { cookies: [], origins: [] },
+  });
+  const response = await api.post("/api/v1/auth/session", {
+    headers: { "content-type": "application/json", "x-arrivo-client": "app" },
+    data: { client: "app", username: user.username, password: process.env.E2E_PASSWORD!, label },
+  });
+  expect(response.status()).toBe(200);
+  appSessions.set(page, { api, tokens: new Map([[label, (await response.json()).sessionToken]]) });
+});
+
+function sessionRow(page: Page, label: string) {
+  return page.getByRole("list", { name: "Your sessions" }).getByRole("listitem").filter({ hasText: label });
+}
+
+Then("my session list shows {string} as an app", async ({ page }, label: string) => {
+  // The list was rendered before the app signed in.
+  await reloadPage(page);
+  await page.getByRole("tab", { name: "Security" }).click();
+  const row = sessionRow(page, label);
+  await expect(row).toHaveCount(1);
+  await expect(row).toContainText("App");
+});
+
+When("I sign out the app {string}", async ({ page }, label: string) => {
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "DELETE" && candidate.url().includes("/api/v1/me/sessions/")
+  );
+  await sessionRow(page, label)
+    .getByRole("button", { name: `Sign out ${label}` })
+    .click();
+  expect((await response).status()).toBe(204);
+  await expect(sessionRow(page, label)).toHaveCount(0);
+});
+
+Then("the app {string} should be signed out", async ({ page }, label: string) => {
+  const { api, tokens } = appSessions.get(page)!;
+  const response = await api.get("/api/v1/me", { headers: { authorization: `Bearer ${tokens.get(label)}` } });
+  expect(response.status()).toBe(401);
 });
 
 const SHARED_TRIP_COLLABORATORS_KEY = "sharedTripCollaborators";
@@ -437,9 +672,12 @@ When("I open the delete account dialog", async ({ page }) => {
 When("I try to delete my account with the password {string}", async ({ page }, password: string) => {
   const dialog = page.getByRole("dialog", { name: "Delete account?" });
   await dialog.getByLabel("Current password").fill(password);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 15_000 });
+  const response = page.waitForResponse(
+    (reply) => new URL(reply.url()).pathname === "/api/v1/me/delete" && reply.request().method() === "POST",
+    { timeout: 20_000 }
+  );
   await dialog.getByRole("button", { name: "Delete account" }).click();
-  await response;
+  expect((await response).status()).toBe(422);
 });
 
 Then("the delete account dialog should say the password is incorrect", async ({ page }) => {
@@ -450,7 +688,7 @@ Then("the delete account dialog should say the password is incorrect", async ({ 
 
 Then("my account should still exist", async ({ page }) => {
   await expect(page).not.toHaveURL(/\/sign-in/);
-  await page.reload();
+  await reloadPage(page);
   await expect(page).toHaveURL(/\/profile/);
 });
 
@@ -463,18 +701,13 @@ When("I choose {string} for {string}", async ({ page }, optionLabel: string, tri
 
 When("I confirm deleting my account", async ({ page, scenario }) => {
   await page.getByRole("dialog").getByLabel("Current password").fill(process.env.E2E_PASSWORD!);
+  const response = page.waitForResponse(
+    (reply) => new URL(reply.url()).pathname === "/api/v1/me/delete" && reply.request().method() === "POST",
+    { timeout: 20_000 }
+  );
   await page.getByRole("dialog").getByRole("button", { name: "Delete account" }).click();
-  // Success answers the action POST with signOut's 303, sent only after the transaction commits, so
-  // landing on sign-in already proves persistence (waitForServerActionResponse would reject the 303).
-  await page.waitForURL("**/sign-in**", { timeout: 15_000 });
-  // The root <Toaster> survives the SPA navigation, so a swallowed redirect would still show here. A
-  // retrying "count is 0" check would pass once the toast auto-dismisses, so fail if it ever appears.
-  const failureToastAppeared = await page
-    .getByText("Couldn't delete your account. Try again.")
-    .waitFor({ state: "visible", timeout: 2_000 })
-    .then(() => true)
-    .catch(() => false);
-  expect(failureToastAppeared).toBe(false);
+  expect((await response).status()).toBe(200);
+  await expect(page).toHaveURL(/\/sign-in$/);
   scenario.signOut();
 });
 
@@ -528,7 +761,7 @@ function profileAvatar(page: Page) {
 }
 
 When("I upload a profile photo", async ({ page, scenario }) => {
-  const saved = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const saved = waitForApiResponse(page, { method: "PUT", path: "/api/v1/me/avatar" });
   await page.locator('input[type="file"][accept="image/jpeg,image/png,image/webp"]').setInputFiles({
     name: "avatar.png",
     mimeType: "image/png",
@@ -540,7 +773,7 @@ When("I upload a profile photo", async ({ page, scenario }) => {
 });
 
 When("I remove my profile photo", async ({ page }) => {
-  const removed = waitForServerActionResponse(page, { pathIncludes: "/profile" });
+  const removed = waitForApiResponse(page, { method: "DELETE", path: "/api/v1/me/avatar" });
   await page.getByRole("button", { name: "Remove photo" }).click();
   await removed;
 });
@@ -588,4 +821,49 @@ Then("the removed profile photo file should no longer be served", async ({ page,
   const url = scenario.getValue<string>(AVATAR_URL_KEY)!;
   const response = await page.request.get(url);
   expect(response.status()).toBe(404);
+});
+
+When("I add the loyalty number {string} for {string}", async ({ page }, memberNumber: string, program: string) => {
+  await page.getByPlaceholder("Program name").fill(program);
+  const input = page.getByPlaceholder("Member #");
+  await input.fill(memberNumber);
+  const saved = waitForApiResponse(page, { method: "POST", path: "/api/v1/me/loyalty-numbers" });
+  await input.press("Enter");
+  await saved;
+  await expect(page.getByRole("tabpanel", { name: "Traveler" }).getByText(memberNumber, { exact: true })).toBeVisible();
+});
+
+When("I remove the loyalty number for {string}", async ({ page }, program: string) => {
+  const removed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "DELETE" &&
+      new URL(response.url()).pathname.startsWith("/api/v1/me/loyalty-numbers/") &&
+      response.status() === 204
+  );
+  await page.getByRole("button", { name: `Remove ${program}`, exact: true }).click();
+  await removed;
+});
+
+When("I remove the wishlist destination {string}", async ({ page }, name: string) => {
+  const removed = page.waitForResponse(
+    (response) =>
+      response.request().method() === "DELETE" &&
+      new URL(response.url()).pathname.startsWith("/api/v1/me/wishlist/") &&
+      response.status() === 204
+  );
+  await page.getByRole("button", { name: `Remove ${name}`, exact: true }).click();
+  await removed;
+});
+
+When("I reload the profile page on the Traveler section", async ({ page }) => {
+  await reloadPage(page);
+  await page.getByRole("tab", { name: "Traveler" }).click();
+});
+
+Then("the Traveler section should show {string}", async ({ page }, text: string) => {
+  await expect(page.getByRole("tabpanel", { name: "Traveler" }).getByText(text, { exact: true })).toBeVisible();
+});
+
+Then("the Traveler section should not show {string}", async ({ page }, text: string) => {
+  await expect(page.getByRole("tabpanel", { name: "Traveler" }).getByText(text, { exact: true })).toHaveCount(0);
 });

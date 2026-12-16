@@ -12,6 +12,7 @@ import { PackingListSortable } from "./packing-list-sortable";
 import { PackingListToolbar } from "./packing-list-toolbar";
 import { ContextualAddForm } from "./packing-contextual-add-form";
 import { PackingListDialogs, type PackingListDialogsHandle, type PendingSectionRemoval } from "./packing-list-dialogs";
+import { groupPackingItems } from "./packing-sort-utils";
 
 export interface PackingListViewProps {
   tripId: string;
@@ -25,7 +26,7 @@ export interface PackingListViewProps {
   ) => Promise<void>;
   onRemoveItem: (id: string) => Promise<void>;
   onRemoveSection?: (id: string, input: RemovePackingSectionInput) => Promise<void>;
-  onToggleItem: (id: string) => Promise<void>;
+  onToggleItem: (id: string, isPacked: boolean) => Promise<void>;
   onReorderItems: (ordered: { id: string; labelId: string | null; position: number }[], onError?: () => void) => void;
   onEditItem?: (id: string, name: string) => void;
   templates?: PackingTemplate[];
@@ -49,8 +50,21 @@ export function PackingListView({
   const canEdit = useCanEditTrip();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showNewSectionForm, setShowNewSectionForm] = useState(false);
+  const [isAddingSection, setIsAddingSection] = useState(false);
   const [prevItems, setPrevItems] = useState(items);
-  const [pendingItemIds, setPendingItemIds] = useState<Set<string>>(new Set());
+  const [pendingToggles, setPendingToggles] = useState(new Map<string, { value: boolean; settled: boolean }>());
+  const completedToggleIds = [...pendingToggles]
+    .filter(([id, pending]) => {
+      const item = items.find((candidate) => candidate.id === id);
+      return pending.settled && (!item || item.done === pending.value);
+    })
+    .map(([id]) => id);
+  if (completedToggleIds.length > 0) {
+    const remaining = new Map(pendingToggles);
+    for (const id of completedToggleIds) remaining.delete(id);
+    setPendingToggles(remaining);
+  }
+  const pendingItemIds = new Set(pendingToggles.keys());
   const [pendingSectionRemoval, setPendingSectionRemoval] = useState<PendingSectionRemoval | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const [announcementId, setAnnouncementId] = useState(0);
@@ -97,14 +111,19 @@ export function PackingListView({
 
   // Reset double-submit guard when the items prop changes (server revalidation completed).
   // React's "derive state from props" pattern: setState during render triggers an immediate re-render.
-  // ID-based comparison handles same-length re-renders where the array reference stays stable.
-  const itemsKey = items.map((item) => item.id).join(",");
-  const prevItemsKey = prevItems.map((item) => item.id).join(",");
-  if (prevItems !== items || itemsKey !== prevItemsKey) {
+  // The parent hands over a fresh array on every render (it filters per list), and a drag's own API call re-renders it
+  // before the saved order arrives, so compare the stored order and grouping rather than the array identity.
+  const itemsKey = items.map((item) => `${item.id}:${item.position ?? ""}:${item.labelId ?? ""}`).join(",");
+  const prevItemsKey = prevItems.map((item) => `${item.id}:${item.position ?? ""}:${item.labelId ?? ""}`).join(",");
+  if (itemsKey !== prevItemsKey) {
     setPrevItems(items);
     setIsSubmitting(false);
-    setPendingItemIds(new Set());
     setLocalItems(null);
+    // The new section is on screen now, so close its form in the same render instead of after the save settles.
+    if (isAddingSection) {
+      setIsAddingSection(false);
+      setShowNewSectionForm(false);
+    }
   }
 
   function announce(message: string): void {
@@ -157,17 +176,23 @@ export function PackingListView({
   async function handleToggle(item: PackingItem): Promise<void> {
     if (!item.id || pendingItemIds.has(item.id)) return;
 
-    setPendingItemIds((ids) => new Set(ids).add(item.id!));
+    const value = !item.done;
+    setPendingToggles((current) => new Map(current).set(item.id!, { value, settled: false }));
 
     try {
-      await onToggleItem(item.id);
+      await onToggleItem(item.id, value);
+      setPendingToggles((current) => {
+        const next = new Map(current);
+        next.set(item.id!, { value, settled: true });
+        return next;
+      });
       const action = item.done ? "unchecked" : "checked";
       announce(`${item.name} ${action}.`);
     } catch {
-      setPendingItemIds((ids) => {
-        const nextIds = new Set(ids);
-        nextIds.delete(item.id!);
-        return nextIds;
+      setPendingToggles((current) => {
+        const next = new Map(current);
+        next.delete(item.id!);
+        return next;
       });
       announce(`Failed to update ${item.name}.`);
     }
@@ -228,9 +253,17 @@ export function PackingListView({
           placeholder="New section…"
           isLabel
           autoFocus
+          beforeItemId={groupPackingItems(effectiveItems).sections[0]?.label.id}
           isAdding={isSubmitting}
           onAddItem={async (name, isLabel, afterItemId, beforeItemId, labelId) => {
-            await handleContextualAdd(name, isLabel, afterItemId, beforeItemId, labelId);
+            setIsAddingSection(true);
+            try {
+              await handleContextualAdd(name, isLabel, afterItemId, beforeItemId, labelId);
+            } catch (error) {
+              setIsAddingSection(false);
+              throw error;
+            }
+            setIsAddingSection(false);
             setShowNewSectionForm(false);
           }}
         />

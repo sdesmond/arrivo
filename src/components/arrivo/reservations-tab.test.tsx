@@ -72,9 +72,7 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn() },
 }));
 
-vi.mock("@/app/(app)/trips/[tripId]/reservations/actions", () => ({
-  updateReservation: vi.fn(),
-}));
+vi.mock("@/app/(app)/trips/[tripId]/reservations/actions", () => ({}));
 
 const NOW_ISO = "2026-06-15T12:00:00.000Z";
 const mockOnOpenEditDates = vi.fn();
@@ -85,6 +83,7 @@ function Wrapper({ children }: { children: React.ReactNode }) {
 
 function makeReservation(overrides: Partial<Reservation> = {}): Reservation {
   return {
+    version: 1,
     id: "res-1",
     tripId: "trip-1",
     type: ReservationType.Lodging,

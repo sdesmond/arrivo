@@ -1,8 +1,16 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { PgDialect } from "drizzle-orm/pg-core";
-const { after } = vi.hoisted(() => ({ after: vi.fn() }));
+const { after, drainPendingFileDeletions, purgeExpiredIdempotencyKeys, purgeExpiredRouteCache } = vi.hoisted(() => ({
+  after: vi.fn(),
+  drainPendingFileDeletions: vi.fn(),
+  purgeExpiredIdempotencyKeys: vi.fn(),
+  purgeExpiredRouteCache: vi.fn(),
+}));
 vi.mock("next/server", () => ({ after }));
+vi.mock("@/lib/file-cleanup", () => ({ drainPendingFileDeletions }));
+vi.mock("@/lib/idempotency-retention", () => ({ purgeExpiredIdempotencyKeys }));
+vi.mock("@/lib/route-cache-retention", () => ({ purgeExpiredRouteCache }));
 vi.mock("@/db", () => ({ db: {} }));
 import {
   ACTIVITY_MAINTENANCE_LOCK,
@@ -39,9 +47,33 @@ describe("activity maintenance", () => {
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([{ locked: true }])
+      .mockResolvedValueOnce([])
       .mockResolvedValueOnce([]);
     await cleanupActivity(database);
-    expect(execute).toHaveBeenCalledTimes(4);
+    expect(execute).toHaveBeenCalledTimes(5);
+  });
+  it("also deletes expired consumed sign-in challenges, a bounded batch, by the pass's own clock", async () => {
+    execute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ locked: true }])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+    const now = new Date("2026-12-10T12:00:00.000Z");
+    await cleanupActivity(database, now);
+    const query = new PgDialect().sqlToQuery(execute.mock.calls[4][0]);
+    expect(query.sql).toContain("delete from consumed_mfa_challenges");
+    expect(query.sql).toContain("expires_at < $1::timestamptz");
+    expect(query.sql).toContain("limit 500 for update skip locked");
+    expect(query.params).toEqual([now.toISOString()]);
+  });
+  it("skips the challenge cleanup when another pass holds the lock", async () => {
+    execute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ locked: false }]);
+    await cleanupActivity(database);
+    expect(execute).toHaveBeenCalledTimes(3);
   });
   it("catches cleanup failures", async () => {
     execute.mockRejectedValueOnce(new Error("private"));
@@ -52,6 +84,18 @@ describe("activity maintenance", () => {
     scheduleActivityMaintenance(0);
     expect(after).toHaveBeenCalledOnce();
     await after.mock.calls[0][0]();
+    // The same pass retries file deletions left over from a crash or a storage failure.
+    expect(drainPendingFileDeletions).toHaveBeenCalledOnce();
+    // And it deletes replay records past their retention.
+    expect(purgeExpiredIdempotencyKeys).toHaveBeenCalledOnce();
+    // And it deletes route rows past the reuse window, after the replay sweep.
+    expect(purgeExpiredRouteCache).toHaveBeenCalledOnce();
+    expect(purgeExpiredRouteCache.mock.invocationCallOrder[0]).toBeGreaterThan(
+      purgeExpiredIdempotencyKeys.mock.invocationCallOrder[0]
+    );
+    expect(drainPendingFileDeletions.mock.invocationCallOrder[0]).toBeGreaterThan(
+      purgeExpiredRouteCache.mock.invocationCallOrder[0]
+    );
     after.mockImplementationOnce(() => {
       throw new Error("private");
     });

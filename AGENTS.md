@@ -75,7 +75,7 @@ Before the tiers, a TS/TSX edit that emits identical JavaScript (types, `import 
 dropped. An edit to `feature-map.mjs` runs only the entries it added or changed, or the full suite if
 it touched `SHARED_GLOBS`/`IGNORE_GLOBS`. `SHARED_GLOBS` names individual `src/lib` modules, not
 `src/lib/**`: map a new lib module to the features that reach it, and add it to `SHARED_GLOBS` only
-if every page or action runs through it.
+if every page or request runs through it.
 
 When you add a feature file, tag it `@feat:<stem>` and register the source it exercises in
 `feature-map.mjs`. Because unmapped runtime source now runs nothing (not the full suite), the map
@@ -83,9 +83,11 @@ must stay complete — the full suite (`npm run test:e2e`) is the user-initiated
 
 `scripts/feature-map.test.mjs` enforces this contract (it runs in the coverage worker): a
 `tests/e2e/features/*.feature` without its `@feat:` tag, a dead path in the map, a
-`src/components/arrivo/*` component that no glob covers, an `src/app/(app)/**` server action that
-no glob covers, or an unclassified `src/lib/**` / `src/app/api/**` file all turn the build red until you register it in `feature-map.mjs` (under a feature, or
-in `SHARED_GLOBS` if it's cross-cutting).
+`src/components/arrivo/*` component that no glob covers, or an unclassified `src/lib/**` /
+`src/app/api/**` file all turn the build red until you register it in `feature-map.mjs` (under a
+feature, or in `SHARED_GLOBS` if it's cross-cutting). Every `src/app/api/v1/**` route must match a
+`FEATURE_MAP` entry (shared or ignored is not enough), and the routes outside v1 are a fixed list in
+that test. Lint rejects `"use server"` throughout `src`.
 
 ### E2E Database Setup
 
@@ -106,6 +108,8 @@ These skills enforce project standards. Use them as described below.
 | Skill             | When to invoke                                                                                                                                                                                                                                                                                                                                               |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `build-validator` | After completing the final code for a change. It runs ESLint, TypeScript checking, Vitest coverage, the production build, and (affected) Playwright E2E. It **self-skips via a fingerprint marker**: re-invoking on an unchanged tree is a no-op, so you never need to guard against double-runs — just invoke it and it decides whether real work is needed |
+
+Every build plan must include a `Build-validator result` field in its Verification section. Before marking a plan built, record the actual outcomes for lint, TypeScript, production build, coverage, and affected E2E, or state the specific blocker for any check that could not run. The project validator owns this gate.
 
 **Pre-implementation gate — NON-NEGOTIABLE:**
 Before presenting a **story file or implementation-ready plan file** to the user, you MUST run the plan-reviewer. This gate applies only to fully fleshed-out artifacts that will be handed directly to a developer — not to PRDs, UX specs, architecture docs, brainstorming outputs, or other intermediate planning artifacts.
@@ -144,6 +148,12 @@ Before starting any new development task, you MUST ask the user whether they wan
 5. In a feature PR, don't edit `CHANGELOG.md`: the `release-changelog` skill drafts it from the merged PRs when a release is cut (`docs/releasing.md`). If the change is visible to someone running Arrivo (UI, Docker/ports/env, migrations, self-hosting docs), say so in the PR description, and say what they must do when updating, so the draft is right
 6. Run `build-validator` **once** after the change is fully implemented and targeted tests have already passed: lint, TypeScript, coverage, build, and affected Playwright E2E should confirm work that is already complete. Run coverage and E2E each alone, in that order after lint/TypeScript/build finish, and keep each separate from all other validation commands to avoid resource contention. The validator owns this single gate — BMad skills (bmad-build, bmad-build-auto, etc.) must **not** invoke it themselves
 7. If the validator flags issues, fix them and run `build-validator` again. The validator's fingerprint marker makes a re-run on an unchanged tree a no-op, so it is safe to invoke whenever in doubt — it will skip itself if nothing changed since the last PASS. Agents always run the affected subset (via the validator) and never the full suite as a gate; running the full E2E suite (`npm run test:e2e`) is the user's call — do not launch it automatically before commit/push/PR
+
+## Build Plans and Tickets
+
+- A plan's `ticket` is the `id` that `tickets.py find` returns (`"2"`), never its `ref` (`14.2`).
+- A plan is not `built` until `review` names the review that ran; a pinned review also records its reason in the plan.
+- When a story PR merges, mark its ticket `done` through `bmad-ticket`.
 
 ## Key Conventions
 
@@ -189,6 +199,7 @@ Before starting any new development task, you MUST ask the user whether they wan
 - Unit test files live **next to their source file** (`foo.tsx` → `foo.test.tsx`); never under a separate `__tests__/` directory
 - Any edit in `src/lib/**` or `src/components/arrivo/**` must include the matching colocated test edit in the same change
 - E2E goes in `tests/e2e/` only — Gherkin features in `features/`, step definitions in `steps/`
+- Put new `/api/v1` E2E steps in the `api-<resource>.steps.ts` file for that resource (see `tests/e2e/steps/README.md`); never grow a catch-all step file, and move helpers shared by two files to `tests/e2e/api-support.ts`
 - Any new or materially changed user-facing flow must include the `.feature` update and matching step-definition update in the same change
 - Use Vitest (`vitest`, `@testing-library/react`) for unit/component tests
 - Use `playwright-bdd` + Playwright for E2E — write scenarios in `.feature` files, implement in step `.ts` files
@@ -196,21 +207,22 @@ Before starting any new development task, you MUST ask the user whether they wan
 - E2E fixture setup must use Object Mothers and scenario-owned fixture creation under `tests/e2e/` rather than permanent feature-specific seed rows
 - Reusable E2E starting states belong in the mother/materializer helpers in `tests/e2e/e2e-seed-data.ts`, `tests/e2e/scenario-fixture.ts`, and related helpers — extend those instead of inventing ad hoc shared setup
 - `tests/e2e/global-setup.ts` is for minimal bootstrap data only, such as baseline auth prerequisites; do not add feature-specific shared trips, templates, documents, or profile rows there
+- An E2E scenario that has failed before and fails again is investigated, not deferred again; record a first failure in the initiative's `deferred-work.md` so a repeat is recognized
 - Do not fix E2E flakiness with ordering tags, serial execution, or shared-record reseeding; each scenario must create the mutable rows it depends on and rely on scenario cleanup
-- A step that triggers a mutation and is followed by a reload must await the server action's POST via `waitForServerActionResponse` (`tests/e2e/server-action.ts`) before returning — arm it before the gesture (`mouse.up`/`Enter`), await it after. Optimistic UI makes the in-page assertion pass while the reload aborts the still-in-flight request, so the reordered/edited state silently never persists
+- A step that triggers a mutation and is followed by a reload must await its `/api/v1` response via `waitForApiResponse` (`tests/e2e/api-response.ts`) before returning — arm it before the gesture (`mouse.up`/`Enter`), await it after. Optimistic UI makes the in-page assertion pass while the reload aborts the still-in-flight request, so the reordered/edited state silently never persists
 - If a scenario needs a 3-day trip, template, document set, or profile shape, clone a mother with overrides and materialize fresh rows for that scenario
 - Global mocks for `next/navigation` and `next/headers` are in `vitest.setup.mts` — don't re-mock per-file
 - Coverage is enforced (`test:coverage`): maintain ≥95% lines/functions, ≥90% branches across `src/lib/**` and `src/components/arrivo/**`, but treat those thresholds as backstops rather than the trigger for adding tests
 - Excluded from coverage (see `vitest.config.mts`): `src/app/**`, `src/components/ui/**`, `src/components/providers/**`, `src/components/arrivo/trip-rail.tsx`, `src/components/arrivo/trips-mobile-tabs.tsx`, `src/lib/auth-helpers.ts`, `src/lib/queries.ts`, `src/lib/server-now.ts`
 - E2E tests run against the `arrivo_e2e` database — `global-setup.ts` seeds it fresh before each run; do not assume any pre-existing state in step definitions
-- The E2E webServer runs on port 3001 with `DATABASE_URL` pointed at `E2E_DATABASE_URL` and `NEXT_DISTDIR=.next-e2e` (separate build cache from dev)
+- E2E runs against a production build, not `next dev`: `scripts/run-e2e.mjs` builds into `.next-e2e`, then every E2E app (port 3001, bootstrap 3002, password-policy apps) runs `next start` on that build with its own `DATABASE_URL` and storage (`scripts/e2e-server.mjs`).
 
 <!-- bmad:context -->
 <!-- Verified 2026-10-16 against ba7407c. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
 
 ## Arrivo
 
-Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Tailwind v4, Base UI + shadcn, Drizzle on Postgres, Auth.js v5. Node 22 (Dockerfile).
+Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Tailwind v4, Base UI + shadcn, Drizzle on Postgres. Node 22 (Dockerfile).
 
 ## Policy
 
@@ -219,12 +231,17 @@ Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Ta
 ## Where things are
 
 - `page.tsx` is the Server Component (data, auth); `page-client.tsx` is the `"use client"` half. Keep that split in `src/app/(app)/trips/**`.
-- DB schema `src/db/schema.ts`; server actions sit beside their route as `actions.ts`.
+- DB schema `src/db/schema.ts`.
+- Writes and client reads go through `/api/v1`: a thin `src/app/api/v1/**/route.ts` calls `apiRoute(contract, handler)`, logic lives in `src/lib/services/`, and client code calls it with `api` or `useApiMutation` (`src/lib/api/`).
+- `/api/v1` contracts are `src/lib/api/contract/*.ts`, documented in `docs/api-v1.md`. Changing an endpoint (fields, limits, errors, roles) means updating that page in the same change; `api-reference.test.ts` catches added, removed and replay-mismatched routes but not field details.
+- A contract, `apiRoute` option or response schema change makes `docs/openapi.json` stale: run `npm run api:openapi` and commit it, or `openapi.test.ts` fails. Response schemas live in `src/lib/api/response/` (server-only, checked in tests and the E2E build); every endpoint that sends a JSON body needs one, and `openapi.test.ts` fails naming any that lacks it.
 - Every `src/db/schema.ts` change ships with a generated migration in the same change: `npm run db:generate`, review the SQL (renames come out as drop+add), commit `drizzle/`. Never edit an applied migration. CI fails on drift.
 
 ## Conventions that differ from defaults
 
-- Server actions: call `requireUser()`, then `assertTripAccess(tripId, user.id, minRole)` (`viewer` < `editor` < `manager`), before any read or write, then `revalidatePath`. Denied access calls `notFound()`, so don't catch it.
+- Route handlers: `apiRoute` authenticates, checks CSRF and rate limits (`admin: true` for admin routes). The service then calls `requireTripRole(tripId, actor.userId, minRole)` (`viewer` < `editor` < `manager`) before any trip read or write, passing the transaction when writing. Let `TripNotFoundError` and `TripForbiddenError` propagate: `apiRoute` answers 404 and 403. The live-update streams and stored files, which answer with bytes outside `/api/v1`, use `streamRoute` (`src/lib/api/stream-route.ts`) instead: it authenticates, with no CSRF check or rate limit, so it is for GETs only.
+- Trip-content writes go through `runTripWrite` (`src/lib/services/trip-write.ts`): `authorize` makes the role check inside the transaction, and `mutate` must call `markChanged()` when it writes, or the after-commit `revalidatePath` and live sync are skipped. Other writes revalidate the pages they change themselves, after commit.
+- Server Components call `requireUser()` (admin pages `requireAdmin()`) and read trips through `src/lib/queries.ts`, which calls `assertTripAccess()`. Denied trip access calls `notFound()`, so don't catch it.
 - Never import `src/lib/queries.ts` or `src/lib/auth-helpers.ts` from client components (`server-only`).
 - Files go through `getStorageAdapter()` (`src/lib/storage/`); ESLint blocks direct `fs` and blob imports in `src/**`.
 - Read DB rows through `src/lib/db-mappers.ts`, never raw. Numeric columns (cost, budget) are strings in Postgres: `.toString()` on write, parse in the mapper. Keep `position` consistent when creating or reordering events.

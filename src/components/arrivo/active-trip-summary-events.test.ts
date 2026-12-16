@@ -18,6 +18,7 @@ describe("getActiveTripSummarySelection", () => {
   it("prefers a manual current event over a linked one when requested", () => {
     const summaryEvents: TripEvent[] = [
       {
+        version: 1,
         id: "linked-current",
         name: "Check-in — Hotel Avenida Palace",
         startAt: "2026-05-13T11:30:00Z",
@@ -25,18 +26,8 @@ describe("getActiveTripSummarySelection", () => {
         linkedReservationId: "res-1",
         reservationType: "lodging",
       },
-      {
-        id: "manual-current",
-        name: "Museum Visit",
-        startAt: "2026-05-13T10:00:00Z",
-        position: 1,
-      },
-      {
-        id: "future-event",
-        name: "Dinner",
-        startAt: "2026-05-13T18:00:00Z",
-        position: 2,
-      },
+      { version: 1, id: "manual-current", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 1 },
+      { version: 1, id: "future-event", name: "Dinner", startAt: "2026-05-13T18:00:00Z", position: 2 },
     ];
 
     const selection = getActiveTripSummarySelection({
@@ -54,7 +45,13 @@ describe("getActiveTripSummarySelection", () => {
     const selection = getActiveTripSummarySelection({
       summaryEvents: [],
       todayEvents: [
-        { id: "linked-fallback", name: "Check-in — Hotel Avenida Palace", position: 0, linkedReservationId: "res-1" },
+        {
+          version: 1,
+          id: "linked-fallback",
+          name: "Check-in — Hotel Avenida Palace",
+          position: 0,
+          linkedReservationId: "res-1",
+        },
       ],
       now: NOW,
     });

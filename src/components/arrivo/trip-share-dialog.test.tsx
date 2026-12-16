@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import type { Collaborator, Invitation } from "@/data/types";
 import { MockEventSource } from "@/lib/live-sync-test-helpers";
 import { resetLiveSyncChannelsForTest } from "@/lib/use-live-sync";
+import { ApiClientError } from "@/lib/api/client";
 import { isDismissalPress, TripShareDialog } from "./trip-share-dialog";
 
 // The share dialog joins the trip's live channel to refetch on membership changes; jsdom has no
@@ -33,17 +34,26 @@ const mockInviteContributor = vi.fn();
 const mockListInvitableUsers = vi.fn();
 const mockSaveContributorChanges = vi.fn();
 
-vi.mock("@/app/(app)/trips/[tripId]/actions", () => ({
-  getShareDialogData: (...args: unknown[]) => mockGetShareDialogData(...args),
-  rescindShareInvitation: (...args: unknown[]) => mockRescindShareInvitation(...args),
-  resendShareInvitation: (...args: unknown[]) => mockResendShareInvitation(...args),
-  dismissShareInvitation: (...args: unknown[]) => mockDismissShareInvitation(...args),
-  saveContributorChanges: (...args: unknown[]) => mockSaveContributorChanges(...args),
-}));
-
-vi.mock("@/app/(app)/trips/actions", () => ({
-  inviteContributor: (...args: unknown[]) => mockInviteContributor(...args),
-  listInvitableUsers: (...args: unknown[]) => mockListInvitableUsers(...args),
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: (
+    endpoint: { method: string; path: string },
+    input: {
+      params: { tripId?: string; invitationId?: string };
+      body: { tripId?: string; username?: string; role?: string; id?: string; changes?: unknown };
+    }
+  ) => {
+    if (endpoint.path.endsWith("/resend"))
+      return mockResendShareInvitation(input.body.tripId, input.params.invitationId);
+    if (endpoint.path.endsWith("/dismiss"))
+      return mockDismissShareInvitation(input.body.tripId, input.params.invitationId);
+    if (endpoint.method === "DELETE") return mockRescindShareInvitation(input.params.tripId, input.params.invitationId);
+    if (endpoint.method === "PATCH" && endpoint.path.endsWith("/collaborators"))
+      return mockSaveContributorChanges(input.params.tripId, input.body.changes);
+    if (endpoint.path.endsWith("/collaborators")) return mockGetShareDialogData(input.params.tripId);
+    if (endpoint.path.endsWith("/invitable")) return mockListInvitableUsers(input.body.tripId);
+    return mockInviteContributor(input.params.tripId, input.body.username, input.body.role, input.body.id);
+  },
 }));
 
 vi.mock("sonner", () => ({
@@ -172,7 +182,7 @@ describe("TripShareDialog", () => {
     expect(screen.queryByText("No collaborators yet.")).not.toBeInTheDocument();
   });
 
-  it("renders invitation rows returned by the server action", async () => {
+  it("renders invitation rows returned by the API", async () => {
     mockGetShareDialogData.mockResolvedValue({
       collaborators: [creator],
       invitations: [{ ...pendingInvitation, inviteeUsername: "expired", expiresAt: "2020-01-01T00:00:00.000Z" }],
@@ -239,7 +249,7 @@ describe("TripShareDialog", () => {
 
   it("keeps a declined invitation and shows an error when dismissal fails", async () => {
     const { toast } = await import("sonner");
-    mockDismissShareInvitation.mockResolvedValue({ status: "error", message: "Invitation not found." });
+    mockDismissShareInvitation.mockRejectedValue(new ApiClientError(409, "conflict", "Invitation not found."));
     render(<TripShareDialog open onOpenChange={vi.fn()} tripId="trip-1" />);
 
     fireEvent.click(await screen.findByTitle("Dismiss invitation to @declined"));
@@ -367,7 +377,9 @@ describe("TripShareDialog", () => {
 
   it("shows an error toast when a pending resend action fails", async () => {
     const { toast } = await import("sonner");
-    mockResendShareInvitation.mockResolvedValue({ status: "error", message: "Invitation is no longer pending." });
+    mockResendShareInvitation.mockRejectedValue(
+      new ApiClientError(409, "conflict", "Invitation is no longer pending.")
+    );
     render(<TripShareDialog open onOpenChange={vi.fn()} tripId="trip-1" />);
 
     fireEvent.click(await screen.findByTitle("Resend invitation to @pending"));
@@ -378,7 +390,9 @@ describe("TripShareDialog", () => {
 
   it("shows an error toast when a pending rescind action fails and keeps the row", async () => {
     const { toast } = await import("sonner");
-    mockRescindShareInvitation.mockResolvedValue({ status: "error", message: "Invitation is no longer pending." });
+    mockRescindShareInvitation.mockRejectedValue(
+      new ApiClientError(409, "conflict", "Invitation is no longer pending.")
+    );
     render(<TripShareDialog open onOpenChange={vi.fn()} tripId="trip-1" />);
 
     fireEvent.click(await screen.findByTitle("Rescind invitation to @pending"));
@@ -422,7 +436,9 @@ describe("TripShareDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Invite" }));
 
-    await waitFor(() => expect(mockInviteContributor).toHaveBeenCalledWith("trip-1", "invitee", "viewer"));
+    await waitFor(() =>
+      expect(mockInviteContributor).toHaveBeenCalledWith("trip-1", "invitee", "viewer", expect.any(String))
+    );
     expect(mockGetShareDialogData).toHaveBeenCalledTimes(2);
     await waitFor(() => expect(usernameInput).toHaveValue(""));
     expect(screen.getByRole("combobox", { name: "Invite role" })).toHaveTextContent("viewer");
@@ -642,7 +658,7 @@ describe("TripShareDialog batch staging", () => {
 
   it("keeps staged state, shows the error, and does not close when the batch fails", async () => {
     const { toast } = await import("sonner");
-    mockSaveContributorChanges.mockResolvedValue({ status: "error", message: "Batch rejected" });
+    mockSaveContributorChanges.mockRejectedValue(new ApiClientError(422, "validation_failed", "Batch rejected"));
     const onOpenChange = openDialog();
 
     fireEvent.click(await screen.findByTitle("Remove Grace Hopper"));
@@ -658,11 +674,9 @@ describe("TripShareDialog batch staging", () => {
   });
 
   it("refetches and discards staged changes when the batch is rejected as stale", async () => {
-    mockSaveContributorChanges.mockResolvedValue({
-      status: "error",
-      message: "A contributor's role changed since you started editing.",
-      stale: true,
-    });
+    mockSaveContributorChanges.mockRejectedValue(
+      new ApiClientError(409, "conflict", "A contributor's role changed since you started editing.")
+    );
     openDialog();
 
     fireEvent.click(await screen.findByTitle("Remove Grace Hopper"));

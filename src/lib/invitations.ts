@@ -4,13 +4,9 @@ import { invitations, trips, users } from "@/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { LiveSyncEventType } from "@/data/types";
-import type { CollaboratorRole, PendingInvitation, ResendInvitationResult } from "@/data/types";
-import { assertTripAccess } from "@/lib/auth-helpers";
+import type { CollaboratorRole, PendingInvitation } from "@/data/types";
 import { getNow } from "@/lib/mock-date";
-import { applyInvitationResend } from "@/lib/invitation-resend";
-import { publishTripEvent, publishUserEvent } from "@/lib/trip-events";
-
-export { applyInvitationResend };
+import { publishUserEvent } from "@/lib/trip-events";
 
 export const INVITE_TTL_HOURS = 72;
 
@@ -21,10 +17,6 @@ export function getInvitationExpiry(now = getNow()): Date {
 /**
  * Case-insensitive equality condition against `usernameColumn`, matching the lower(username) unique
  * index. `username` must already be normalized by the caller (via `normalizeUsername`).
- *
- * Lives outside `actions.ts` deliberately: that file carries a top-level `"use server"` directive,
- * and Next requires every export from such a file to be an async Server Action. This is a plain
- * query-builder helper, not an action, so it belongs in a non-`"use server"` module.
  */
 export function hasNormalizedUsername(usernameColumn: AnyPgColumn, username: string) {
   return sql`lower(${usernameColumn}) = ${username}`;
@@ -61,22 +53,6 @@ export async function getMyPendingInvitations(userId: string): Promise<PendingIn
     role: row.role as CollaboratorRole,
     expiresAt: row.expiresAt.toISOString(),
   }));
-}
-
-export async function resendInvitation(
-  invitationId: string,
-  tripId: string,
-  userId: string
-): Promise<ResendInvitationResult> {
-  await assertTripAccess(tripId, userId, "manager");
-
-  const result = await applyInvitationResend(db, invitationId, tripId, getInvitationExpiry());
-  if (result.status !== "success") return result;
-
-  // Trip channel: other managers' open share dialogs pick up the new expiry.
-  publishTripEvent(tripId, { type: LiveSyncEventType.MembershipChanged, tripId });
-  publishInvitationChanged(result.inviteeId, tripId);
-  return { status: "success", expiresAt: result.expiresAt };
 }
 
 /**

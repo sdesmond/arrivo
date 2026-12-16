@@ -3,16 +3,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("./actions", () => ({
-  changePassword: vi.fn().mockResolvedValue({}),
-  updateProfile: vi.fn().mockResolvedValue({}),
-  deleteAccount: vi.fn().mockResolvedValue(undefined),
-}));
-import { changePassword, updateProfile } from "./actions";
+import { changePassword } from "@/lib/api/contract/account-security";
+import { api } from "@/lib/api/client";
+import { updateProfile } from "@/lib/api/contract/profile";
 
-vi.mock("./avatar-actions", () => ({
-  uploadAvatar: vi.fn(),
-  removeAvatar: vi.fn(),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
 }));
 
 vi.mock("sonner", () => ({
@@ -78,13 +75,13 @@ describe("ProfileAccountSection — one Account section", () => {
     }
   });
 
-  it("saves name and username through the existing profile action", async () => {
+  it("saves name and username through PATCH /me", async () => {
     const user = userEvent.setup();
     renderSection();
     await user.clear(screen.getByLabelText("Name"));
     await user.type(screen.getByLabelText("Name"), "Renamed");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(updateProfile).toHaveBeenCalledWith({ name: "Renamed" });
+    await waitFor(() => expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { name: "Renamed" } }));
   });
 
   it("is dirty only for name and username changes", async () => {
@@ -101,7 +98,7 @@ describe("ProfileAccountSection — one Account section", () => {
 describe("ProfileAccountSection — change password dialog", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(changePassword).mockResolvedValue({});
+    vi.mocked(api).mockResolvedValue({ signedOut: true, redirectTo: "/sign-in?notice=password-changed" });
   });
 
   it("shows no password fields inline, only a 44px Change password button", () => {
@@ -132,7 +129,10 @@ describe("ProfileAccountSection — change password dialog", () => {
     await user.type(screen.getByLabelText("New password"), "abcdefgh");
     await user.type(screen.getByLabelText("Confirm new password"), "abcdefgh");
     await user.click(screen.getByRole("button", { name: "Update password" }));
-    expect(changePassword).toHaveBeenCalledWith({ currentPassword: "currentpw", newPassword: "abcdefgh" });
+    expect(api).toHaveBeenCalledWith(changePassword, {
+      params: {},
+      body: { currentPassword: "currentpw", newPassword: "abcdefgh" },
+    });
     await waitFor(() => {
       for (const label of ["Current password", "New password", "Confirm new password"]) {
         expect(screen.getByLabelText(label)).toHaveValue("");

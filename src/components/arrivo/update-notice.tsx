@@ -3,6 +3,8 @@
 import { useEffect, useState } from "react";
 import { CircleArrowUp } from "lucide-react";
 import type { AvailableUpdate } from "@/data/types";
+import { api } from "@/lib/api/client";
+import { getUpdateStatus } from "@/lib/api/contract/admin";
 
 function readUpdate(body: unknown): AvailableUpdate | null {
   const update = (body as { update?: Partial<AvailableUpdate> | null } | null)?.update;
@@ -14,17 +16,14 @@ export function UpdateNotice() {
   const [update, setUpdate] = useState<AvailableUpdate | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
     async function load() {
       try {
-        const response = await fetch("/api/admin/update-status", { cache: "no-store", signal: controller.signal });
-        if (response.ok) setUpdate(readUpdate(await response.json()));
+        setUpdate(readUpdate(await api(getUpdateStatus, { params: {}, body: {} })));
       } catch {
-        // The notice is optional; a failed check shows nothing.
+        // The notice is optional; a failed or refused check shows nothing.
       }
     }
     void load();
-    return () => controller.abort();
   }, []);
 
   if (!update) return null;

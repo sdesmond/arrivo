@@ -16,10 +16,12 @@ import {
   type ValidateCredentialAuthorizationResult,
 } from "@/data/types";
 import { lockAppAndUsersForUpdate } from "@/lib/account-lifecycle-locks";
-import type { DbTransaction } from "@/lib/server-action-locks";
+import { guardTransactionDeadline } from "@/lib/request-deadline";
+import type { DbTransaction } from "@/lib/row-locks";
+import { isRetryableTransactionError } from "@/lib/sql-state";
+import { isUuid } from "@/lib/validation-limits";
 
 export type CredentialAuthorizationDatabase = Pick<typeof db, "transaction">;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 const realClock: CredentialSecurityClock = () => new Date();
 const invalid = (): CredentialAuthorizationFailure => ({ ok: false, reason: "invalid" });
@@ -56,25 +58,16 @@ function validInput(input: CredentialAuthorizationInput): boolean {
 }
 function validIssue(authority: CredentialIssuanceAuthority, input: IssueCredentialAuthorizationInput): boolean {
   return (
-    UUID_PATTERN.test(input.userId) &&
+    isUuid(input.userId) &&
     validPurpose(input.purpose) &&
     (authority.kind === "trusted-operator"
       ? input.purpose === CredentialAuthorizationPurpose.Recovery
       : authority.kind === "admin" &&
-        UUID_PATTERN.test(authority.actorUserId) &&
+        isUuid(authority.actorUserId) &&
         (input.purpose !== CredentialAuthorizationPurpose.Reset ||
           authority.actorUserId.toLowerCase() !== input.userId.toLowerCase()) &&
         input.purpose !== CredentialAuthorizationPurpose.Recovery)
   );
-}
-function retryable(error: unknown): boolean {
-  let current = error;
-  for (let depth = 0; depth < 5 && typeof current === "object" && current !== null; depth++) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
-    if (code === "40P01" || code === "40001") return true;
-    current = cause;
-  }
-  return false;
 }
 async function withTransaction<Result>(
   database: CredentialAuthorizationDatabase,
@@ -83,7 +76,7 @@ async function withTransaction<Result>(
   try {
     return await database.transaction(run);
   } catch (error) {
-    if (retryable(error)) return { ok: false, reason: "retry" };
+    if (isRetryableTransactionError(error)) return { ok: false, reason: "retry" };
     throw error;
   }
 }
@@ -196,10 +189,11 @@ export async function consumeCredentialAuthorization(
   database: CredentialAuthorizationDatabase,
   input: CredentialAuthorizationInput,
   complete: (transaction: DbTransaction, account: CredentialAuthorizationAccount) => Promise<void>,
-  clock: CredentialSecurityClock = realClock
+  clock: CredentialSecurityClock = realClock,
+  options?: { guardDeadline: true }
 ): Promise<ConsumeCredentialAuthorizationResult> {
   if (!validInput(input)) return invalid();
-  return withTransaction(database, async (transaction) => {
+  async function consume(transaction: DbTransaction) {
     const initial = await readAuthorization(transaction, input);
     if (!usable(initial, clock())) return invalid();
     const scope = await lockAppAndUsersForUpdate(transaction, [initial.userId]);
@@ -221,5 +215,8 @@ export async function consumeCredentialAuthorization(
         : [CredentialAuthorizationPurpose.Reset, CredentialAuthorizationPurpose.Recovery];
     await invalidate(transaction, row.userId, purposes, now);
     return { ok: true as const };
-  });
+  }
+  return withTransaction(database, (transaction) =>
+    options?.guardDeadline ? guardTransactionDeadline(transaction, () => consume(transaction)) : consume(transaction)
+  );
 }

@@ -36,6 +36,7 @@ import { NowCardEventRow } from "./now-card-event-row";
 const floatingNow = new Date("2026-05-13T12:00:00.000Z");
 
 const linkedEvent: TripEvent = {
+  version: 1,
   id: "linked-1",
   tripId: "trip-1",
   name: "Check-in — Hotel Avenida Palace",
@@ -46,6 +47,7 @@ const linkedEvent: TripEvent = {
 };
 
 const nonLinkedEvent: TripEvent = {
+  version: 1,
   id: "ev-1",
   name: "Museum Visit",
   startAt: "2026-05-13T10:00:00Z",
@@ -53,6 +55,7 @@ const nonLinkedEvent: TripEvent = {
 };
 
 const locatedEvent: TripEvent = {
+  version: 1,
   id: "ev-located",
   name: "Louvre Museum",
   startAt: "2026-05-13T14:00:00Z",

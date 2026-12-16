@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 const mocks = vi.hoisted(() => ({ signOut: vi.fn(), push: vi.fn() }));
-vi.mock("@/app/(auth)/actions", () => ({ signOutAction: mocks.signOut }));
+vi.mock("@/lib/api/sign-out", () => ({ signOutAndLeave: mocks.signOut }));
 vi.mock("@/app/(app)/profile/mfa-enrollment", () => ({
-  MfaEnrollment: ({ onEnrolled }: { onEnrolled: (codes: string[]) => void }) => (
-    <button onClick={() => onEnrolled(["recovery-code"])}>Set up two-factor authentication</button>
+  MfaEnrollment: ({ onEnrolled }: { onEnrolled: (codes: string[], signInPath: string) => void }) => (
+    <button onClick={() => onEnrolled(["recovery-code"], "/sign-in?notice=from-server")}>
+      Set up two-factor authentication
+    </button>
   ),
 }));
 vi.mock("@/app/(app)/profile/recovery-codes-dialog", () => ({
@@ -21,12 +23,22 @@ describe("mandatory enrollment form", () => {
     await userEvent.click(screen.getByRole("button", { name: "Set up two-factor authentication" }));
     expect(mocks.push).not.toHaveBeenCalled();
     await userEvent.click(screen.getByText("I saved these"));
-    expect(mocks.push).toHaveBeenCalledWith("/sign-in?notice=mfa-enabled");
+    expect(mocks.push).toHaveBeenCalledWith("/sign-in?notice=from-server");
   });
-  it("can sign out without app access", async () => {
+  it("can sign out without app access, once, while the navigation is pending", async () => {
+    mocks.signOut.mockResolvedValue(true);
     render(<MfaEnrollmentForm />);
-    await userEvent.click(screen.getByRole("button", { name: "Sign out" }));
-    expect(mocks.signOut).toHaveBeenCalledWith();
+    const button = screen.getByRole("button", { name: "Sign out" });
+    await userEvent.click(button);
+    expect(mocks.signOut).toHaveBeenCalledExactlyOnceWith();
+    expect(button).toBeDisabled();
+  });
+  it("offers Sign out again after a failed attempt", async () => {
+    mocks.signOut.mockResolvedValue(false);
+    render(<MfaEnrollmentForm />);
+    const button = screen.getByRole("button", { name: "Sign out" });
+    await userEvent.click(button);
+    await waitFor(() => expect(button).toBeEnabled());
   });
 });
 

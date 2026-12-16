@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { Field } from "@/components/arrivo/form-section";
 import { PasswordRequirements } from "@/components/arrivo/password-requirements";
 import { Button } from "@/components/ui/button";
@@ -14,8 +14,10 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import type { PasswordPolicy } from "@/data/types";
+import { ApiClientError } from "@/lib/api/client";
+import { changePassword } from "@/lib/api/contract/account-security";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
 import { PASSWORD_POLICY_UNAVAILABLE_ERROR } from "@/lib/password-policy";
-import { changePassword } from "./actions";
 
 export interface ChangePasswordDialogProps {
   open: boolean;
@@ -26,12 +28,13 @@ export interface ChangePasswordDialogProps {
 
 type InvalidField = "current" | "new" | "confirm";
 
-const INCORRECT_CURRENT_PASSWORD = "Current password is incorrect.";
+/** Codes the form reports inline; any other failure gets the hook's toast. */
+const HANDLED_CODES = ["validation_failed", "locked_out", "password_policy_unavailable"];
 const TEXT_SIZE = { fontSize: "calc(12px * var(--font-scale))" };
 
 /**
- * The change-password form, in a dialog. A successful change signs the user out (the action redirects), so success
- * keeps the submit disabled until that navigation lands. Closing resets every field and error.
+ * The change-password form, in a dialog. A successful change signs the user out (the API ends the session and the
+ * hook navigates to sign-in), so success keeps the submit disabled until that navigation lands. Closing resets every field and error.
  */
 export function ChangePasswordDialog({ open, onOpenChange, passwordPolicy }: ChangePasswordDialogProps) {
   // A refused save returns the rules as the server now sees them, so a stale checklist corrects itself.
@@ -43,7 +46,7 @@ export function ChangePasswordDialog({ open, onOpenChange, passwordPolicy }: Cha
   const [error, setError] = useState<string | null>(null);
   const [invalidField, setInvalidField] = useState<InvalidField | null>(null);
   const [success, setSuccess] = useState(false);
-  const [isPending, startTransition] = useTransition();
+  const { mutate, isPending } = useApiMutation(changePassword);
   const currentRef = useRef<HTMLInputElement>(null);
   const newRef = useRef<HTMLInputElement>(null);
   const confirmRef = useRef<HTMLInputElement>(null);
@@ -79,19 +82,32 @@ export function ChangePasswordDialog({ open, onOpenChange, passwordPolicy }: Cha
       focusField("confirm");
       return;
     }
-    startTransition(async () => {
-      const result = await changePassword({ currentPassword, newPassword });
-      if (result.error) {
-        setError(result.error);
-        if (result.policy) setRefreshedPolicy(result.policy);
-        focusField(result.error === INCORRECT_CURRENT_PASSWORD ? "current" : "new");
-        return;
+    let signedOut = false;
+    void mutate(
+      { params: {}, body: { currentPassword, newPassword } },
+      {
+        expectedCodes: HANDLED_CODES,
+        onResult: (result) => {
+          signedOut = result.ok;
+        },
+        onError: handleFailure,
       }
+    ).then(() => {
+      if (!signedOut) return;
       setSuccess(true);
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     });
+  }
+
+  function handleFailure(failure: unknown) {
+    if (!(failure instanceof ApiClientError) || !HANDLED_CODES.includes(failure.code)) return;
+    // A field refusal states its own reason; a bad request body only says "check the fields".
+    const fieldMessage = failure.fields ? Object.values(failure.fields).flat()[0] : undefined;
+    setError(fieldMessage ?? failure.message);
+    if (failure.policy) setRefreshedPolicy(failure.policy);
+    focusField(failure.fields?.currentPassword ? "current" : "new");
   }
 
   const describedBy = (field: InvalidField, extra?: string) =>

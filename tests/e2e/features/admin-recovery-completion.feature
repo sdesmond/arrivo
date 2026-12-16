@@ -7,8 +7,10 @@ Feature: Admin recovery completion in the browser
     When the operator issues a recovery link for the other member
     And I open the recovery link as the recipient
     Then the recovery form shows a new authenticator key
+    And the recovery cookie is scoped to the API
     When I complete recovery with password "replacement-pass-1" and the correct authenticator code
     Then I see ten recovery codes once
+    And recovery completion did not sign me in
     And the other member's credentials are fully replaced
     And Activity shows operator issuance and secret-free completion for the other member
     And reloading does not show the recovery codes again
@@ -69,7 +71,7 @@ Feature: Admin recovery completion in the browser
     And I open the recovery link as the recipient
     Then the recovery form shows a new authenticator key
     When a password reset completes for the other member
-    And I complete recovery with password "replacement-pass-1" and the correct authenticator code
+    And I try to complete recovery with password "replacement-pass-1" and the correct authenticator code
     Then I see the recovery link unavailable page
     And the competing reset's password stands and MFA is unchanged
 
@@ -82,6 +84,7 @@ Feature: Admin recovery completion in the browser
     Then the recovery form shows a new authenticator key
     When I submit recovery with password "replacement-pass-1" and code "000000"
     Then I see a recovery error "That code didn't work"
+    And the recovery code field has focus
     And reloading shows the same authenticator key
     And the other member's credentials are unchanged
 

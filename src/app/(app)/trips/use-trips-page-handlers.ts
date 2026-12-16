@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
@@ -12,8 +12,12 @@ import {
   type UpdateTripMetadataResult,
   type UpdateTripPatch,
 } from "@/data/types";
-import { getTripStatus, getTripDays } from "@/lib/utils";
-import { createTrip, deleteTrip, updateTripMetadata } from "./actions";
+import { saveTripMetadata } from "@/lib/trip-metadata-save";
+import { createRandomId, getTripStatus, getTripDays } from "@/lib/utils";
+import { createTrip as createTripEndpoint } from "@/lib/api/contract/trips";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
+import { deleteTrip as deleteTripEndpoint } from "@/lib/api/contract/trips";
+import { api } from "@/lib/api/client";
 
 export type MobileTab = "Unscheduled" | "Active" | "Upcoming";
 
@@ -22,7 +26,13 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
   const [editingTrip, setEditingTrip] = useState<string | null>(null);
   const [deletingTrip, setDeletingTrip] = useState<Trip | null>(null);
   const [newTripOpen, setNewTripOpen] = useState(false);
-  const [isCreating, startCreation] = useTransition();
+  const creation = useApiMutation(createTripEndpoint);
+  // The dialog stays up until the push to the new trip lands, so the control stays busy for that gap and a second
+  // click cannot send another create.
+  const [created, setCreated] = useState(false);
+  const isCreating = creation.isPending || created;
+  // A retry of the same draft reuses its id, so the server sees one trip however many times it is sent.
+  const draftId = useRef<{ fingerprint: string; id: string } | null>(null);
   const [savingTrip, startTripSave] = useTransition();
   const [isDeleting, startTripDelete] = useTransition();
   const [pendingDraft, setPendingDraft] = useState<{ draft: NewTripDraft; dayCount: number } | null>(null);
@@ -81,10 +91,16 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
     submitCreateTrip(draft);
   }
 
-  async function submitCreateTrip(draft: NewTripDraft) {
-    startCreation(async () => {
-      try {
-        const { tripId } = await createTrip({
+  function submitCreateTrip(draft: NewTripDraft): Promise<void> {
+    const fingerprint = JSON.stringify(draft);
+    if (draftId.current?.fingerprint !== fingerprint) {
+      draftId.current = { fingerprint, id: createRandomId() };
+    }
+    return creation.mutate(
+      {
+        params: {},
+        body: {
+          id: draftId.current.id,
           name: draft.title,
           startDate: draft.startDate,
           endDate: draft.endDate,
@@ -93,12 +109,16 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
           destinationCountry: draft.destinationCountry,
           destinationCountryCode: draft.destinationCountryCode,
           destinationCenter: draft.destinationCenter,
-        });
-        router.push(`/trips/${tripId}?new=1`);
-      } catch (err) {
-        toast.error(err instanceof Error ? err.message : "Failed to create trip. Please try again.");
+        },
+      },
+      {
+        onSuccess: (trip) => {
+          draftId.current = null;
+          setCreated(true);
+          router.push(`/trips/${trip.id}?new=1`);
+        },
       }
-    });
+    );
   }
 
   function closeTripEditSheet(): void {
@@ -117,7 +137,10 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
     return new Promise((resolve) => {
       startTripSave(async () => {
         try {
-          const result = await updateTripMetadata(tripId, patch, resolution, confirmation);
+          const trip = initialEntries.find((entry) => entry.trip.id === tripId)?.trip;
+          if (!trip) throw new Error("Trip not found.");
+          const result = await saveTripMetadata(trip, patch, resolution, confirmation);
+          if (result.status === "saved") router.refresh();
           if (result.status === "saved") {
             closeTripEditSheet();
           } else {
@@ -154,7 +177,8 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
 
       startTripDelete(async () => {
         try {
-          await deleteTrip(tripId);
+          await api(deleteTripEndpoint, { params: { tripId }, body: {} });
+          router.refresh();
           if (editingTrip === tripId) {
             closeTripEditSheet();
           } else {
@@ -189,7 +213,10 @@ export function useTripsPageHandlers(initialEntries: TripListEntry[], now: Date)
     nextInDays,
     setEditingTrip,
     setDeletingTrip,
-    setNewTripOpen,
+    setNewTripOpen: (open: boolean) => {
+      if (open) setCreated(false);
+      setNewTripOpen(open);
+    },
     setPendingDraft,
     setMobileTab,
     closeTripEditSheet,

@@ -221,6 +221,8 @@ export function ChecklistItem({
           {/* Title area */}
           {isEditingTitle ? (
             <input
+              aria-label="Checklist title"
+              className="min-h-11"
               autoFocus
               value={draftTitle}
               maxLength={FIELD_LIMITS.checklistTitle}
@@ -275,7 +277,7 @@ export function ChecklistItem({
                 fontWeight: checklist.title ? 500 : 400,
                 color: checklist.title ? "var(--fg)" : "var(--fg-4)",
                 cursor: "text",
-                minHeight: "1.4em",
+                minHeight: 44,
                 padding: "1px 0",
                 marginBottom: 4,
               }}
@@ -298,6 +300,8 @@ export function ChecklistItem({
           {/* Persistent add-item row */}
           {canEdit && (
             <input
+              aria-label="New checklist item"
+              className="min-h-11"
               autoFocus={!!isDraft}
               value={itemInput}
               maxLength={FIELD_LIMITS.checklistItem}

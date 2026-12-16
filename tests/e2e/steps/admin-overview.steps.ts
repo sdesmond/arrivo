@@ -12,7 +12,19 @@ import { formatInstant } from "../../../src/lib/activity-dates";
 import { EVENT_LABELS } from "../../../src/lib/activity-labels";
 import { withE2EDb } from "../e2e-db";
 import { seedActivityEvents, seedActor } from "../activity-seed";
-import { waitForServerActionResponse } from "../server-action";
+import { reloadPage } from "../page-reload";
+
+const OVERVIEW_API_PATH = "/api/v1/admin/overview/";
+
+/** Arm before the refresh gesture, await after it: resolves with the metric endpoint's response. */
+async function waitForOverviewApiResponse(page: Page) {
+  const response = await page.waitForResponse(
+    (candidate) => candidate.request().method() === "GET" && candidate.url().includes(OVERVIEW_API_PATH),
+    { timeout: 5_000 }
+  );
+  expect(response.status()).toBe(200);
+  return response;
+}
 
 const storageRoot = resolve(E2E_STORAGE_DIRECTORY);
 const failureMarker = join(storageRoot, ".storage-probes", "force-failure");
@@ -77,7 +89,7 @@ async function expectExactUploadBytes(page: Page) {
   // Other scenarios may upload concurrently: compare only measurements bracketed by stable totals.
   await expect(async () => {
     const before = await enumerateUploadBytes();
-    await page.reload();
+    await reloadPage(page);
     const value = metricRow(page, "Upload storage").locator("dd > span");
     const display = await value.innerText();
     const exactBytes = await value.getAttribute("title");
@@ -188,7 +200,7 @@ Then("the Overview trip and document totals match the database with checked time
   await expect(async () => {
     const before = await readInstanceTotals();
     const startedAt = Date.now();
-    await page.reload();
+    await reloadPage(page);
     const tripRow = metricRow(page, "Trips");
     const documentRow = metricRow(page, "Documents");
     await expect(tripRow.locator("dd > span")).toHaveText(String(before.trips));
@@ -261,7 +273,7 @@ Then("the Overview lists the five newest seeded admin actions newest first", asy
 Then("the Overview failed sign-in count matches Activity for the last 24 hours", async ({ page }) => {
   // Parallel scenarios record real failures: compare against the same window, bracketed by stable counts.
   await expect(async () => {
-    await page.reload();
+    await reloadPage(page);
     const row = metricRow(page, "Failed sign-ins (24 hours)");
     const checkedAt = await row.locator("time").getAttribute("datetime");
     await expect(row.locator("time")).toHaveText(/^Checked \d{1,2}:\d{2}:\d{2}/);
@@ -296,7 +308,7 @@ When("the Overview storage probe fails", async ({ scenario }) => {
 });
 
 When("I reload the Overview under the storage fault", async ({ page }) => {
-  await page.reload();
+  await reloadPage(page);
 });
 
 Then("the Overview storage refresh is independent and keyboard accessible", async ({ page }) => {
@@ -311,12 +323,12 @@ Then("the Overview storage refresh is independent and keyboard accessible", asyn
   const gate = new Promise<void>((resolve) => {
     releaseRequest = resolve;
   });
-  await page.route("**/admin/overview", async (route) => {
-    if (route.request().method() === "POST") await gate;
+  await page.route(`**${OVERVIEW_API_PATH}*`, async (route) => {
+    if (route.request().method() === "GET") await gate;
     await route.continue();
   });
   try {
-    const response = waitForServerActionResponse(page, { pathIncludes: "/admin/overview" });
+    const response = waitForOverviewApiResponse(page);
     await button.focus();
     await expect(button).toBeFocused();
     await expect(page.getByRole("tooltip")).toHaveText(/^Checked \d{1,2}:\d{2}:\d{2}/);
@@ -334,7 +346,7 @@ Then("the Overview storage refresh is independent and keyboard accessible", asyn
     expect(after.filter((_, index) => index !== 2)).toEqual(before.filter((_, index) => index !== 2));
   } finally {
     releaseRequest();
-    await page.unroute("**/admin/overview");
+    await page.unroute(`**${OVERVIEW_API_PATH}*`);
   }
   const viewport = page.viewportSize()!;
   await page.setViewportSize({ width: 320, height: 900 });
@@ -359,7 +371,7 @@ Then("the Overview storage refresh retains its stale value through repeated fail
   const row = metricRow(page, "Document storage");
   const checkedAt = await row.locator("time", { hasText: /^Checked / }).getAttribute("datetime");
   for (const action of ["Refresh", "Retry"]) {
-    const response = waitForServerActionResponse(page, { pathIncludes: "/admin/overview" });
+    const response = waitForOverviewApiResponse(page);
     await row.getByRole("button", { name: `${action} Document storage` }).click();
     await response;
     await expect(row.getByText("Stale", { exact: true })).toBeVisible();
@@ -372,7 +384,7 @@ Then("the Overview storage refresh retains its stale value through repeated fail
 Then("the Overview storage Retry recovers its value", async ({ page }) => {
   const row = metricRow(page, "Document storage");
   const before = await row.locator("time", { hasText: /^Checked / }).getAttribute("datetime");
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/overview" });
+  const response = waitForOverviewApiResponse(page);
   await row.getByRole("button", { name: "Retry Document storage" }).press("Enter");
   await response;
   await expect(row.getByText("Healthy", { exact: true })).toBeVisible();

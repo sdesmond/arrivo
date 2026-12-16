@@ -22,6 +22,26 @@ Feature: Admin deletes accounts and their trips pass on privately
     When I confirm the reviewed deletion
     Then the completed account is gone and its trip no longer exists
 
+  Scenario: Deleting an account remembers its trip's rows so a retried create cannot bring them back
+    Given I am signed in as an app "admin"
+    And a completed account owns a private trip shared with only a viewer
+    And that trip has a reservation with a cost
+    When I request app management at "/admin/users"
+    And I review deleting the completed account
+    And I confirm the reviewed deletion
+    Then the completed account is gone and its trip no longer exists
+    And deletion records remember the trip, its reservation and its cost
+
+  Scenario: A server error after deleting is reported as unconfirmed on a refreshed Users list
+    Given I am signed in as an app "admin"
+    And a completed account owns a private trip shared with only a viewer
+    When I request app management at "/admin/users"
+    And I review deleting the completed account
+    And the deletion commits but is answered with a server error
+    And I confirm the reviewed deletion
+    Then I am told the deletion could not be confirmed
+    And the refreshed Users list no longer shows the account
+
   Scenario: A different successor needs a renewed confirmation even when the counts match
     Given I am signed in as an app "admin"
     And a completed account owns a private trip shared with two editors
@@ -112,3 +132,8 @@ Feature: Admin deletes accounts and their trips pass on privately
     And the admin deletion kept the account of alpha
     And the admin deletion removed the account of beta
     And exactly 1 completed admin remains
+
+  Scenario: Every admin store refuses a session that has moved on, under its locks
+    Given an isolated admin deletion app with admins "boss,other" and members "member"
+    When the admin boss signs in again elsewhere while an older session waits
+    Then every admin store refuses that older session of member and writes nothing

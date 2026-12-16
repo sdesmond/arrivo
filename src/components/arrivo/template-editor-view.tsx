@@ -13,6 +13,7 @@ import {
 import { PackingListSortable } from "./packing-list-sortable";
 import { DeletePackingSectionAlertDialog } from "./delete-packing-section-alert-dialog";
 import { ContextualAddForm } from "./packing-contextual-add-form";
+import { groupPackingItems } from "./packing-sort-utils";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 export interface TemplateEditorViewProps {
@@ -30,12 +31,14 @@ export interface TemplateEditorViewProps {
   onEditItem: (id: string, text: string) => void;
   onReorderItems: (ordered: { id: string; labelId: string | null; position: number }[], onError?: () => void) => void;
   onOptimisticReorder?: (items: PackingTemplateItem[] | null) => void;
+  reorderDisabled?: boolean;
   isAdding?: boolean;
   onRenameTemplate?: (name: string) => Promise<void>;
 }
 
 function toPackingItem(item: PackingTemplateItem): PackingItem {
   return {
+    version: 1,
     id: item.id,
     name: item.text,
     done: false,
@@ -65,6 +68,7 @@ export function TemplateEditorView({
   onEditItem,
   onReorderItems,
   onOptimisticReorder,
+  reorderDisabled,
   isAdding = false,
   onRenameTemplate,
 }: TemplateEditorViewProps): ReactElement {
@@ -118,7 +122,11 @@ export function TemplateEditorView({
     const trimmed = titleDraft.trim();
     setIsEditingTitle(false);
     if (!trimmed || trimmed === template.name) return;
-    await onRenameTemplate?.(trimmed);
+    try {
+      await onRenameTemplate?.(trimmed);
+    } catch {
+      // The mutation handler already reports the error.
+    }
   }
 
   function cancelTitleEdit(): void {
@@ -237,6 +245,7 @@ export function TemplateEditorView({
       <ContextualAddForm
         placeholder="New section…"
         isLabel
+        beforeItemId={groupPackingItems(packingItems).sections[0]?.label.id}
         isAdding={isAdding}
         onAddItem={(text, labelFlag, afterItemId, beforeItemId, labelId) =>
           onAddItem(text, labelFlag, afterItemId, beforeItemId, labelId)
@@ -244,6 +253,7 @@ export function TemplateEditorView({
       />
 
       <PackingListSortable
+        reorderDisabled={reorderDisabled}
         items={packingItems}
         pendingItemIds={new Set()}
         collapsedLabels={collapsedLabels}

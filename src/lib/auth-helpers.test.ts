@@ -1,12 +1,12 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { auth, db } = vi.hoisted(() => ({
-  auth: vi.fn(),
+const { resolveSessionUser, db } = vi.hoisted(() => ({
+  resolveSessionUser: vi.fn(),
   db: { select: vi.fn() },
 }));
 
-vi.mock("@/auth", () => ({ auth }));
+vi.mock("@/lib/db-session", () => ({ resolveSessionUser }));
 vi.mock("@/db", () => ({ db }));
 import { notFound, redirect } from "next/navigation";
 const mockNotFound = vi.mocked(notFound);
@@ -17,7 +17,7 @@ vi.mocked(redirect).mockImplementation(() => {
   throw new Error("NEXT_REDIRECT");
 });
 
-import { requireAdmin, requireUser, requireEnrollmentUser, assertTripAccess } from "./auth-helpers";
+import { getCurrentUser, requireAdmin, requireUser, requireEnrollmentUser, assertTripAccess } from "./auth-helpers";
 
 function mockCollaboratorRole(role: string | undefined) {
   db.select.mockReturnValue({
@@ -92,7 +92,7 @@ describe("assertTripAccess", () => {
   });
 
   it("does not grant private trip access through app admin authority", async () => {
-    auth.mockResolvedValue({ user: { id: "admin-1", role: "admin" } });
+    resolveSessionUser.mockResolvedValue({ id: "admin-1", role: "admin" });
     mockCollaboratorRole(undefined);
     await expect(assertTripAccess(TRIP_ID, "admin-1")).rejects.toThrow("NEXT_NOT_FOUND");
   });
@@ -101,17 +101,17 @@ describe("assertTripAccess", () => {
 describe("requireAdmin", () => {
   beforeEach(() => vi.clearAllMocks());
   it("returns authenticated admin using DB role", async () => {
-    auth.mockResolvedValue({ user: { id: "user-1", role: "member" } });
+    resolveSessionUser.mockResolvedValue({ id: "user-1", role: "member" });
     mockCollaboratorRole("admin");
     expect(await requireAdmin()).toEqual({ id: "user-1", role: "member" });
   });
   it.each(["member", undefined])("denies stale admin sessions with DB role %s", async (role) => {
-    auth.mockResolvedValue({ user: { id: "user-1", role: "admin" } });
+    resolveSessionUser.mockResolvedValue({ id: "user-1", role: "admin" });
     mockCollaboratorRole(role);
     await expect(requireAdmin()).rejects.toThrow("NEXT_NOT_FOUND");
   });
   it("redirects unauthenticated requests before reading DB", async () => {
-    auth.mockResolvedValue(null);
+    resolveSessionUser.mockResolvedValue(null);
     await expect(requireAdmin()).rejects.toThrow("NEXT_REDIRECT");
     expect(db.select).not.toHaveBeenCalled();
   });
@@ -120,9 +120,22 @@ describe("requireAdmin", () => {
 describe("enrollment-only sessions", () => {
   it("denies private access but admits enrollment", async () => {
     const user = { id: "restricted", mfaEnrollmentRequired: true };
-    auth.mockResolvedValue({ user });
+    resolveSessionUser.mockResolvedValue(user);
     await expect(requireUser()).rejects.toThrow("NEXT_REDIRECT");
     expect(redirect).toHaveBeenCalledWith("/mfa-enrollment");
     await expect(requireEnrollmentUser()).resolves.toEqual(user);
   });
+});
+
+it("propagates unexpected access lookup failures", async () => {
+  db.select.mockImplementationOnce(() => {
+    throw new Error("database unavailable");
+  });
+  await expect(assertTripAccess(TRIP_ID, "user-1")).rejects.toThrow("database unavailable");
+});
+
+it("reads the signed-in user from the session resolver", async () => {
+  resolveSessionUser.mockResolvedValueOnce({ id: "session-user" }).mockResolvedValueOnce(null);
+  await expect(getCurrentUser()).resolves.toEqual({ id: "session-user" });
+  await expect(getCurrentUser()).resolves.toBeNull();
 });

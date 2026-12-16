@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useTransition, type ReactElement } from "react";
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -12,8 +12,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { RoleChangeFailure, UserRole, type AppUserSummary } from "@/data/types";
-import { changeUserRoleAction } from "@/app/(app)/admin/users/actions";
+import { UserRole, type AppUserSummary } from "@/data/types";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
+import { changeUserRole } from "@/lib/api/contract/admin";
 
 interface ChangeRoleDialogProps {
   user: AppUserSummary;
@@ -52,20 +54,17 @@ export function ChangeRoleDialog({
     startTransition(async () => {
       let result;
       try {
-        result = await changeUserRoleAction(user.id, role);
+        result = await api(changeUserRole, { params: { id: user.id }, body: { role } });
       } catch (error) {
-        unstable_rethrow(error);
-        setErrorMessage("Couldn't save. Try again.");
-        return;
-      }
-      if (!result.ok) {
+        const failure = adminFailure(error);
+        if (failure.kind === "signed-out") {
+          router.push(failure.path);
+          return;
+        }
         setErrorMessage(
-          result.reason === RoleChangeFailure.LastAdmin
-            ? "Make another user an admin first."
-            : "Couldn't save. Try again."
+          failure.kind === "conflict" || failure.kind === "stale" ? failure.error.message : "Couldn't save. Try again."
         );
-        if (result.reason === RoleChangeFailure.NotFound || result.reason === RoleChangeFailure.Forbidden)
-          router.refresh();
+        if (failure.kind === "not-found" || failure.kind === "forbidden") router.refresh();
         return;
       }
       setOpen(false);

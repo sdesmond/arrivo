@@ -16,7 +16,7 @@ import type {
   AccountDeletionTrip,
   MfaStatus,
   PasswordPolicy,
-  TrustedDeviceSummary,
+  SessionSummary,
   UserProfile,
   ProfileSection,
 } from "@/data/types";
@@ -34,7 +34,7 @@ interface ProfilePageClientProps {
   user: UserProfile;
   mfaStatus: MfaStatus;
   mfaRequired?: boolean;
-  trustedDevices: TrustedDeviceSummary[];
+  sessions: SessionSummary[];
   encryptionConfigured: boolean;
   sharedOwnedTrips: AccountDeletionTrip[];
   /** Undefined when the server could not read the rules. */
@@ -45,7 +45,7 @@ export function ProfilePageClient({
   user,
   mfaStatus,
   mfaRequired,
-  trustedDevices,
+  sessions,
   encryptionConfigured,
   sharedOwnedTrips,
   passwordPolicy,
@@ -167,7 +167,7 @@ export function ProfilePageClient({
               <ProfileSecuritySection
                 status={mfaStatus}
                 mfaRequired={mfaRequired}
-                devices={trustedDevices}
+                sessions={sessions}
                 encryptionConfigured={encryptionConfigured}
               />
             </TabsContent>

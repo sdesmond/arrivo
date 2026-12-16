@@ -59,6 +59,7 @@ const NOW_ISO = "2026-05-13T12:00:00.000Z";
 
 const activeEntry: TripListEntry = {
   trip: {
+    version: 1,
     id: "trip-active",
     name: "Active Japan",
     status: "active",
@@ -72,6 +73,7 @@ const activeEntry: TripListEntry = {
 
 const upcomingTrips: Trip[] = [
   {
+    version: 1,
     id: "trip-upcoming-1",
     name: "Paris Trip",
     status: "upcoming",
@@ -80,6 +82,7 @@ const upcomingTrips: Trip[] = [
     accessRole: CollaboratorRole.Manager,
   },
   {
+    version: 1,
     id: "trip-upcoming-2",
     name: "Rome Tour",
     status: "upcoming",
@@ -91,12 +94,24 @@ const upcomingTrips: Trip[] = [
 
 const unscheduledEntries: TripListEntry[] = [
   {
-    trip: { id: "trip-unsched-1", name: "Dream Trip", status: "upcoming", accessRole: CollaboratorRole.Manager },
+    trip: {
+      version: 1,
+      id: "trip-unsched-1",
+      name: "Dream Trip",
+      status: "upcoming",
+      accessRole: CollaboratorRole.Manager,
+    },
     todayEvents: [],
     summaryEvents: [],
   },
   {
-    trip: { id: "trip-unsched-2", name: "Bucket List", status: "upcoming", accessRole: CollaboratorRole.Manager },
+    trip: {
+      version: 1,
+      id: "trip-unsched-2",
+      name: "Bucket List",
+      status: "upcoming",
+      accessRole: CollaboratorRole.Manager,
+    },
     todayEvents: [],
     summaryEvents: [],
   },
@@ -439,7 +454,7 @@ describe("TripsDesktopLayout", () => {
       render(
         <TripsDesktopLayout
           activeEntry={null}
-          upcomingTrips={[{ id: "trip-upcoming-3", name: "Flex Trip", status: "upcoming", dayTotal: 3 }]}
+          upcomingTrips={[{ version: 1, id: "trip-upcoming-3", name: "Flex Trip", status: "upcoming", dayTotal: 3 }]}
           unscheduledEntries={[]}
           dateFormat="MM/DD/YYYY"
           initialViewMode="list"

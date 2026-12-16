@@ -9,6 +9,7 @@ Feature: First-run admin setup
     And Username is focused
     When I sign up with a new username
     Then I should be redirected to the trips page
+    And my browser holds a database session for the first app admin
     And my new account is the app admin
     And the account creation is recorded once in Activity for my new account
     When I open the shared account menu
@@ -65,11 +66,42 @@ Feature: First-run admin setup
     And no account was created for that username
     And no account creation was recorded in Activity for that username
 
+  Scenario: A second setup after the first is refused and creates no account
+    Given the app has not been set up yet
+    And I am on the admin setup page
+    When I sign up with a new username
+    Then I should be redirected to the trips page
+    When a second admin setup is posted
+    Then the second setup is refused as already complete
+    And no account exists for the second setup
+
+  Scenario: A setup refused for its client or origin creates nothing, and a same-origin setup still works
+    Given the app has not been set up yet
+    And I am on the admin setup page
+    When an app-client admin setup is posted
+    Then the setup is refused as a client mismatch
+    And no account exists for that setup
+    When a cross-site admin setup is posted
+    Then the setup is refused as forbidden
+    And no account exists for that setup
+    And setup remains open after reload
+    When I sign up with a new username
+    Then I should be redirected to the trips page
+    And my new account is the app admin
+
   Scenario: Setup refuses a username that is already taken
     Given the app has not been set up yet
     And I am on the admin setup page
     When I sign up with the username of an existing account
     Then I should see that the username is taken
+
+  Scenario: A setup name with a null character is refused
+    Given the app has not been set up yet
+    And I am on the admin setup page
+    When I submit admin setup with "name" set to "Ada\0Lovelace"
+    Then I see setup error "Text must not contain a null character."
+    And no account was created for that username
+    And setup remains open after reload
 
   Scenario Outline: Invalid setup is rejected on server and app stays fresh
     Given the app has not been set up yet

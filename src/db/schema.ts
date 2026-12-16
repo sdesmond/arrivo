@@ -18,7 +18,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { sql } from "drizzle-orm";
 
-// ── Auth.js v5 required tables ──────────────────────────────────────────────
+// ── Accounts and credential authorizations ───────────────────────────────────
 
 export const users = pgTable(
   "users",
@@ -115,44 +115,6 @@ export const credentialAuthorizations = pgTable(
   ]
 );
 
-export const accounts = pgTable(
-  "accounts",
-  {
-    userId: uuid("user_id")
-      .notNull()
-      .references(() => users.id, { onDelete: "cascade" }),
-    type: text("type").notNull(),
-    provider: text("provider").notNull(),
-    providerAccountId: text("provider_account_id").notNull(),
-    refreshToken: text("refresh_token"),
-    accessToken: text("access_token"),
-    expiresAt: integer("expires_at"),
-    tokenType: text("token_type"),
-    scope: text("scope"),
-    idToken: text("id_token"),
-    sessionState: text("session_state"),
-  },
-  (table) => [unique().on(table.provider, table.providerAccountId)]
-);
-
-export const sessions = pgTable("sessions", {
-  sessionToken: text("session_token").primaryKey(),
-  userId: uuid("user_id")
-    .notNull()
-    .references(() => users.id, { onDelete: "cascade" }),
-  expires: timestamp("expires", { withTimezone: true }).notNull(),
-});
-
-export const verificationTokens = pgTable(
-  "verification_tokens",
-  {
-    identifier: text("identifier").notNull(),
-    token: text("token").notNull(),
-    expires: timestamp("expires", { withTimezone: true }).notNull(),
-  },
-  (table) => [unique().on(table.identifier, table.token)]
-);
-
 // ── App tables ───────────────────────────────────────────────────────────────
 
 export const trips = pgTable("trips", {
@@ -181,6 +143,7 @@ export const trips = pgTable("trips", {
   transitMode: text("transit_mode"),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+  version: integer("version").notNull().default(1),
 });
 
 export const routeCache = pgTable(
@@ -199,6 +162,7 @@ export const routeCache = pgTable(
   },
   (table) => [
     primaryKey({ columns: [table.originLat, table.originLng, table.destLat, table.destLng, table.transitMode] }),
+    index("route_cache_fetched_at_idx").on(table.fetchedAt),
   ]
 );
 
@@ -217,6 +181,7 @@ export const days = pgTable(
     subtitle: text("subtitle"),
     weather: text("weather"),
     travelSummary: text("travel_summary"),
+    version: integer("version").notNull().default(1),
   },
   (table) => [unique().on(table.tripId, table.dayNumber)]
 );
@@ -244,6 +209,7 @@ export const events = pgTable(
     position: integer("position").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.dayId, table.position)]
 );
@@ -272,6 +238,7 @@ export const reservations = pgTable("reservations", {
   notes: text("notes"),
   createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
   updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+  version: integer("version").notNull().default(1),
 });
 
 export const expenses = pgTable(
@@ -298,24 +265,31 @@ export const expenses = pgTable(
     note: text("note"),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.tripId), index().on(table.eventId), index().on(table.reservationId)]
 );
 
-export const documents = pgTable("documents", {
-  id: uuid("id")
-    .primaryKey()
-    .default(sql`gen_random_uuid()`),
-  tripId: uuid("trip_id").references(() => trips.id, { onDelete: "cascade" }),
-  eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
-  reservationId: uuid("reservation_id").references(() => reservations.id, { onDelete: "cascade" }),
-  name: text("name").notNull(),
-  kind: text("kind").notNull(),
-  size: text("size"),
-  url: text("url"),
-  previewLines: jsonb("preview_lines"),
-  addedAt: timestamp("added_at", { withTimezone: true }).default(sql`now()`),
-});
+export const documents = pgTable(
+  "documents",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    tripId: uuid("trip_id").references(() => trips.id, { onDelete: "cascade" }),
+    eventId: uuid("event_id").references(() => events.id, { onDelete: "cascade" }),
+    reservationId: uuid("reservation_id").references(() => reservations.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(),
+    size: text("size"),
+    url: text("url"),
+    previewLines: jsonb("preview_lines"),
+    addedAt: timestamp("added_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
+  },
+  // The storage route finds a kept document's trip by file URL once its event is gone.
+  (table) => [index().on(table.url)]
+);
 
 export const collaborators = pgTable(
   "collaborators",
@@ -412,6 +386,7 @@ export const tripPackingLists = pgTable(
     name: text("name").notNull(),
     position: integer("position").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.tripId, table.position)]
 );
@@ -429,6 +404,7 @@ export const packingItems = pgTable("packing_items", {
   isLabel: boolean("is_label").default(false).notNull(),
   position: integer("position").notNull(),
   labelId: uuid("label_id").references((): AnyPgColumn => packingItems.id, { onDelete: "set null" }),
+  version: integer("version").notNull().default(1),
 });
 
 export const itineraryChecklists = pgTable(
@@ -444,6 +420,7 @@ export const itineraryChecklists = pgTable(
     title: text("title"),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.dayId, table.position)]
 );
@@ -460,6 +437,7 @@ export const checklistItems = pgTable(
     content: text("content").notNull(),
     isChecked: boolean("is_checked").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.checklistId, table.createdAt)]
 );
@@ -477,6 +455,7 @@ export const itineraryNotes = pgTable(
     content: text("content").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.dayId, table.position)]
 );
@@ -495,6 +474,7 @@ export const notes = pgTable(
     body: text("body"),
     createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
     updatedAt: timestamp("updated_at", { withTimezone: true }).default(sql`now()`),
+    version: integer("version").notNull().default(1),
   },
   (table) => [index().on(table.tripId, table.position)]
 );
@@ -531,7 +511,9 @@ export const packingTemplates = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    createdAt: timestamp("created_at", { withTimezone: true }).default(sql`now()`),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`now()`),
   },
   (table) => [index("packing_templates_user_id_idx").on(table.userId)]
 );
@@ -566,8 +548,37 @@ export const idempotencyKeys = pgTable(
       .default(sql`now()`)
       .notNull(),
   },
-  (table) => [primaryKey({ columns: [table.key, table.userId] })]
+  // The retention sweep selects rows by age; without this index each batch scans the whole table.
+  (table) => [
+    primaryKey({ columns: [table.key, table.userId] }),
+    index("idempotency_keys_created_at_idx").on(table.createdAt),
+  ]
 );
+
+// Sign-in second-factor challenges that already issued a session. Only the signed ticket's random challenge id is kept
+// (never a token or factor), so a ticket replayed within its TTL finds its id here and is refused. A row outlives its
+// ticket by nothing: the maintenance pass deletes rows past `expires_at`.
+export const consumedMfaChallenges = pgTable(
+  "consumed_mfa_challenges",
+  {
+    challengeId: text("challenge_id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  // The cleanup selects rows by expiry; without this index each pass scans the whole table.
+  (table) => [index("consumed_mfa_challenges_expires_at_idx").on(table.expiresAt)]
+);
+
+// Stored files whose rows were deleted. Queued in the deleting transaction so a crash after the commit cannot lose the
+// file's name, then removed and cleared; a maintenance pass retries whatever is left.
+export const pendingFileDeletions = pgTable("pending_file_deletions", {
+  id: uuid("id")
+    .primaryKey()
+    .default(sql`gen_random_uuid()`),
+  url: text("url").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .default(sql`now()`)
+    .notNull(),
+});
 
 // Failed-attempt counters for sign-in, password change and two-factor codes, keyed by e.g. "username:<name>".
 export const authThrottle = pgTable("auth_throttle", {
@@ -618,6 +629,43 @@ export const trustedDevices = pgTable(
       .notNull(),
   },
   (table) => [index("trusted_devices_user_id_idx").on(table.userId)]
+);
+
+// Database sign-in sessions (src/lib/db-session.ts). Only the SHA-256
+// of the cookie's token is stored. Valid while unexpired and sessionVersion matches the user's; signing the session out
+// or removing the account removes the row.
+export const userSessions = pgTable(
+  "user_sessions",
+  {
+    id: uuid("id")
+      .primaryKey()
+      .default(sql`gen_random_uuid()`),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => trustedDevices.id, { onDelete: "cascade" }),
+    // SessionClient in src/data/types.ts.
+    client: text("client").notNull(),
+    label: text("label").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    sessionVersion: integer("session_version").notNull(),
+    keepSignedIn: boolean("keep_signed_in").notNull(),
+    // Fixed at sign-in: turning the MFA requirement on later leaves existing sessions alone.
+    mfaEnrollmentRequired: boolean("mfa_enrollment_required").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .default(sql`now()`)
+      .notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true })
+      .default(sql`now()`)
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("user_sessions_user_id_idx").on(table.userId),
+    index("user_sessions_device_id_idx").on(table.deviceId),
+  ]
 );
 
 // Best-effort audit trail (src/lib/activity.ts). Deliberately no foreign keys or cascades: history must survive

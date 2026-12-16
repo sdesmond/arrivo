@@ -46,6 +46,17 @@ Feature: Trip sharing dialog
     And I invite that user to the trip as an editor
     Then I see a pending sharing row for the invited user with the editor role
     And the invited user is no longer offered in the invite picker
+    When I reload the sharing trip and reopen sharing
+    Then I see a pending sharing row for the invited user with the editor role
+
+  Scenario: API invitation updates an invitee watching their dashboard
+    Given I have a trip with sharing rows
+    And there is a registered user I can invite
+    And the invitable user is watching their dashboard
+    When I go to the current trip
+    And I open the sharing dialog
+    And I invite that user to the trip as an editor
+    Then the invitable user's dashboard shows the new invitation without reloading
 
   Scenario: Typing a name that matches no registered user offers nothing to invite
     Given I have a trip with sharing rows
@@ -116,6 +127,18 @@ Feature: Trip sharing dialog
     When I open the sharing dialog
     Then I do not see the removed additional sharing contributor
     And the active sharing row role is updated to viewer
+
+  Scenario: A stale contributor batch rolls back and reloads the sharing rows
+    Given I have a trip with sharing rows
+    And I have an additional removable sharing contributor
+    When I go to the current trip
+    And I open the sharing dialog
+    And I stage a role change on the active sharing row to viewer
+    And I stage the removal of the additional sharing contributor
+    And the active sharing contributor becomes a manager elsewhere
+    And I save the stale contributor changes
+    Then the stale contributor batch is rejected and the dialog shows current sharing rows
+    And the stale contributor batch left every membership in place
 
   Scenario: The Save control is disabled until a change is staged
     Given I have a trip with sharing rows

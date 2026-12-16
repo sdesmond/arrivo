@@ -41,11 +41,14 @@ describe("browserUrl", () => {
   });
 
   it("prefers the reverse proxy's X-Forwarded-Host and X-Forwarded-Proto", () => {
-    const behindProxy = request({
-      host: "127.0.0.1:4850",
-      "x-forwarded-host": "arrivo.example.com",
-      "x-forwarded-proto": "https",
-    });
+    const behindProxy = request(
+      {
+        host: "127.0.0.1:4850",
+        "x-forwarded-host": "arrivo.example.com",
+        "x-forwarded-proto": "https",
+      },
+      "http://0.0.0.0:4850/trips"
+    );
 
     expect(browserUrl("/sign-in", behindProxy, {}).href).toBe("https://arrivo.example.com/sign-in");
   });
@@ -60,7 +63,6 @@ describe("browserUrl", () => {
   });
 
   it("uses the configured NEXTAUTH_URL or AUTH_URL origin over req.url and request headers", () => {
-    // Route handlers outside Auth.js's wrapper see the raw listen address (HOSTNAME=0.0.0.0 in the image).
     const listenAddress = request({ host: "evil.example" }, "http://0.0.0.0:4850/account-setup/open?token=x");
 
     expect(browserUrl("/account-setup", listenAddress, { NEXTAUTH_URL: "https://arrivo.example.com" }).href).toBe(

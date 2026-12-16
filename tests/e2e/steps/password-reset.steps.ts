@@ -1,9 +1,9 @@
 import bcrypt from "bcryptjs";
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 import { createHash, randomUUID } from "node:crypto";
 import { eq, sql } from "drizzle-orm";
 import { Secret, TOTP } from "otpauth";
-import { activityEvents, trustedDevices, trips, users } from "../../../src/db/schema";
+import { activityEvents, trustedDevices, trips, userSessions, users } from "../../../src/db/schema";
 import { CredentialAuthorizationPurpose } from "../../../src/data/types";
 import {
   issueCredentialAuthorization,
@@ -14,13 +14,65 @@ import { build } from "esbuild";
 import { createRequire } from "node:module";
 import { resolve } from "node:path";
 import { completePasswordReset } from "../../../src/lib/password-reset";
-import { lockAppAndUsersForUpdate } from "../../../src/lib/account-lifecycle-locks";
-import type { DbTransaction } from "../../../src/lib/server-action-locks";
+import { accountLockMarker, lockAppAndUsersForUpdate } from "../../../src/lib/account-lifecycle-locks";
+import type { DbTransaction } from "../../../src/lib/row-locks";
 import { encryptField } from "../../../src/lib/field-encryption";
-import { Given, When, Then } from "../fixtures";
+import { After, Given, When, Then } from "../fixtures";
 import type { ScenarioUserRecord } from "../scenario-fixture";
 import { withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
+import { reloadPage } from "../page-reload";
+
+// The race steps hold the member's account lock and must finish the reset only once the member's own request is
+// queued behind it. Parallel scenarios also queue on the shared app_state row, so "anything blocked by us" can fire
+// before that request arrives; each wait below matches the member's writer alone.
+
+/**
+ * A writer that takes the app and account locks (`lockAppAndUsersForUpdate`) for `userId` only, named in E2E mode.
+ * It may queue behind other scenarios' app_state waiters, and then `pg_blocking_pids` names the waiter ahead of it
+ * rather than the step's transaction. Any lock wait counts: the step holds app_state, so every app_state waiter is
+ * ultimately behind it, and its own connection carries the same name but sits idle, never waiting.
+ */
+async function waitForQueuedAccountLock(userId: string): Promise<void> {
+  const marker = accountLockMarker([userId]);
+  await expect
+    .poll(
+      async () =>
+        withE2EDb(
+          async (observer) =>
+            (
+              await observer.execute(
+                sql`select pid from pg_stat_activity where application_name = ${marker} and wait_event_type = 'Lock'`
+              )
+            ).length
+        ),
+      { timeout: 15_000 }
+    )
+    .toBeGreaterThan(0);
+}
+
+/**
+ * A writer that locks a `users` row without the app lock. A backend waiting on a row lock holds a tuple lock on that
+ * row's table, and the only `users` row the blocker holds is the member's, so app_state waiters never match.
+ */
+async function waitForQueuedUserRow(blockerPid: number): Promise<void> {
+  await expect
+    .poll(
+      async () =>
+        withE2EDb(
+          async (observer) =>
+            (
+              await observer.execute(
+                sql`select pid from pg_locks
+                    where locktype = 'tuple' and relation = ${"users"}::regclass
+                      and ${blockerPid} = any(pg_blocking_pids(pid))`
+              )
+            ).length
+        ),
+      { timeout: 15_000 }
+    )
+    .toBeGreaterThan(0);
+}
 
 // Bundle the real recovery service for this Node test process; Next's server-only marker has no runtime here.
 let recoveryService: Promise<typeof import("../../../src/lib/admin-recovery-completion")> | undefined;
@@ -54,6 +106,34 @@ function loadRecoveryService() {
 const member = (scenario: { getValue<T>(key: string): T | undefined }) =>
   scenario.getValue<ScenarioUserRecord>("appMember")!;
 
+const RESET_COOKIE = "arrivo_password_reset";
+const COMPLETION_PATH = "/api/v1/password-reset/complete";
+
+function profileRequest(page: Page) {
+  return page.request.get("/api/v1/me", {
+    headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+  });
+}
+
+Given("the other member is signed in on another browser", async ({ page, scenario }) => {
+  const browser = page.context().browser();
+  if (!browser) throw new Error("Test browser unavailable.");
+  const context = await browser.newContext({ baseURL: new URL(page.url()).origin });
+  const priorPage = await context.newPage();
+  scenario.setValue("priorResetPage", priorPage);
+  await scenario.signInAsUser(priorPage, member(scenario).username);
+  expect((await profileRequest(priorPage)).status()).toBe(200);
+});
+
+After(async ({ scenario }) => {
+  await scenario.getValue<Page>("priorResetPage")?.context().close();
+});
+
+Then("the recipient has no session and the prior browser is signed out", async ({ page, scenario }) => {
+  expect((await profileRequest(page)).status()).toBe(401);
+  expect((await profileRequest(scenario.getValue<Page>("priorResetPage")!)).status()).toBe(401);
+});
+
 Given("the other member has MFA enabled", async ({ scenario }) => {
   const secret = new Secret({ size: 20 }).base32;
   scenario.setValue("resetMfaSecret", secret);
@@ -68,7 +148,10 @@ Given("the other member has MFA enabled", async ({ scenario }) => {
 When("I generate a password reset link for the other member", async ({ page, scenario }) => {
   await page.getByRole("button", { name: `Reset password: ${member(scenario).username}` }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/admin/users/${member(scenario).id}/password-reset`,
+  });
   await page.getByRole("dialog").getByRole("button", { name: "Generate link" }).click();
   await response;
   const dialog = page.getByRole("dialog");
@@ -94,15 +177,30 @@ When("I open the generated password reset link as a recipient", async ({ page, s
   await page.context().clearCookies();
   await page.goto(scenario.getValue<string>("resetUrl")!);
   await expect(page).toHaveURL(/\/account-reset$/);
+  // The page resolves link status client-side; wait for the form so a later replacement cannot beat that fetch.
+  await expect(page.getByLabel("Password", { exact: true })).toBeVisible();
+  const origin = new URL(page.url()).origin;
+  const cookies = await page.context().cookies(`${origin}${COMPLETION_PATH}`);
+  expect(cookies.find((cookie) => cookie.name === RESET_COOKIE)).toMatchObject({
+    path: "/api/v1/password-reset",
+    httpOnly: true,
+    sameSite: "Lax",
+  });
+  for (const path of ["/account-reset", "/api/v1/me"]) {
+    expect((await page.context().cookies(`${origin}${path}`)).some((cookie) => cookie.name === RESET_COOKIE)).toBe(
+      false
+    );
+  }
 });
 
 When("I complete the password reset with {string}", async ({ page }, password: string) => {
   await page.getByLabel("Password", { exact: true }).fill(password);
   await page.getByLabel("Confirm password").fill(password);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/account-reset", expectedStatus: 303 });
+  const response = waitForApiResponse(page, { method: "POST", path: COMPLETION_PATH, timeoutMs: 15_000 });
   await page.getByRole("button", { name: "Reset password" }).click();
   await response;
-  await expect(page).toHaveURL(/\/sign-in/);
+  await expect(page).toHaveURL(/\/sign-in$/);
+  expect((await page.context().cookies()).some((cookie) => cookie.name === RESET_COOKIE)).toBe(false);
 });
 
 Then("the other member's new password is saved and the link is unavailable", async ({ page, scenario }) => {
@@ -129,6 +227,18 @@ When("the reset link is replaced", async ({ scenario }) => {
   });
 });
 
+When("I submit the replaced reset link", async ({ page }) => {
+  await page.getByLabel("Password", { exact: true }).fill("replacement-pass-1");
+  await page.getByLabel("Confirm password").fill("replacement-pass-1");
+  const refused = page.waitForResponse(
+    (response) => response.request().method() === "POST" && new URL(response.url()).pathname === COMPLETION_PATH
+  );
+  await page.getByRole("button", { name: "Reset password" }).click();
+  expect((await refused).status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "Reset link unavailable" })).toBeVisible();
+  expect((await page.context().cookies()).some((cookie) => cookie.name === RESET_COOKIE)).toBe(false);
+});
+
 Then("I see the reset link unavailable page", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Reset link unavailable" })).toBeVisible();
 });
@@ -148,23 +258,11 @@ When("the other member enters their authenticator code", async ({ page, scenario
 });
 
 When("I submit a cross-origin password reset", async ({ page }) => {
-  await page.getByLabel("Password", { exact: true }).fill("replacement-pass-1");
-  await page.getByLabel("Confirm password").fill("replacement-pass-1");
-  let status = 0;
-  await page.route("**/account-reset", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    const request = route.request();
-    const response = await page.request.post(request.url(), {
-      headers: { ...request.headers(), origin: "https://attacker.example" },
-      data: request.postDataBuffer() ?? undefined,
-      maxRedirects: 0,
-    });
-    status = response.status();
-    await route.abort();
+  const response = await page.request.post(COMPLETION_PATH, {
+    headers: { "x-arrivo-client": "web", origin: "https://attacker.example" },
+    data: { client: "web", password: "replacement-pass-1", confirmPassword: "replacement-pass-1" },
   });
-  await page.getByRole("button", { name: "Reset password" }).click();
-  await expect.poll(() => status).toBeGreaterThanOrEqual(400);
-  await page.unroute("**/account-reset");
+  expect(response.status()).toBe(403);
 });
 
 When("two reset completions compete for the same account", async ({ scenario }) => {
@@ -290,20 +388,14 @@ When("the member's password change races a reset", async ({ page, scenario }) =>
       const [connection] = (await transaction.execute(sql`select pg_backend_pid() as pid`)) as unknown as {
         pid: number;
       }[];
-      actionResponse = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 20_000 });
+      // The change is an API call that loses the race with a 401.
+      actionResponse = page.waitForResponse(
+        (response) => response.request().method() === "PUT" && response.url().endsWith("/api/v1/me/password"),
+        { timeout: 20_000 }
+      );
       await page.getByRole("button", { name: "Update password" }).click();
-      await expect
-        .poll(
-          async () =>
-            withE2EDb(async (observer) => {
-              const rows = await observer.execute(
-                sql`select pid from pg_stat_activity where ${connection.pid} = any(pg_blocking_pids(pid))`
-              );
-              return rows.length;
-            }),
-          { timeout: 15_000 }
-        )
-        .toBeGreaterThan(0);
+      // The password change locks only the member's row (`lockCurrentSecurityVersion`), not app_state.
+      await waitForQueuedUserRow(connection.pid);
       const scoped = { transaction: async (run: (value: typeof transaction) => Promise<unknown>) => run(transaction) };
       const result = await completePasswordReset(scoped as unknown as CredentialAuthorizationDatabase, {
         token: issued.token,
@@ -317,7 +409,9 @@ When("the member's password change races a reset", async ({ page, scenario }) =>
 });
 
 Then("the reset password wins and the old session cannot change it", async ({ page, scenario }) => {
-  await expect(page.getByText("Session expired. Sign in again.")).toBeVisible();
+  // The lost session is refused with a 401, which sends the browser to sign in without a success notice.
+  await expect(page).toHaveURL(/\/sign-in$/);
+  await expect(page.getByRole("status")).not.toBeVisible();
   const [row] = await withE2EDb((database) =>
     database
       .select({ passwordHash: users.passwordHash })
@@ -336,8 +430,11 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
   await page.goto("/profile");
   await page.getByRole("tab", { name: "Security" }).click();
   const deviceId = randomUUID();
+  const sessionId = randomUUID();
   const tokenHash = createHash("sha256").update(randomUUID()).digest("hex");
+  const sessionTokenHash = createHash("sha256").update(randomUUID()).digest("hex");
   const deviceLabel = "Reset race browser";
+  const expiresAt = new Date(Date.now() + 60 * 60_000);
 
   await withE2EDb(async (database) => {
     const [account] = await database
@@ -351,8 +448,20 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
       label: deviceLabel,
       sessionVersion: account.sessionVersion,
     });
+    await database.insert(userSessions).values({
+      id: sessionId,
+      userId: target.id,
+      deviceId,
+      client: "web",
+      label: deviceLabel,
+      tokenHash: sessionTokenHash,
+      sessionVersion: account.sessionVersion,
+      keepSignedIn: false,
+      mfaEnrollmentRequired: false,
+      expiresAt,
+    });
     // Render the target at the old version before taking the lock.
-    await page.reload();
+    await reloadPage(page);
     await page.getByRole("tab", { name: "Security" }).click();
     const issued = await issueCredentialAuthorization(
       database as unknown as CredentialAuthorizationDatabase,
@@ -366,29 +475,20 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
       const [connection] = (await transaction.execute(sql`select pg_backend_pid() as pid`)) as unknown as {
         pid: number;
       }[];
-      actionResponse = waitForServerActionResponse(page, {
-        pathIncludes: "/profile",
-        expectedStatus: 303,
-        timeoutMs: 20_000,
-      });
+      // Both actions are API calls that lose the race with a 401.
+      const raceEndpoint = action === "global sign-out" ? "/api/v1/me/sessions" : `/api/v1/me/sessions/${sessionId}`;
+      actionResponse = page.waitForResponse(
+        (response) => response.request().method() === "DELETE" && response.url().endsWith(raceEndpoint),
+        { timeout: 20_000 }
+      );
       await page
         .getByRole("button", {
-          name: action === "global sign-out" ? "Sign out all devices" : `Remove ${deviceLabel}`,
+          name: action === "global sign-out" ? "Sign out all devices" : `Sign out ${deviceLabel}`,
           exact: true,
         })
         .click();
-      await expect
-        .poll(
-          async () =>
-            withE2EDb(async (observer) => {
-              const rows = await observer.execute(
-                sql`select pid from pg_stat_activity where ${connection.pid} = any(pg_blocking_pids(pid))`
-              );
-              return rows.length;
-            }),
-          { timeout: 15_000 }
-        )
-        .toBeGreaterThan(0);
+      // Both actions lock only the member's row (`lockCurrentSecurityVersion`), not app_state.
+      await waitForQueuedUserRow(connection.pid);
       const scoped = { transaction: async (run: (value: typeof transaction) => Promise<unknown>) => run(transaction) };
       const result = await completePasswordReset(scoped as unknown as CredentialAuthorizationDatabase, {
         token: issued.token,
@@ -396,17 +496,30 @@ When("the member's {string} races a reset", async ({ page, scenario }, action: s
       });
       expect(result.ok).toBe(true);
       // Reuse the selected ID so an unguarded stale delete has an observable effect.
+      const freshDeviceId = randomUUID();
       await transaction.insert(trustedDevices).values({
-        id: deviceId,
+        id: freshDeviceId,
         userId: target.id,
         tokenHash,
         label: deviceLabel,
         sessionVersion: account.sessionVersion + 1,
       });
+      await transaction.insert(userSessions).values({
+        id: sessionId,
+        userId: target.id,
+        deviceId: freshDeviceId,
+        client: "web",
+        label: deviceLabel,
+        tokenHash: sessionTokenHash,
+        sessionVersion: account.sessionVersion + 1,
+        keepSignedIn: false,
+        mfaEnrollmentRequired: false,
+        expiresAt,
+      });
     });
     await actionResponse;
     scenario.setValue("securityRaceVersion", account.sessionVersion + 1);
-    scenario.setValue("securityRaceDevice", deviceId);
+    scenario.setValue("securityRaceSession", sessionId);
   });
 });
 
@@ -423,8 +536,8 @@ Then(
       expect(account.sessionVersion).toBe(scenario.getValue<number>("securityRaceVersion"));
       const [device] = await database
         .select()
-        .from(trustedDevices)
-        .where(eq(trustedDevices.id, scenario.getValue<string>("securityRaceDevice")!));
+        .from(userSessions)
+        .where(eq(userSessions.id, scenario.getValue<string>("securityRaceSession")!));
       expect(device).toMatchObject({ userId: member(scenario).id, sessionVersion: account.sessionVersion });
     });
   }
@@ -463,28 +576,15 @@ When("the member's self-deletion queues behind {string}", async ({ page, scenari
     await dialog.getByLabel("Current password").fill(process.env.E2E_PASSWORD!);
     const replacementPassword = "race-lifecycle-pass";
     const passwordHash = await bcrypt.hash(replacementPassword, 10);
-    let response: Promise<unknown> | undefined;
+    let response: ReturnType<typeof page.waitForResponse> | undefined;
     await database.transaction(async (transaction) => {
       await lockAppAndUsersForUpdate(transaction as unknown as DbTransaction, [target.id]);
-      const [connection] = (await transaction.execute(sql`select pg_backend_pid() as pid`)) as unknown as {
-        pid: number;
-      }[];
-      response = waitForServerActionResponse(page, { pathIncludes: "/profile", expectedStatus: 303, timeoutMs: 20000 });
+      response = page.waitForResponse(
+        (reply) => new URL(reply.url()).pathname === "/api/v1/me/delete" && reply.request().method() === "POST",
+        { timeout: 20_000 }
+      );
       await dialog.getByRole("button", { name: "Delete account", exact: true }).click();
-      await expect
-        .poll(
-          async () =>
-            withE2EDb(
-              async (observer) =>
-                (
-                  await observer.execute(
-                    sql`select pid from pg_stat_activity where ${connection.pid} = any(pg_blocking_pids(pid))`
-                  )
-                ).length
-            ),
-          { timeout: 15000 }
-        )
-        .toBeGreaterThan(0);
+      await waitForQueuedAccountLock(target.id);
       const scoped = {
         transaction: async (run: (value: typeof transaction) => Promise<unknown>) => run(transaction),
       } as unknown as CredentialAuthorizationDatabase;
@@ -508,7 +608,7 @@ When("the member's self-deletion queues behind {string}", async ({ page, scenari
         sessionVersion: 1,
       });
     });
-    await response;
+    expect((await response)?.status()).toBe(401);
     scenario.setValue("deletionRacePassword", replacementPassword);
   });
 });

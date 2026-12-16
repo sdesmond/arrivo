@@ -10,6 +10,7 @@ import {
   trips,
   users,
 } from "../../../src/db/schema";
+import type { ActivityPage } from "../../../src/data/types";
 import { pickInviteUser } from "../invite-picker";
 import { installActivityRecorderFault, type ActivityRecorderFault } from "../activity-integration-fixture";
 import { withE2EDb, type E2EDb } from "../e2e-db";
@@ -17,12 +18,16 @@ import {
   removeSeededActivity,
   seedActivityEvents,
   seedActor,
+  aheadSeedMinute,
   uniqueSeedMinute,
   type SeedActor,
 } from "../activity-seed";
 import { After, Given, When, Then } from "../fixtures";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
-import { waitForServerActionResponse } from "../server-action";
+import { headers } from "../api-support";
+import { waitForApiResponse } from "../api-response";
+import { UNKNOWN_USERNAME_KEY, WRONG_PASSWORD } from "../sign-in-attempts";
+import { reloadPage } from "../page-reload";
 
 // Also uses "I am signed in as an app {string}" and "app management is not found" from
 // account-menu.steps.ts, and the sign-in / code steps from mfa.steps.ts.
@@ -37,7 +42,7 @@ When("I open the app Activity page", async ({ page }) => {
 });
 
 When("I refresh the page", async ({ page }) => {
-  await page.reload();
+  await reloadPage(page);
 });
 
 Then("the Activity table lists a Sign-in row for me", async ({ page, scenario }) => {
@@ -45,7 +50,7 @@ Then("the Activity table lists a Sign-in row for me", async ({ page, scenario })
   const table = page.getByRole("table", { name: "Recent app activity" });
   // The row is written after the sign-in response, so it can land just after the first load.
   await expect(async () => {
-    await page.reload();
+    await reloadPage(page);
     await expect(table.getByRole("row").filter({ hasText: user.username }).filter({ hasText: "Sign-in" })).toHaveCount(
       1
     );
@@ -102,12 +107,10 @@ Then("the Activity table lists a Sign-in row for that deleted member", async ({ 
 // exists" and "I promote the other app member" (app-users.steps.ts).
 
 const ORIGINAL_IDENTITY_KEY = "activity:originalIdentity";
-const UNKNOWN_USERNAME_KEY = "activity:unknownUsername";
 const FAILURE_WINDOW_KEY = "activity:failureWindowStart";
 const FAILURE_WINDOW_END_KEY = "activity:failureWindowEnd";
 const OTHER_ADMIN_KEY = "activity:otherAdmin";
 const NEW_PASSWORD = "a-brand-new-password";
-const WRONG_PASSWORD = "definitely-the-wrong-password";
 
 type ActivityRow = typeof activityEvents.$inferSelect;
 interface RememberedIdentity {
@@ -119,30 +122,11 @@ async function activityRows(condition: SQL | undefined): Promise<ActivityRow[]> 
   return withE2EDb((database) => database.select().from(activityEvents).where(condition));
 }
 
-async function submitSignIn(page: Page, username: string, password: string) {
-  await page.getByRole("textbox", { name: "Username" }).fill(username);
-  await page.getByRole("textbox", { name: "Password" }).fill(password);
-  // bcrypt and the throttle transaction can run past the 5s default when the whole suite loads the server.
-  const response = waitForServerActionResponse(page, { pathIncludes: "/sign-in", timeoutMs: 15_000 });
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await response;
-  await expect(page.locator("#form-error")).toHaveText("Invalid username or password.");
-}
-
-async function postToCredentialsCallback(page: Page, fields: Record<string, string>) {
-  const csrf = (await (await page.request.get("/api/auth/csrf")).json()) as { csrfToken: string };
-  const response = await page.request.post("/api/auth/callback/credentials", {
-    form: { csrfToken: csrf.csrfToken, json: "true", ...fields },
-    maxRedirects: 0,
-  });
-  expect(response.status()).toBeLessThan(500);
-}
-
 async function expectActivityRow(page: Page, texts: string[]) {
   const table = page.getByRole("table", { name: "Recent app activity" });
   // Rows are written after the response, so one can land just after the first load.
   await expect(async () => {
-    await page.reload();
+    await reloadPage(page);
     let rows = table.getByRole("row");
     for (const text of texts) rows = rows.filter({ hasText: text });
     await expect(rows).toHaveCount(1);
@@ -157,25 +141,34 @@ Given("I remember my current username", async ({ scenario }) => {
   scenario.setValue<RememberedIdentity>(ORIGINAL_IDENTITY_KEY, { id: user.id, username: user.username });
 });
 
-When("I submit the wrong password for my account", async ({ page, scenario }) => {
+When("wrong credentials for my account are posted to the password sign-in API", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
-  await submitSignIn(page, user.username, WRONG_PASSWORD);
+  const response = await page.request.post("/api/v1/auth/session", {
+    data: { client: "web", username: user.username, password: WRONG_PASSWORD },
+    headers: headers(page),
+  });
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("invalid_credentials");
 });
 
-When("I submit the wrong password for an account that does not exist", async ({ page, scenario }) => {
-  const username = scenario.uniqueUsername("ghost");
-  scenario.setValue(UNKNOWN_USERNAME_KEY, username);
-  await submitSignIn(page, username, WRONG_PASSWORD);
-});
-
-When("wrong credentials for my account are posted directly to the sign-in callback", async ({ page, scenario }) => {
-  const user = await scenario.ensureCurrentUser();
-  await postToCredentialsCallback(page, { username: user.username, password: WRONG_PASSWORD });
-});
-
-When("a forged second-factor ticket is posted directly to the sign-in callback", async ({ page, scenario }) => {
+When("a forged second-factor ticket is used with the MFA sign-in API", async ({ page, scenario }) => {
   scenario.setValue(FAILURE_WINDOW_KEY, new Date());
-  await postToCredentialsCallback(page, { mfaTicket: "forged.ticket", code: "123456" });
+  const path = "/api/v1/auth/session/mfa";
+  await page.context().addCookies([
+    {
+      name: "arrivo_mfa",
+      value: "forged.ticket",
+      domain: new URL(page.url()).hostname,
+      path,
+      httpOnly: true,
+    },
+  ]);
+  const response = await page.request.post(path, {
+    data: { client: "web", code: "123456" },
+    headers: headers(page),
+  });
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("invalid_code");
   scenario.setValue(FAILURE_WINDOW_END_KEY, new Date());
 });
 
@@ -214,6 +207,10 @@ Then("{int} failed sign-in is recorded with no identity", async ({ scenario }, c
     gte(activityEvents.startedAt, since)
   );
   await expect.poll(async () => (await activityRows(condition)).length).toBe(count);
+  // Activity is recorded after the HTTP response; bound the later UI filter by the persisted row,
+  // rather than the callback response time, which can precede the record in a production server.
+  const [recorded] = await activityRows(condition);
+  scenario.setValue(FAILURE_WINDOW_END_KEY, recorded.endedAt);
 });
 
 Then(
@@ -310,8 +307,12 @@ When("I change my password", async ({ page, scenario }) => {
   await page.locator("#pw-current").fill(process.env.E2E_PASSWORD!);
   await page.locator("#pw-new").fill(NEW_PASSWORD);
   await page.locator("#pw-confirm").fill(NEW_PASSWORD);
-  // The action ends in a sign-out redirect, so only the POST itself is awaited here.
-  const response = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 15_000, required: false });
+  // The change ends the session and the page navigates to sign-in; the activity event is written before the response.
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "PUT" && new URL(candidate.url()).pathname === "/api/v1/me/password",
+    { timeout: 15_000 }
+  );
   await page.getByRole("button", { name: "Update password" }).click();
   await response;
   scenario.signOut();
@@ -340,9 +341,13 @@ When("I delete my account", async ({ page, scenario }) => {
   await page.getByRole("tab", { name: "Account" }).click();
   await page.getByRole("button", { name: "Delete account", exact: true }).click();
   await page.getByRole("dialog").getByLabel("Current password").fill(process.env.E2E_PASSWORD!);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 15_000, required: false });
+  const response = page.waitForResponse(
+    (reply) => new URL(reply.url()).pathname === "/api/v1/me/delete" && reply.request().method() === "POST",
+    { timeout: 20_000 }
+  );
   await page.getByRole("dialog").getByRole("button", { name: "Delete account", exact: true }).click();
-  await response;
+  expect((await response).status()).toBe(200);
+  await expect(page).toHaveURL(/\/sign-in$/);
   scenario.signOut();
 });
 
@@ -378,7 +383,7 @@ When("I create a private trip for Activity", async ({ page, scenario }) => {
   await page.getByRole("button", { name: "New trip", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Title").fill(ACTIVITY_TRIP_NAME);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/trips", timeoutMs: 15_000 });
+  const response = waitForApiResponse(page, { method: "POST", path: "/api/v1/trips", timeoutMs: 15_000 });
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await response;
   // The client push commits only after the dev server compiles the trip route on first request,
@@ -407,7 +412,10 @@ When("I add two private itinerary notes for Activity", async ({ page, scenario }
     await page.getByTitle("Add note").click();
     await page.getByPlaceholder("Add a note…").fill(content);
     const since = Date.now();
-    const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${trip.id}` });
+    const response = waitForApiResponse(page, {
+      method: "POST",
+      path: `/api/v1/days/${await firstDayId(trip.id)}/notes`,
+    });
     await page.keyboard.press("Enter");
     await response;
     // Wait for each write so the final assertion proves both edits joined the batch.
@@ -420,6 +428,11 @@ When("I add two private itinerary notes for Activity", async ({ page, scenario }
       })
       .toBeGreaterThanOrEqual(since);
   }
+});
+
+When("I open Activity filtered to my trip changes", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  await page.goto(`/admin/activity?${new URLSearchParams({ actor: user.id })}`);
 });
 
 Then("Activity lists one {string} row for that trip without its name", async ({ page, scenario }, action: string) => {
@@ -451,7 +464,7 @@ async function waitForTripUpdatedEndAfter(tripId: string, since: number): Promis
 
 When("I add a private expense for Activity", async ({ page, scenario }) => {
   const trip = scenario.currentTrip!;
-  await page.getByRole("button", { name: "Budget" }).click();
+  await page.getByRole("button", { name: "Budget", exact: true }).click();
   await page.getByRole("button", { name: "Add Misc Expense" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toBeVisible();
@@ -459,32 +472,52 @@ When("I add a private expense for Activity", async ({ page, scenario }) => {
   await page.getByRole("button", { name: "Select category" }).click();
   await page.getByRole("option", { name: "Food", exact: true }).click();
   const since = Date.now();
-  const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${trip.id}`, timeoutMs: 15_000 });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/trips/${trip.id}/expenses`,
+    timeoutMs: 15_000,
+  });
+  const refreshed = page.waitForResponse((candidate) => candidate.url().includes("_rsc="), { timeout: 15_000 });
   await dialog.getByRole("button", { name: "Save" }).click();
   await response;
   await expect(dialog).not.toBeVisible();
+  // The modal refreshes the page after the POST; let it land so it cannot close the next step's menu.
+  await refreshed;
   await waitForTripUpdatedEndAfter(trip.id, since);
 });
 
 When("I add a private reservation for Activity", async ({ page, scenario }) => {
   const trip = scenario.currentTrip!;
   const addReservation = page.getByRole("button", { name: "Add Reservation" });
-  // A tab click before the page hydrates does nothing; re-click (a no-op once the tab is active) until its content shows.
+  // Load the tab afresh: a tab click after the expense save can be followed by a full page reload, which resets an
+  // open drawer at any point.
   await expect(async () => {
-    if (!(await addReservation.isVisible()))
-      await page.getByRole("button", { name: "Reservations", exact: true }).click();
+    await page.goto(`/trips/${trip.id}?tab=res`);
     await expect(addReservation).toBeVisible({ timeout: 2_000 });
   }).toPass({ timeout: 15_000 });
-  await addReservation.click();
-  await page.getByRole("menuitem", { name: "Flight" }).click();
-  await page.getByLabel("Provider *").fill(PRIVATE_RESERVATION_PROVIDER);
+  // A click before the page hydrates does nothing, so reopen until the drawer shows.
+  const provider = page.getByLabel("Provider *");
+  const flight = page.getByRole("menuitem", { name: "Flight" });
+  await expect(async () => {
+    if (!(await provider.isVisible())) {
+      if (!(await flight.isVisible())) await addReservation.click({ timeout: 2_000 });
+      await flight.click({ timeout: 2_000 });
+    }
+    await expect(provider).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
+  await provider.fill(PRIVATE_RESERVATION_PROVIDER);
   const since = Date.now();
-  const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${trip.id}`, timeoutMs: 15_000 });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/trips/${trip.id}/reservations`,
+    timeoutMs: 15_000,
+  });
   // The dev-only mock-date toggle overlaps the drawer footer, so focus + Enter avoids pointer interception.
   const save = page.getByRole("button", { name: "Save" });
   await save.focus();
   await save.press("Enter");
   await response;
+  await expect(page.getByRole("button", { name: /^Flight, \d+ reservations?,/ })).toBeVisible({ timeout: 15_000 });
   await waitForTripUpdatedEndAfter(trip.id, since);
 });
 
@@ -501,7 +534,18 @@ When("the Activity invitee accepts their real invitation", async ({ page, scenar
   const session = await scenario.openSecondSession(page);
   try {
     await scenario.signInAsUser(session.page, invitee.username);
-    const response = waitForServerActionResponse(session.page, { pathIncludes: "/trips", timeoutMs: 15_000 });
+    const [invitation] = await withE2EDb((database) =>
+      database
+        .select({ id: invitations.id })
+        .from(invitations)
+        .where(and(eq(invitations.tripId, trip.id), eq(invitations.inviteeId, invitee.id)))
+    );
+    if (!invitation) throw new Error("Invitation missing");
+    const response = waitForApiResponse(session.page, {
+      method: "POST",
+      path: `/api/v1/invitations/${invitation.id}/accept`,
+      timeoutMs: 15_000,
+    });
     await session.page.getByTitle(`Accept invitation to ${trip.name}`).click();
     await response;
     await expect(session.page).toHaveURL(`/trips/${trip.id}`);
@@ -512,7 +556,17 @@ When("the Activity invitee accepts their real invitation", async ({ page, scenar
 
 When("I rescind the Activity invitation", async ({ page, scenario }) => {
   const invitee = scenario.getValue<ScenarioUserRecord>("invitableUser")!;
-  const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${scenario.currentTrip!.id}` });
+  const [invitation] = await withE2EDb((database) =>
+    database
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(and(eq(invitations.tripId, scenario.currentTrip!.id), eq(invitations.inviteeId, invitee.id)))
+  );
+  if (!invitation) throw new Error("Invitation missing");
+  const response = waitForApiResponse(page, {
+    method: "DELETE",
+    path: `/api/v1/trips/${scenario.currentTrip!.id}/invitations/${invitation.id}`,
+  });
   await page.getByTitle(`Rescind invitation to @${invitee.username}`).click();
   await response;
   await expect(page.getByTitle(`Rescind invitation to @${invitee.username}`)).toBeHidden();
@@ -520,7 +574,14 @@ When("I rescind the Activity invitation", async ({ page, scenario }) => {
 
 When("I resend the Activity invitation from its row", async ({ page, scenario }) => {
   const invitee = scenario.getValue<ScenarioUserRecord>("invitableUser")!;
-  const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${scenario.currentTrip!.id}` });
+  const [invitation] = await withE2EDb((database) =>
+    database
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(and(eq(invitations.tripId, scenario.currentTrip!.id), eq(invitations.inviteeId, invitee.id)))
+  );
+  if (!invitation) throw new Error("Invitation missing");
+  const response = waitForApiResponse(page, { method: "POST", path: `/api/v1/invitations/${invitation.id}/resend` });
   await page.getByTitle(`Resend invitation to @${invitee.username}`).click();
   await response;
 });
@@ -537,7 +598,10 @@ When("I try an Activity invitation for the deleted account", async ({ page, scen
   const vanishing = scenario.getValue<ScenarioUserRecord>("vanishingUser")!;
   await pickInviteUser(page, vanishing.username);
   await withE2EDb((database) => database.delete(users).where(eq(users.id, vanishing.id)));
-  const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${scenario.currentTrip!.id}` });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/trips/${scenario.currentTrip!.id}/invitations`,
+  });
   await page.getByTitle("Invite this person to the trip").click();
   await response;
   await expect(page.getByText("No account found for this username.", { exact: true })).toBeVisible();
@@ -583,6 +647,7 @@ Then(
       expect(JSON.stringify(event)).not.toContain(invitee.id);
       expect(JSON.stringify(event)).not.toContain(invitee.username);
     }
+    await page.goto(`/admin/activity?${new URLSearchParams({ actor: actor.id })}`);
     await expectActivityRow(page, [action, actor.username, trip.id]);
     const table = page.getByRole("table", { name: "Recent app activity" });
     const row = table.getByRole("row").filter({ hasText: action }).filter({ hasText: trip.id });
@@ -648,6 +713,26 @@ async function openActivity(page: Page, params: Record<string, string>) {
   await expect(page.getByRole("heading", { name: "Activity", exact: true })).toBeVisible();
 }
 
+When(
+  "I open Activity with a malformed cursor and a date-only filter for the seeded account",
+  async ({ page, scenario }) => {
+    const { actor, minute } = seedOf(scenario);
+    await openActivity(page, { actor: actor.id, from: minute.toISOString().slice(0, 10), cursor: "broken-cursor" });
+  }
+);
+
+Then(
+  "Activity lists all rows for the seeded account and the link has a normalized date and no cursor",
+  async ({ page, scenario }) => {
+    const { actor, minute, listedTripIds } = seedOf(scenario);
+    expect(await tripIdsOnPage(page)).toEqual(listedTripIds);
+    const { searchParams } = new URL(page.url());
+    expect(searchParams.get("actor")).toBe(actor.id);
+    expect(searchParams.get("from")).toBe(`${minute.toISOString().slice(0, 10)}T00:00:00.000Z`);
+    expect(searchParams.has("cursor")).toBe(false);
+  }
+);
+
 async function chooseOption(page: Page, combobox: string, option: string) {
   await page.getByRole("combobox", { name: combobox }).click();
   await page.getByRole("option", { name: option, exact: true }).click();
@@ -662,7 +747,7 @@ Given(
   "{int} Activity trips were created by one seeded account in the same instant",
   async ({ scenario }, count: number) => {
     const actor = seedActor(scenario.uniqueUsername("histactor"));
-    const minute = uniqueSeedMinute();
+    const minute = aheadSeedMinute();
     const tripIds = Array.from({ length: count }, () => crypto.randomUUID());
     const ids = await seedActivityEvents(
       tripIds.map((tripId) => ({ type: "trip_created", actor, startedAt: minute, tripId }))
@@ -847,17 +932,22 @@ Then("the ongoing seeded row is listed above the finished one", async ({ page, s
   expect(ids).toEqual([named.ongoing, named.finished]);
 });
 
+const ACTIVITY_API_PATH = "/api/v1/admin/activity";
+const activityApiUrl = (url: URL) => url.pathname === ACTIVITY_API_PATH;
+
 When("I refresh the Activity list", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = waitForApiResponse(page, { method: "GET", path: ACTIVITY_API_PATH });
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
   await response;
   await waitForActivityIdle(page);
 });
 
 When("I click Refresh and await the response", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "GET" && activityApiUrl(new URL(candidate.url()))
+  );
   await page.getByRole("button", { name: "Refresh", exact: true }).click();
-  await response;
+  expect((await response).status()).toBe(403);
 });
 
 // Identity: a rename keeps one stable actor option; deletion and unknown identities are never fabricated.
@@ -865,7 +955,7 @@ Given("Activity history for a renamed account, a deleted account and unidentifie
   const renamed = seedActor(scenario.uniqueUsername("oldname"));
   const renamedLater = { id: renamed.id, username: scenario.uniqueUsername("newname") };
   const deleted = seedActor(scenario.uniqueUsername("gone"));
-  const minute = uniqueSeedMinute();
+  const minute = aheadSeedMinute();
   const unknownTarget = scenario.uniqueUsername("ghost");
   const named = { withTarget: crypto.randomUUID(), noTarget: crypto.randomUUID() };
   await seedActivityEvents([
@@ -983,13 +1073,11 @@ Given("{int} Activity rows exist for one seeded account", async ({ scenario }, c
 });
 
 When("Activity read requests start failing", async ({ page }) => {
-  await page.route("**/admin/activity**", (route) =>
-    route.request().method() === "POST" ? route.abort() : route.continue()
-  );
+  await page.route(activityApiUrl, (route) => (route.request().method() === "GET" ? route.abort() : route.continue()));
 });
 
 When("Activity read requests recover", async ({ page }) => {
-  await page.unroute("**/admin/activity**");
+  await page.unroute(activityApiUrl);
 });
 
 When("I click Refresh without waiting for the response", async ({ page }) => {
@@ -1005,7 +1093,7 @@ Then("Activity keeps the earlier rows with a stale notice and Retry", async ({ p
 });
 
 When("I click Retry", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/activity" });
+  const response = waitForApiResponse(page, { method: "GET", path: ACTIVITY_API_PATH });
   await page.getByRole("button", { name: "Retry" }).click();
   await response;
   await waitForActivityIdle(page);
@@ -1144,7 +1232,7 @@ Then("Activity lists one ongoing summary for that trip with only approved metada
     tripId: trip.id,
   });
   expect(rows[0].endedAt.getTime()).toBeGreaterThan(rows[0].startedAt.getTime());
-  await page.reload();
+  await reloadPage(page);
   await waitForActivityIdle(page);
   const row = activityTable(page).locator("tbody tr");
   await expect(row).toHaveCount(1);
@@ -1182,6 +1270,17 @@ Given("Activity recording fails for my account", async ({ scenario }) => {
   scenario.setValue(FAULT_SINCE_KEY, new Date());
   scenario.setValue(FAULT_KEY, await installActivityRecorderFault(user.id));
 });
+
+/** The note POST path names the day, and the draft's own ID becomes the note's, so the day is all that is known. */
+async function firstDayId(tripId: string): Promise<string> {
+  const [firstDay] = await withE2EDb((database) =>
+    database
+      .select({ id: days.id })
+      .from(days)
+      .where(and(eq(days.tripId, tripId), eq(days.dayNumber, 1)))
+  );
+  return firstDay.id;
+}
 
 async function itineraryNoteContents(database: E2EDb, tripId: string): Promise<string[]> {
   const rows = await database
@@ -1222,7 +1321,11 @@ When("I add a private note to the existing itinerary without waiting for Activit
     .click();
   await page.getByTitle("Add note").click();
   await page.getByPlaceholder("Add a note…").fill(FAULT_NOTE);
-  const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${tripId}`, timeoutMs: 15_000 });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/days/${await firstDayId(tripId)}/notes`,
+    timeoutMs: 15_000,
+  });
   await page.keyboard.press("Enter");
   await response;
 });
@@ -1291,7 +1394,7 @@ async function expectFilteredActions(scenario: ScenarioFixtureContext, username:
   const { page } = scenario.getValue<OtherAdminSession>(OTHER_ADMIN_SESSION_KEY)!;
   // Events are written after their responses, so reload until each expected row has landed.
   await expect(async () => {
-    await page.reload();
+    await reloadPage(page);
     await waitForActivityIdle(page);
     for (const action of actions.split(",").map((entry) => entry.trim())) {
       await expect(
@@ -1309,3 +1412,25 @@ Then("the filtered Activity shows {string} under my original username", async ({
 Then("the filtered Activity shows {string} under my latest username", async ({ scenario }, actions: string) => {
   await expectFilteredActions(scenario, scenario.getValue<string>("renamedUsername")!, actions);
 });
+
+Then(
+  "the admin Activity API lists one {string} event for me without secrets",
+  async ({ page, scenario }, type: string) => {
+    const user = await scenario.ensureCurrentUser();
+    const origin = new URL(page.url()).origin;
+    // Recording runs after the response, so poll the read until the event lands.
+    const read = async () => {
+      const response = await page.request.get("/api/v1/admin/activity", {
+        headers: { "x-arrivo-client": "web", origin },
+        params: { actorId: user.id, type },
+      });
+      expect(response.status()).toBe(200);
+      return (await response.json()) as ActivityPage;
+    };
+    await expect.poll(async () => (await read()).events.length, { timeout: 15_000 }).toBe(1);
+    const [event] = (await read()).events;
+    expect(event.type).toBe(type);
+    expect(event.actorUsername).toBe(user.username);
+    expect(Object.keys(event).sort()).toEqual(["actorUsername", "id", "occurredAt", "type"]);
+  }
+);

@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
-import { unstable_rethrow, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { checkSetupLinkTargetAction, regenerateSetupLinkAction } from "@/app/(app)/admin/users/actions";
-import type { RegenerateSetupLinkResult, SetupLinkTargetState } from "@/data/types";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
+import { getSetupLinkTarget, regenerateSetupLink } from "@/lib/api/contract/admin";
+import type { SetupLinkTargetState } from "@/data/types";
 import { Button } from "@/components/ui/button";
 import { SetupLinkResult } from "./setup-link-result";
 import {
@@ -17,6 +19,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 
+type NewSetupLink = { userId: string; username: string; setupUrl: string; expiresAt: string };
+
 interface RegenerateSetupLinkDialogProps {
   userId: string;
   username: string;
@@ -25,7 +29,7 @@ interface RegenerateSetupLinkDialogProps {
 export function RegenerateSetupLinkDialog({ userId, username }: RegenerateSetupLinkDialogProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [result, setResult] = useState<Extract<RegenerateSetupLinkResult, { ok: true }> | null>(null);
+  const [result, setResult] = useState<NewSetupLink | null>(null);
   const [phase, setPhase] = useState<"ready" | "generating" | "checking" | "uncertain" | "reconciled" | "changed">(
     "ready"
   );
@@ -48,15 +52,26 @@ export function RegenerateSetupLinkDialog({ userId, username }: RegenerateSetupL
   async function checkAccount() {
     setPhase("checking");
     try {
-      const state = await checkSetupLinkTargetAction(userId);
+      const state = await api(getSetupLinkTarget, { params: { id: userId }, body: {} });
       setCurrentState(state);
       setPhase(state.state === "unfinished" ? "reconciled" : "changed");
       if (state.state !== "unfinished") toast.info("Account changed. Users has been refreshed.");
       router.refresh();
     } catch (error) {
-      unstable_rethrow(error);
       setPhase("uncertain");
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") router.push(failure.path);
     }
+  }
+  function refuse(message: string) {
+    setErrorMessage(message);
+    setPhase("changed");
+    toast.info(
+      message === "Admin access changed. Users has been refreshed."
+        ? message
+        : "Account changed. Users has been refreshed."
+    );
+    router.refresh();
   }
   function generate() {
     if (busy || result || phase === "uncertain" || phase === "changed") return;
@@ -65,34 +80,31 @@ export function RegenerateSetupLinkDialog({ userId, username }: RegenerateSetupL
     startTransition(async () => {
       let outcome;
       try {
-        outcome = await regenerateSetupLinkAction(userId);
+        outcome = await api(regenerateSetupLink, { params: { id: userId }, body: {} });
       } catch (error) {
-        unstable_rethrow(error);
-        await checkAccount();
+        const failure = adminFailure(error);
+        if (failure.kind === "signed-out") {
+          setPhase("ready");
+          router.push(failure.path);
+          return;
+        }
+        if (failure.kind === "conflict" || failure.kind === "stale") {
+          refuse("Account changed. Users has been refreshed; no further link can be generated here.");
+        } else if (failure.kind === "forbidden") {
+          refuse("Admin access changed. Users has been refreshed.");
+        } else if (failure.kind === "unavailable" && failure.error.code === "origin_unavailable") {
+          setPhase("ready");
+          setErrorMessage(failure.error.message);
+        } else if (
+          failure.kind === "unavailable" &&
+          (failure.error.code === "app_unavailable" || failure.error.code === "retry_later")
+        ) {
+          setPhase("ready");
+          setErrorMessage("Couldn't generate a link. Try again.");
+        } else await checkAccount();
         return;
       }
       setPhase("ready");
-      if (!outcome.ok) {
-        setErrorMessage(
-          outcome.reason === "origin-unavailable" && outcome.message
-            ? outcome.message
-            : outcome.reason === "changed-state"
-              ? "Account changed. Users has been refreshed; no further link can be generated here."
-              : outcome.reason === "forbidden"
-                ? "Admin access changed. Users has been refreshed."
-                : "Couldn't generate a link. Try again."
-        );
-        if (outcome.reason === "changed-state" || outcome.reason === "forbidden") {
-          setPhase("changed");
-          toast.info(
-            outcome.reason === "forbidden"
-              ? "Admin access changed. Users has been refreshed."
-              : "Account changed. Users has been refreshed."
-          );
-          router.refresh();
-        }
-        return;
-      }
       setResult(outcome);
       router.refresh();
     });

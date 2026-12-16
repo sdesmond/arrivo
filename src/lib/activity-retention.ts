@@ -7,6 +7,7 @@ import {
   type ActivityRetentionCommitResult,
 } from "@/data/types";
 import { lockAppAndUsersForUpdate } from "./account-lifecycle-locks";
+import { guardTransactionDeadline } from "./request-deadline";
 
 export type ActivityRetentionDatabase = Pick<typeof db, "execute" | "transaction">;
 
@@ -35,26 +36,41 @@ export async function readActivityRetention(
   };
 }
 
-/** Returning from transaction means commit succeeded; caller alone schedules post-commit side effects. */
+/**
+ * Returning from transaction means commit succeeded; caller alone schedules post-commit side effects. The actor's
+ * session version is rechecked under the locks, so a session revoked since authentication writes nothing.
+ */
 export async function saveActivityRetention(
   database: ActivityRetentionDatabase,
-  actorId: string,
+  caller: { id: string; sessionVersion?: number },
   days: unknown,
   expectedDays: unknown
 ): Promise<ActivityRetentionCommitResult> {
   if (!isRetentionDays(days) || !isRetentionDays(expectedDays)) return { status: "invalid" };
-  return database.transaction(async (transaction): Promise<ActivityRetentionCommitResult> => {
-    const scope = await lockAppAndUsersForUpdate(transaction, [actorId]);
-    if (!scope.appLocked || !scope.lockedUserIds.has(actorId.toLowerCase())) return { status: "forbidden" };
-    const rows = await transaction.execute(sql`
-      select users.id, users.username, users.role, users.password_hash as "passwordHash", state.activity_retention_days as days
-      from users cross join app_state state where users.id = ${actorId} and state.id = true
-    `);
-    const actor = rows[0];
-    if (!actor || actor.role !== "admin" || actor.passwordHash === null) return { status: "forbidden" };
-    if (actor.days !== expectedDays) return { status: "stale" };
-    const changed = days !== expectedDays;
-    if (changed) await transaction.execute(sql`update app_state set activity_retention_days = ${days} where id = true`);
-    return { status: "ok", days, changed, actor: { id: actor.id as string, username: actor.username as string } };
-  });
+  return database.transaction((transaction) =>
+    guardTransactionDeadline(transaction, async (): Promise<ActivityRetentionCommitResult> => {
+      const scope = await lockAppAndUsersForUpdate(transaction, [caller.id]);
+      if (!scope.appLocked) return { status: "app-unavailable" };
+      if (!scope.lockedUserIds.has(caller.id.toLowerCase())) return { status: "forbidden" };
+      const rows = await transaction.execute(sql`
+        select users.id, users.username, users.role, users.password_hash as "passwordHash",
+          users.session_version as "sessionVersion", state.activity_retention_days as days
+        from users cross join app_state state where users.id = ${caller.id} and state.id = true
+      `);
+      const actor = rows[0];
+      if (
+        !actor ||
+        actor.role !== "admin" ||
+        actor.passwordHash === null ||
+        caller.sessionVersion === undefined ||
+        actor.sessionVersion !== caller.sessionVersion
+      )
+        return { status: "forbidden" };
+      if (actor.days !== expectedDays) return { status: "stale" };
+      const changed = days !== expectedDays;
+      if (changed)
+        await transaction.execute(sql`update app_state set activity_retention_days = ${days} where id = true`);
+      return { status: "ok", days, changed, actor: { id: actor.id as string, username: actor.username as string } };
+    })
+  );
 }

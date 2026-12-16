@@ -165,7 +165,7 @@ const CLASS_RULES = [
 ] as const;
 
 /**
- * Checks untrusted input (a server action argument or a database row) and returns a clean policy. Rejects instead of
+ * Checks untrusted input (a request body or a database row) and returns a clean policy. Rejects instead of
  * clamping: an impossible policy must never be saved or silently reshaped into a weaker one.
  */
 export function validatePasswordPolicy(value: unknown): PasswordPolicyValidation {

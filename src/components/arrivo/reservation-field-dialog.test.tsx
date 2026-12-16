@@ -1,8 +1,8 @@
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ReservationFieldDialog } from "./reservation-field-dialog";
-import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 vi.mock("@/components/ui/dialog", () => ({
   Dialog: ({
@@ -60,14 +60,7 @@ vi.mock("./location-lookup-input", () => ({
     id?: string;
     value: string;
     onValueChange: (value: string) => void;
-    onResolved: (location: {
-      name: string;
-      fullAddress: string;
-      center: [number, number];
-      placeName: string;
-      country: string;
-      countryCode: string;
-    }) => void;
+    onResolved: (location: RetrievedLocation) => void;
     onClearResolved?: () => void;
     onSubmit?: () => void;
   }) => (

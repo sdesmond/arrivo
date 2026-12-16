@@ -1,17 +1,18 @@
 "use client";
 
-import { useRef, useState, useEffect, useTransition } from "react";
+import { useRef, useState, useEffect } from "react";
 import { Paperclip } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import type { Document } from "@/data/types";
 import { DocKindBadge } from "./doc-kind-badge";
-import {
-  attachTripDocToReservation,
-  uploadReservationDocument,
-} from "@/app/(app)/trips/[tripId]/reservations/reservation-document-actions";
 import { assertValidDocumentUpload, DOCUMENT_UPLOAD_ACCEPT, DOCUMENT_UPLOAD_CHOOSER_LABEL } from "@/lib/upload-policy";
+
+import { updateDocument, uploadReservationDocument } from "@/lib/api/contract/documents";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
+import { ApiClientError } from "@/lib/api/client";
+import { createRandomId } from "@/lib/utils";
 
 type DialogMode = "pick" | "upload";
 
@@ -33,7 +34,13 @@ export function AddReservationDocDialog({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const firstItemRef = useRef<HTMLButtonElement>(null);
   const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [isUploading, startTransition] = useTransition();
+  const pick = useApiMutation(updateDocument);
+  const pickingRef = useRef(false);
+  const { mutate, isPending } = useApiMutation(uploadReservationDocument);
+  const attempt = useRef<{ file: File; targetId: string; id: string }>(undefined);
+  const isUploading = pick.isPending || isPending;
+  // Each open-to-close span is one session; a write only closes the session it started in.
+  const session = useRef(0);
 
   const defaultMode = (): DialogMode => ((tripDocs?.length ?? 0) > 0 ? "pick" : "upload");
   const [mode, setMode] = useState<DialogMode>(defaultMode);
@@ -47,26 +54,43 @@ export function AddReservationDocDialog({
 
   function handleClose(open: boolean) {
     if (!open) {
+      session.current += 1;
       setMode(defaultMode());
       setPendingFile(null);
+      attempt.current = undefined;
     }
     onOpenChange(open);
   }
 
+  /** A write that finishes after the user cancelled leaves the reopened dialog and its selection alone. */
+  function closeSession(started: number) {
+    if (session.current === started) handleClose(false);
+  }
+
   function handlePickDoc(docId: string) {
-    startTransition(async () => {
-      try {
-        await attachTripDocToReservation(docId, reservationId);
-        handleClose(false);
-      } catch {
-        toast.error("Failed to attach document. Please try again.");
+    if (pickingRef.current || isUploading) return;
+    pickingRef.current = true;
+    const started = session.current;
+    void pick.mutate(
+      { params: { documentId: docId }, body: { reservationId } },
+      {
+        key: docId,
+        onSuccess: () => closeSession(started),
+        onAuthLost: () => handleClose(false),
+        onSettled: () => {
+          pickingRef.current = false;
+        },
       }
-    });
+    );
   }
 
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
+    if (isUploading) {
+      event.target.value = "";
+      return;
+    }
     try {
       assertValidDocumentUpload(file);
     } catch (error) {
@@ -78,17 +102,22 @@ export function AddReservationDocDialog({
   }
 
   function handleUpload() {
-    if (!pendingFile) return;
-    const formData = new FormData();
-    formData.append("file", pendingFile);
-    startTransition(async () => {
-      try {
-        await uploadReservationDocument(reservationId, formData);
-        handleClose(false);
-      } catch (error) {
-        toast.error(error instanceof Error ? error.message : "Upload failed. Please try again.");
+    if (!pendingFile || isUploading) return;
+    if (attempt.current?.file !== pendingFile || attempt.current?.targetId !== reservationId) {
+      attempt.current = { file: pendingFile, targetId: reservationId, id: createRandomId() };
+    }
+    const started = session.current;
+    void mutate(
+      { params: { reservationId }, body: { id: attempt.current.id }, file: pendingFile },
+      {
+        onSuccess: () => closeSession(started),
+        onAuthLost: () => handleClose(false),
+        // The server refuses a conflicting id for good (reused or deleted), so the next try needs a new one.
+        onError: (error) => {
+          if (error instanceof ApiClientError && error.code === "conflict") attempt.current = undefined;
+        },
       }
-    });
+    );
   }
 
   return (
@@ -112,6 +141,7 @@ export function AddReservationDocDialog({
                     key={doc.id}
                     ref={idx === 0 ? firstItemRef : undefined}
                     onClick={() => handlePickDoc(doc.id)}
+                    disabled={isUploading}
                     style={{
                       display: "flex",
                       alignItems: "center",
@@ -133,6 +163,7 @@ export function AddReservationDocDialog({
               </div>
               <button
                 onClick={() => setMode("upload")}
+                disabled={isUploading}
                 style={{
                   background: "none",
                   border: "none",
@@ -140,6 +171,7 @@ export function AddReservationDocDialog({
                   fontSize: "calc(12px * var(--font-scale))",
                   cursor: "pointer",
                   padding: "4px 0",
+                  minHeight: 44,
                   textDecoration: "underline",
                 }}
               >
@@ -166,19 +198,25 @@ export function AddReservationDocDialog({
                   border: 0,
                 }}
                 onChange={handleFileChange}
+                disabled={isUploading}
               />
               <div
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => {
+                  if (!isUploading) fileInputRef.current?.click();
+                }}
                 role="button"
                 tabIndex={0}
+                aria-disabled={isUploading}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") fileInputRef.current?.click();
+                  if (!isUploading && (event.key === "Enter" || event.key === " ")) fileInputRef.current?.click();
                 }}
                 style={{
                   border: "1.5px dashed var(--line-strong)",
                   borderRadius: 6,
                   padding: "12px 16px",
-                  cursor: "pointer",
+                  minHeight: 44,
+                  cursor: isUploading ? "not-allowed" : "pointer",
+                  opacity: isUploading ? 0.6 : 1,
                   color: pendingFile ? "var(--fg)" : "var(--fg-4)",
                   fontSize: "calc(13px * var(--font-scale))",
                   textAlign: "center",
@@ -189,6 +227,7 @@ export function AddReservationDocDialog({
               {(tripDocs?.length ?? 0) > 0 && (
                 <button
                   onClick={() => setMode("pick")}
+                  disabled={isUploading}
                   style={{
                     background: "none",
                     border: "none",
@@ -196,6 +235,7 @@ export function AddReservationDocDialog({
                     fontSize: "calc(12px * var(--font-scale))",
                     cursor: "pointer",
                     padding: "4px 0",
+                    minHeight: 44,
                     textDecoration: "underline",
                   }}
                 >

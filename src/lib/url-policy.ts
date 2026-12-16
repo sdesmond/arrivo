@@ -26,6 +26,13 @@ export function parseOwnStorageUrl(value: string): ParsedUploadStorageName | nul
   }
 }
 
+/** True when the URL is a stored file this trip owns as its cover; any other cover (photo, graphic, tile) is never ours to delete. */
+export function isOwnTripCoverFile(value: string | null | undefined, tripId: string): value is string {
+  if (!value) return false;
+  const stored = parseOwnStorageUrl(value);
+  return stored?.scope === "trip-cover" && stored.ownerId === tripId;
+}
+
 function isKnownGraphicCover(value: string): boolean {
   const graphic = parseGraphicCover(value);
   if (!graphic) return false;
@@ -36,10 +43,33 @@ function isKnownGraphicCover(value: string): boolean {
   );
 }
 
+export const MAP_TILE_COVER_PATH = "/api/v1/maps/static";
+
+// The picker's map view saves this same-origin tile URL; the route proxies Mapbox with the server token.
+function isMapTileCover(value: string): boolean {
+  if (value.length > MAX_URL_LENGTH || !value.startsWith(`${MAP_TILE_COVER_PATH}?`)) return false;
+  const params = new URLSearchParams(value.slice(MAP_TILE_COVER_PATH.length + 1));
+  const keys = [...params.keys()].sort();
+  if (keys.length !== 2 || keys[0] !== "lat" || keys[1] !== "lng") return false;
+  const rawLat = params.get("lat") ?? "";
+  const rawLng = params.get("lng") ?? "";
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
+  return (
+    // `Number(" ")` is 0, and the tile route refuses a blank value.
+    rawLat.trim() !== "" &&
+    rawLng.trim() !== "" &&
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180
+  );
+}
+
 const E2E_STUB_COVER_PREFIX = "data:image/svg+xml;charset=utf-8,";
 const MAX_E2E_STUB_COVER_LENGTH = 4096;
 
-// The offline Unsplash stub (cover-image-search-actions.ts) returns inline SVG covers. Real search results are
+// The offline Unsplash stub (cover-search.ts) returns inline SVG covers. Real search results are
 // https, so this is accepted only under the E2E server's flag.
 function isE2EStubCover(value: string): boolean {
   return (
@@ -50,11 +80,11 @@ function isE2EStubCover(value: string): boolean {
 }
 
 /**
- * A cover is an http(s) image, a built-in graphic, or a cover uploaded for `tripId`.
+ * A cover is an http(s) image, a built-in graphic, the picker's map tile, or a cover uploaded for `tripId`.
  * Pass no `tripId` where no upload can exist yet (trip creation).
  */
 export function isValidCoverImageUrl(value: string, tripId?: string): boolean {
-  if (isHttpUrl(value) || isKnownGraphicCover(value) || isE2EStubCover(value)) return true;
+  if (isHttpUrl(value) || isKnownGraphicCover(value) || isMapTileCover(value) || isE2EStubCover(value)) return true;
   const stored = parseOwnStorageUrl(value);
   return stored !== null && tripId !== undefined && stored.scope === "trip-cover" && stored.ownerId === tripId;
 }
@@ -63,25 +93,18 @@ export function assertValidCoverImageUrl(value: string, tripId?: string): void {
   if (!isValidCoverImageUrl(value, tripId)) throw new Error("Invalid cover image URL.");
 }
 
-export interface DocumentUrlOwner {
-  tripId: string;
-  eventId?: string;
-}
-
-/** A document link is an http(s) URL or a document this trip (or the given event) already uploaded. */
-export function isValidDocumentUrl(value: string, owner: DocumentUrlOwner): boolean {
-  if (isHttpUrl(value)) return true;
-  const stored = parseOwnStorageUrl(value);
-  if (!stored) return false;
-  if (stored.scope === "trip-document") return stored.ownerId === owner.tripId;
-  if (stored.scope === "event-document") return owner.eventId !== undefined && stored.ownerId === owner.eventId;
-  return false;
-}
-
-export function assertValidDocumentUrl(value: string, owner: DocumentUrlOwner): void {
-  if (!isValidDocumentUrl(value, owner)) throw new Error("Invalid document URL.");
-}
-
-export function assertValidPhotographerUrl(value: string): void {
-  if (!isHttpUrl(value)) throw new Error("Invalid photographer URL.");
+/** Unsplash's per-photo download endpoint. The server calls it with its access key, so nothing else may pass. */
+export function isUnsplashDownloadUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return (
+    url.origin === "https://api.unsplash.com" &&
+    !url.username &&
+    !url.password &&
+    /^\/photos\/[\w-]+\/download$/.test(url.pathname)
+  );
 }

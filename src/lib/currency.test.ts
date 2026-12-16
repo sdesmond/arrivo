@@ -9,6 +9,7 @@ const PAST = "2024-01-15";
 
 function makeExpense(overrides: Partial<Expense> = {}): Expense {
   return {
+    version: 1,
     id: "expense-1",
     tripId: "trip-1",
     category: ExpenseCategory.Misc,
@@ -57,6 +58,15 @@ describe("lib/currency", () => {
 
       expect(lastFetchUrl(fetchSpy)).toBe(`https://api.frankfurter.dev/v2/rates?date=${PAST}&base=USD&quotes=EUR`);
       expect(result).toEqual({ convertedAmount: 92, rate: 0.92 });
+    });
+
+    it("bounds the rate lookup with an abort signal so a slow provider cannot hang the caller", async () => {
+      const fetchSpy = mockFetchRates({ EUR: 0.92 });
+
+      await convert(100, "USD", "EUR", PAST);
+
+      const init = fetchSpy.mock.calls[0][1] as RequestInit;
+      expect(init.signal).toBeInstanceOf(AbortSignal);
     });
 
     it("supports source currencies that v1 misses but v2 serves", async () => {

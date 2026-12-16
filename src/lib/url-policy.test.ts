@@ -1,13 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  MAP_TILE_COVER_PATH,
   MAX_URL_LENGTH,
   assertValidCoverImageUrl,
-  assertValidDocumentUrl,
-  assertValidPhotographerUrl,
   isHttpUrl,
+  isOwnTripCoverFile,
   isValidCoverImageUrl,
-  isValidDocumentUrl,
   parseOwnStorageUrl,
+  isUnsplashDownloadUrl,
 } from "./url-policy";
 
 const TRIP_ID = "11111111-1111-4111-8111-111111111111";
@@ -103,6 +103,37 @@ describe("isValidCoverImageUrl", () => {
   });
 });
 
+describe("map tile cover images", () => {
+  it("exports the versioned proxy path", () => {
+    expect(MAP_TILE_COVER_PATH).toBe("/api/v1/maps/static");
+  });
+
+  it("accepts the picker's same-origin map tile URL", () => {
+    expect(isValidCoverImageUrl("/api/v1/maps/static?lng=2.3522&lat=48.8566", TRIP_ID)).toBe(true);
+    expect(isValidCoverImageUrl("/api/v1/maps/static?lng=-122.4&lat=37.77")).toBe(true);
+  });
+
+  it.each([
+    "/api/v1/maps/static",
+    "/api/v1/maps/static?lng=2.3&lat=",
+    "/api/v1/maps/static?lng=&lat=48.8",
+    "/api/v1/maps/static?lng=2.3&lat=%20",
+    "/api/v1/maps/static?lng=%20&lat=48.8",
+    "/api/v1/maps/static?lng=2.3&lat=+",
+    "/api/v1/maps/static?lng=%09%0A&lat=48.8",
+    "/api/v1/maps/static?lng=abc&lat=48.8",
+    "/api/v1/maps/static?lng=181&lat=48.8",
+    "/api/v1/maps/static?lng=2.3&lat=91",
+    "/api/v1/maps/static?lng=2.3&lat=48.8&extra=1",
+    "/api/v1/maps/static?lng=2.3&lat=48.8&lat=1",
+    "/api/v1/maps/static/other?lng=2.3&lat=48.8",
+    "//evil.example/api/v1/maps/static?lng=2.3&lat=48.8",
+    "/api/mapbox/static?lng=2.3522&lat=48.8566",
+  ])("rejects %j", (value) => {
+    expect(isValidCoverImageUrl(value, TRIP_ID)).toBe(false);
+  });
+});
+
 describe("E2E stub cover images", () => {
   const stubCover = `data:image/svg+xml;charset=utf-8,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg"/>')}`;
 
@@ -126,6 +157,13 @@ describe("E2E stub cover images", () => {
     expect(isValidCoverImageUrl("data:image/png;base64,AAAA")).toBe(false);
     expect(isValidCoverImageUrl(`${stubCover}${"a".repeat(4096)}`)).toBe(false);
   });
+
+  it("accepts a stub at the size limit and rejects one byte more", () => {
+    vi.stubEnv("E2E_MODE", "true");
+    const limitCover = stubCover.padEnd(4096, "a");
+    expect(isValidCoverImageUrl(limitCover)).toBe(true);
+    expect(isValidCoverImageUrl(`${limitCover}a`)).toBe(false);
+  });
 });
 
 describe("assertValidCoverImageUrl", () => {
@@ -135,41 +173,37 @@ describe("assertValidCoverImageUrl", () => {
   });
 });
 
-describe("isValidDocumentUrl", () => {
-  it("accepts http(s) links", () => {
-    expect(isValidDocumentUrl("https://example.com/doc.pdf", { tripId: TRIP_ID })).toBe(true);
+describe("isOwnTripCoverFile", () => {
+  const ownFile = `/api/storage/trip-covers/${TRIP_ID}/11111111-1111-4111-8111-111111111111.jpg`;
+
+  it("accepts a cover file stored for this trip", () => {
+    expect(isOwnTripCoverFile(ownFile, TRIP_ID)).toBe(true);
   });
 
-  it("accepts stored documents owned by the given trip or event", () => {
-    expect(isValidDocumentUrl(`/api/storage/trip-documents/${TRIP_ID}/a.pdf`, { tripId: TRIP_ID })).toBe(true);
-    expect(
-      isValidDocumentUrl("/api/storage/event-documents/event-1/a.pdf", { tripId: TRIP_ID, eventId: "event-1" })
-    ).toBe(true);
-  });
-
-  it("rejects another owner's stored file, covers, avatars and unsafe schemes", () => {
-    expect(isValidDocumentUrl(`/api/storage/trip-documents/${OTHER_TRIP_ID}/a.pdf`, { tripId: TRIP_ID })).toBe(false);
-    expect(
-      isValidDocumentUrl("/api/storage/event-documents/event-2/a.pdf", { tripId: TRIP_ID, eventId: "event-1" })
-    ).toBe(false);
-    expect(isValidDocumentUrl(`/api/storage/trip-covers/${TRIP_ID}/a.jpg`, { tripId: TRIP_ID })).toBe(false);
-    expect(isValidDocumentUrl(`/api/storage/user-avatars/${TRIP_ID}/a.webp`, { tripId: TRIP_ID })).toBe(false);
-    expect(isValidDocumentUrl("/api/storage/../x", { tripId: TRIP_ID })).toBe(false);
-    expect(isValidDocumentUrl("javascript:alert(1)", { tripId: TRIP_ID })).toBe(false);
+  it.each([
+    ["another trip's file", ownFile, OTHER_TRIP_ID],
+    ["a missing cover", null, TRIP_ID],
+    ["an empty cover", "", TRIP_ID],
+    ["a photo", "https://images.unsplash.com/photo-1", TRIP_ID],
+    ["a graphic", "graphic:blue:waves:plane", TRIP_ID],
+    ["a document file", `/api/storage/trip-documents/${TRIP_ID}/11111111-1111-4111-8111-111111111111.pdf`, TRIP_ID],
+  ])("rejects %s", (_label, value, tripId) => {
+    expect(isOwnTripCoverFile(value, tripId)).toBe(false);
   });
 });
 
-describe("assertValidDocumentUrl", () => {
-  it("throws for invalid values and passes valid ones", () => {
-    expect(() => assertValidDocumentUrl("javascript:alert(1)", { tripId: TRIP_ID })).toThrow("Invalid document URL.");
-    expect(() => assertValidDocumentUrl("https://example.com/a.pdf", { tripId: TRIP_ID })).not.toThrow();
-  });
-});
-
-describe("assertValidPhotographerUrl", () => {
-  it("allows http(s) and rejects everything else", () => {
-    expect(() => assertValidPhotographerUrl("https://unsplash.com/@someone")).not.toThrow();
-    expect(() => assertValidPhotographerUrl("javascript:alert(1)")).toThrow("Invalid photographer URL.");
-    expect(() => assertValidPhotographerUrl("//evil.example")).toThrow("Invalid photographer URL.");
+describe("isUnsplashDownloadUrl", () => {
+  it("accepts only Unsplash's photo download endpoint", () => {
+    expect(isUnsplashDownloadUrl("https://api.unsplash.com/photos/Ab_c-1/download?ixid=xyz")).toBe(true);
+    for (const url of [
+      "http://api.unsplash.com/photos/abc/download",
+      "https://api.unsplash.com.evil.test/photos/abc/download",
+      "https://user@api.unsplash.com/photos/abc/download",
+      "https://api.unsplash.com:8443/photos/abc/download",
+      "https://api.unsplash.com/photos/abc",
+      "https://api.unsplash.com/me",
+      "not a url",
+    ])
+      expect(isUnsplashDownloadUrl(url)).toBe(false);
   });
 });

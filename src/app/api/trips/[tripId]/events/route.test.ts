@@ -1,15 +1,16 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { assertTripAccess, requireUser, subscribeTripForUser } = vi.hoisted(() => ({
-  assertTripAccess: vi.fn(),
-  requireUser: vi.fn(),
+const { requireApiUser, requireTripRole, subscribeTripForUser } = vi.hoisted(() => ({
+  requireApiUser: vi.fn(),
+  requireTripRole: vi.fn(),
   subscribeTripForUser: vi.fn(),
 }));
 
-vi.mock("@/lib/auth-helpers", () => ({
-  assertTripAccess,
-  requireUser,
+vi.mock("@/lib/api/auth", () => ({ requireApiUser }));
+vi.mock("@/lib/services/trip-access", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/services/trip-access")>()),
+  requireTripRole,
 }));
 
 // Only subscribeTripForUser is mocked (so tests can grab and manually drive the callback the
@@ -25,6 +26,8 @@ vi.mock("@/lib/trip-events", async (importOriginal) => {
   };
 });
 
+import { ApiError } from "@/lib/api/errors";
+import { TripNotFoundError } from "@/lib/services/trip-access";
 import { formatSseEvent, formatSseHeartbeat } from "@/lib/trip-events";
 import { GET } from "./route";
 
@@ -40,8 +43,8 @@ async function readNextChunk(reader: ReadableStreamDefaultReader<Uint8Array>): P
 describe("GET /api/trips/[tripId]/events", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    requireUser.mockResolvedValue({ id: "user-1" });
-    assertTripAccess.mockResolvedValue("viewer");
+    requireApiUser.mockResolvedValue({ userId: "user-1" });
+    requireTripRole.mockResolvedValue("viewer");
     subscribeTripForUser.mockReturnValue(vi.fn());
   });
 
@@ -49,36 +52,60 @@ describe("GET /api/trips/[tripId]/events", () => {
     vi.useRealTimers();
   });
 
-  it("propagates the redirect signal when unauthenticated, before any subscription", async () => {
-    const redirectSignal = new Error("NEXT_REDIRECT");
-    (redirectSignal as Error & { digest: string }).digest = "NEXT_REDIRECT;push;/sign-in;307;";
-    requireUser.mockRejectedValue(redirectSignal);
+  it("answers 401 in the error envelope, with no redirect, before any trip check or subscription", async () => {
+    requireApiUser.mockRejectedValue(
+      new ApiError({ status: 401, code: "unauthenticated", message: "Sign in to continue." })
+    );
 
-    await expect(
-      GET(new Request("http://localhost/api/trips/trip-1/events") as never, makeParams("trip-1"))
-    ).rejects.toBe(redirectSignal);
+    const response = await GET(new Request("http://localhost/api/trips/trip-1/events") as never, makeParams("trip-1"));
 
-    expect(assertTripAccess).not.toHaveBeenCalled();
+    expect(response.status).toBe(401);
+    expect(response.headers.get("location")).toBeNull();
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("unauthenticated");
+    expect(requireTripRole).not.toHaveBeenCalled();
     expect(subscribeTripForUser).not.toHaveBeenCalled();
   });
 
-  it("propagates the not-found signal when below viewer access, before any subscription", async () => {
-    const notFoundSignal = new Error("NEXT_NOT_FOUND");
-    (notFoundSignal as Error & { digest: string }).digest = "NEXT_NOT_FOUND";
-    assertTripAccess.mockRejectedValue(notFoundSignal);
+  it("answers 403 mfa_enrollment_required for a session still owing enrollment", async () => {
+    requireApiUser.mockRejectedValue(
+      new ApiError({ status: 403, code: "mfa_enrollment_required", message: "Complete MFA enrollment to continue." })
+    );
 
-    await expect(
-      GET(new Request("http://localhost/api/trips/trip-1/events") as never, makeParams("trip-1"))
-    ).rejects.toBe(notFoundSignal);
+    const response = await GET(new Request("http://localhost/api/trips/trip-1/events") as never, makeParams("trip-1"));
 
-    expect(requireUser).toHaveBeenCalled();
+    expect(response.status).toBe(403);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("mfa_enrollment_required");
+    expect(subscribeTripForUser).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for a bearer token sent with a session cookie", async () => {
+    const response = await GET(
+      new Request("http://localhost/api/trips/trip-1/events", {
+        headers: { authorization: "Bearer app-token", cookie: "arrivo_session=token" },
+      }) as never,
+      makeParams("trip-1")
+    );
+
+    expect(response.status).toBe(400);
+    expect(requireApiUser).not.toHaveBeenCalled();
+    expect(subscribeTripForUser).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 not_found for a stranger, before any subscription", async () => {
+    requireTripRole.mockRejectedValue(new TripNotFoundError());
+
+    const response = await GET(new Request("http://localhost/api/trips/trip-1/events") as never, makeParams("trip-1"));
+
+    expect(response.status).toBe(404);
+    expect(((await response.json()) as { error: { code: string } }).error.code).toBe("not_found");
+    expect(requireApiUser).toHaveBeenCalled();
     expect(subscribeTripForUser).not.toHaveBeenCalled();
   });
 
   it("gates with viewer access then subscribes to the trip topic keyed by the session user", async () => {
     const response = await GET(new Request("http://localhost/api/trips/trip-1/events") as never, makeParams("trip-1"));
 
-    expect(assertTripAccess).toHaveBeenCalledWith("trip-1", "user-1", "viewer");
+    expect(requireTripRole).toHaveBeenCalledWith("trip-1", "user-1", "viewer");
     expect(subscribeTripForUser).toHaveBeenCalledWith("trip-1", "user-1", expect.any(Function), expect.any(Function));
     expect(response.headers.get("Content-Type")).toBe("text/event-stream");
     expect(response.headers.get("Cache-Control")).toBe("no-store, no-transform");

@@ -27,12 +27,19 @@ describe("UpdateNotice", () => {
     expect(link).toHaveAttribute("href", update.url);
     expect(link).toHaveAttribute("target", "_blank");
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
-    expect(fetchMock).toHaveBeenCalledWith("/api/admin/update-status", expect.objectContaining({ cache: "no-store" }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/v1/admin/update-status",
+      expect.objectContaining({ method: "GET", headers: { "X-Arrivo-Client": "web" } })
+    );
   });
 
   it.each([
     ["there is no update", () => Promise.resolve(Response.json({ update: null }))],
     ["the request fails", () => Promise.resolve(Response.json({ update }, { status: 500 }))],
+    [
+      "the caller is not an admin",
+      () => Promise.resolve(Response.json({ error: { code: "forbidden", message: "No." } }, { status: 403 })),
+    ],
     ["the request is rejected", () => Promise.reject(new Error("offline"))],
     ["the body is not JSON", () => Promise.resolve(new Response("<html>"))],
     ["the body is null", () => Promise.resolve(Response.json(null))],
@@ -43,14 +50,5 @@ describe("UpdateNotice", () => {
     fetchMock.mockImplementation(respond);
     const { container } = await renderSettled();
     expect(container).toBeEmptyDOMElement();
-  });
-
-  it("aborts the request on unmount", async () => {
-    fetchMock.mockReturnValue(new Promise(() => {}));
-    const view = render(<UpdateNotice />);
-    const signal = fetchMock.mock.calls[0][1].signal as AbortSignal;
-    expect(signal.aborted).toBe(false);
-    view.unmount();
-    expect(signal.aborted).toBe(true);
   });
 });

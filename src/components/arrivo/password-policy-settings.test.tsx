@@ -7,7 +7,41 @@ const { savePasswordPolicySettings, refreshPasswordPolicy } = vi.hoisted(() => (
   savePasswordPolicySettings: vi.fn(),
   refreshPasswordPolicy: vi.fn(),
 }));
-vi.mock("@/app/(app)/admin/security/actions", () => ({ savePasswordPolicySettings, refreshPasswordPolicy }));
+// The two mocks stand in for the server's answer in its store statuses; the shim below turns each into the API's wire
+// shape, so the component is exercised against real `ApiClientError` values.
+vi.mock("@/lib/api/client", async (original) => {
+  const actual = await original<typeof import("@/lib/api/client")>();
+  const refuse = (status: number, code: string, message: string, fields?: Record<string, string[]>, stale?: true) =>
+    new actual.ApiClientError(status, code, message, fields, undefined, undefined, undefined, stale);
+  return {
+    ...actual,
+    api: async (endpoint: { method: string }, input: { body: { policy?: unknown; expected?: unknown } }) => {
+      const result =
+        endpoint.method === "GET"
+          ? await refreshPasswordPolicy()
+          : await savePasswordPolicySettings(input.body.policy, input.body.expected);
+      if (result.status === "ok") return result.policy;
+      if (result.status === "stale") throw refuse(409, "conflict", "stale", undefined, true);
+      if (result.status === "forbidden") throw refuse(403, "forbidden", "forbidden");
+      if (result.status === "signed-out") throw refuse(401, "unauthenticated", "signed out");
+      if (result.status === "enrollment") throw refuse(403, "mfa_enrollment_required", "enroll");
+      // The real origin refusal shares the admin refusal's code (docs/api-v1.md); "other-403" is a code not sent today.
+      if (result.status === "csrf") throw refuse(403, "forbidden", "Request origin is not allowed.");
+      if (result.status === "other-403") throw refuse(403, "future_refusal", "other");
+      if (result.status === "invalid")
+        throw refuse(
+          422,
+          "validation_failed",
+          result.error,
+          result.field ? { [result.field]: [result.error] } : undefined
+        );
+      throw refuse(503, "password_policy_unavailable", "unavailable");
+    },
+  };
+});
+
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 import { PasswordPolicySettings } from "./password-policy-settings";
 
@@ -29,6 +63,7 @@ async function setCount(user: ReturnType<typeof userEvent.setup>, label: string,
 describe("PasswordPolicySettings", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    router.push.mockClear();
     refreshPasswordPolicy.mockResolvedValue(initial);
   });
 
@@ -329,5 +364,48 @@ describe("PasswordPolicySettings", () => {
       expect(screen.getByLabelText(label)).toHaveValue(0);
     }
     expect(screen.getByLabelText("Maximum length")).toHaveValue(15);
+  });
+
+  it.each([
+    ["signed-out", "/sign-in"],
+    ["enrollment", "/mfa-enrollment"],
+  ])("sends a %s save to %s instead of a policy error", async (status, path) => {
+    const user = userEvent.setup();
+    savePasswordPolicySettings.mockResolvedValue({ status });
+    render(<PasswordPolicySettings initial={initial} />);
+    await setCount(user, "Minimum length", "9");
+    await user.click(screen.getByRole("button", { name: "Save password rules" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith(path));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("shows the admin-access message for the real origin refusal, since it shares the forbidden code", async () => {
+    const user = userEvent.setup();
+    savePasswordPolicySettings.mockResolvedValue({ status: "csrf" });
+    render(<PasswordPolicySettings initial={initial} />);
+    await setCount(user, "Minimum length", "9");
+    await user.click(screen.getByRole("button", { name: "Save password rules" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Admin access is required to save password rules.");
+  });
+
+  it("shows the generic failure, not an admin-access message, for a 403 with another code", async () => {
+    const user = userEvent.setup();
+    savePasswordPolicySettings.mockResolvedValue({ status: "other-403" });
+    render(<PasswordPolicySettings initial={initial} />);
+    await setCount(user, "Minimum length", "9");
+    await user.click(screen.getByRole("button", { name: "Save password rules" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not save password rules");
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("sends a signed-out re-read after a stale save to sign-in instead of asking for a reload", async () => {
+    const user = userEvent.setup();
+    savePasswordPolicySettings.mockResolvedValue({ status: "stale" });
+    refreshPasswordPolicy.mockResolvedValue({ status: "signed-out" });
+    render(<PasswordPolicySettings initial={initial} />);
+    await setCount(user, "Minimum length", "9");
+    await user.click(screen.getByRole("button", { name: "Save password rules" }));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/sign-in"));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 });

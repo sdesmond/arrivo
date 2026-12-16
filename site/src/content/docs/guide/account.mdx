@@ -7,6 +7,8 @@ import Screenshot from "../../../components/Screenshot.astro";
 
 Open the account menu at the bottom of the sidebar and choose **Settings**. The page is called Profile & Settings and has sections for Account, Traveler, Companions, Preferences, Appearance and Security. Account holds your name and username, a **Change password** button that opens a dialog (it shows the password rules as you type, and signs you out everywhere when you finish), and **Delete account**. Deleting asks for your current password, and for each trip you share with others you choose whether to transfer it to a collaborator or delete it.
 
+After upgrading to database sessions, sign in once if your only sign-in was through the old Auth.js system. If you already have an active Arrivo session, it continues to work.
+
 <Screenshot
   name="profile"
   alt="Profile and Settings on the Account section with a profile photo, name and username fields"

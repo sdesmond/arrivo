@@ -54,6 +54,7 @@ import { CollaboratorRole, type Trip } from "@/data/types";
 const NOW_ISO = "2026-05-13T12:00:00.000Z";
 
 const baseTrip: Trip = {
+  version: 1,
   id: "trip-1",
   name: "Tokyo Adventure",
   status: "upcoming",
@@ -65,9 +66,9 @@ const baseTrip: Trip = {
     { name: "Bob Jones", username: "bob", initials: "BJ", role: "viewer" },
   ],
   docs: [
-    { id: "doc-1", name: "Itinerary.pdf", kind: "pdf", scope: "trip" },
-    { id: "doc-2", name: "Hotels.pdf", kind: "pdf", scope: "trip" },
-    { id: "doc-3", name: "Flights.pdf", kind: "pdf", scope: "trip" },
+    { version: 1, id: "doc-1", name: "Itinerary.pdf", kind: "pdf", scope: "trip" },
+    { version: 1, id: "doc-2", name: "Hotels.pdf", kind: "pdf", scope: "trip" },
+    { version: 1, id: "doc-3", name: "Flights.pdf", kind: "pdf", scope: "trip" },
   ],
 };
 

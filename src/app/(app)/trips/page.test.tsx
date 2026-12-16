@@ -65,7 +65,7 @@ import TripsPage from "./page";
 
 const entries: TripListEntry[] = [
   {
-    trip: { id: "trip-1", name: "Tokyo", status: "active", startDate: "2026-07-07", endDate: "2026-07-10" },
+    trip: { version: 1, id: "trip-1", name: "Tokyo", status: "active", startDate: "2026-07-07", endDate: "2026-07-10" },
     todayEvents: [],
     summaryEvents: [],
   },

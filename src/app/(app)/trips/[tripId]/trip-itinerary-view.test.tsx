@@ -6,6 +6,10 @@ import { TripEditAccessProvider } from "@/components/arrivo/trip-edit-access";
 import { TripItineraryView, type TripItineraryViewProps } from "./trip-itinerary-view";
 
 interface MockDayCardProps {
+  onAddChecklistItem?: (checklistId: string, content: string) => void;
+  onUpdateChecklistItem?: (itemId: string, content: string) => void;
+  onDeleteChecklistItem?: (itemId: string) => void;
+  onToggleChecklistItem?: (itemId: string) => void;
   day: DayItinerary;
   tripId?: string;
   tripTransitMode?: TransitMode | null;
@@ -31,6 +35,10 @@ vi.mock("@/components/arrivo/day-card", () => ({
     highlightedEventId,
     onRemove,
     onLinkedEventTap,
+    onAddChecklistItem,
+    onUpdateChecklistItem,
+    onDeleteChecklistItem,
+    onToggleChecklistItem,
     onOpenMapTab,
   }: MockDayCardProps) => (
     <section
@@ -42,6 +50,10 @@ vi.mock("@/components/arrivo/day-card", () => ({
       data-walk-threshold-meters={walkThresholdMeters ?? ""}
     >
       <span>{day.label}</span>
+      <button onClick={() => onAddChecklistItem?.("list", "Charger")}>Add API item</button>
+      <button onClick={() => onUpdateChecklistItem?.("item", "Visa")}>Edit API item</button>
+      <button onClick={() => onDeleteChecklistItem?.("item")}>Delete API item</button>
+      <button onClick={() => onToggleChecklistItem?.("item")}>Toggle API item</button>
       {onRemove && <button onClick={onRemove}>Remove {day.label}</button>}
       {onLinkedEventTap && (
         <button onClick={() => onLinkedEventTap("linked-reservation-1")}>Trigger linked tap on {day.label}</button>
@@ -170,8 +182,8 @@ describe("TripItineraryView", () => {
     const user = userEvent.setup();
     const props = buildProps([dayOne]);
     props.unscheduledEvents = [
-      { id: "event-1", name: "Displaced museum", displacedDate: "2026-06-03", position: 0 },
-      { id: "event-2", name: "Displaced dinner", displacedDate: "2026-06-03", position: 1 },
+      { version: 1, id: "event-1", name: "Displaced museum", displacedDate: "2026-06-03", position: 0 },
+      { version: 1, id: "event-2", name: "Displaced dinner", displacedDate: "2026-06-03", position: 1 },
     ];
     render(<TripItineraryView {...props} />);
 
@@ -359,4 +371,22 @@ describe("TripItineraryView for a viewer", () => {
     renderAsViewer(buildProps([dayOne]));
     expect(screen.queryByRole("button", { name: /opens the Reservations tab/ })).not.toBeInTheDocument();
   });
+});
+
+it("forwards the checklist item toggle through itinerary", async () => {
+  const props = buildProps([dayOne]);
+  render(<TripItineraryView {...props} />);
+  await userEvent.click(screen.getByText("Toggle API item"));
+  expect(props.onToggleChecklistItem).toHaveBeenCalledWith("item");
+});
+
+it("forwards checklist item add, edit and delete through itinerary", async () => {
+  const props = buildProps([dayOne]);
+  render(<TripItineraryView {...props} />);
+  await userEvent.click(screen.getByText("Add API item"));
+  await userEvent.click(screen.getByText("Edit API item"));
+  await userEvent.click(screen.getByText("Delete API item"));
+  expect(props.onAddChecklistItem).toHaveBeenCalledWith("list", "Charger");
+  expect(props.onUpdateChecklistItem).toHaveBeenCalledWith("item", "Visa");
+  expect(props.onDeleteChecklistItem).toHaveBeenCalledWith("item");
 });

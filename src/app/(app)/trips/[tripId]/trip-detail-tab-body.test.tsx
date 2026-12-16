@@ -65,6 +65,7 @@ vi.mock("@/components/arrivo/map-tab", () => ({
 }));
 
 const trip: Trip = {
+  version: 1,
   id: "trip-1",
   name: "Tokyo",
   status: "upcoming",
@@ -77,28 +78,24 @@ const days: DayItinerary[] = [
     dayNumber: 1,
     date: "2026-07-01",
     label: "Day 1",
-    events: [{ id: "event-1", name: "Museum", position: 0 }],
+    events: [{ version: 1, id: "event-1", name: "Museum", position: 0 }],
   },
 ];
 
-const unscheduledEvents = [{ id: "event-2", name: "Dinner", position: 0, displacedDate: "2026-07-02" }];
+const unscheduledEvents = [{ version: 1, id: "event-2", name: "Dinner", position: 0, displacedDate: "2026-07-02" }];
 
 const docs: Document[] = [
-  { id: "doc-1", name: "Trip Doc", scope: "trip", kind: "pdf" },
-  { id: "doc-2", name: "Event Doc", scope: "event", kind: "image" },
+  { version: 1, id: "doc-1", name: "Trip Doc", scope: "trip", kind: "pdf" },
+  { version: 1, id: "doc-2", name: "Event Doc", scope: "event", kind: "image" },
 ];
 
 const reservations: Reservation[] = [
-  {
-    id: "reservation-1",
-    tripId: "trip-1",
-    type: "lodging",
-    provider: "Hotel",
-  },
+  { version: 1, id: "reservation-1", tripId: "trip-1", type: "lodging", provider: "Hotel" },
 ];
 
 const expenses: Expense[] = [
   {
+    version: 1,
     id: "expense-1",
     tripId: "trip-1",
     amount: 42,
@@ -253,10 +250,36 @@ describe("TripDetailTabBody", () => {
   });
 
   it("renders the Notes tab with the trip id and notes when activeTab is notes", () => {
-    const notes: TripNote[] = [{ id: "note-1", tripId: "trip-1", position: 0, title: "Pack sunscreen" }];
+    const notes: TripNote[] = [{ version: 1, id: "note-1", tripId: "trip-1", position: 0, title: "Pack sunscreen" }];
     render(<TripDetailTabBody {...buildProps({ activeTab: "notes", notes })} />);
 
     expect(screen.getByText("Notes tab")).toBeInTheDocument();
     expect(tripNotesTabSpy).toHaveBeenCalledWith(expect.objectContaining({ tripId: "trip-1", notes }));
   });
+});
+
+it("forwards the checklist item toggle through tab body", () => {
+  const props = buildProps();
+  render(<TripDetailTabBody {...props} />);
+  const child = tripItineraryViewSpy.mock.calls.at(-1)?.[0] as {
+    onToggleChecklistItem: (itemId: string) => void;
+  };
+  child.onToggleChecklistItem("item");
+  expect(props.onToggleChecklistItem).toHaveBeenCalledWith("item");
+});
+
+it("forwards checklist item add, edit and delete through tab body", () => {
+  const props = buildProps();
+  render(<TripDetailTabBody {...props} />);
+  const child = tripItineraryViewSpy.mock.calls.at(-1)?.[0] as {
+    onAddChecklistItem: (checklistId: string, content: string) => void;
+    onUpdateChecklistItem: (itemId: string, content: string) => void;
+    onDeleteChecklistItem: (itemId: string) => void;
+  };
+  child.onAddChecklistItem("list", "Charger");
+  child.onUpdateChecklistItem("item", "Visa");
+  child.onDeleteChecklistItem("item");
+  expect(props.onAddChecklistItem).toHaveBeenCalledWith("list", "Charger");
+  expect(props.onUpdateChecklistItem).toHaveBeenCalledWith("item", "Visa");
+  expect(props.onDeleteChecklistItem).toHaveBeenCalledWith("item");
 });

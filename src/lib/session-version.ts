@@ -1,11 +1,14 @@
 import "server-only";
-import { and, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { trustedDevices, users } from "@/db/schema";
-import type { SessionState } from "./session-policy";
-import type { DbTransaction } from "./server-action-locks";
+import { userSessions, users } from "@/db/schema";
+import type { Actor } from "@/data/types";
+import type { DbTransaction } from "./row-locks";
 
-/** Lock the account and reject a session that was revoked after requireUser(). */
+/**
+ * Pre-session guard (sign-in's second factor, which has no session row): lock the account and reject a ticket issued
+ * under an older security version.
+ */
 export async function lockCurrentSecurityVersion(
   transaction: DbTransaction,
   userId: string,
@@ -17,34 +20,26 @@ export async function lockCurrentSecurityVersion(
   return rows[0]?.sessionVersion === sessionVersion;
 }
 
-// Every sign-in token carries the user's session version (see the jwt callback in src/auth.ts); bumping it
-// invalidates every token issued before, i.e. signs the user out on all devices.
+/**
+ * Account-security guard: lock the account, then the caller's own session row (the order every writer uses), and
+ * refuse unless that row still belongs to the account, carries its current security version and has not expired. A
+ * session revoked individually after requireApiUser() keeps its version, so the version alone would let it write.
+ * Missing identity or row fails closed.
+ */
+export async function lockCurrentSession(transaction: DbTransaction, actor: Actor): Promise<boolean> {
+  const { userId, sessionId, sessionVersion } = actor;
+  if (!sessionId || sessionVersion === undefined) return false;
+  if (!(await lockCurrentSecurityVersion(transaction, userId, sessionVersion))) return false;
+  const rows = await transaction.execute(sql`select 1 as "live" from ${userSessions}
+    where ${userSessions.id} = ${sessionId} and ${userSessions.userId} = ${userId}
+    and ${userSessions.sessionVersion} = ${sessionVersion} and ${userSessions.expiresAt} > now() for update`);
+  return rows.length === 1;
+}
+
+// Bumping the user's security version revokes sessions issued at an older version.
 export async function bumpSessionVersion(userId: string, executor: Pick<DbTransaction, "update"> = db): Promise<void> {
   await executor
     .update(users)
     .set({ sessionVersion: sql`${users.sessionVersion} + 1` })
     .where(eq(users.id, userId));
-}
-
-// One lookup per auth() call: the user's session version, and whether the browser the token came from is still
-// remembered at that version (see isTokenRevoked in src/lib/session-policy.ts).
-export async function getSessionState(userId: string, deviceId: string | undefined): Promise<SessionState | undefined> {
-  if (!deviceId) {
-    const [row] = await db.select({ sessionVersion: users.sessionVersion }).from(users).where(eq(users.id, userId));
-    return row && { sessionVersion: row.sessionVersion, deviceActive: false };
-  }
-
-  const [row] = await db
-    .select({ sessionVersion: users.sessionVersion, deviceId: trustedDevices.id })
-    .from(users)
-    .leftJoin(
-      trustedDevices,
-      and(
-        eq(trustedDevices.id, deviceId),
-        eq(trustedDevices.userId, users.id),
-        eq(trustedDevices.sessionVersion, users.sessionVersion)
-      )
-    )
-    .where(eq(users.id, userId));
-  return row && { sessionVersion: row.sessionVersion, deviceActive: row.deviceId !== null };
 }

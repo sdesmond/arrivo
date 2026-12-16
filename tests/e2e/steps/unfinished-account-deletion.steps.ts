@@ -1,14 +1,14 @@
 import { expect, type Page } from "@playwright/test";
 import { and, eq, sql } from "drizzle-orm";
 import { activityEvents, credentialAuthorizations, users } from "../../../src/db/schema";
-import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion";
+import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion-admin";
 import {
   consumeCredentialAuthorization,
   issueCredentialAuthorization,
 } from "../../../src/lib/credential-authorizations";
 import { After, Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
 import {
   createCredentialAuthorizationFixture,
@@ -16,6 +16,7 @@ import {
 } from "../credential-authorization-fixture";
 import { createLockGate } from "../role-service-fixture";
 import { openCredentialLink, recipientContext } from "../onboarding-browser";
+import { reloadPage } from "../page-reload";
 
 // The target comes from the shared "a regeneration target with a {string} setup link" step.
 interface DeletionTarget extends ScenarioUserRecord {
@@ -39,10 +40,15 @@ const readEvents = (scenario: ScenarioFixtureContext) =>
       )
   );
 
-// Opening the dialog is what asks the server for the review; arm the response before the click. A click that lands
-// before the page hydrates opens nothing, so retry until the dialog is up rather than waiting on a POST that never fires.
+// Opening the dialog is what asks the API for the review; arm the response before the click. A click that lands
+// before the page hydrates opens nothing, so retry until the dialog is up rather than waiting on a GET that never fires.
 async function openDeleteReview(page: Page, scenario: ScenarioFixtureContext) {
-  const review = waitForServerActionResponse(page, { pathIncludes: "/admin/users", timeoutMs: 15_000 });
+  const review = page.waitForResponse(
+    (response) =>
+      response.request().method() === "GET" &&
+      /\/api\/v1\/admin\/users\/[^/]+\/deletion$/.test(new URL(response.url()).pathname),
+    { timeout: 15_000 }
+  );
   const trigger = page.getByRole("button", { name: `Delete account: ${targetOf(scenario).username}`, exact: true });
   const dialog = page.getByRole("dialog");
   await expect(async () => {
@@ -59,12 +65,15 @@ When("I open the delete review for the account in Users", async ({ page, scenari
 When("I delete the unfinished account in Users", async ({ page, scenario }) => {
   await openDeleteReview(page, scenario);
   await expect(confirmButton(page)).toBeEnabled();
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/admin/users/${targetOf(scenario).id}/delete`,
+  });
   await confirmButton(page).click();
   await response;
 });
 Then("the unfinished account is gone after refresh", async ({ page, scenario }) => {
-  await page.reload();
+  await reloadPage(page);
   await expect(page.getByRole("list", { name: "App users" })).toBeVisible();
   await expect(targetRow(page, scenario)).toHaveCount(0);
   const accounts = await withE2EDb((database) =>
@@ -87,7 +96,7 @@ Then("its old setup link admits no one", async ({ page, scenario }) => {
   try {
     const oldSetupPage = scenario.getValue<Page>("regenerationOldSetupPage");
     if (oldSetupPage) {
-      await oldSetupPage.reload();
+      await reloadPage(oldSetupPage);
       await expect(oldSetupPage.getByRole("heading", { name: "Setup link unavailable" })).toBeVisible();
     }
     const recipient = await context.newPage();
@@ -107,7 +116,7 @@ Then("deletion Activity identifies only the admin and target", async ({ scenario
   expect(JSON.stringify(event).includes("token")).toBe(false);
 });
 Then("the completed account remains with no deletion Activity", async ({ page, scenario }) => {
-  await page.reload();
+  await reloadPage(page);
   await expect(targetRow(page, scenario)).not.toContainText("Pending setup");
   // Once Users shows it as completed, the same review is offered for it.
   await expect(targetRow(page, scenario).getByRole("button", { name: /Delete account/ })).toHaveCount(1);

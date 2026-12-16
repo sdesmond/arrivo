@@ -1,10 +1,12 @@
 import { expect, type BrowserContext, type Page } from "@playwright/test";
+import { and, eq } from "drizzle-orm";
 import { collaborators, invitations } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
 import { After, Given, Then, When } from "../fixtures";
 import { pickInviteUser } from "../invite-picker";
 import { LIVE_SYNC_ASSERTION_TIMEOUT_MS, waitForLiveSyncResponse } from "../live-sync";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
+import { reloadPage } from "../page-reload";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
 
 const PENDING_INVITATION_EXPIRY_LABEL_KEY = "pendingInvitationExpiryLabel";
@@ -138,7 +140,7 @@ When("I open the sharing dialog", async ({ page }) => {
 
 Then("I see the sharing dialog creator row", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
-  await expect(page.getByText(user.name, { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog").getByText(user.name, { exact: true })).toBeVisible();
   await expect(page.getByLabel("Trip creator — access can't be changed")).toBeVisible();
 });
 
@@ -210,7 +212,10 @@ When("I invite that user to the trip as an editor", async ({ page, scenario }) =
   await pickInviteUser(page, invitee.username);
   await page.getByLabel("Invite role").click();
   await page.getByRole("option", { name: "Editor" }).click();
-  const response = waitForServerActionResponse(page, { pathIncludes: `/trips/${scenario.currentTrip!.id}` });
+  const response = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/trips/${scenario.currentTrip!.id}/invitations`,
+  });
   await page.getByTitle("Invite this person to the trip").click();
   await response;
 });
@@ -265,10 +270,26 @@ Then("I see a pending sharing row for the invited user with the editor role", as
   await expect(row).toContainText("Editor");
 });
 
+async function sharingInvitationId(scenario: ScenarioFixtureContext, account: ShareAccount): Promise<string> {
+  const trip = await scenario.ensureCurrentTrip();
+  const user = scenario.getValue<ScenarioUserRecord>(`shareAccount:${account}`)!;
+  const [row] = await withE2EDb((database) =>
+    database
+      .select({ id: invitations.id })
+      .from(invitations)
+      .where(and(eq(invitations.tripId, trip.id), eq(invitations.inviteeId, user.id)))
+  );
+  if (!row) throw new Error("Sharing invitation missing");
+  return row.id;
+}
+
 When("I resend the pending sharing invitation", async ({ page, scenario }) => {
   const expiryLabel = (await page.getByLabel(/^Invitation expires/).getAttribute("aria-label")) ?? "";
   scenario.setValue(PENDING_INVITATION_EXPIRY_LABEL_KEY, expiryLabel);
+  const invitationId = await sharingInvitationId(scenario, ShareAccount.Pending);
+  const response = waitForApiResponse(page, { method: "POST", path: `/api/v1/invitations/${invitationId}/resend` });
   await page.getByTitle(`Resend invitation to ${shareHandle(scenario, ShareAccount.Pending)}`).click();
+  await response;
 });
 
 Then("I see the pending sharing invitation expiry refresh", async ({ page, scenario }) => {
@@ -278,7 +299,13 @@ Then("I see the pending sharing invitation expiry refresh", async ({ page, scena
 });
 
 When("I rescind the pending sharing invitation", async ({ page, scenario }) => {
+  const invitationId = await sharingInvitationId(scenario, ShareAccount.Pending);
+  const response = waitForApiResponse(page, {
+    method: "DELETE",
+    path: `/api/v1/trips/${scenario.currentTrip!.id}/invitations/${invitationId}`,
+  });
   await page.getByTitle(`Rescind invitation to ${shareHandle(scenario, ShareAccount.Pending)}`).click();
+  await response;
 });
 
 Then("I do not see the pending sharing row", async ({ page, scenario }) => {
@@ -286,7 +313,10 @@ Then("I do not see the pending sharing row", async ({ page, scenario }) => {
 });
 
 When("I dismiss the declined sharing invitation", async ({ page, scenario }) => {
+  const invitationId = await sharingInvitationId(scenario, ShareAccount.Declined);
+  const response = waitForApiResponse(page, { method: "POST", path: `/api/v1/invitations/${invitationId}/dismiss` });
   await page.getByTitle(`Dismiss invitation to ${shareHandle(scenario, ShareAccount.Declined)}`).click();
+  await response;
 });
 
 Then("I do not see the declined sharing row", async ({ page, scenario }) => {
@@ -326,8 +356,63 @@ Then("the active sharing row still shows the editor role", async ({ page, scenar
   await expect(row).toContainText("Editor");
 });
 
-When("I save the contributor changes", async ({ page }) => {
+When("I save the contributor changes", async ({ page, scenario }) => {
+  const trip = await scenario.ensureCurrentTrip();
+  // Armed before the click so the batch has committed before any later reopen or reload reads it.
+  const saved = waitForApiResponse(page, { method: "PATCH", path: `/api/v1/trips/${trip.id}/collaborators` });
   await page.getByRole("button", { name: "Save", exact: true }).click();
+  await saved;
+});
+
+When("the active sharing contributor becomes a manager elsewhere", async ({ scenario }) => {
+  const trip = await scenario.ensureCurrentTrip();
+  const active = scenario.getValue<ScenarioUserRecord>(`shareAccount:${ShareAccount.Active}`)!;
+  await withE2EDb((db) =>
+    db
+      .update(collaborators)
+      .set({ role: "manager" })
+      .where(and(eq(collaborators.tripId, trip.id), eq(collaborators.userId, active.id)))
+  );
+});
+
+When("I save the stale contributor changes", async ({ page, scenario }) => {
+  const trip = await scenario.ensureCurrentTrip();
+  const path = `/api/v1/trips/${trip.id}/collaborators`;
+  const rejected = page.waitForResponse(
+    (response) => response.request().method() === "PATCH" && new URL(response.url()).pathname === path
+  );
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await rejected).status()).toBe(409);
+});
+
+Then(
+  "the stale contributor batch is rejected and the dialog shows current sharing rows",
+  async ({ page, scenario }) => {
+    await expect(page.getByRole("alert")).toContainText("A contributor's role changed since you started editing.");
+    await expect(page.getByRole("heading", { name: "Share trip" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+    const activeRow = page
+      .getByText(shareHandle(scenario, ShareAccount.Active), { exact: true })
+      .locator("..")
+      .locator("..");
+    await expect(activeRow).toContainText("Manager");
+    await expect(page.getByText(shareHandle(scenario, ShareAccount.Removable), { exact: true })).toBeVisible();
+    await expect(page.getByLabel("Removable Contributor will be removed")).not.toBeVisible();
+  }
+);
+
+Then("the stale contributor batch left every membership in place", async ({ scenario }) => {
+  const trip = await scenario.ensureCurrentTrip();
+  const rows = await withE2EDb((db) =>
+    db
+      .select({ userId: collaborators.userId, role: collaborators.role })
+      .from(collaborators)
+      .where(eq(collaborators.tripId, trip.id))
+  );
+  const active = scenario.getValue<ScenarioUserRecord>(`shareAccount:${ShareAccount.Active}`)!;
+  const removable = scenario.getValue<ScenarioUserRecord>(`shareAccount:${ShareAccount.Removable}`)!;
+  expect(rows).toContainEqual({ userId: active.id, role: "manager" });
+  expect(rows).toContainEqual({ userId: removable.id, role: "viewer" });
 });
 
 Then("I do not see the removed additional sharing contributor", async ({ page, scenario }) => {
@@ -463,7 +548,10 @@ When("the sharing contributor leaves the trip", async ({ page, scenario }) => {
 
   await contributorPage.getByRole("button", { name: /^Leave trip .+/ }).click();
   const confirmation = contributorPage.getByRole("alertdialog");
-  const leavePosted = waitForServerActionResponse(contributorPage, { pathIncludes: `/trips/${trip.id}` });
+  const leavePosted = waitForApiResponse(contributorPage, {
+    method: "DELETE",
+    path: `/api/v1/trips/${trip.id}/collaborators/me`,
+  });
   await confirmation.getByRole("button", { name: "Leave trip", exact: true }).click();
   await leavePosted;
 });
@@ -505,4 +593,20 @@ After(async ({ scenario }) => {
   scenario.clearValue(SECOND_SESSION_CONTEXT_KEY);
   scenario.clearValue(SECOND_SESSION_PAGE_KEY);
   scenario.clearValue(SECOND_SESSION_USER_KEY);
+});
+
+Given("the invitable user is watching their dashboard", async ({ page, scenario }) => {
+  const invitee = scenario.getValue<ScenarioUserRecord>(INVITABLE_USER_KEY)!;
+  await openSecondSession(page, scenario, invitee, "/trips", "/api/users/me/events");
+});
+Then("the invitable user's dashboard shows the new invitation without reloading", async ({ scenario }) => {
+  const { page: inviteePage } = getSecondSession(scenario);
+  await expect(inviteePage.getByTitle(`Accept invitation to ${scenario.currentTrip!.name}`)).toBeVisible({
+    timeout: LIVE_SYNC_ASSERTION_TIMEOUT_MS,
+  });
+});
+When("I reload the sharing trip and reopen sharing", async ({ page }) => {
+  await reloadPage(page);
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Share trip" })).toBeVisible();
 });

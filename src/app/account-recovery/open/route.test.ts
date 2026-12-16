@@ -37,6 +37,7 @@ describe("GET /account-recovery/open", () => {
     expect(response.headers.get("location")).toBe("http://192.0.2.50:4850/account-recovery");
     const cookie = response.headers.get("set-cookie")!;
     expect(cookie).toContain(`arrivo_admin_recovery=${TOKEN}`);
+    expect(cookie).toContain("Path=/api/v1/admin-recovery;");
     expect(cookie).toContain("HttpOnly");
     expect(cookie).toContain("SameSite=Lax");
     expect(cookie).not.toContain("Secure");
@@ -78,6 +79,7 @@ describe("GET /account-recovery/open", () => {
     expect(response.headers.get("location")).toBe("http://192.0.2.50:4850/account-recovery");
     expect(response.headers.get("set-cookie")).toContain("arrivo_admin_recovery=;");
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+    expect(response.headers.get("set-cookie")).toContain("Path=/api/v1/admin-recovery;");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get("set-cookie")).not.toContain(TOKEN);
   });
@@ -87,5 +89,13 @@ describe("GET /account-recovery/open", () => {
     const response = await exchange("");
     expect(resolveAdminRecoveryContext).toHaveBeenCalledWith(undefined, expect.anything());
     expect(response.headers.get("set-cookie")).toContain("Max-Age=0");
+  });
+
+  it("keeps an existing cookie on a retryable exchange failure", async () => {
+    resolveAdminRecoveryContext.mockResolvedValue({ status: "retry" });
+    const response = await exchange();
+    expect(response.status).toBe(503);
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(response.headers.get("cache-control")).toBe("no-store");
   });
 });

@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { RetrievedLocation } from "@/app/(app)/trips/actions";
+import type { RetrievedLocation } from "@/lib/api/contract/locations";
 import { LocationLookupInput } from "./location-lookup-input";
 import type { UseLocationAutocompleteResult } from "./use-location-autocomplete";
 import { FIELD_LIMITS } from "@/lib/validation-limits";

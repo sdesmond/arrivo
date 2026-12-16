@@ -12,8 +12,10 @@ import {
   type UpdateTripMetadataResult,
   type UpdateTripPatch,
 } from "@/data/types";
+import { saveTripMetadata } from "@/lib/trip-metadata-save";
 import { getTripStatus } from "@/lib/utils";
-import { deleteTrip, updateTripMetadata } from "@/app/(app)/trips/actions";
+import { deleteTrip as deleteTripEndpoint } from "@/lib/api/contract/trips";
+import { api } from "@/lib/api/client";
 
 export type TravelHistoryView = "trips" | "spending";
 
@@ -50,7 +52,10 @@ export function useTravelHistoryPageHandlers(initialEntries: TripListEntry[], no
     return new Promise((resolve) => {
       startTripSave(async () => {
         try {
-          const result = await updateTripMetadata(tripId, patch, resolution, confirmation);
+          const trip = initialEntries.find((entry) => entry.trip.id === tripId)?.trip;
+          if (!trip) throw new Error("Trip not found.");
+          const result = await saveTripMetadata(trip, patch, resolution, confirmation);
+          if (result.status === "saved") router.refresh();
           if (result.status === "saved") {
             closeTripEditSheet();
           } else {
@@ -87,7 +92,8 @@ export function useTravelHistoryPageHandlers(initialEntries: TripListEntry[], no
 
       startTripDelete(async () => {
         try {
-          await deleteTrip(tripId);
+          await api(deleteTripEndpoint, { params: { tripId }, body: {} });
+          router.refresh();
           if (editingTrip === tripId) {
             closeTripEditSheet();
           } else {

@@ -64,6 +64,7 @@ import { shareDoc } from "@/lib/utils";
 import { DocViewer } from "./doc-viewer";
 
 const makeDoc = (overrides: Partial<Document> = {}): Document => ({
+  version: 1,
   id: "doc-1",
   name: "Boarding Pass.pdf",
   kind: "pdf",

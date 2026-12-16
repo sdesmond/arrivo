@@ -5,7 +5,8 @@ import type { ReactElement } from "react";
 import { useNow } from "@/components/providers/mock-date-provider";
 import { DayCardBody } from "./day-card-body";
 import { DayCardHeader } from "./day-card-header";
-import type { DayItinerary, TripEvent, DayItemType, Document, TransitMode } from "@/data/types";
+import type { DayItinerary, DayItemType, Document, TransitMode } from "@/data/types";
+import type { EventUpdateIntent } from "@/data/types";
 
 interface DayCardProps {
   day: DayItinerary;
@@ -16,16 +17,27 @@ interface DayCardProps {
   dateFormat?: string;
   tripDocs?: Document[];
   initialOpen?: boolean;
-  onUpdateEvent: (event: TripEvent) => void;
+  onUpdateEvent: (event: EventUpdateIntent) => void;
   onDeleteEvent: (id: string) => void;
   onLinkedEventTap?: (linkedReservationId: string) => void;
   onReorderDayItems: (dayNumber: number, orderedItems: { type: DayItemType; id: string }[]) => void;
   onUpdateDay?: (dayNumber: number, updates: Partial<DayItinerary>) => Promise<void>;
-  onAddEvent?: (dayNumber: number, name: string, afterEventId?: string, insertAtPosition?: number) => Promise<void>;
-  onAddNote?: (dayNumber: number, content: string, insertAtPosition?: number) => Promise<void>;
+  onAddEvent?: (
+    dayNumber: number,
+    name: string,
+    afterEventId?: string,
+    insertAtPosition?: number,
+    clientId?: string
+  ) => Promise<void>;
+  onAddNote?: (dayNumber: number, content: string, insertAtPosition?: number, clientId?: string) => Promise<void>;
   onUpdateNote?: (noteId: string, content: string) => void;
   onDeleteNote?: (noteId: string) => void;
-  onAddChecklist?: (dayNumber: number, insertAtPosition: number, firstItemContent?: string) => Promise<void>;
+  onAddChecklist?: (
+    dayNumber: number,
+    insertAtPosition: number,
+    firstItemContent?: string,
+    clientId?: string
+  ) => Promise<void>;
   newlyCreatedChecklistId?: string;
   highlightedEventId?: string | null;
   onUpdateChecklistTitle?: (checklistId: string, title: string | undefined) => void;

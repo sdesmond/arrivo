@@ -1,14 +1,12 @@
 import "server-only";
-import type { NextRequest } from "next/server";
-import { assertTripAccess, requireUser } from "@/lib/auth-helpers";
+import { streamRoute } from "@/lib/api/stream-route";
+import { requireTripRole } from "@/lib/services/trip-access";
 import { createLiveSyncResponse, subscribeTripForUser } from "@/lib/trip-events";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ tripId: string }> }) {
-  const user = await requireUser();
-  const { tripId } = await params;
-  await assertTripAccess(tripId, user.id!, "viewer");
+export const GET = streamRoute<{ tripId: string }>(async ({ request, actor, params }) => {
+  await requireTripRole(params.tripId, actor.userId, "viewer");
 
   return createLiveSyncResponse(request.signal, (callback, close) =>
-    subscribeTripForUser(tripId, user.id!, callback, close)
+    subscribeTripForUser(params.tripId, actor.userId, callback, close)
   );
-}
+});

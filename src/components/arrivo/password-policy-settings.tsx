@@ -1,13 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   PASSWORD_POLICY_BOUNDS,
   type PasswordPolicy,
   type PasswordPolicyField,
   type PasswordPolicyReadResult,
 } from "@/data/types";
-import { refreshPasswordPolicy, savePasswordPolicySettings } from "@/app/(app)/admin/security/actions";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
+import { getPasswordPolicy, savePasswordPolicy } from "@/lib/api/contract/admin";
 import { validatePasswordPolicy } from "@/lib/password-policy";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -49,6 +52,7 @@ const STALE_MESSAGE = "Password rules changed elsewhere. Review the updated valu
 const FIELD_STYLE = { fontFamily: "var(--font-body, ui-sans-serif)" };
 
 export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps) {
+  const router = useRouter();
   const initialPolicy = initial.status === "ok" ? initial.policy : null;
   const [saved, setSaved] = useState<PasswordPolicy | null>(initialPolicy);
   const [draft, setDraft] = useState<Draft | null>(initialPolicy ? toDraft(initialPolicy) : null);
@@ -63,15 +67,20 @@ export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps)
     if (field) setTimeout(() => fieldRefs.current[field]?.focus(), 0);
   }
 
-  async function refresh(): Promise<boolean> {
+  /** Reads the saved rules again. `"signed-out"` means the page is already on its way to sign-in. */
+  async function refresh(): Promise<"read" | "failed" | "signed-out"> {
     try {
-      const result = await refreshPasswordPolicy();
-      if (result.status !== "ok") return false;
-      setSaved(result.policy);
-      setDraft(toDraft(result.policy));
-      return true;
-    } catch {
-      return false;
+      const policy = await api(getPasswordPolicy, { params: {}, body: {} });
+      setSaved(policy);
+      setDraft(toDraft(policy));
+      return "read";
+    } catch (error) {
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
+        return "signed-out";
+      }
+      return "failed";
     }
   }
 
@@ -88,23 +97,28 @@ export function PasswordPolicySettings({ initial }: PasswordPolicySettingsProps)
     }
     setPending(true);
     try {
-      const result = await savePasswordPolicySettings(checked.policy, saved);
-      if (result.status === "ok") {
-        setSaved(result.policy);
-        setDraft(toDraft(result.policy));
-      } else if (result.status === "invalid") {
-        fail(result.error, result.field);
-      } else if (result.status === "stale") {
+      const policy = await api(savePasswordPolicy, { params: {}, body: { policy: checked.policy, expected: saved } });
+      setSaved(policy);
+      setDraft(toDraft(policy));
+    } catch (error) {
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
+      } else if (failure.kind === "stale") {
         // A stale save never goes through on its own: show what is saved now and require another deliberate save.
         const refreshed = await refresh();
-        fail(refreshed ? STALE_MESSAGE : "Password rules changed elsewhere. Reload this page, then try again.");
-      } else if (result.status === "forbidden") {
+        if (refreshed === "signed-out") return;
+        fail(
+          refreshed === "read" ? STALE_MESSAGE : "Password rules changed elsewhere. Reload this page, then try again."
+        );
+      } else if (failure.kind === "forbidden") {
         fail("Admin access is required to save password rules.");
+      } else if (failure.kind === "invalid") {
+        const field = Object.keys(failure.error.fields ?? {})[0];
+        fail(failure.error.message, field && field in draft ? (field as PasswordPolicyField) : undefined);
       } else {
         fail("Could not save password rules. The saved rules are unchanged. Try again.");
       }
-    } catch {
-      fail("Could not save password rules. The saved rules are unchanged. Try again.");
     } finally {
       setPending(false);
     }

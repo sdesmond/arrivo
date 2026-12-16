@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { Secret, TOTP } from "otpauth";
 
 const ISSUER = "Arrivo";
@@ -87,6 +87,9 @@ export interface MfaTicket {
   userId: string;
   keepSignedIn: boolean;
   sessionVersion: number;
+  /** Signed into the ticket; sign-in records it as consumed, so one ticket completes at most one session. */
+  challengeId: string;
+  expiresAt: number;
 }
 
 export function createMfaTicket(
@@ -95,7 +98,13 @@ export function createMfaTicket(
   now = Date.now()
 ): string {
   const payload = Buffer.from(
-    JSON.stringify({ userId, keepSignedIn, sessionVersion, expiresAt: now + MFA_TICKET_TTL_MS })
+    JSON.stringify({
+      userId,
+      keepSignedIn,
+      sessionVersion,
+      challengeId: randomUUID(),
+      expiresAt: now + MFA_TICKET_TTL_MS,
+    })
   ).toString("base64url");
   return `${payload}.${sign(payload)}`;
 }
@@ -109,17 +118,19 @@ export function verifyMfaTicket(ticket: string, now = Date.now()): MfaTicket | n
   if (expected.length !== actual.length || !timingSafeEqual(expected, actual)) return null;
 
   try {
-    const { userId, expiresAt, keepSignedIn, sessionVersion } = JSON.parse(
+    const { userId, expiresAt, keepSignedIn, sessionVersion, challengeId } = JSON.parse(
       Buffer.from(payload, "base64url").toString("utf8")
     );
     if (
       typeof userId !== "string" ||
       typeof expiresAt !== "number" ||
       expiresAt < now ||
-      !Number.isInteger(sessionVersion)
+      !Number.isInteger(sessionVersion) ||
+      typeof challengeId !== "string" ||
+      !challengeId
     )
       return null;
-    return { userId, keepSignedIn: keepSignedIn !== false, sessionVersion };
+    return { userId, keepSignedIn: keepSignedIn !== false, sessionVersion, challengeId, expiresAt };
   } catch {
     return null;
   }

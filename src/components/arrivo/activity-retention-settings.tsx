@@ -1,8 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ACTIVITY_RETENTION_DAYS, type ActivityRetentionDays, type ActivityRetentionReadResult } from "@/data/types";
-import { saveActivityRetentionPolicy, refreshActivityRetention } from "@/app/(app)/admin/activity/actions";
+import { adminFailure } from "@/lib/api/admin-failure";
+import { api } from "@/lib/api/client";
+import { getActivityRetention, putActivityRetention } from "@/lib/api/contract/admin";
 import { Button } from "@/components/ui/button";
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectGroup } from "@/components/ui/select";
 import {
@@ -20,6 +23,7 @@ export interface ActivityRetentionSettingsProps {
 }
 
 export function ActivityRetentionSettings({ initial }: ActivityRetentionSettingsProps) {
+  const router = useRouter();
   const [saved, setSaved] = useState<ActivityRetentionDays | null>(initial.status === "ok" ? initial.days : null);
   const [selection, setSelection] = useState<ActivityRetentionDays>(initial.status === "ok" ? initial.days : 90);
   const [inspection, setInspection] = useState<ActivityRetentionReadResult>(initial);
@@ -31,36 +35,42 @@ export function ActivityRetentionSettings({ initial }: ActivityRetentionSettings
 
   async function refresh() {
     try {
-      const result = await refreshActivityRetention();
-      setInspection(result);
-      if (result.status === "ok") setSaved(result.days);
-    } catch {
+      const inspection = await api(getActivityRetention, { params: {}, body: {} });
+      setInspection({ status: "ok", ...inspection });
+      setSaved(inspection.days);
+    } catch (error) {
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
+        return;
+      }
       setInspection({ status: "unavailable" });
     }
   }
 
   async function save() {
+    if (saved === null) return;
     setConfirm(false);
     setPending(true);
     setError("");
     try {
-      const result = await saveActivityRetentionPolicy(selection, saved);
-      if (result.status === "ok") {
-        setSaved(result.days);
-        // Inspection is no longer current for this policy; a save never proves deletion finished.
-        setInspection({ status: "unavailable" });
-      } else {
-        setError(
-          result.status === "stale"
-            ? "Policy changed elsewhere. Review saved retention and confirm again."
-            : result.status === "forbidden"
-              ? "Admin access is required to save retention."
-              : "Could not save retention. Try again."
-        );
-        await refresh();
+      const { days } = await api(putActivityRetention, { params: {}, body: { days: selection, expectedDays: saved } });
+      setSaved(days);
+      // Inspection is no longer current for this policy; a save never proves deletion finished.
+      setInspection({ status: "unavailable" });
+    } catch (error) {
+      const failure = adminFailure(error);
+      if (failure.kind === "signed-out") {
+        router.push(failure.path);
+        return;
       }
-    } catch {
-      setError("Could not save retention. Try again.");
+      setError(
+        failure.kind === "stale"
+          ? "Policy changed elsewhere. Review saved retention and confirm again."
+          : failure.kind === "forbidden"
+            ? "Admin access is required to save retention."
+            : "Could not save retention. Try again."
+      );
       await refresh();
     } finally {
       setPending(false);

@@ -17,6 +17,8 @@ export default defineConfig({
   plugins: [react()],
   test: {
     globals: true,
+    // Route tests inspect mock calls recorded while their modules load.
+    clearMocks: false,
     passWithNoTests: true,
     // Dialog tests wait on real transitions; with every core busy they intermittently miss their timeouts.
     maxWorkers: 8,
@@ -29,7 +31,9 @@ export default defineConfig({
       "src/**/*.{test,spec}.{ts,tsx}",
       "scripts/**/*.{test,spec}.mjs",
       "tests/e2e/server-action.test.ts",
+      "tests/e2e/api-response.test.ts",
       "tests/e2e/dialog.test.ts",
+      "tests/e2e/page-reload.test.ts",
       "tests/e2e/onboarding-browser.test.ts",
     ],
     setupFiles: ["./vitest.setup.mts"],

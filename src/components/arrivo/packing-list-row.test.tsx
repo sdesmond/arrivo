@@ -23,8 +23,8 @@ vi.mock("@dnd-kit/utilities", () => ({
   CSS: { Transform: { toString: vi.fn(() => undefined) } },
 }));
 
-const itemRow = { id: "item-1", name: "Passport", done: false, position: 0 };
-const labelRow = { id: "label-1", name: "Documents", done: false, position: 1, isLabel: true };
+const itemRow = { version: 1, id: "item-1", name: "Passport", done: false, position: 0 };
+const labelRow = { version: 1, id: "label-1", name: "Documents", done: false, position: 1, isLabel: true };
 const dragHandle = <span title="Reorder Passport">grip</span>;
 
 describe("PackingRow", () => {
@@ -352,6 +352,13 @@ describe("SortablePackingRow", () => {
     render(<SortablePackingRow id="label-1" item={labelRow} isLabel onRemove={vi.fn()} />);
     expect(screen.queryByLabelText("Reorder Documents")).not.toBeInTheDocument();
   });
+});
+
+it("exposes disabled drag handles while retaining row controls", () => {
+  render(<SortablePackingRow id="item-1" item={itemRow} reorderDisabled onRemove={vi.fn()} />);
+  expect(screen.getByLabelText("Reorder Passport")).toHaveAttribute("aria-disabled", "true");
+  expect(screen.getByLabelText("Reorder Passport")).toHaveAttribute("tabindex", "-1");
+  expect(useSortableMock).toHaveBeenLastCalledWith(expect.objectContaining({ disabled: true }));
 });
 
 describe("read-only packing rows", () => {

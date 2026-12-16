@@ -14,7 +14,7 @@ import {
   createCredentialAuthorizationFixture,
   type CredentialAuthorizationFixture,
 } from "../credential-authorization-fixture";
-import { createLockGate } from "../role-service-fixture";
+import { createLockGate, actorOf } from "../role-service-fixture";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
 
 const FIXTURE_KEY = "credentialAuthorizationFixture";
@@ -197,7 +197,7 @@ Then("concurrent credential completions commit exactly once", async ({ scenario 
 Then("waiting credential issuance rechecks admin authority", async ({ scenario }) => {
   const fixture = fixtureOf(scenario);
   const gate = createLockGate();
-  const demotion = changeUserRole(fixture.database(gate), fixture.userId("target"), {
+  const demotion = changeUserRole(fixture.database(gate), await actorOf(fixture, "target"), {
     targetUserId: fixture.userId("admin"),
     role: "member",
   });

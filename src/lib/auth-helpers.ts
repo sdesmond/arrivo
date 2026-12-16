@@ -1,16 +1,12 @@
 import "server-only";
-import { auth } from "@/auth";
 import { redirect, notFound } from "next/navigation";
-import { db } from "@/db";
-import { collaborators } from "@/db/schema";
-import { and, eq } from "drizzle-orm";
 import type { CollaboratorRole } from "@/data/types";
 import { isAppAdmin } from "@/lib/app-roles";
-import { isUuid } from "@/lib/validation-limits";
+import { resolveSessionUser } from "@/lib/db-session";
+import { requireTripRole, TripNotFoundError, TripForbiddenError } from "@/lib/services/trip-access";
 
 export async function getCurrentUser() {
-  const session = await auth();
-  return session?.user ?? null;
+  return resolveSessionUser();
 }
 
 export async function requireEnrollmentUser() {
@@ -31,24 +27,17 @@ export async function requireAdmin() {
   return user;
 }
 
-// Every Server Action MUST call this before any write, even if the query layer
-// also calls it. Defense-in-depth — actions can be invoked directly via the
-// wire format and must not trust caller context.
+// Trip check for the query layer behind pages and for the storage and live-sync routes outside /api/v1. Denied access
+// calls notFound(). /api/v1 services use requireTripRole (src/lib/services/trip-access.ts) instead.
 export async function assertTripAccess(
   tripId: string,
   userId: string,
   minRole: CollaboratorRole = "viewer"
 ): Promise<CollaboratorRole> {
-  // A malformed id can't name a trip; deny it here rather than letting Postgres reject the cast with a 500.
-  if (!isUuid(tripId)) notFound();
-  const roleRank = { viewer: 0, editor: 1, manager: 2 };
-  const [collab] = await db
-    .select({ role: collaborators.role })
-    .from(collaborators)
-    .where(and(eq(collaborators.tripId, tripId), eq(collaborators.userId, userId)));
-  const collaboratorRank = collab ? roleRank[collab.role as keyof typeof roleRank] : undefined;
-  if (collaboratorRank === undefined || collaboratorRank < roleRank[minRole]) {
-    notFound();
+  try {
+    return await requireTripRole(tripId, userId, minRole);
+  } catch (error) {
+    if (error instanceof TripNotFoundError || error instanceof TripForbiddenError) notFound();
+    throw error;
   }
-  return collab!.role as CollaboratorRole;
 }

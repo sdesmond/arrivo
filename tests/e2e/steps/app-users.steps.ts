@@ -5,7 +5,8 @@ import { Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
 import type { ScenarioUserRecord } from "../scenario-fixture";
 import type { Page } from "@playwright/test";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
+import { reloadPage } from "../page-reload";
 
 const roleSelect = (page: Page, username: string) =>
   page.getByRole("combobox", { name: `Role: ${username}`, exact: true });
@@ -33,7 +34,10 @@ Given("another completed app member exists", async ({ scenario }) => {
 When("I promote the other app member", async ({ page, scenario }) => {
   const user = scenario.getValue<ScenarioUserRecord>("appMember")!;
   await chooseRole(page, user.username, "Admin");
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForApiResponse(page, {
+    method: "PUT",
+    path: `/api/v1/admin/users/${user.id}/role`,
+  });
   await page.getByRole("dialog").getByRole("button", { name: "Make admin", exact: true }).click();
   await response;
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -46,14 +50,14 @@ Then("the other app member is persistently an admin", async ({ page, scenario })
     database.select({ role: users.role }).from(users).where(eq(users.id, user.id))
   );
   expect(record.role).toBe("admin");
-  await page.reload();
+  await reloadPage(page);
   await expect(roleSelect(page, user.username)).toContainText("Admin");
 });
 
 When("I remove my own app admin role", async ({ page, scenario }) => {
   const user = await scenario.ensureCurrentUser();
   await chooseRole(page, user.username, "Member");
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForApiResponse(page, { method: "PUT", path: `/api/v1/admin/users/${user.id}/role` });
   await page.getByRole("dialog").getByRole("button", { name: "Remove admin", exact: true }).click();
   await response;
 });

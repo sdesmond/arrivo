@@ -5,6 +5,9 @@ import { publishInvitationChanged } from "@/lib/invitations";
 import { getStorageAdapter } from "@/lib/storage/storage-adapter";
 import { publishTripEvent, publishUserEvent, purgeTripTopic } from "@/lib/trip-events";
 
+/** How long the response waits for stored files to delete before it stops waiting. */
+export const STORAGE_CLEANUP_TIMEOUT_MS = 5000;
+
 // Each effect is attempted on its own: the deletion has committed, so none may undo it or stop the rest.
 async function attempt(label: string, effect: () => unknown): Promise<void> {
   try {
@@ -51,8 +54,21 @@ export async function runAccountDeletionEffects(
     for (const tripId of deletion.deletedTripIds) purgeTripTopic(tripId);
   });
 
-  // A file that won't delete must not stop the others.
-  await Promise.all(
+  // A file that won't delete must not stop the others. A slow backend must not hold the response, and so the
+  // sign-out, open: past the timeout the deletes carry on unawaited.
+  const cleanup = Promise.all(
     deletion.storageUrls.map((url) => attempt(`cleanup of ${url}`, () => getStorageAdapter().del(url)))
   );
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      console.warn(`Account deletion storage cleanup still running after ${STORAGE_CLEANUP_TIMEOUT_MS} ms`);
+      resolve();
+    }, STORAGE_CLEANUP_TIMEOUT_MS);
+  });
+  try {
+    await Promise.race([cleanup, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

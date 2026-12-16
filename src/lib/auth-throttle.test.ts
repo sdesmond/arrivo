@@ -22,6 +22,7 @@ const { db, transaction, schema } = vi.hoisted(() => {
 vi.mock("@/db", () => ({ db }));
 vi.mock("@/db/schema", () => schema);
 
+import type { DbTransaction } from "@/lib/row-locks";
 import {
   ACCOUNT_POLICY,
   IP_POLICY,
@@ -33,7 +34,8 @@ import {
   getAccountPolicy,
   getIpPolicy,
   lockoutMessage,
-  recordFailure,
+  refundAttempt,
+  reserveAttempt,
   signInTargets,
   type ThrottleRow,
 } from "./auth-throttle";
@@ -192,30 +194,130 @@ describe("checkThrottle", () => {
   });
 });
 
-describe("recordFailure", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
+describe("reserveAttempt", () => {
+  function mockLockedRow(current: ThrottleRow) {
     transaction.insert.mockReturnValue({ values: () => ({ onConflictDoNothing: vi.fn().mockResolvedValue([]) }) });
     transaction.select.mockReturnValue({
-      from: () => ({ where: () => ({ for: vi.fn().mockResolvedValue([row({ failures: 4 })]) }) }),
+      from: () => ({ where: () => ({ for: vi.fn().mockResolvedValue([current]) }) }),
     });
     transaction.update.mockReturnValue({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })) });
     transaction.delete.mockReturnValue({ where: vi.fn().mockResolvedValue([]) });
-  });
+  }
 
-  it("upserts and row-locks each target, writes the next state, then purges stale rows", async () => {
-    await recordFailure(signInTargets("a@example.com", "1.2.3.4"), NOW);
+  beforeEach(() => vi.clearAllMocks());
 
-    expect(transaction.insert).toHaveBeenCalledTimes(2);
-    expect(transaction.update).toHaveBeenCalledTimes(2);
-    const set = transaction.update.mock.results[0].value.set;
-    expect(set).toHaveBeenCalledWith(expect.objectContaining({ failures: 0, lockCount: 1 }));
+  it("purges stale rows once it has counted, as recording a failure did", async () => {
+    mockLockedRow(row({ key: "mfa:user-1", failures: 1 }));
+    await reserveAttempt([accountTarget("mfa", "user-1")], NOW);
     expect(transaction.delete).toHaveBeenCalledOnce();
   });
 
+  it("purges nothing when it refuses", async () => {
+    mockLockedRow(row({ key: "mfa:user-1", lockedUntil: new Date(NOW.getTime() + 60_000) }));
+    await reserveAttempt([accountTarget("mfa", "user-1")], NOW);
+    expect(transaction.delete).not.toHaveBeenCalled();
+  });
+
   it("does nothing without targets", async () => {
-    await recordFailure([], NOW);
+    await expect(reserveAttempt([], NOW)).resolves.toEqual({ locked: false });
     expect(db.transaction).not.toHaveBeenCalled();
+  });
+
+  it("counts the attempt under the row lock before it is verified", async () => {
+    mockLockedRow(row({ key: "mfa:user-1", failures: 1 }));
+    await expect(reserveAttempt([accountTarget("mfa", "user-1")], NOW)).resolves.toEqual({ locked: false });
+    expect(transaction.insert).toHaveBeenCalledOnce();
+    const set = transaction.update.mock.results[0].value.set;
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ failures: 2, lockedUntil: null }));
+  });
+
+  it("locks on the attempt that exhausts the budget, which still gets verified", async () => {
+    mockLockedRow(row({ key: "mfa:user-1", failures: ACCOUNT_POLICY.maxFailures - 1 }));
+    await expect(reserveAttempt([accountTarget("mfa", "user-1")], NOW)).resolves.toEqual({ locked: false });
+    const set = transaction.update.mock.results[0].value.set;
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ failures: 0, lockCount: 1 }));
+  });
+
+  it("refuses without counting while a lock is active", async () => {
+    mockLockedRow(row({ key: "mfa:user-1", lockedUntil: new Date(NOW.getTime() + 90_500) }));
+    await expect(reserveAttempt([accountTarget("mfa", "user-1")], NOW)).resolves.toEqual({
+      locked: true,
+      retryAfterSeconds: 91,
+    });
+    expect(transaction.update).not.toHaveBeenCalled();
+  });
+
+  it("reserves on the caller's transaction without opening a second one", async () => {
+    mockLockedRow(row({ key: "mfa:user-1", failures: 1 }));
+    await expect(
+      reserveAttempt([accountTarget("mfa", "user-1")], NOW, transaction as unknown as DbTransaction)
+    ).resolves.toEqual({ locked: false });
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(transaction.update).toHaveBeenCalledOnce();
+  });
+
+  it("treats an expired lock as open", async () => {
+    mockLockedRow(row({ key: "mfa:user-1", lockedUntil: new Date(NOW.getTime() - 1000) }));
+    await expect(reserveAttempt([accountTarget("mfa", "user-1")], NOW)).resolves.toEqual({ locked: false });
+    expect(transaction.update).toHaveBeenCalledOnce();
+  });
+});
+
+describe("refundAttempt", () => {
+  function mockLockedRow(current: ThrottleRow) {
+    transaction.select.mockReturnValue({
+      from: () => ({ where: () => ({ for: vi.fn().mockResolvedValue([current]) }) }),
+    });
+    transaction.update.mockReturnValue({ set: vi.fn(() => ({ where: vi.fn().mockResolvedValue([]) })) });
+  }
+
+  beforeEach(() => vi.clearAllMocks());
+
+  it("does nothing without targets", async () => {
+    await refundAttempt([], NOW);
+    expect(db.transaction).not.toHaveBeenCalled();
+  });
+
+  it("gives back the attempt a success reserved, under the row lock", async () => {
+    mockLockedRow(row({ key: "ip:1.2.3.4", failures: 3 }));
+    await refundAttempt([{ key: "ip:1.2.3.4", policy: IP_POLICY }], NOW);
+    const set = transaction.update.mock.results[0].value.set;
+    expect(set).toHaveBeenCalledWith({ failures: 2, updatedAt: NOW });
+  });
+
+  it("leaves a lock the reservation set in place, which only fails safe", async () => {
+    mockLockedRow(row({ key: "ip:1.2.3.4", failures: 0, lockedUntil: new Date(NOW.getTime() + 60_000) }));
+    await refundAttempt([{ key: "ip:1.2.3.4", policy: IP_POLICY }], NOW);
+    expect(transaction.update).not.toHaveBeenCalled();
+  });
+
+  it("skips a key whose count is already back to zero or whose row is gone", async () => {
+    transaction.select
+      .mockReturnValueOnce({
+        from: () => ({ where: () => ({ for: vi.fn().mockResolvedValue([row({ failures: 0 })]) }) }),
+      })
+      .mockReturnValueOnce({ from: () => ({ where: () => ({ for: vi.fn().mockResolvedValue([]) }) }) });
+    await refundAttempt(
+      [
+        { key: "reset-ip:1.2.3.4", policy: IP_POLICY },
+        { key: "setup-ip:1.2.3.4", policy: IP_POLICY },
+      ],
+      NOW
+    );
+    expect(transaction.update).not.toHaveBeenCalled();
+  });
+
+  it("refunds on the caller's transaction without opening a second one", async () => {
+    mockLockedRow(row({ key: "ip:1.2.3.4", failures: 1 }));
+    await refundAttempt([{ key: "ip:1.2.3.4", policy: IP_POLICY }], NOW, transaction as unknown as DbTransaction);
+    expect(db.transaction).not.toHaveBeenCalled();
+    expect(transaction.update).toHaveBeenCalledOnce();
+  });
+
+  it("treats an expired lock as open and refunds", async () => {
+    mockLockedRow(row({ key: "ip:1.2.3.4", failures: 2, lockedUntil: new Date(NOW.getTime() - 1000) }));
+    await refundAttempt([{ key: "ip:1.2.3.4", policy: IP_POLICY }], NOW);
+    expect(transaction.update).toHaveBeenCalledOnce();
   });
 });
 

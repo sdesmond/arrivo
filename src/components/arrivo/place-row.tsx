@@ -1,11 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MapPin } from "lucide-react";
 import { toast } from "sonner";
-import { createExpense, deleteExpense, updateExpense } from "@/app/(app)/trips/[tripId]/budget/actions";
-import { type CreateExpenseInput, type Document, type Expense, type TripEvent } from "@/data/types";
-import { cn, isEventNow } from "@/lib/utils";
+import { api, ApiClientError } from "@/lib/api/client";
+import { useRefreshAfterWrite } from "@/lib/api/use-refresh-after-write";
+import { createExpense, deleteExpense, updateExpense } from "@/lib/api/contract/expenses";
+import {
+  type CreateExpenseInput,
+  type Document,
+  type Expense,
+  type TripEvent,
+  type EventUpdateIntent,
+} from "@/data/types";
+import { cn, createRandomId, isEventNow } from "@/lib/utils";
 import { openExternalMaps } from "@/lib/open-external-maps";
 import { useNow } from "@/components/providers/mock-date-provider";
 import { DocsBlock } from "./docs-block";
@@ -31,7 +39,7 @@ export interface PlaceRowProps {
   dayDate?: string;
   defaultCurrency?: string;
   isLast?: boolean;
-  onUpdate: (event: TripEvent) => void;
+  onUpdate: (event: EventUpdateIntent) => void;
   onDelete: (id: string) => void;
   onLinkedEventTap?: (linkedReservationId: string) => void;
   dragHandle?: React.ReactNode;
@@ -66,16 +74,22 @@ export function PlaceRow({
 
   const [isEditingName, setIsEditingName] = useState(isDraft ?? false);
   const [draftName, setDraftName] = useState(place.name);
+  const nameEdited = useRef(false);
+  const nameSaved = useRef(false);
 
   const [isEditingNote, setIsEditingNote] = useState(false);
   const [draftNote, setDraftNote] = useState(place.note ?? "");
+  const noteEdited = useRef(false);
 
   const [showTimeDialog, setShowTimeDialog] = useState(false);
   const [showCostDialog, setShowCostDialog] = useState(false);
   const [showLocationDialog, setShowLocationDialog] = useState(false);
   const [showAddDocDialog, setShowAddDocDialog] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const refreshAfterWrite = useRefreshAfterWrite();
   const [expense, setExpense] = useState<Expense | undefined>(place.expense);
+  // One id per create attempt, so a retry after a timeout replays the same expense instead of adding another.
+  const createAttempt = useRef<{ id: string; body: string } | null>(null);
 
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
@@ -126,14 +140,17 @@ export function PlaceRow({
       else onCancelDraft?.();
       return;
     }
-    if (trimmed && trimmed !== place.name) onUpdate({ ...place, name: trimmed });
+    if (nameSaved.current) return;
+    nameSaved.current = true;
+    if (trimmed && nameEdited.current) onUpdate({ id: place.id, name: trimmed });
     else setDraftName(place.name);
     setIsEditingName(false);
   }
 
   function saveNote() {
     const val = draftNote.trim() || undefined;
-    if (val !== place.note) onUpdate({ ...place, note: val });
+    if (noteEdited.current) onUpdate({ id: place.id, note: val });
+    noteEdited.current = false;
     setIsEditingNote(false);
   }
 
@@ -143,14 +160,22 @@ export function PlaceRow({
       return;
     }
 
-    const linkedExpenseInput = {
-      ...expenseInput,
-      eventId: place.id,
+    // Conversion fields are computed server-side; the API body is strict.
+    const fields = {
+      category: expenseInput.category,
+      amount: expenseInput.amount,
+      currency: expenseInput.currency,
+      date: expenseInput.date,
+      note: expenseInput.note,
     };
 
     try {
       if (expense?.id) {
-        const updateResult = await updateExpense(expense.id, linkedExpenseInput);
+        const updateResult = await api(updateExpense, {
+          params: { expenseId: expense.id },
+          body: { ...fields, note: fields.note ?? null, eventId: place.id },
+        });
+        refreshAfterWrite();
         if (updateResult?.conversionError) {
           toast.error("Couldn't convert currency — try again.");
         }
@@ -168,11 +193,19 @@ export function PlaceRow({
         return;
       }
 
-      const createResult = await createExpense(place.tripId, linkedExpenseInput);
+      const bodyKey = JSON.stringify(fields);
+      if (createAttempt.current?.body !== bodyKey) createAttempt.current = { id: createRandomId(), body: bodyKey };
+      const createResult = await api(createExpense, {
+        params: { tripId: place.tripId },
+        body: { ...fields, id: createAttempt.current.id, eventId: place.id },
+      });
+      createAttempt.current = null;
+      refreshAfterWrite();
       if (createResult.conversionError) {
         toast.error("Couldn't convert currency — try again.");
       }
       setExpense({
+        version: 1,
         id: createResult.id,
         tripId: place.tripId,
         eventId: place.id,
@@ -183,6 +216,14 @@ export function PlaceRow({
         note: expenseInput.note,
       });
     } catch (error) {
+      const definitive =
+        error instanceof ApiClientError &&
+        error.status >= 400 &&
+        error.status < 500 &&
+        error.status !== 408 &&
+        error.status !== 409 &&
+        error.status !== 429;
+      if (definitive) createAttempt.current = null;
       toast.error(error instanceof Error ? error.message : "Failed to save cost.");
       throw error;
     }
@@ -194,7 +235,8 @@ export function PlaceRow({
     }
 
     try {
-      await deleteExpense(expense.id);
+      await api(deleteExpense, { params: { expenseId: expense.id }, body: {} });
+      refreshAfterWrite();
       setExpense(undefined);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Failed to remove cost.");
@@ -267,7 +309,10 @@ export function PlaceRow({
               <PlaceRowNameField
                 isEditingName={isEditingName}
                 draftName={draftName}
-                onDraftChange={setDraftName}
+                onDraftChange={(value) => {
+                  nameEdited.current = true;
+                  setDraftName(value);
+                }}
                 onBlur={saveName}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") saveName();
@@ -276,6 +321,8 @@ export function PlaceRow({
                       onCancelDraft?.();
                       return;
                     }
+                    nameSaved.current = true;
+                    nameEdited.current = false;
                     setDraftName(place.name);
                     setIsEditingName(false);
                   }
@@ -284,6 +331,8 @@ export function PlaceRow({
                 isHovered={isHovered}
                 isDraft={isDraft}
                 onStartEdit={() => {
+                  nameEdited.current = false;
+                  nameSaved.current = false;
                   setDraftName(place.name);
                   setIsEditingName(true);
                 }}
@@ -295,13 +344,18 @@ export function PlaceRow({
                   note={place.note}
                   isEditingNote={isEditingNote}
                   draftNote={draftNote}
-                  onDraftChange={setDraftNote}
+                  onDraftChange={(value) => {
+                    noteEdited.current = true;
+                    setDraftNote(value);
+                  }}
                   onSave={saveNote}
                   onCancel={() => {
+                    noteEdited.current = false;
                     setDraftNote(place.note ?? "");
                     setIsEditingNote(false);
                   }}
                   onStartEdit={() => {
+                    noteEdited.current = false;
                     setDraftNote(place.note ?? "");
                     setIsEditingNote(true);
                   }}
@@ -322,7 +376,11 @@ export function PlaceRow({
               />
 
               {showDocs && hasDocs && (
-                <DocsBlock docs={place.docs!} onAdd={canEdit ? () => setShowAddDocDialog(true) : undefined} />
+                <DocsBlock
+                  tripId={place.tripId!}
+                  docs={place.docs!}
+                  onAdd={canEdit ? () => setShowAddDocDialog(true) : undefined}
+                />
               )}
             </>
           )}
@@ -350,9 +408,9 @@ export function PlaceRow({
           onTimeOpenChange={setShowTimeDialog}
           onTimeSave={(time, et) => {
             if (!time) {
-              onUpdate({ ...place, startAt: undefined, endAt: undefined });
+              onUpdate({ id: place.id, startAt: undefined, endAt: undefined });
             } else {
-              onUpdate({ ...place, ...composeStartEndAt(dayDate, time, et ?? time) });
+              onUpdate({ id: place.id, ...composeStartEndAt(dayDate, time, et ?? time) });
             }
           }}
           showCostDialog={showCostDialog}
@@ -363,7 +421,7 @@ export function PlaceRow({
           onLocationOpenChange={setShowLocationDialog}
           onLocationSave={(location) =>
             onUpdate({
-              ...place,
+              id: place.id,
               locationName: location?.name,
               locationAddress: location?.address,
               locationLat: location?.lat,

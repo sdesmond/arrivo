@@ -6,8 +6,8 @@ vi.mock("@/lib/use-is-mobile", () => ({
   useIsMobile: () => false,
 }));
 
-vi.mock("@/app/(app)/trips/[tripId]/actions", () => ({
-  uploadCoverImage: vi.fn(),
+vi.mock("@/lib/api/use-api-mutation", () => ({
+  useApiMutation: () => ({ mutate: vi.fn(), isPending: false, fields: {} }),
 }));
 
 vi.mock("./cover-image-picker-search-tab", () => ({
@@ -32,7 +32,7 @@ vi.mock("./cover-image-picker-search-tab", () => ({
       >
         select-search-image
       </button>
-      <button onClick={() => onImageSelected("/api/mapbox/static?lng=1&lat=2")}>select-map-image</button>
+      <button onClick={() => onImageSelected("/api/v1/maps/static?lng=1&lat=2")}>select-map-image</button>
     </div>
   ),
 }));
@@ -90,7 +90,7 @@ describe("CoverImagePicker", () => {
 
     await user.click(screen.getByRole("button", { name: "select-map-image" }));
 
-    expect(onImageSelected).toHaveBeenCalledWith({ url: "/api/mapbox/static?lng=1&lat=2" });
+    expect(onImageSelected).toHaveBeenCalledWith({ url: "/api/v1/maps/static?lng=1&lat=2" });
     expect(onClose).not.toHaveBeenCalled();
   });
 

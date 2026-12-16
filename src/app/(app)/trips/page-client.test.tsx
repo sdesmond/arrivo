@@ -2,41 +2,65 @@ import { describe, it, expect, vi } from "vitest";
 import { renderHook, act } from "@testing-library/react";
 import { toast } from "sonner";
 import { useTripsPageHandlers } from "./use-trips-page-handlers";
-import { deleteTrip, updateTripMetadata } from "./actions";
+import { api, ApiClientError } from "@/lib/api/client";
 import { TripDateConflictResolution, type TripListEntry } from "@/data/types";
+
+vi.mock("@/lib/api/client", async (original) => ({
+  ...(await original<typeof import("@/lib/api/client")>()),
+  api: vi.fn(),
+}));
+
+function needsConfirmation(confirmation: unknown): ApiClientError {
+  return new ApiClientError(409, "confirmation_required", "Confirm.", undefined, undefined, confirmation);
+}
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn() },
-}));
-
-vi.mock("./actions", () => ({
-  createTrip: vi.fn(),
-  deleteTrip: vi.fn(),
-  updateTripMetadata: vi.fn(),
 }));
 
 const NOW = new Date("2026-05-13T12:00:00.000Z");
 
 const datedEntries: TripListEntry[] = [
   {
-    trip: { id: "trip-active", name: "Tokyo", status: "active", startDate: "2026-05-10", endDate: "2026-05-20" },
+    trip: {
+      version: 1,
+      id: "trip-active",
+      name: "Tokyo",
+      status: "active",
+      startDate: "2026-05-10",
+      endDate: "2026-05-20",
+    },
     todayEvents: [],
     summaryEvents: [],
   },
   {
-    trip: { id: "trip-upcoming", name: "Paris", status: "upcoming", startDate: "2026-06-01", endDate: "2026-06-10" },
+    trip: {
+      version: 1,
+      id: "trip-upcoming",
+      name: "Paris",
+      status: "upcoming",
+      startDate: "2026-06-01",
+      endDate: "2026-06-10",
+    },
     todayEvents: [],
     summaryEvents: [],
   },
   {
-    trip: { id: "trip-past", name: "Lisbon", status: "past", startDate: "2025-09-01", endDate: "2025-09-07" },
+    trip: {
+      version: 1,
+      id: "trip-past",
+      name: "Lisbon",
+      status: "past",
+      startDate: "2025-09-01",
+      endDate: "2025-09-07",
+    },
     todayEvents: [],
     summaryEvents: [],
   },
 ];
 
 const unscheduledEntry: TripListEntry = {
-  trip: { id: "trip-unscheduled", name: "Unsorted", status: "upcoming" },
+  trip: { version: 1, id: "trip-unscheduled", name: "Unsorted", status: "upcoming" },
   todayEvents: [],
   summaryEvents: [],
 };
@@ -100,16 +124,15 @@ describe("useTripsPageHandlers", () => {
   });
 
   it("keeps the sheet open and stores confirmation state when a date edit needs review", async () => {
-    vi.mocked(updateTripMetadata).mockResolvedValueOnce({
-      status: "confirmation-required",
-      confirmation: {
+    vi.mocked(api).mockRejectedValueOnce(
+      needsConfirmation({
         removedDates: ["2026-06-10"],
         events: [{ id: "event-1", name: "Dinner", displacedDate: "2026-06-10", docCount: 0 }],
         noteCount: 0,
         checklistCount: 0,
         eventDocumentCount: 0,
-      },
-    });
+      })
+    );
 
     const { result } = renderHook(() => useTripsPageHandlers([...datedEntries, unscheduledEntry], NOW));
 
@@ -140,12 +163,9 @@ describe("useTripsPageHandlers", () => {
       checklistCount: 0,
       eventDocumentCount: 0,
     };
-    vi.mocked(updateTripMetadata)
-      .mockResolvedValueOnce({
-        status: "confirmation-required",
-        confirmation,
-      })
-      .mockResolvedValueOnce({ status: "saved" });
+    vi.mocked(api)
+      .mockRejectedValueOnce(needsConfirmation(confirmation))
+      .mockResolvedValueOnce({} as never);
 
     const { result } = renderHook(() => useTripsPageHandlers([...datedEntries, unscheduledEntry], NOW));
 
@@ -155,6 +175,7 @@ describe("useTripsPageHandlers", () => {
 
     await act(async () => {
       await result.current.handleTripSave("trip-upcoming", {
+        name: "Mixed edit",
         startDate: "2026-06-01",
         endDate: "2026-06-09",
       });
@@ -164,19 +185,21 @@ describe("useTripsPageHandlers", () => {
       await result.current.handleTripSaveResolution(TripDateConflictResolution.DeleteEvents);
     });
 
-    expect(updateTripMetadata).toHaveBeenLastCalledWith(
-      "trip-upcoming",
-      { startDate: "2026-06-01", endDate: "2026-06-09" },
-      TripDateConflictResolution.DeleteEvents,
-      confirmation
-    );
+    expect(api).toHaveBeenLastCalledWith(expect.objectContaining({ path: "/api/v1/trips/:tripId" }), {
+      params: { tripId: "trip-upcoming" },
+      body: {
+        ...{ name: "Mixed edit", startDate: "2026-06-01", endDate: "2026-06-09" },
+        resolution: TripDateConflictResolution.DeleteEvents,
+        confirmation,
+      },
+    });
     expect(result.current.editingTrip).toBeNull();
     expect(result.current.tripDateConfirmation).toBeNull();
     expect(result.current.pendingTripPatch).toBeNull();
   });
 
   it("deletes the selected trip and clears delete state", async () => {
-    vi.mocked(deleteTrip).mockResolvedValueOnce(undefined);
+    vi.mocked(api).mockResolvedValueOnce(null);
 
     const { result } = renderHook(() => useTripsPageHandlers([...datedEntries, unscheduledEntry], NOW));
 
@@ -188,12 +211,15 @@ describe("useTripsPageHandlers", () => {
       await result.current.handleConfirmDeleteTrip();
     });
 
-    expect(deleteTrip).toHaveBeenCalledWith("trip-upcoming");
+    expect(api).toHaveBeenCalledWith(expect.objectContaining({ method: "DELETE" }), {
+      params: { tripId: "trip-upcoming" },
+      body: {},
+    });
     expect(result.current.deletingTrip).toBeNull();
   });
 
   it("shows a toast when trip deletion fails", async () => {
-    vi.mocked(deleteTrip).mockRejectedValueOnce(new Error("Delete failed"));
+    vi.mocked(api).mockRejectedValueOnce(new Error("Delete failed"));
 
     const { result } = renderHook(() => useTripsPageHandlers([...datedEntries, unscheduledEntry], NOW));
 

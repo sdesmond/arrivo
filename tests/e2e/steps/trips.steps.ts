@@ -1,6 +1,7 @@
 import { expect } from "@playwright/test";
 import { format, parseISO } from "date-fns";
 import { Given, When, Then } from "../fixtures";
+import { waitForApiResponse } from "../api-response";
 
 Given("I have an existing trip", async ({ page, scenario }) => {
   await scenario.signIn(page);
@@ -55,18 +56,14 @@ When("I type {string} in the budget field", async ({ page }, budget: string) => 
   await page.getByRole("dialog").getByRole("textbox", { name: "Budget" }).fill(budget);
 });
 
-When("I save", async ({ page }) => {
-  const saved = page
-    .waitForResponse((response) => response.request().method() === "POST", { timeout: 10_000 })
-    .catch(() => null);
+When("I save", async ({ page, scenario }) => {
+  const saved = waitForApiResponse(page, { method: "PATCH", path: `/api/v1/trips/${scenario.currentTrip!.id}` });
   await page.getByRole("button", { name: "Save changes" }).click();
-  await expect(page.getByRole("dialog")).not.toBeVisible();
-  // The sheet seeds its draft from the trip prop only while closed, so reopening before the revalidated trip
-  // lands (the dialog closes first) shows the old values. Wait for the action's payload, then two frames for React.
-  // Playwright sometimes never reports that response as finished although the save applied, so cap the wait.
-  const response = await saved;
-  if (response) await Promise.race([response.finished(), page.waitForTimeout(2_000)]);
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  // Count, not visibility: the drawer and any popover inside it run their exit animations together.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  // The saved trip reaches the page through the router refresh that follows this response; a sheet reopened before
+  // then adopts it when it lands, so the next step's assertion (which retries) sees it without waiting here.
+  await saved;
 });
 
 Then("the trip should display {string}", async ({ page }, name: string) => {
@@ -94,7 +91,7 @@ Then("the sheet should close and focus should return to the edit button", async 
 
 When("I close the trip edit sheet without saving", async ({ page }) => {
   await page.getByRole("dialog").getByRole("button", { name: "Cancel" }).click();
-  await expect(page.getByRole("dialog")).not.toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 Then("the trip edit sheet shows the original dates", async ({ page, scenario }) => {
@@ -117,53 +114,6 @@ When("I navigate to the trips list", async ({ page }) => {
 Then("I see an {string} section with {string}", async ({ page }, sectionTitle: string, tripName: string) => {
   await expect(page.getByRole("heading", { name: sectionTitle })).toBeVisible();
   await expect(page.getByText(tripName).first()).toBeVisible();
-});
-
-When("I open the Budget tab", async ({ page }) => {
-  await page.getByRole("button", { name: "Budget" }).click();
-});
-
-When("I click the Add Misc Expense button", async ({ page }) => {
-  await page.getByRole("button", { name: "Add Misc Expense" }).click();
-  await expect(page.getByRole("dialog")).toBeVisible();
-});
-
-When("I enter {string} as the expense amount", async ({ page }, amount: string) => {
-  await page.getByRole("textbox", { name: "Amount" }).fill(amount);
-});
-
-When("I choose {string} as the expense currency", async ({ page }, currency: string) => {
-  await page.getByRole("button", { name: /Currency:/i }).click();
-  await page.getByRole("textbox", { name: "Search currencies" }).fill(currency);
-  await page.getByRole("option", { name: new RegExp(`${currency}$`, "i") }).click();
-});
-
-When("I choose {string} as the expense category", async ({ page }, category: string) => {
-  await page.getByRole("button", { name: "Select category" }).click();
-  await page.getByRole("option", { name: category, exact: true }).click();
-});
-
-When("I save the Misc Expense", async ({ page }) => {
-  await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
-  await expect(page.getByRole("dialog")).not.toBeVisible();
-});
-
-Then("the Budget tab shows {string} as Actual spent", async ({ page }, amount: string) => {
-  await expect(page.getByText(amount, { exact: true }).first()).toBeVisible();
-});
-
-Then("the Budget tab shows {string} as Budget", async ({ page }, amount: string) => {
-  const escapedAmount = amount.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  await expect(
-    page
-      .locator("p")
-      .filter({ hasText: new RegExp(`^Budget\\s+${escapedAmount}$`) })
-      .first()
-  ).toBeVisible();
-});
-
-Then("the Budget tab shows a {string} category tile", async ({ page }, category: string) => {
-  await expect(page.locator('[data-slot="category-tile-grid"]').getByText(category, { exact: true })).toBeVisible();
 });
 
 When("I select {string} as the transit mode", async ({ page }, mode: string) => {

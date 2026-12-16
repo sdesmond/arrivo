@@ -1,34 +1,28 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { ArrowUpToLine, Eye, Share2, Trash2 } from "lucide-react";
 import { DocViewer } from "./doc-viewer";
 import { DocKindBadge } from "./doc-kind-badge";
 import type { Document } from "@/data/types";
-import { removeDocument, renameDocument, promoteEventDocToTrip } from "@/app/(app)/trips/[tripId]/actions";
 import { shareDoc, cn } from "@/lib/utils";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { DocumentDeleteDialog } from "./document-delete-dialog";
 import { useCanEditTrip } from "./trip-edit-access";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
+import { updateDocument, deleteDocument } from "@/lib/api/contract/documents";
 import { FIELD_LIMITS } from "@/lib/validation-limits";
 
 export interface EventDocRowProps {
   doc: Document;
+  tripId: string;
 }
 
 const compactBtn: React.CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  minWidth: 28,
-  minHeight: 28,
+  minWidth: 44,
+  minHeight: 44,
   padding: 4,
   background: "transparent",
   border: "none",
@@ -40,7 +34,7 @@ const compactBtn: React.CSSProperties = {
 
 const nameStyle: React.CSSProperties = {
   flex: 1,
-  minWidth: 0,
+  minWidth: 44,
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
@@ -49,9 +43,12 @@ const nameStyle: React.CSSProperties = {
   fontFamily: "var(--font-body, ui-sans-serif)",
 };
 
-export function EventDocRow({ doc }: EventDocRowProps) {
+export function EventDocRow({ doc, tripId }: EventDocRowProps) {
   const canEdit = useCanEditTrip();
-  const [isPending, startTransition] = useTransition();
+  const [promotePending, setPromotePending] = useState(false);
+  const rename = useApiMutation(updateDocument),
+    remove = useApiMutation(deleteDocument);
+  const isPending = promotePending || remove.isPending;
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlightRef = useRef(false);
@@ -59,8 +56,10 @@ export function EventDocRow({ doc }: EventDocRowProps) {
   const [editName, setEditName] = useState("");
   const [displayName, setDisplayName] = useState(doc.name);
   const cancelRef = useRef(false);
+  const savedNameRef = useRef(doc.name);
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewButtonRef = useRef<HTMLButtonElement | null>(null);
+  const deleteButtonRef = useRef<HTMLButtonElement | null>(null);
 
   function handleSave() {
     if (cancelRef.current) {
@@ -70,7 +69,17 @@ export function EventDocRow({ doc }: EventDocRowProps) {
     const trimmed = editName.trim();
     if (trimmed && trimmed !== displayName) {
       setDisplayName(trimmed);
-      void renameDocument(doc.id, trimmed);
+      void rename.mutate(
+        { params: { documentId: doc.id }, body: { name: trimmed } },
+        {
+          key: doc.id,
+          onSuccess: () => {
+            savedNameRef.current = trimmed;
+          },
+          onError: () => setDisplayName((current) => (current === trimmed ? savedNameRef.current : current)),
+          onAuthLost: () => setDisplayName(savedNameRef.current),
+        }
+      );
     }
     setIsEditing(false);
   }
@@ -85,31 +94,39 @@ export function EventDocRow({ doc }: EventDocRowProps) {
       setIsEditing(false);
     }
   }
-
   function handlePromote() {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
-    startTransition(async () => {
-      try {
-        await promoteEventDocToTrip(doc.id);
-      } catch {
-        inFlightRef.current = false;
+    setPromotePending(true);
+    const finishPromotion = () => {
+      inFlightRef.current = false;
+      setPromotePending(false);
+    };
+    void rename.mutate(
+      { params: { documentId: doc.id }, body: { eventId: null } },
+      {
+        key: doc.id,
+        onAuthLost: finishPromotion,
+        onSettled: finishPromotion,
       }
-    });
+    );
   }
-
   function handleConfirm() {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
     setError(null);
-    startTransition(async () => {
-      try {
-        await removeDocument(doc.id);
-      } catch {
-        inFlightRef.current = false;
-        setError("Couldn't delete. Try again.");
+    void remove.mutate(
+      { params: { documentId: doc.id }, body: { tripId } },
+      {
+        key: doc.id,
+        onSuccess: () => setConfirmOpen(false),
+        onError: () => setError("Couldn't delete. Try again."),
+        onAuthLost: () => setConfirmOpen(false),
+        onSettled: () => {
+          inFlightRef.current = false;
+        },
       }
-    });
+    );
   }
 
   function handleOpenChange(isOpen: boolean) {
@@ -127,9 +144,9 @@ export function EventDocRow({ doc }: EventDocRowProps) {
       style={{ background: "var(--surface)" }}
     >
       <DocKindBadge kind={doc.kind} />
-
       {isEditing ? (
         <input
+          aria-label="Document name"
           autoFocus
           value={editName}
           maxLength={FIELD_LIMITS.documentName}
@@ -137,6 +154,8 @@ export function EventDocRow({ doc }: EventDocRowProps) {
           onBlur={handleSave}
           onKeyDown={handleRenameKeyDown}
           style={{
+            minHeight: 44,
+            minWidth: 44,
             flex: 1,
             fontSize: "calc(12px * var(--font-scale))",
             color: "var(--fg)",
@@ -155,14 +174,21 @@ export function EventDocRow({ doc }: EventDocRowProps) {
             setEditName(displayName);
             setIsEditing(true);
           }}
-          style={{ ...nameStyle, background: "none", border: "none", padding: 0, textAlign: "left", cursor: "text" }}
+          style={{
+            ...nameStyle,
+            background: "none",
+            border: "none",
+            padding: 0,
+            minHeight: 44,
+            textAlign: "left",
+            cursor: "text",
+          }}
         >
           {displayName}
         </button>
       ) : (
         <span style={nameStyle}>{displayName}</span>
       )}
-
       <button
         ref={viewButtonRef}
         onClick={() => setViewerOpen(true)}
@@ -172,7 +198,6 @@ export function EventDocRow({ doc }: EventDocRowProps) {
       >
         <Eye size={13} strokeWidth={1.5} />
       </button>
-
       <button
         title={`Share ${doc.name}`}
         aria-label={`Share ${doc.name}`}
@@ -183,7 +208,6 @@ export function EventDocRow({ doc }: EventDocRowProps) {
       >
         <Share2 size={13} strokeWidth={1.5} />
       </button>
-
       {canEdit && (
         <button
           title={`Move ${doc.name} to trip`}
@@ -197,6 +221,7 @@ export function EventDocRow({ doc }: EventDocRowProps) {
       )}
       {canEdit && (
         <button
+          ref={deleteButtonRef}
           onClick={() => setConfirmOpen(true)}
           disabled={isPending}
           title={`Delete ${doc.name}`}
@@ -207,33 +232,15 @@ export function EventDocRow({ doc }: EventDocRowProps) {
         </button>
       )}
 
-      <Dialog open={confirmOpen} onOpenChange={handleOpenChange}>
-        <DialogContent showCloseButton={false}>
-          <DialogHeader>
-            <DialogTitle>{`Delete ${doc.name}?`}</DialogTitle>
-            <DialogDescription>This cannot be undone.</DialogDescription>
-          </DialogHeader>
-          {error && (
-            <p
-              role="alert"
-              style={{
-                fontSize: "calc(12px * var(--font-scale))",
-                color: "var(--destructive)",
-              }}
-            >
-              {error}
-            </p>
-          )}
-          <DialogFooter>
-            <Button variant="ghost" onClick={() => handleOpenChange(false)} disabled={isPending}>
-              Cancel
-            </Button>
-            <Button onClick={handleConfirm} disabled={isPending}>
-              Delete
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <DocumentDeleteDialog
+        name={doc.name}
+        open={confirmOpen}
+        isPending={isPending}
+        error={error}
+        onOpenChange={handleOpenChange}
+        onConfirm={handleConfirm}
+        finalFocusRef={deleteButtonRef}
+      />
 
       <DocViewer doc={doc} open={viewerOpen} onClose={() => setViewerOpen(false)} finalFocusRef={viewButtonRef} />
     </div>

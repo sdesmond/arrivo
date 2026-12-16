@@ -1,3 +1,5 @@
+import { hasSqlState } from "@/lib/sql-state";
+
 const GENERIC_ERROR_MESSAGE = "An unexpected error occurred. Please try again.";
 const SAFE_ERROR_PREFIXES = [
   "Invalid labelId",
@@ -56,12 +58,7 @@ export function withErrorHandling<Args extends unknown[], Result>(
 
 const UNIQUE_VIOLATION_CODE = "23505";
 
-function hasUniqueViolationCode(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === UNIQUE_VIOLATION_CODE;
-}
-
-// Postgres unique-constraint violation. Drizzle wraps driver errors in DrizzleQueryError, so the code sits on `cause`.
+// Postgres unique-constraint violation.
 export function isUniqueViolation(error: unknown): boolean {
-  if (hasUniqueViolationCode(error)) return true;
-  return error instanceof Error && hasUniqueViolationCode(error.cause);
+  return hasSqlState(error, UNIQUE_VIOLATION_CODE);
 }

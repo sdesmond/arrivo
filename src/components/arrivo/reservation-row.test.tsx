@@ -3,12 +3,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { toast } from "sonner";
 import { ReservationRow } from "./reservation-row";
-import {
-  createExpense,
-  deleteExpense as deleteExpenseAction,
-  updateExpense,
-} from "@/app/(app)/trips/[tripId]/budget/actions";
-import { updateReservation, deleteReservation } from "@/app/(app)/trips/[tripId]/reservations/actions";
+import { deleteExpense, updateExpense } from "@/lib/api/contract/expenses";
+import { deleteReservation } from "@/lib/api/contract/reservations";
+import { api } from "@/lib/api/client";
+import * as navigation from "next/navigation";
 import { ReservationType, type Document, type Reservation } from "@/data/types";
 import { formatReservationDateRange } from "./reservation-type-badge";
 import { PLACEHOLDER_STYLE } from "./reservation-inline-text-field";
@@ -19,20 +17,17 @@ vi.mock("sonner", () => ({
   toast: { error: vi.fn() },
 }));
 
-vi.mock("@/app/(app)/trips/[tripId]/reservations/actions", () => ({
-  updateReservation: vi.fn(),
-  deleteReservation: vi.fn(),
-}));
+const { patchReservation } = vi.hoisted(() => ({ patchReservation: vi.fn() }));
+vi.mock("./use-reservation-patch", () => ({ useReservationPatch: () => patchReservation }));
 
-vi.mock("@/app/(app)/trips/[tripId]/budget/actions", () => ({
-  createExpense: vi.fn(),
-  deleteExpense: vi.fn(),
-  updateExpense: vi.fn(),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn(),
 }));
 
 vi.mock("./reservation-docs-block", () => ({
-  ReservationDocsBlock: ({ docs, onAdd }: { docs: Document[]; onAdd: () => void }) => (
-    <div>
+  ReservationDocsBlock: ({ docs, onAdd, tripId }: { tripId: string; docs: Document[]; onAdd: () => void }) => (
+    <div data-testid="docs-block" data-trip-id={tripId}>
       {docs.map((doc) => (
         <span key={doc.id}>{doc.name}</span>
       ))}
@@ -190,6 +185,7 @@ vi.mock("@/components/arrivo/cost-dialog", () => ({
 }));
 
 const populatedReservation: Reservation = {
+  version: 1,
   id: "res-1",
   tripId: "trip-1",
   type: ReservationType.Lodging,
@@ -205,6 +201,7 @@ const populatedReservation: Reservation = {
   endLocationLat: 48.8566,
   endLocationLng: 2.3522,
   expense: {
+    version: 1,
     id: "expense-1",
     tripId: "trip-1",
     reservationId: "res-1",
@@ -219,6 +216,7 @@ const populatedReservation: Reservation = {
 };
 
 const emptyReservation: Reservation = {
+  version: 1,
   id: "res-2",
   tripId: "trip-1",
   type: ReservationType.Other,
@@ -226,6 +224,7 @@ const emptyReservation: Reservation = {
 };
 
 const populatedFlightReservation: Reservation = {
+  version: 1,
   id: "res-3",
   tripId: "trip-1",
   type: ReservationType.Flight,
@@ -240,6 +239,7 @@ const withDocReservation: Reservation = {
   ...populatedReservation,
   documents: [
     {
+      version: 1,
       id: "doc-1",
       name: "confirmation.pdf",
       kind: "pdf",
@@ -262,10 +262,8 @@ function getDeleteLabel(reservation: Reservation, position = 1, total = 1): stri
 describe("ReservationRow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(updateReservation).mockResolvedValue(undefined);
-    vi.mocked(createExpense).mockResolvedValue({ id: "expense-new" });
-    vi.mocked(updateExpense).mockResolvedValue(undefined);
-    vi.mocked(deleteExpenseAction).mockResolvedValue(undefined);
+    vi.mocked(patchReservation).mockResolvedValue(undefined);
+    vi.mocked(api).mockResolvedValue(undefined);
   });
 
   it("renders all fields with values for a populated reservation", () => {
@@ -304,7 +302,7 @@ describe("ReservationRow", () => {
 
     expect(screen.getByRole("button", { name: "Add dates" })).toHaveStyle({
       color: PLACEHOLDER_STYLE.color!,
-      fontSize: "13px",
+      fontSize: "calc(13px * var(--font-scale))",
       fontStyle: PLACEHOLDER_STYLE.fontStyle!,
     });
   });
@@ -321,14 +319,14 @@ describe("ReservationRow", () => {
       await user.type(screen.getByLabelText("End time"), "12:00");
       await user.tab();
 
-      expect(updateReservation).toHaveBeenCalledWith("res-2", {
+      expect(patchReservation).toHaveBeenCalledWith("res-2", {
         startAt: "2026-08-01T10:00:00.000Z",
         endAt: "2026-08-02T12:00:00.000Z",
       });
       expect(screen.queryByLabelText("Start date")).not.toBeInTheDocument();
     });
 
-    it("saves a valid start change even when the end draft is incomplete, without closing the editor", async () => {
+    it("blocks saving a valid start change when the end draft is incomplete and keeps the editor open", async () => {
       const user = userEvent.setup();
       render(<ReservationRow reservation={emptyReservation} type={ReservationType.Other} isLast />);
 
@@ -339,9 +337,7 @@ describe("ReservationRow", () => {
       await user.tab();
       await user.tab();
 
-      expect(updateReservation).toHaveBeenCalledWith("res-2", {
-        startAt: "2026-08-01T10:00:00.000Z",
-      });
+      expect(patchReservation).not.toHaveBeenCalled();
       expect(screen.getByText("Enter both a date and a time.")).toBeInTheDocument();
       expect(screen.getByLabelText("Start date")).toBeInTheDocument();
     });
@@ -357,7 +353,7 @@ describe("ReservationRow", () => {
       await user.type(screen.getByLabelText("End time"), "09:00");
       await user.tab();
 
-      expect(updateReservation).not.toHaveBeenCalled();
+      expect(patchReservation).not.toHaveBeenCalled();
       expect(screen.getByText("End must be after start.")).toBeInTheDocument();
     });
   });
@@ -380,7 +376,7 @@ describe("ReservationRow", () => {
     await user.type(input, "New Hotel Name");
     await user.keyboard("{Enter}");
 
-    expect(updateReservation).toHaveBeenCalledWith("res-1", { provider: "New Hotel Name" });
+    expect(patchReservation).toHaveBeenCalledWith("res-1", { provider: "New Hotel Name" });
     expect(await screen.findByRole("button", { name: "New Hotel Name" })).toBeInTheDocument();
 
     const expectedRange = formatReservationDateRange(populatedReservation.startAt, populatedReservation.endAt);
@@ -399,7 +395,7 @@ describe("ReservationRow", () => {
     await user.type(input, "  Trimmed Hotel  ");
     await user.keyboard("{Enter}");
 
-    expect(updateReservation).toHaveBeenCalledWith("res-1", { provider: "Trimmed Hotel" });
+    expect(patchReservation).toHaveBeenCalledWith("res-1", { provider: "Trimmed Hotel" });
     expect(await screen.findByRole("button", { name: "Trimmed Hotel" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "  Trimmed Hotel  " })).not.toBeInTheDocument();
   });
@@ -471,7 +467,7 @@ describe("ReservationRow", () => {
     await user.click(screen.getByRole("button", { name: "Outside" }));
 
     const expectedIso = "2026-08-01T10:00:00.000Z";
-    expect(updateReservation).toHaveBeenCalledWith("res-1", { startAt: expectedIso });
+    expect(patchReservation).toHaveBeenCalledWith("res-1", { startAt: expectedIso });
 
     const newRange = formatReservationDateRange(expectedIso, populatedReservation.endAt);
     expect(await screen.findByRole("button", { name: newRange })).toBeInTheDocument();
@@ -503,7 +499,7 @@ describe("ReservationRow", () => {
     await user.click(screen.getByRole("button", { name: "Check-in · JFK Airport" }));
     await user.click(screen.getByRole("button", { name: "dialog-save" }));
 
-    expect(updateReservation).toHaveBeenCalledWith("res-1", {
+    expect(patchReservation).toHaveBeenCalledWith("res-1", {
       startAddress: "Updated value",
       startLocationName: "Updated place",
       startLocationLat: 40.7128,
@@ -519,7 +515,7 @@ describe("ReservationRow", () => {
     await user.click(screen.getByRole("button", { name: "Check-in · JFK Airport" }));
     await user.click(screen.getByRole("button", { name: "dialog-remove" }));
 
-    expect(updateReservation).toHaveBeenCalledWith("res-1", { startAddress: "" });
+    expect(patchReservation).toHaveBeenCalledWith("res-1", { startAddress: null });
     expect(screen.getByRole("button", { name: "Add check-in address" })).toBeInTheDocument();
   });
 
@@ -530,7 +526,7 @@ describe("ReservationRow", () => {
     await user.click(screen.getByRole("button", { name: "Check-out · Grand Hotel Paris" }));
     await user.click(screen.getByRole("button", { name: "dialog-save" }));
 
-    expect(updateReservation).toHaveBeenCalledWith("res-1", {
+    expect(patchReservation).toHaveBeenCalledWith("res-1", {
       endAddress: "Updated value",
       endLocationName: "Updated place",
       endLocationLat: 40.7128,
@@ -546,14 +542,17 @@ describe("ReservationRow", () => {
     await user.click(screen.getByRole("button", { name: "$499.00" }));
     await user.click(screen.getByRole("button", { name: "dialog-save" }));
 
-    expect(updateExpense).toHaveBeenCalledWith(
-      "expense-1",
+    expect(api).toHaveBeenCalledWith(
+      updateExpense,
       expect.objectContaining({
-        reservationId: "res-1",
-        category: "food",
-        amount: 199.99,
-        currency: "USD",
-        date: "2026-08-01",
+        params: { expenseId: "expense-1" },
+        body: expect.objectContaining({
+          reservationId: "res-1",
+          category: "food",
+          amount: 199.99,
+          currency: "USD",
+          date: "2026-08-01",
+        }),
       })
     );
     expect(
@@ -570,7 +569,7 @@ describe("ReservationRow", () => {
     await user.click(screen.getByRole("button", { name: "$499.00" }));
     await user.click(screen.getByRole("button", { name: "dialog-remove" }));
 
-    expect(deleteExpenseAction).toHaveBeenCalledWith("expense-1");
+    expect(api).toHaveBeenCalledWith(deleteExpense, { params: { expenseId: "expense-1" }, body: {} });
     expect(screen.getByRole("button", { name: "Add cost" })).toBeInTheDocument();
   });
 
@@ -600,12 +599,23 @@ describe("ReservationRow", () => {
     await user.click(screen.getByRole("button", { name: "ABC123" }));
     await user.click(screen.getByRole("button", { name: "dialog-save" }));
 
-    expect(updateReservation).toHaveBeenCalledWith("res-1", { confirmationCode: "Updated value" });
+    expect(patchReservation).toHaveBeenCalledWith("res-1", { confirmationCode: "Updated value" });
     expect(screen.getByRole("button", { name: "Updated value" })).toBeInTheDocument();
   });
 
+  it("clears the confirmation code with null when it is removed in the dialog", async () => {
+    const user = userEvent.setup();
+    render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
+
+    await user.click(screen.getByRole("button", { name: "ABC123" }));
+    await user.click(screen.getByRole("button", { name: "dialog-remove" }));
+
+    expect(patchReservation).toHaveBeenCalledWith("res-1", { confirmationCode: null });
+    expect(await screen.findByRole("button", { name: "Add confirmation code" })).toBeInTheDocument();
+  });
+
   it("shows a toast when a dialog save fails with an Error", async () => {
-    vi.mocked(updateReservation).mockRejectedValueOnce(new Error("Network error"));
+    vi.mocked(patchReservation).mockRejectedValueOnce(new Error("Network error"));
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
 
@@ -616,7 +626,7 @@ describe("ReservationRow", () => {
   });
 
   it("shows a generic toast when a dialog save fails with a non-Error", async () => {
-    vi.mocked(updateReservation).mockRejectedValueOnce("oops");
+    vi.mocked(patchReservation).mockRejectedValueOnce("oops");
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
 
@@ -627,7 +637,7 @@ describe("ReservationRow", () => {
   });
 
   it("shows a toast when saving the end address dialog fails", async () => {
-    vi.mocked(updateReservation).mockRejectedValueOnce(new Error("Network error"));
+    vi.mocked(patchReservation).mockRejectedValueOnce(new Error("Network error"));
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
 
@@ -638,7 +648,7 @@ describe("ReservationRow", () => {
   });
 
   it("shows a toast when saving the cost dialog fails", async () => {
-    vi.mocked(updateExpense).mockRejectedValueOnce(new Error("Network error"));
+    vi.mocked(api).mockRejectedValueOnce(new Error("Network error"));
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
 
@@ -649,7 +659,7 @@ describe("ReservationRow", () => {
   });
 
   it("shows a toast when saving the confirmation code dialog fails", async () => {
-    vi.mocked(updateReservation).mockRejectedValueOnce(new Error("Network error"));
+    vi.mocked(patchReservation).mockRejectedValueOnce(new Error("Network error"));
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
 
@@ -698,7 +708,7 @@ describe("ReservationRow", () => {
     await user.type(input, "DL456");
     await user.keyboard("{Enter}");
 
-    expect(updateReservation).toHaveBeenCalledWith("res-3", { serviceNumber: "DL456" });
+    expect(patchReservation).toHaveBeenCalledWith("res-3", { serviceNumber: "DL456" });
     expect(await screen.findByRole("button", { name: "DL456" })).toBeInTheDocument();
   });
 
@@ -711,12 +721,12 @@ describe("ReservationRow", () => {
     await user.clear(input);
     await user.keyboard("{Enter}");
 
-    expect(updateReservation).toHaveBeenCalledWith("res-3", { serviceNumber: undefined });
+    expect(patchReservation).toHaveBeenCalledWith("res-3", { serviceNumber: null });
     expect(await screen.findByRole("button", { name: "Add flight number" })).toBeInTheDocument();
   });
 
   it("shows a toast when saving the flight number inline edit fails", async () => {
-    vi.mocked(updateReservation).mockRejectedValueOnce(new Error("Network error"));
+    vi.mocked(patchReservation).mockRejectedValueOnce(new Error("Network error"));
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedFlightReservation} type={ReservationType.Flight} isLast={false} />);
 
@@ -739,7 +749,7 @@ describe("ReservationRow", () => {
     await user.type(notesInput, "Updated notes");
     await user.tab();
 
-    expect(updateReservation).toHaveBeenCalledWith("res-1", { notes: "Updated notes" });
+    expect(patchReservation).toHaveBeenCalledWith("res-1", { notes: "Updated notes" });
     expect(await screen.findByRole("button", { name: "Updated notes" })).toBeInTheDocument();
   });
 
@@ -816,23 +826,27 @@ describe("ReservationRow", () => {
     await user.click(screen.getByRole("button", { name: "dismiss-dialog" }));
 
     expect(screen.queryByText(/Delete\s+Grand Hotel\?/)).not.toBeInTheDocument();
-    expect(deleteReservation).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
 
   it("calls deleteReservation with the reservation id when confirmed", async () => {
-    vi.mocked(deleteReservation).mockResolvedValueOnce(undefined);
+    vi.mocked(api).mockResolvedValueOnce(null);
+    const refresh = vi.fn();
+    const router = navigation.useRouter();
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...router, refresh });
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
 
     await user.click(screen.getByRole("button", { name: getDeleteLabel(populatedReservation) }));
     await user.click(screen.getByRole("button", { name: "Delete" }));
 
-    expect(deleteReservation).toHaveBeenCalledWith("res-1");
+    expect(api).toHaveBeenCalledWith(deleteReservation, { params: { reservationId: "res-1" }, body: {} });
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("ignores a second inline date-save blur while the first save is still in flight", async () => {
     let resolveUpdate: (() => void) | undefined;
-    vi.mocked(updateReservation).mockImplementationOnce(
+    vi.mocked(patchReservation).mockImplementationOnce(
       () =>
         new Promise<void>((resolve) => {
           resolveUpdate = resolve;
@@ -856,7 +870,7 @@ describe("ReservationRow", () => {
     fireEvent.blur(timeInput, { relatedTarget: outsideButton });
     fireEvent.blur(timeInput, { relatedTarget: outsideButton });
 
-    expect(updateReservation).toHaveBeenCalledTimes(1);
+    expect(patchReservation).toHaveBeenCalledTimes(1);
 
     resolveUpdate?.();
     const nextRange = formatReservationDateRange("2026-08-01T10:00:00.000Z", populatedReservation.endAt);
@@ -864,7 +878,7 @@ describe("ReservationRow", () => {
   });
 
   it("closes the dialog after a successful delete", async () => {
-    vi.mocked(deleteReservation).mockResolvedValueOnce(undefined);
+    vi.mocked(api).mockResolvedValueOnce(null);
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
 
@@ -877,7 +891,7 @@ describe("ReservationRow", () => {
   });
 
   it("shows a toast error and keeps the dialog open when deleteReservation throws", async () => {
-    vi.mocked(deleteReservation).mockRejectedValueOnce(new Error("Network error"));
+    vi.mocked(api).mockRejectedValueOnce(new Error("Network error"));
     const user = userEvent.setup();
     render(<ReservationRow reservation={populatedReservation} type={ReservationType.Lodging} isLast={false} />);
 
@@ -928,6 +942,7 @@ describe("ReservationRow", () => {
     await user.click(docsChip);
 
     expect(docsChip).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByTestId("docs-block")).toHaveAttribute("data-trip-id", "trip-1");
     expect(screen.getByText("confirmation.pdf")).toBeInTheDocument();
   });
 

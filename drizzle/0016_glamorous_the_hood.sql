@@ -1,0 +1,1 @@
+CREATE INDEX "route_cache_fetched_at_idx" ON "route_cache" USING btree ("fetched_at");

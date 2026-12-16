@@ -6,6 +6,7 @@ const { deriveLinkedEvents } = linkedEventsModule;
 
 function createReservation(overrides: Partial<Reservation> = {}): Reservation {
   return {
+    version: 1,
     id: "reservation-1",
     tripId: "trip-1",
     type: "flight",
@@ -20,6 +21,23 @@ describe("deriveLinkedEvents", () => {
   it("exports exactly one function with the expected name", () => {
     expect(Object.keys(linkedEventsModule)).toEqual(["deriveLinkedEvents"]);
     expect(typeof deriveLinkedEvents).toBe("function");
+  });
+
+  it("gives each derived event its reservation's row version", () => {
+    const sameDay = deriveLinkedEvents([
+      createReservation({ version: 5, startAt: "2030-06-16T09:00:00Z", endAt: "2030-06-16T11:00:00Z" }),
+    ]);
+    const spanning = deriveLinkedEvents([
+      createReservation({
+        version: 5,
+        type: "lodging",
+        startAt: "2030-06-16T15:00:00Z",
+        endAt: "2030-06-18T10:00:00Z",
+      }),
+    ]);
+    expect(sameDay.map((event) => event.version)).toEqual([5]);
+    expect(spanning.map((event) => event.id)).toEqual(["linked-reservation-1-start", "linked-reservation-1-end"]);
+    expect(spanning.map((event) => event.version)).toEqual([5, 5]);
   });
 
   it("returns empty array for empty reservations input", () => {

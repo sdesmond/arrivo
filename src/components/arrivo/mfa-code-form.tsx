@@ -1,30 +1,71 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
-import type { MfaActionState } from "@/data/types";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { SessionClient } from "@/data/types";
+import { api, ApiClientError } from "@/lib/api/client";
+import { completeMfaSession } from "@/lib/api/contract/auth";
 import { AuthSubmitButton } from "./auth-submit-button";
 
 interface MfaCodeFormProps {
-  action: (prev: MfaActionState, formData: FormData) => Promise<MfaActionState>;
+  onSignedIn: () => void;
   onBack: () => void;
+}
+
+interface CodeStepFailure {
+  message: string;
+  /** The ticket is gone, so only starting over can help. */
+  expired: boolean;
 }
 
 const LINK_BUTTON_STYLE: React.CSSProperties = { color: "var(--accent-brand)" };
 
-export function MfaCodeForm({ action, onBack }: MfaCodeFormProps) {
-  const [state, formAction] = useActionState(action, undefined);
+// Shared with the password step. A proxy's error page reads as a failed save in the API client, which would be odd here.
+export function signInError(error: unknown): string {
+  if (error instanceof ApiClientError && error.code !== "server_error") return error.message;
+  return "Something went wrong. Try again.";
+}
+
+export function MfaCodeForm({ onSignedIn, onBack }: MfaCodeFormProps) {
+  const [failure, setFailure] = useState<CodeStepFailure>();
+  const [pending, setPending] = useState(false);
   const [useRecoveryCode, setUseRecoveryCode] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const backRef = useRef<HTMLButtonElement>(null);
-  const hasError = !!state?.error;
-  const expired = !!state?.expired;
+  const hasError = !!failure;
+  const expired = !!failure?.expired;
 
   useEffect(() => {
     (expired ? backRef.current : inputRef.current)?.focus();
   }, [expired, useRecoveryCode]);
 
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const formData = new FormData(form);
+    setPending(true);
+    try {
+      await api(completeMfaSession, {
+        params: {},
+        body: {
+          client: SessionClient.Web,
+          code: String(formData.get("code") ?? ""),
+          remember: formData.get("remember") === "on",
+        },
+      });
+      // Signed in: the button stays busy until the browser has left the page.
+      return onSignedIn();
+    } catch (error) {
+      form.reset();
+      setFailure({
+        message: signInError(error),
+        expired: error instanceof ApiClientError && error.code === "sign_in_expired",
+      });
+    }
+    setPending(false);
+  }
+
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form method="post" onSubmit={handleSubmit} className="flex flex-col gap-4">
       <p id="mfa-instructions" style={{ color: "var(--fg-2)" }}>
         {useRecoveryCode
           ? "Enter one of the recovery codes you saved when you set up two-factor authentication."
@@ -32,7 +73,7 @@ export function MfaCodeForm({ action, onBack }: MfaCodeFormProps) {
       </p>
       {hasError && (
         <p id="mfa-error" role="alert" aria-live="polite" style={{ color: "var(--destructive)" }}>
-          {state!.error}
+          {failure.message}
         </p>
       )}
       {!expired && (
@@ -58,7 +99,7 @@ export function MfaCodeForm({ action, onBack }: MfaCodeFormProps) {
             <input type="checkbox" name="remember" className="size-5" style={{ accentColor: "var(--accent-brand)" }} />
             Don&apos;t ask for a code on this browser for 30 days
           </label>
-          <AuthSubmitButton label="Verify" />
+          <AuthSubmitButton label="Verify" pending={pending} />
           <button
             type="button"
             onClick={() => setUseRecoveryCode((current) => !current)}

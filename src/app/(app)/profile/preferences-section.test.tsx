@@ -1,11 +1,15 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { ProfilePreferencesSection } from "./preferences-section";
 import type { UserProfile } from "@/data/types";
-import * as actions from "./actions";
+import { api } from "@/lib/api/client";
+import { updateProfile } from "@/lib/api/contract/profile";
 
-vi.mock("./actions", () => ({ updateProfile: vi.fn().mockResolvedValue({}) }));
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
+}));
 
 vi.mock("sonner", () => ({
   toast: { error: vi.fn(), success: vi.fn() },
@@ -34,7 +38,7 @@ const mockUser: UserProfile = {
 
 describe("ProfilePreferencesSection", () => {
   beforeEach(() => {
-    vi.mocked(actions.updateProfile).mockClear();
+    vi.mocked(api).mockClear();
   });
 
   it("renders with initial values", () => {
@@ -80,13 +84,38 @@ describe("ProfilePreferencesSection", () => {
     expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
   });
 
-  it("only sends changed fields in the patch — unchanged fields are omitted", async () => {
-    render(<ProfilePreferencesSection user={mockUser} />);
-    // mockUser has dateFormat="MM/DD/YYYY", currency="USD", distanceUnit="imperial"
-    // Change only the date format
+  it("stays dirty until both edited preferences are restored", async () => {
+    const onDirtyChange = vi.fn();
+    render(<ProfilePreferencesSection user={mockUser} onDirtyChange={onDirtyChange} />);
+    const save = screen.getByRole("button", { name: "Save" });
+
+    expect(save).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Day/Month" }));
+    expect(save).toBeEnabled();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.click(screen.getByRole("button", { name: "metric" }));
+    expect(save).toBeEnabled();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.click(screen.getByRole("button", { name: "Month/Day" }));
+    expect(save).toBeEnabled();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+
+    await userEvent.click(screen.getByRole("button", { name: "imperial" }));
+    expect(save).toBeDisabled();
+    expect(onDirtyChange.mock.calls).toEqual([[true], [true], [true], [false]]);
+  });
+
+  it("omits a reverted preference from the patch when another edit remains", async () => {
+    render(<ProfilePreferencesSection user={mockUser} />);
+    await userEvent.click(screen.getByRole("button", { name: "Day/Month" }));
+    await userEvent.click(screen.getByRole("button", { name: "metric" }));
+    await userEvent.click(screen.getByRole("button", { name: "imperial" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ dateFormat: "DD/MM/YYYY" });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { dateFormat: "DD/MM/YYYY" } })
+    );
     expect(screen.queryByText("Saved")).not.toBeInTheDocument();
   });
 
@@ -95,7 +124,7 @@ describe("ProfilePreferencesSection", () => {
     await userEvent.click(screen.getByRole("button", { name: /Currency: United States Dollar USD/i }));
     await userEvent.click(screen.getByRole("option", { name: /Euro EUR/i }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ currency: "EUR" });
+    await waitFor(() => expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { currency: "EUR" } }));
   });
 
   it("renders cover type toggle with three options", () => {
@@ -127,14 +156,40 @@ describe("ProfilePreferencesSection", () => {
     render(<ProfilePreferencesSection user={mockUser} />);
     await userEvent.click(screen.getByRole("button", { name: "Map" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ defaultCoverType: "map" });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { defaultCoverType: "map" } })
+    );
+  });
+
+  it("keeps edits made during a save dirty and submits only the remaining change", async () => {
+    const response = Promise.withResolvers<Awaited<ReturnType<typeof api>>>();
+    vi.mocked(api).mockReturnValueOnce(response.promise);
+    const onDirtyChange = vi.fn();
+    render(<ProfilePreferencesSection user={mockUser} onDirtyChange={onDirtyChange} />);
+    const user = userEvent.setup();
+    const save = screen.getByRole("button", { name: "Save" });
+
+    await user.click(screen.getByRole("button", { name: "Day/Month" }));
+    await user.click(save);
+    await user.click(screen.getByRole("button", { name: "metric" }));
+    response.resolve({ name: null, username: "test" });
+
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(onDirtyChange).toHaveBeenLastCalledWith(true);
+    await user.click(save);
+    await waitFor(() =>
+      expect(api).toHaveBeenLastCalledWith(updateProfile, { params: {}, body: { distanceUnit: "metric" } })
+    );
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
   });
 
   it("saves graphic cover type patch", async () => {
     render(<ProfilePreferencesSection user={mockUser} />);
     await userEvent.click(screen.getByRole("button", { name: "Graphic" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ defaultCoverType: "graphic" });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { defaultCoverType: "graphic" } })
+    );
   });
 
   it("renders with saved Graphic preference selected", () => {
@@ -176,7 +231,7 @@ describe("ProfilePreferencesSection", () => {
     render(<ProfilePreferencesSection user={mockUser} />);
     await userEvent.click(screen.getByRole("button", { name: "Walk" }));
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ transitMode: "walk" });
+    await waitFor(() => expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { transitMode: "walk" } }));
   });
 
   it("converts imperial walk threshold to meters before saving", async () => {
@@ -185,7 +240,20 @@ describe("ProfilePreferencesSection", () => {
     await user.click(screen.getByRole("combobox", { name: "Walk if closer than" }));
     await user.click(await screen.findByRole("option", { name: "200 ft" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ walkThresholdMeters: 61 });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { walkThresholdMeters: 61 } })
+    );
+  });
+
+  it("sends null when a saved walk threshold is turned off", async () => {
+    const user = userEvent.setup();
+    render(<ProfilePreferencesSection user={{ ...mockUser, walkThresholdMeters: 61 }} />);
+    await user.click(screen.getByRole("combobox", { name: "Walk if closer than" }));
+    await user.click(await screen.findByRole("option", { name: "Off" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { walkThresholdMeters: null } })
+    );
   });
 
   it("keeps stored walk threshold in meters when distance unit changes", async () => {
@@ -195,7 +263,9 @@ describe("ProfilePreferencesSection", () => {
     await user.click(screen.getByRole("button", { name: "metric" }));
     expect(screen.getByRole("combobox", { name: "Walk if closer than" })).toHaveTextContent("61 m");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ distanceUnit: "metric" });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { distanceUnit: "metric" } })
+    );
   });
 
   it("renders threshold selects with defaults", () => {
@@ -219,12 +289,21 @@ describe("ProfilePreferencesSection", () => {
     expect(disabledOption).toHaveAttribute("aria-disabled", "true");
   });
 
-  it("changing warning threshold auto-adjusts danger when invalid", async () => {
+  it("caps warning at 90% and saves the adjusted danger at 100%", async () => {
     render(<ProfilePreferencesSection user={mockUser} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("combobox", { name: "Warning %" }));
-    await user.click(await screen.findByRole("option", { name: "90%" }));
+    const maxWarning = await screen.findByRole("option", { name: "90%" });
+    expect(screen.queryByRole("option", { name: "100%" })).not.toBeInTheDocument();
+    await user.click(maxWarning);
     expect(screen.getByRole("combobox", { name: "Danger %" })).toHaveTextContent(/^100/);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, {
+        params: {},
+        body: { warningThreshold: 90, dangerThreshold: 100 },
+      })
+    );
   });
 
   it("Save enabled after changing warning threshold", async () => {
@@ -235,22 +314,35 @@ describe("ProfilePreferencesSection", () => {
     expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
   });
 
-  it("both threshold fields sent in patch when either changes", async () => {
+  it("sends both thresholds when only the warning threshold changes", async () => {
     render(<ProfilePreferencesSection user={mockUser} />);
     const user = userEvent.setup();
     await user.click(screen.getByRole("combobox", { name: "Warning %" }));
     await user.click(await screen.findByRole("option", { name: "50%" }));
     await user.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ warningThreshold: 50, dangerThreshold: 90 });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, {
+        params: {},
+        body: { warningThreshold: 50, dangerThreshold: 90 },
+      })
+    );
   });
 
-  it("changing danger threshold marks dirty", async () => {
+  it("marks dirty and sends both thresholds when only the danger threshold changes", async () => {
     render(<ProfilePreferencesSection user={mockUser} />);
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeDisabled();
     const user = userEvent.setup();
     await user.click(screen.getByRole("combobox", { name: "Danger %" }));
     await user.click(await screen.findByRole("option", { name: "100%" }));
-    expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
+    expect(save).toBeEnabled();
+    await user.click(save);
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, {
+        params: {},
+        body: { warningThreshold: 80, dangerThreshold: 100 },
+      })
+    );
   });
 
   it("existing field functionality preserved alongside Budget section", async () => {
@@ -258,6 +350,8 @@ describe("ProfilePreferencesSection", () => {
     await userEvent.click(screen.getByRole("button", { name: "Day/Month" }));
     expect(screen.getByRole("button", { name: "Save" })).not.toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(vi.mocked(actions.updateProfile)).toHaveBeenCalledWith({ dateFormat: "DD/MM/YYYY" });
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { dateFormat: "DD/MM/YYYY" } })
+    );
   });
 });

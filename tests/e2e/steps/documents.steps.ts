@@ -1,8 +1,11 @@
-import { expect } from "@playwright/test";
+import { findScenarioDocument } from "../document-fixture";
+import { expect, type Page } from "@playwright/test";
 import { documents } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
 import { E2E_DOCUMENT } from "../e2e-seed-data";
+import { waitForApiResponse } from "../api-response";
 import { Given, When, Then } from "../fixtures";
+import { reloadPage } from "../page-reload";
 
 // Uploads are checked against the file's first bytes, so each fixture carries the real signature of its type.
 const FILE_SIGNATURES: Record<string, Buffer> = {
@@ -38,18 +41,44 @@ Given("the Documents tab has one seeded document", async ({ page, scenario }) =>
     await db.insert(documents).values({ tripId: currentTrip.id, ...E2E_DOCUMENT });
   });
 
-  await page.reload();
+  await reloadPage(page);
   await page.getByRole("button", { name: "Documents" }).click();
   await expect(page.getByText(E2E_DOCUMENT.name)).toBeVisible();
 });
 
-When("I upload a file named {string} with MIME type {string}", async ({ page }, filename: string, mimeType: string) => {
-  const fileInput = page.locator('input[type="file"]');
-  await fileInput.setInputFiles({
-    name: filename,
-    mimeType,
-    buffer: bufferFor(mimeType),
-  });
+const SUPPORTED_UPLOAD_TYPES = new Set(["application/pdf", "image/png", "image/jpeg"]);
+
+// A supported type posts to the API, so the step waits for that response before returning: a later reload would
+// otherwise race the commit. An unsupported type is refused in the browser and sends no request.
+async function uploadFile(
+  page: Page,
+  tripId: string,
+  { name, mimeType, buffer }: { name: string; mimeType: string; buffer: Buffer }
+) {
+  const posted = SUPPORTED_UPLOAD_TYPES.has(mimeType)
+    ? waitForApiResponse(page, { method: "POST", path: `/api/v1/trips/${tripId}/documents`, timeoutMs: 30_000 })
+    : undefined;
+  await page.locator('input[type="file"]').setInputFiles({ name, mimeType, buffer });
+  await posted;
+}
+
+When(
+  "I upload a file named {string} with MIME type {string}",
+  async ({ page, scenario }, filename: string, mimeType: string) => {
+    await uploadFile(page, scenario.currentTrip!.id, { name: filename, mimeType, buffer: bufferFor(mimeType) });
+  }
+);
+
+When("I upload a {int} MB PDF named {string}", async ({ page, scenario }, megabytes: number, filename: string) => {
+  const header = FILE_SIGNATURES["application/pdf"];
+  const buffer = Buffer.concat([header, Buffer.alloc(megabytes * 1024 * 1024 - header.length, 0x20)]);
+  await uploadFile(page, scenario.currentTrip!.id, { name: filename, mimeType: "application/pdf", buffer });
+});
+
+Then("the document {string} is listed after reloading", async ({ page }, filename: string) => {
+  await reloadPage(page);
+  await page.getByRole("button", { name: "Documents" }).click();
+  await expect(page.getByText(filename)).toBeVisible({ timeout: 10_000 });
 });
 
 Then("the document {string} appears in the Documents list", async ({ page }, filename: string) => {
@@ -60,9 +89,13 @@ Then("I see the upload error {string}", async ({ page }, message: string) => {
   await expect(page.getByText(message)).toBeVisible({ timeout: 10_000 });
 });
 
-When("I delete the document {string}", async ({ page }, docName: string) => {
+When("I delete the document {string}", async ({ page, scenario }, docName: string) => {
+  const document = await findScenarioDocument(scenario.currentTrip!.id, docName);
+  if (!document) throw new Error("Scenario document missing");
   await page.getByRole("button", { name: `Delete ${docName}` }).click();
+  const removed = waitForApiResponse(page, { method: "DELETE", path: `/api/v1/documents/${document.id}` });
   await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await removed;
 });
 
 Then("the document {string} is no longer visible", async ({ page }, docName: string) => {
@@ -97,11 +130,15 @@ Given("the document {string} is in the Documents tab", async ({ page }, docName:
   await expect(page.getByText(docName)).toBeVisible({ timeout: 5_000 });
 });
 
-When("I rename the document {string} to {string}", async ({ page }, oldName: string, newName: string) => {
+When("I rename the document {string} to {string}", async ({ page, scenario }, oldName: string, newName: string) => {
+  const document = await findScenarioDocument(scenario.currentTrip!.id, oldName);
+  if (!document) throw new Error("Scenario document missing");
   await page.getByText(oldName).click();
   const input = page.getByRole("textbox");
   await input.fill(newName);
+  const renamed = waitForApiResponse(page, { method: "PATCH", path: `/api/v1/documents/${document.id}` });
   await input.press("Enter");
+  await renamed;
 });
 
 When("I click the View button for {string}", async ({ page }, docName: string) => {
@@ -133,4 +170,10 @@ Then("the share button for {string} is visible in the viewer", async ({ page }, 
 
 When("I click the share button for {string}", async ({ page }, docName: string) => {
   await page.getByRole("button", { name: `Share ${docName}` }).click();
+});
+
+Then("after reload the document {string} remains deleted", async ({ page }, name: string) => {
+  await reloadPage(page);
+  await page.getByRole("button", { name: "Documents", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Delete " + name })).not.toBeVisible();
 });

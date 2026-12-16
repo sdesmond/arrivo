@@ -2,16 +2,13 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const { createExpense, deleteExpense, updateExpense } = vi.hoisted(() => ({
-  createExpense: vi.fn(),
-  deleteExpense: vi.fn(),
-  updateExpense: vi.fn(),
-}));
+const { api, refresh } = vi.hoisted(() => ({ api: vi.fn(), refresh: vi.fn() }));
 
-vi.mock("@/app/(app)/trips/[tripId]/budget/actions", () => ({
-  createExpense,
-  deleteExpense,
-  updateExpense,
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api,
 }));
 
 const { toastError } = vi.hoisted(() => ({ toastError: vi.fn() }));
@@ -38,8 +35,16 @@ vi.mock("lucide-react", async (importOriginal) => {
 });
 
 vi.mock("./docs-block", () => ({
-  DocsBlock: ({ docs, onAdd }: { docs: { id: string; name: string }[]; onAdd?: () => void }) => (
-    <div data-testid="docs-block">
+  DocsBlock: ({
+    docs,
+    onAdd,
+    tripId,
+  }: {
+    tripId: string;
+    docs: { id: string; name: string }[];
+    onAdd?: () => void;
+  }) => (
+    <div data-testid="docs-block" data-trip-id={tripId}>
       {docs.map((doc) => (
         <span key={doc.id}>{doc.name}</span>
       ))}
@@ -144,6 +149,7 @@ vi.mock("./place-row-dialogs", () => ({
           >
             loc-save
           </button>
+          <button onClick={() => onLocationSave(undefined)}>loc-clear</button>
           <button onClick={() => onLocationOpenChange(false)}>loc-close</button>
         </div>
       )}
@@ -166,6 +172,8 @@ import { PlaceRow } from "./place-row";
 import { TripEditAccessProvider } from "./trip-edit-access";
 import { MockDateProvider } from "@/components/providers/mock-date-provider";
 import { ExpenseCategory, type TripEvent } from "@/data/types";
+import { ApiClientError } from "@/lib/api/client";
+import { createExpense, deleteExpense, updateExpense } from "@/lib/api/contract/expenses";
 import {
   ANCHOR_LABELS,
   RESERVATION_TYPE_META,
@@ -188,6 +196,7 @@ function ViewerWrapper({ children }: { children: React.ReactNode }) {
 }
 
 const basePlace: TripEvent = {
+  version: 1,
   id: "ev-1",
   tripId: "trip-1",
   name: "Tokyo Tower",
@@ -197,6 +206,7 @@ const basePlace: TripEvent = {
 };
 
 const linkedPlace: TripEvent = {
+  version: 1,
   id: "linked-1",
   tripId: "trip-1",
   name: "Check-in — Torel Avantgarde",
@@ -209,6 +219,96 @@ const linkedPlace: TripEvent = {
 describe("PlaceRow", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each(["name", "note"])("submits edited %s baseline with unchanged props", (field) => {
+    const onUpdate = vi.fn();
+    render(<PlaceRow place={{ ...basePlace, note: "Original note" }} onUpdate={onUpdate} onDelete={vi.fn()} />, {
+      wrapper: Wrapper,
+    });
+    const label = field === "name" ? "Tokyo Tower" : "Original note";
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "Pending change" } });
+    if (field === "name") fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.blur(input);
+    expect(onUpdate).toHaveBeenCalledExactlyOnceWith({ id: basePlace.id, [field]: "Pending change" });
+    fireEvent.click(screen.getByRole("button", { name: label }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "temporary" } });
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: label } });
+    fireEvent.blur(screen.getByRole("textbox"));
+    expect(onUpdate).toHaveBeenLastCalledWith({ id: basePlace.id, [field]: label });
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["name", "note"])("ignores untouched %s blur", (field) => {
+    const onUpdate = vi.fn();
+    render(<PlaceRow place={{ ...basePlace, note: "Original note" }} onUpdate={onUpdate} onDelete={vi.fn()} />, {
+      wrapper: Wrapper,
+    });
+    fireEvent.click(screen.getByRole("button", { name: field === "name" ? "Tokyo Tower" : "Original note" }));
+    fireEvent.blur(screen.getByRole("textbox"));
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it("submits explicit location clear after save with unchanged empty props", () => {
+    const onUpdate = vi.fn();
+    render(<PlaceRow place={basePlace} onUpdate={onUpdate} onDelete={vi.fn()} />, { wrapper: Wrapper });
+    fireEvent.click(screen.getByRole("button", { name: /add location/i }));
+    fireEvent.click(screen.getByText("loc-save"));
+    fireEvent.click(screen.getByText("loc-clear"));
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+    expect(onUpdate).toHaveBeenLastCalledWith({
+      id: basePlace.id,
+      locationName: undefined,
+      locationAddress: undefined,
+      locationLat: undefined,
+      locationLng: undefined,
+    });
+  });
+
+  it("submits an explicit note clear after a pending note save from unchanged empty props", () => {
+    const onUpdate = vi.fn();
+    render(<PlaceRow place={basePlace} onUpdate={onUpdate} onDelete={vi.fn()} />, { wrapper: Wrapper });
+    fireEvent.click(screen.getByRole("button", { name: "Add a note..." }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Pending note" } });
+    fireEvent.blur(screen.getByRole("textbox"));
+    fireEvent.click(screen.getByRole("button", { name: "Add a note..." }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: " " } });
+    fireEvent.blur(screen.getByRole("textbox"));
+    expect(onUpdate.mock.calls).toEqual([
+      [{ id: basePlace.id, note: "Pending note" }],
+      [{ id: basePlace.id, note: undefined }],
+    ]);
+  });
+
+  it("cancels an invalid blank name without submitting", () => {
+    const onUpdate = vi.fn();
+    render(<PlaceRow place={basePlace} onUpdate={onUpdate} onDelete={vi.fn()} />, { wrapper: Wrapper });
+    fireEvent.click(screen.getByRole("button", { name: basePlace.name }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: " " } });
+    fireEvent.blur(screen.getByRole("textbox"));
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: basePlace.name })).toBeInTheDocument();
+  });
+
+  it("submits time clear after save with unchanged empty props", () => {
+    const onUpdate = vi.fn();
+    render(
+      <PlaceRow
+        place={{ ...basePlace, startAt: undefined, endAt: undefined }}
+        dayDate="2026-05-13"
+        onUpdate={onUpdate}
+        onDelete={vi.fn()}
+      />,
+      { wrapper: Wrapper }
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Add time" }));
+    fireEvent.click(screen.getByText("picker-save"));
+    fireEvent.click(screen.getByRole("button", { name: "Add time" }));
+    fireEvent.click(screen.getByText("picker-clear"));
+    expect(onUpdate).toHaveBeenCalledTimes(2);
+    expect(onUpdate).toHaveBeenLastCalledWith({ id: basePlace.id, startAt: undefined, endAt: undefined });
   });
 
   it("renders the event name", () => {
@@ -231,7 +331,7 @@ describe("PlaceRow", () => {
   });
 
   it("shows 'Add time' when no startAt", () => {
-    const place: TripEvent = { id: "ev-2", name: "Free Time", position: 1 };
+    const place: TripEvent = { version: 1, id: "ev-2", name: "Free Time", position: 1 };
     render(<PlaceRow dayDate="2026-05-13" place={place} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
     expect(screen.getByRole("button", { name: /add time/i })).toBeInTheDocument();
   });
@@ -300,7 +400,7 @@ describe("PlaceRow", () => {
     await user.type(nameInput, "Shibuya Crossing");
     fireEvent.blur(nameInput);
     expect(onUpdate).toHaveBeenCalledOnce();
-    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ name: "Shibuya Crossing" }));
+    expect(onUpdate).toHaveBeenCalledWith({ id: basePlace.id, name: "Shibuya Crossing" });
   });
 
   it("clicking note area shows textarea", async () => {
@@ -323,7 +423,7 @@ describe("PlaceRow", () => {
     const textarea = screen.getByRole("textbox");
     await user.type(textarea, "Great place");
     fireEvent.blur(textarea);
-    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ note: "Great place" }));
+    expect(onUpdate).toHaveBeenCalledWith({ id: basePlace.id, note: "Great place" });
   });
 
   it("pressing Escape in note textarea dismisses it without saving", async () => {
@@ -356,6 +456,7 @@ describe("PlaceRow", () => {
     const place = {
       ...basePlace,
       expense: {
+        version: 1,
         id: "expense-1",
         tripId: "trip-1",
         eventId: "ev-1",
@@ -373,6 +474,7 @@ describe("PlaceRow", () => {
     const place = {
       ...basePlace,
       expense: {
+        version: 1,
         id: "expense-2",
         tripId: "trip-1",
         eventId: "ev-1",
@@ -391,6 +493,7 @@ describe("PlaceRow", () => {
       ...basePlace,
       docs: [
         {
+          version: 1,
           id: "d1",
           name: "Plan.pdf",
           kind: "pdf" as const,
@@ -474,12 +577,11 @@ describe("PlaceRow", () => {
     await user.click(timeBtn);
     // "time-dialog" mock's picker-save button always saves "10:00"/"11:00"
     await user.click(screen.getByRole("button", { name: "picker-save" }));
-    expect(onUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        startAt: "2026-05-13T10:00:00.000Z",
-        endAt: "2026-05-13T11:00:00.000Z",
-      })
-    );
+    expect(onUpdate).toHaveBeenCalledWith({
+      id: basePlace.id,
+      startAt: "2026-05-13T10:00:00.000Z",
+      endAt: "2026-05-13T11:00:00.000Z",
+    });
   });
 
   it("picker clear calls onUpdate with startAt/endAt undefined", async () => {
@@ -491,7 +593,7 @@ describe("PlaceRow", () => {
     const timeBtn = screen.getAllByRole("button").find((btn) => /\d:\d{2}\s*(AM|PM)/.test(btn.textContent ?? ""))!;
     await user.click(timeBtn);
     await user.click(screen.getByRole("button", { name: "picker-clear" }));
-    expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ startAt: undefined, endAt: undefined }));
+    expect(onUpdate).toHaveBeenCalledWith({ id: basePlace.id, startAt: undefined, endAt: undefined });
   });
 
   it("picker close hides picker without calling onUpdate", async () => {
@@ -524,14 +626,13 @@ describe("PlaceRow", () => {
     });
     await user.click(screen.getByRole("button", { name: /add location/i }));
     await user.click(screen.getByRole("button", { name: "loc-save" }));
-    expect(onUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        locationAddress: "Tokyo",
-        locationName: "Tokyo Tower",
-        locationLat: 35.6586,
-        locationLng: 139.7454,
-      })
-    );
+    expect(onUpdate).toHaveBeenCalledWith({
+      id: basePlace.id,
+      locationAddress: "Tokyo",
+      locationName: "Tokyo Tower",
+      locationLat: 35.6586,
+      locationLng: 139.7454,
+    });
   });
 
   it("clicking cost button shows cost dialog", async () => {
@@ -545,22 +646,24 @@ describe("PlaceRow", () => {
 
   it("cost dialog save creates a linked expense", async () => {
     const user = userEvent.setup();
-    vi.mocked(createExpense).mockResolvedValueOnce({ id: "expense-1" });
+    api.mockResolvedValueOnce({ id: "expense-1" });
     render(<PlaceRow place={basePlace} onUpdate={vi.fn()} onDelete={vi.fn()} />, {
       wrapper: Wrapper,
     });
     await user.click(screen.getByRole("button", { name: /add cost/i }));
     await user.click(screen.getByRole("button", { name: "cost-save" }));
-    expect(createExpense).toHaveBeenCalledWith(
-      "trip-1",
-      expect.objectContaining({
+    expect(api).toHaveBeenCalledWith(createExpense, {
+      params: { tripId: "trip-1" },
+      body: {
+        id: expect.stringMatching(/^[0-9a-f-]{36}$/),
         eventId: "ev-1",
         category: "food",
         amount: 99,
         currency: "USD",
         date: "2026-08-01",
-      })
-    );
+      },
+    });
+    expect(refresh).toHaveBeenCalled();
   });
 
   it("clicking doc count button toggles docs block", async () => {
@@ -569,6 +672,7 @@ describe("PlaceRow", () => {
       ...basePlace,
       docs: [
         {
+          version: 1,
           id: "d1",
           name: "Plan.pdf",
           kind: "pdf" as const,
@@ -579,7 +683,7 @@ describe("PlaceRow", () => {
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
     expect(screen.queryByTestId("docs-block")).not.toBeInTheDocument();
     await user.click(screen.getByTitle("Show attached documents"));
-    expect(screen.getByTestId("docs-block")).toBeInTheDocument();
+    expect(screen.getByTestId("docs-block")).toHaveAttribute("data-trip-id", "trip-1");
     await user.click(screen.getByTitle("Show attached documents"));
     expect(screen.queryByTestId("docs-block")).not.toBeInTheDocument();
   });
@@ -590,6 +694,7 @@ describe("PlaceRow", () => {
       ...basePlace,
       docs: [
         {
+          version: 1,
           id: "d1",
           name: "Plan.pdf",
           kind: "pdf" as const,
@@ -743,7 +848,13 @@ describe("PlaceRow", () => {
   });
 
   it("renders with only startAt (no endAt) — single-time label", () => {
-    const place: TripEvent = { id: "ev-3", name: "Solo Event", startAt: "2026-05-13T14:00:00Z", position: 0 };
+    const place: TripEvent = {
+      version: 1,
+      id: "ev-3",
+      name: "Solo Event",
+      startAt: "2026-05-13T14:00:00Z",
+      position: 0,
+    };
     render(<PlaceRow dayDate="2026-05-13" place={place} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
     const allButtons = screen.getAllByRole("button");
     const timeBtn = allButtons.find((btn) => /\d:\d{2}\s*(AM|PM)/.test(btn.textContent ?? ""));
@@ -845,6 +956,7 @@ describe("PlaceRow", () => {
   // ── Combined same-day Linked Event (startAt + endAt both set) ──────────────
 
   const combinedLinkedPlace: TripEvent = {
+    version: 1,
     id: "linked-2",
     tripId: "trip-1",
     name: "Delta",
@@ -907,7 +1019,7 @@ describe("PlaceRow", () => {
   // ── isDraft mode ──────────────────────────────────────────────────────────
 
   it("isDraft renders name input focused with empty placeholder", () => {
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -926,7 +1038,7 @@ describe("PlaceRow", () => {
     const user = userEvent.setup();
     const onCreate = vi.fn();
     const onUpdate = vi.fn();
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -948,7 +1060,7 @@ describe("PlaceRow", () => {
   it("isDraft Escape calls onCancelDraft", async () => {
     const user = userEvent.setup();
     const onCancelDraft = vi.fn();
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -964,9 +1076,32 @@ describe("PlaceRow", () => {
     expect(onCancelDraft).toHaveBeenCalled();
   });
 
+  it("keeps draft submission retryable while draft props remain unchanged", () => {
+    const onCreate = vi.fn();
+    const onUpdate = vi.fn();
+    render(
+      <PlaceRow
+        place={{ version: 1, id: "draft", name: "", position: 0 }}
+        isDraft
+        onCreate={onCreate}
+        onUpdate={onUpdate}
+        onDelete={vi.fn()}
+      />,
+      { wrapper: Wrapper }
+    );
+    const input = screen.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "Retry stop" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onCreate).toHaveBeenCalledTimes(2);
+    expect(onCreate).toHaveBeenNthCalledWith(1, "Retry stop");
+    expect(onCreate).toHaveBeenNthCalledWith(2, "Retry stop");
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
   it("isDraft blur with empty content calls onCancelDraft", () => {
     const onCancelDraft = vi.fn();
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -985,7 +1120,7 @@ describe("PlaceRow", () => {
   it("isDraft blur with content calls onCreate", async () => {
     const user = userEvent.setup();
     const onCreate = vi.fn();
-    const draftPlace: TripEvent = { id: "draft", name: "", position: 0 };
+    const draftPlace: TripEvent = { version: 1, id: "draft", name: "", position: 0 };
     render(
       <PlaceRow
         place={draftPlace}
@@ -1007,7 +1142,7 @@ describe("PlaceRow", () => {
     const onDelete = vi.fn();
     const place = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
+      docs: [{ version: 1, id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
     };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={onDelete} />, { wrapper: Wrapper });
     await user.click(screen.getByTitle("Delete event"));
@@ -1024,12 +1159,12 @@ describe("PlaceRow", () => {
     expect(screen.queryByTestId("delete-event-dialog")).not.toBeInTheDocument();
   });
 
-  it("confirming delete from DeleteEventDialog does NOT call parent's onDelete (dialog owns the server action)", async () => {
+  it("confirming delete from DeleteEventDialog does NOT call parent's onDelete (dialog owns the API call)", async () => {
     const user = userEvent.setup();
     const onDelete = vi.fn();
     const place = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
+      docs: [{ version: 1, id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
     };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={onDelete} />, { wrapper: Wrapper });
     await user.click(screen.getByTitle("Delete event"));
@@ -1043,7 +1178,7 @@ describe("PlaceRow", () => {
     const onDelete = vi.fn();
     const place = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
+      docs: [{ version: 1, id: "d1", name: "Pass.pdf", kind: "pdf" as const, scope: "event" as const }],
     };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={onDelete} />, { wrapper: Wrapper });
     await user.click(screen.getByTitle("Delete event"));
@@ -1057,6 +1192,7 @@ describe("PlaceRow", () => {
   const placeWithExpense: TripEvent = {
     ...basePlace,
     expense: {
+      version: 1,
       id: "expense-1",
       tripId: "trip-1",
       eventId: "ev-1",
@@ -1069,20 +1205,21 @@ describe("PlaceRow", () => {
 
   it("cost save updates the existing expense instead of creating a new one", async () => {
     const user = userEvent.setup();
-    vi.mocked(updateExpense).mockResolvedValueOnce(undefined);
+    api.mockResolvedValueOnce(undefined);
     render(<PlaceRow place={placeWithExpense} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
 
     await user.click(screen.getByRole("button", { name: "$10.00" }));
     await user.click(screen.getByRole("button", { name: "cost-save" }));
 
-    expect(updateExpense).toHaveBeenCalledWith(
-      "expense-1",
-      expect.objectContaining({ eventId: "ev-1", amount: 99, currency: "USD" })
-    );
-    expect(createExpense).not.toHaveBeenCalled();
+    expect(api).toHaveBeenCalledTimes(1);
+    expect(api).toHaveBeenCalledWith(updateExpense, {
+      params: { expenseId: "expense-1" },
+      body: { category: "food", amount: 99, currency: "USD", date: "2026-08-01", note: null, eventId: "ev-1" },
+    });
+    expect(refresh).toHaveBeenCalled();
   });
 
-  it("cost save without a tripId surfaces a toast and skips the server action", async () => {
+  it("cost save without a tripId surfaces a toast and skips the API call", async () => {
     const user = userEvent.setup();
     const place: TripEvent = { ...basePlace, tripId: undefined };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
@@ -1091,30 +1228,88 @@ describe("PlaceRow", () => {
     await user.click(screen.getByRole("button", { name: "cost-save" }));
 
     expect(toastError).toHaveBeenCalledWith("Failed to save cost.");
-    expect(createExpense).not.toHaveBeenCalled();
-    expect(updateExpense).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
 
-  it("cost save surfaces the error message when the create action fails", async () => {
+  it("cost save surfaces the error message when the create call fails", async () => {
     const user = userEvent.setup();
-    vi.mocked(createExpense).mockRejectedValueOnce(new Error("save boom"));
+    api.mockRejectedValueOnce(new ApiClientError(500, "internal", "save boom"));
     render(<PlaceRow place={basePlace} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
 
     await user.click(screen.getByRole("button", { name: /add cost/i }));
     await user.click(screen.getByRole("button", { name: "cost-save" }));
 
     expect(toastError).toHaveBeenCalledWith("save boom");
+    expect(refresh).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: /add cost/i })).toBeInTheDocument();
+  });
+
+  it("cost save reuses the client id on retry and starts a new one after a 4xx", async () => {
+    const user = userEvent.setup();
+    api
+      .mockRejectedValueOnce(new ApiClientError(0, "timeout", "Timed out."))
+      .mockRejectedValueOnce(new ApiClientError(422, "validation_failed", "Check the submitted fields."))
+      .mockResolvedValueOnce({ id: "expense-1" });
+    render(<PlaceRow place={basePlace} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
+
+    await user.click(screen.getByRole("button", { name: /add cost/i }));
+    await user.click(screen.getByRole("button", { name: "cost-save" }));
+    await user.click(screen.getByRole("button", { name: "cost-save" }));
+    await user.click(screen.getByRole("button", { name: "cost-save" }));
+
+    const ids = api.mock.calls.map((call) => call[1].body.id);
+    expect(ids[0]).toBe(ids[1]);
+    expect(ids[2]).not.toBe(ids[1]);
+  });
+
+  it.each([408, 409, 429, 500])("cost save keeps the client id after a %i failure", async (status) => {
+    const user = userEvent.setup();
+    api
+      .mockRejectedValueOnce(new ApiClientError(status, "failed", "Try again."))
+      .mockResolvedValueOnce({ id: "expense-1" });
+    render(<PlaceRow place={basePlace} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
+
+    await user.click(screen.getByRole("button", { name: /add cost/i }));
+    await user.click(screen.getByRole("button", { name: "cost-save" }));
+    await user.click(screen.getByRole("button", { name: "cost-save" }));
+
+    const ids = api.mock.calls.map((call) => call[1].body.id);
+    expect(ids[0]).toBe(ids[1]);
+  });
+
+  it("cost save toasts the conversion failure but keeps the saved cost", async () => {
+    const user = userEvent.setup();
+    api.mockResolvedValueOnce({ id: "expense-1", conversionError: true });
+    render(<PlaceRow place={basePlace} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
+
+    await user.click(screen.getByRole("button", { name: /add cost/i }));
+    await user.click(screen.getByRole("button", { name: "cost-save" }));
+
+    expect(toastError).toHaveBeenCalledWith("Couldn't convert currency — try again.");
+    expect(screen.queryByRole("button", { name: /add cost/i })).not.toBeInTheDocument();
+  });
+
+  it("cost update toasts the conversion failure", async () => {
+    const user = userEvent.setup();
+    api.mockResolvedValueOnce({ conversionError: true });
+    render(<PlaceRow place={placeWithExpense} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
+
+    await user.click(screen.getByRole("button", { name: "$10.00" }));
+    await user.click(screen.getByRole("button", { name: "cost-save" }));
+
+    expect(toastError).toHaveBeenCalledWith("Couldn't convert currency — try again.");
   });
 
   it("cost remove deletes the expense and clears the amount", async () => {
     const user = userEvent.setup();
-    vi.mocked(deleteExpense).mockResolvedValueOnce(undefined);
+    api.mockResolvedValueOnce(null);
     render(<PlaceRow place={placeWithExpense} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
 
     await user.click(screen.getByRole("button", { name: "$10.00" }));
     await user.click(screen.getByRole("button", { name: "cost-remove" }));
 
-    expect(deleteExpense).toHaveBeenCalledWith("expense-1");
+    expect(api).toHaveBeenCalledWith(deleteExpense, { params: { expenseId: "expense-1" }, body: {} });
+    expect(refresh).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "$10.00" })).not.toBeInTheDocument();
   });
 
@@ -1125,18 +1320,19 @@ describe("PlaceRow", () => {
     await user.click(screen.getByRole("button", { name: /add cost/i }));
     await user.click(screen.getByRole("button", { name: "cost-remove" }));
 
-    expect(deleteExpense).not.toHaveBeenCalled();
+    expect(api).not.toHaveBeenCalled();
   });
 
-  it("cost remove surfaces the error message when the delete action fails", async () => {
+  it("cost remove surfaces the error message when the delete call fails", async () => {
     const user = userEvent.setup();
-    vi.mocked(deleteExpense).mockRejectedValueOnce(new Error("remove boom"));
+    api.mockRejectedValueOnce(new ApiClientError(500, "internal", "remove boom"));
     render(<PlaceRow place={placeWithExpense} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: Wrapper });
 
     await user.click(screen.getByRole("button", { name: "$10.00" }));
     await user.click(screen.getByRole("button", { name: "cost-remove" }));
 
     expect(toastError).toHaveBeenCalledWith("remove boom");
+    expect(screen.getByRole("button", { name: "$10.00" })).toBeInTheDocument();
   });
 
   it("passes hasScheduleConflict through to the action bar's conflict icon", () => {
@@ -1180,7 +1376,7 @@ describe("PlaceRow for a viewer", () => {
     const user = userEvent.setup();
     const place: TripEvent = {
       ...basePlace,
-      docs: [{ id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
+      docs: [{ version: 1, id: "d1", name: "Plan.pdf", kind: "pdf", scope: "event" }],
     };
     render(<PlaceRow place={place} onUpdate={vi.fn()} onDelete={vi.fn()} />, { wrapper: ViewerWrapper });
 

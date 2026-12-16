@@ -4,13 +4,13 @@ import { PackingRail } from "./packing-rail";
 import type { PackingItem } from "@/data/types";
 
 const items: PackingItem[] = [
-  { id: "1", name: "Passport", done: true },
-  { id: "2", name: "Sunscreen", done: false },
-  { id: "3", name: "Camera", done: false },
-  { id: "4", name: "Adapter", done: true },
-  { id: "5", name: "Guidebook", done: false },
-  { id: "6", name: "Headphones", done: false },
-  { id: "7", name: "Notebook", done: false },
+  { version: 1, id: "1", name: "Passport", done: true },
+  { version: 1, id: "2", name: "Sunscreen", done: false },
+  { version: 1, id: "3", name: "Camera", done: false },
+  { version: 1, id: "4", name: "Adapter", done: true },
+  { version: 1, id: "5", name: "Guidebook", done: false },
+  { version: 1, id: "6", name: "Headphones", done: false },
+  { version: 1, id: "7", name: "Notebook", done: false },
 ];
 
 describe("PackingRail", () => {

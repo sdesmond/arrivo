@@ -6,17 +6,20 @@ import { RemovePackingSectionMode, type PackingTemplate, type PackingTemplateIte
 
 vi.mock("./packing-list-sortable", () => ({
   PackingListSortable: ({
+    reorderDisabled,
     collapsedLabels,
     items,
     onToggleCollapse,
     onRemoveItem,
   }: {
     collapsedLabels?: Set<string>;
+    reorderDisabled?: boolean;
     items: Array<{ id?: string; name: string }>;
     onToggleCollapse?: (labelId: string) => void;
     onRemoveItem: (item: { id?: string; name: string }) => void;
   }) => (
     <div>
+      <div>reorderDisabled:{String(reorderDisabled)}</div>
       <div>collapsed:{Array.from(collapsedLabels ?? []).join(",")}</div>
       <button onClick={() => onToggleCollapse?.("label-1")}>toggle-label-1</button>
       {items.map((item) => (
@@ -138,6 +141,23 @@ describe("TemplateEditorView", () => {
     await user.keyboard("{Enter}");
 
     expect(onAddItem).toHaveBeenCalledWith("Beach Gear", true, undefined, undefined, undefined);
+  });
+
+  it("places a new section before the first existing section by position", async () => {
+    const user = userEvent.setup();
+    const onAddItem = vi.fn().mockResolvedValue(undefined);
+    render(
+      <TemplateEditorView
+        template={template}
+        items={[{ ...labelOnlyItems[0], position: 3 }, ...sectionedItems]}
+        onAddItem={onAddItem}
+        onRemoveItem={vi.fn()}
+        onEditItem={vi.fn()}
+        onReorderItems={vi.fn()}
+      />
+    );
+    await user.type(screen.getByPlaceholderText("New section…"), "Camping{Enter}");
+    expect(onAddItem).toHaveBeenCalledWith("Camping", true, undefined, "label-1", undefined);
   });
 
   it("renders existing items and forwards remove actions", async () => {
@@ -344,7 +364,7 @@ describe("TemplateEditorView", () => {
 
     it("pressing Enter calls onRenameTemplate with the trimmed name", async () => {
       const user = userEvent.setup();
-      const onRenameTemplate = vi.fn();
+      const onRenameTemplate = vi.fn().mockResolvedValue(undefined);
 
       render(
         <TemplateEditorView
@@ -364,6 +384,34 @@ describe("TemplateEditorView", () => {
       await user.type(input, "Camping Trip{Enter}");
 
       expect(onRenameTemplate).toHaveBeenCalledWith("Camping Trip");
+    });
+
+    it.each(["Enter", "blur"])("handles a rejected rename on %s", async (trigger) => {
+      const user = userEvent.setup();
+      const onRenameTemplate = vi.fn().mockRejectedValue(new Error("Rename failed"));
+
+      render(
+        <TemplateEditorView
+          template={template}
+          items={[]}
+          onAddItem={vi.fn()}
+          onRemoveItem={vi.fn()}
+          onEditItem={vi.fn()}
+          onRenameTemplate={onRenameTemplate}
+          onReorderItems={vi.fn()}
+        />
+      );
+
+      await user.click(screen.getByRole("heading", { name: "Beach Weekend" }));
+      const input = screen.getByDisplayValue("Beach Weekend");
+      await user.clear(input);
+      await user.type(input, "Camping Trip");
+      if (trigger === "Enter") await user.keyboard("{Enter}");
+      else await user.tab();
+
+      expect(onRenameTemplate).toHaveBeenCalledOnce();
+      expect(onRenameTemplate).toHaveBeenCalledWith("Camping Trip");
+      expect(screen.getByRole("heading", { name: "Beach Weekend" })).toBeInTheDocument();
     });
 
     it("pressing Escape cancels without calling onRenameTemplate", async () => {
@@ -438,4 +486,19 @@ describe("TemplateEditorView", () => {
       expect(onRenameTemplate).not.toHaveBeenCalled();
     });
   });
+});
+
+it("passes pending reorder state to the sortable list", () => {
+  render(
+    <TemplateEditorView
+      template={template}
+      items={items}
+      onAddItem={vi.fn()}
+      onRemoveItem={vi.fn()}
+      onEditItem={vi.fn()}
+      onReorderItems={vi.fn()}
+      reorderDisabled
+    />
+  );
+  expect(screen.getByText("reorderDisabled:true")).toBeInTheDocument();
 });

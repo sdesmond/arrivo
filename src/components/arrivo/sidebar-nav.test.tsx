@@ -9,7 +9,7 @@ vi.mock("next-themes", () => ({
 
 const update = { version: "1.0.0", url: "https://github.com/sdesmond/arrivo/releases/tag/v1.0.0" };
 const fetchMock = vi.fn(async (input: string) =>
-  input === "/api/admin/update-status" ? Response.json({ update }) : Response.json({ isAdmin: false })
+  input === "/api/v1/admin/update-status" ? Response.json({ update }) : Response.json({ isAdmin: false })
 );
 
 beforeEach(() => {
@@ -17,10 +17,6 @@ beforeEach(() => {
   vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => vi.unstubAllGlobals());
-
-vi.mock("@/app/(auth)/actions", () => ({
-  signOutAction: vi.fn(),
-}));
 
 import { SidebarNav } from "./sidebar-nav";
 
@@ -158,7 +154,7 @@ describe("SidebarNav", () => {
 
   it("does not check for updates for a member", () => {
     render(<SidebarNav user={baseUser} />);
-    expect(fetchMock).not.toHaveBeenCalledWith("/api/admin/update-status", expect.anything());
+    expect(fetchMock).not.toHaveBeenCalledWith("/api/v1/admin/update-status", expect.anything());
     expect(screen.queryByRole("link", { name: /available/ })).not.toBeInTheDocument();
   });
 });

@@ -35,6 +35,7 @@ interface MockPlaceRowProps {
 }
 
 interface MockSortablePlaceRowProps {
+  onUpdate: (event: import("@/data/types").EventUpdateIntent) => void;
   place: { id: string; name: string };
   isHighlighted?: boolean;
   hasScheduleConflict?: boolean;
@@ -104,18 +105,27 @@ vi.mock("./place-row", () => ({
 vi.mock("./day-card-sortables", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./day-card-sortables")>()),
   DragGripPreview: () => <span data-testid="drag-grip-preview" />,
-  SortablePlaceRow: ({ place, isHighlighted, hasScheduleConflict }: MockSortablePlaceRowProps) => (
+  SortablePlaceRow: ({ place, onUpdate, isHighlighted, hasScheduleConflict }: MockSortablePlaceRowProps) => (
     <div
       data-testid={`sortable-place-row-${place.id}`}
       data-highlighted={String(!!isHighlighted)}
       data-has-conflict={String(!!hasScheduleConflict)}
     >
       sortable-place-row-{place.id}
+      <button onClick={() => onUpdate({ id: place.id, note: undefined })}>Save event intent</button>
     </div>
   ),
   SortableNoteItem: ({ note }: { note: { id: string } }) => <div data-testid={`sortable-note-${note.id}`} />,
-  SortableChecklistItem: ({ checklist }: { checklist: { id: string } }) => (
-    <div data-testid={`sortable-checklist-${checklist.id}`} />
+  SortableChecklistItem: ({
+    checklist,
+    onToggleItem,
+  }: {
+    checklist: { id: string };
+    onToggleItem?: (itemId: string) => void;
+  }) => (
+    <div data-testid={`sortable-checklist-${checklist.id}`}>
+      <button onClick={() => onToggleItem?.("item")}>Toggle API item</button>
+    </div>
   ),
 }));
 
@@ -177,6 +187,7 @@ import { DayCardDnd, type RenderEntry, type TimelineItem } from "./day-card-dnd"
 const linkedEventItem: TimelineItem = {
   kind: "event",
   data: {
+    version: 1,
     id: "linked-event-1",
     name: "Check-in — Torel Avantgarde",
     linkedReservationId: "reservation-1",
@@ -188,11 +199,7 @@ const linkedEventItem: TimelineItem = {
 
 const manualEventItem: TimelineItem = {
   kind: "event",
-  data: {
-    id: "manual-event-1",
-    name: "Museum Visit",
-    position: 1,
-  },
+  data: { version: 1, id: "manual-event-1", name: "Museum Visit", position: 1 },
   position: 1,
 };
 
@@ -208,12 +215,7 @@ const noteItem: TimelineItem = {
 
 const checklistItem: TimelineItem = {
   kind: "checklist",
-  data: {
-    id: "checklist-1",
-    tripDayId: "day-1",
-    position: 3,
-    items: [],
-  },
+  data: { version: 1, id: "checklist-1", tripDayId: "day-1", position: 3, items: [] },
   position: 3,
 };
 
@@ -919,4 +921,60 @@ describe("DayCardDnd", () => {
       "false"
     );
   });
+});
+
+it("forwards the checklist item toggle through DnD", async () => {
+  const onToggleChecklistItem = vi.fn();
+  render(
+    <DayCardDnd
+      dayNumber={1}
+      dayDate="2030-06-16"
+      timelineItems={timelineItems}
+      renderEntries={renderEntries}
+      makeGapProps={() => ({
+        gapKey: "gap",
+        isActive: false,
+        onOpen: vi.fn(),
+        onSelectType: vi.fn(),
+        onDismiss: vi.fn(),
+      })}
+      commitDraft={vi.fn()}
+      cancelDraft={vi.fn()}
+      setOptimisticOrder={vi.fn()}
+      onReorderDayItems={vi.fn()}
+      onUpdateEvent={vi.fn()}
+      onDeleteEvent={vi.fn()}
+      onToggleChecklistItem={onToggleChecklistItem}
+    />
+  );
+  await userEvent.click(screen.getByText("Toggle API item"));
+  expect(onToggleChecklistItem).toHaveBeenCalledWith("item");
+});
+
+it("forwards narrow event intent through sortable day entries", () => {
+  const onUpdateEvent = vi.fn();
+  render(
+    <DayCardDnd
+      dayNumber={1}
+      timelineItems={timelineItems}
+      renderEntries={renderEntries}
+      makeGapProps={() => ({
+        gapKey: "gap",
+        isActive: false,
+        onOpen: vi.fn(),
+        onSelectType: vi.fn(),
+        onDismiss: vi.fn(),
+      })}
+      commitDraft={vi.fn()}
+      cancelDraft={vi.fn()}
+      setOptimisticOrder={vi.fn()}
+      onReorderDayItems={vi.fn()}
+      onUpdateEvent={onUpdateEvent}
+      onDeleteEvent={vi.fn()}
+    />
+  );
+  act(() => {
+    screen.getByText("Save event intent").click();
+  });
+  expect(onUpdateEvent).toHaveBeenCalledExactlyOnceWith({ id: manualEventItem.data.id, note: undefined });
 });

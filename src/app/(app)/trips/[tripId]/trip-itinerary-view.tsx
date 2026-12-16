@@ -16,6 +16,7 @@ import type {
   PackingTemplate,
   TransitMode,
 } from "@/data/types";
+import type { EventUpdateIntent } from "@/data/types";
 import { useCanEditTrip } from "@/components/arrivo/trip-edit-access";
 import { UnscheduledEventsSection } from "./unscheduled-events-section";
 import { RemoveLastDayDialog } from "./remove-last-day-dialog";
@@ -46,15 +47,26 @@ export interface TripItineraryViewProps {
     sourceType: "packing-list" | "template",
     sourceId: string
   ) => Promise<void>;
-  onUpdateEvent: (event: TripEvent) => void;
+  onUpdateEvent: (event: EventUpdateIntent) => void;
   onDeleteEvent: (id: string) => void;
   onReorderDayItems: (dayNumber: number, orderedItems: { type: DayItemType; id: string }[]) => void;
   onUpdateDay: (dayNumber: number, updates: Partial<DayItinerary>) => Promise<void>;
-  onAddEvent: (dayNumber: number, name: string, afterEventId?: string, insertAtPosition?: number) => Promise<void>;
-  onAddNote: (dayNumber: number, content: string, insertAtPosition?: number) => Promise<void>;
+  onAddEvent: (
+    dayNumber: number,
+    name: string,
+    afterEventId?: string,
+    insertAtPosition?: number,
+    clientId?: string
+  ) => Promise<void>;
+  onAddNote: (dayNumber: number, content: string, insertAtPosition?: number, clientId?: string) => Promise<void>;
   onUpdateNote: (noteId: string, content: string) => void;
   onDeleteNote: (noteId: string) => void;
-  onAddChecklist: (dayNumber: number, insertAtPosition: number, firstItemContent?: string) => Promise<void>;
+  onAddChecklist: (
+    dayNumber: number,
+    insertAtPosition: number,
+    firstItemContent?: string,
+    clientId?: string
+  ) => Promise<void>;
   newlyCreatedChecklistId?: string;
   onUpdateChecklistTitle: (checklistId: string, title: string | undefined) => void;
   onDeleteChecklist: (checklistId: string) => void;

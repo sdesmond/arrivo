@@ -36,7 +36,7 @@ Feature: Activity retention and physical cleanup
     And Activity retention starts at 90 days
     When I open the app Activity page
     And I choose Activity retention of 180 days
-    And retention action requests fail
+    And retention API requests fail
     And I attempt to save Activity retention
     Then retention reports failure and keeps 180 days selected
 
@@ -46,10 +46,10 @@ Feature: Activity retention and physical cleanup
     When I open the app Activity page
     And I choose Activity retention of 180 days
     And my app administrator role is removed
-    And I save Activity retention
+    And I attempt to save Activity retention after demotion
     Then retention reports denied authority
     And Activity retention is still 90 days with 0 retention change events
-    When I refresh cleanup status
+    When I attempt to refresh cleanup status after demotion
     Then cleanup status is unavailable
     When I request app management at "/admin/activity"
     Then app management is not found
@@ -61,7 +61,7 @@ Feature: Activity retention and physical cleanup
     When I open the app Activity page
     And I choose Activity retention of 30 days
     And I request shorter Activity retention
-    And retention action requests fail
+    And retention API requests fail
     And I confirm shorter Activity retention without waiting
     Then retention reports failure and keeps 30 days selected
     And Activity retention is still 90 days with 0 retention change events

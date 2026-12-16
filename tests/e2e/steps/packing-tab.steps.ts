@@ -2,7 +2,7 @@ import { expect, type Page } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { packingItems, tripPackingLists } from "../../../src/db/schema";
 import { type E2EDb, withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
 import {
   E2E_PACKING_CONTEXTUAL_ADD_ITEMS,
   E2E_PACKING_DELETE_LABEL_ITEMS,
@@ -17,9 +17,11 @@ import {
   E2E_PACKING_STRIKETHROUGH_ITEMS,
 } from "../e2e-seed-data";
 import { Before, Given, Then, When } from "../fixtures";
+import { reloadPage } from "../page-reload";
 
 async function openPackingTab(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Packing" }).click();
+  await page.waitForURL((url) => url.searchParams.get("tab") === "pack");
   // Wait for packing library to render — "New List" always appears (empty or populated)
   await expect(page.getByRole("button", { name: "New List" })).toBeVisible({ timeout: 10_000 });
 
@@ -111,6 +113,24 @@ Before({ tags: "@packing-drag-two-sections" }, async ({ scenario }) => {
   if (!result.user || !result.trip) throw new Error("Failed to materialize two-section packing fixtures.");
 });
 
+/**
+ * Waits for the packing order PUT a drop sends. Arm before the drop and await after, so the write commits before a
+ * later reload. Optional where a gesture may legitimately send nothing (the caller retries).
+ */
+async function waitForPackingOrder(page: Page, required: boolean): Promise<void> {
+  const response = page
+    .waitForResponse(
+      (candidate) =>
+        candidate.request().method() === "PUT" &&
+        /^\/api\/v1\/trips\/[^/]+\/packing\/order$/.test(new URL(candidate.url()).pathname),
+      { timeout: 15_000 }
+    )
+    .then((candidate) => {
+      if (!candidate.ok()) throw new Error(`Packing order PUT failed with status ${candidate.status()}.`);
+    });
+  await (required ? response : response.catch(() => undefined));
+}
+
 async function dragItemOntoTarget(page: Page, sourceName: string, target: ReturnType<Page["locator"]>): Promise<void> {
   const targetContainer = target.locator("xpath=ancestor::*[@data-packing-container][1]");
   const sourceInTarget = targetContainer.locator('[data-packing-kind="item"]').filter({ hasText: sourceName });
@@ -151,19 +171,24 @@ async function dragItemOntoTarget(page: Page, sourceName: string, target: Return
     await page.mouse.move(lastBox.x + lastBox.width / 2, lastBox.y + lastBox.height / 2, { steps: 3 });
     await page.waitForTimeout(60);
 
-    // The drop fires the reorder server action. Wait for that POST to resolve so a later reload
+    // The drop sends the order PUT. Wait for it to resolve so a later reload
     // cannot out-race persistence. Armed per attempt, since each retry fires its own reorder —
     // and not required, because an attempt whose drop misses the target fires no POST and is
     // expected to fall through to the retry below.
-    const reorderResponse = waitForServerActionResponse(page, { pathIncludes: "/trips/", required: false });
+    const reorderResponse = waitForPackingOrder(page, false);
     await page.mouse.up();
     await reorderResponse;
   }
 
   await performDrag();
 
-  if ((await sourceInTarget.count()) === 1) {
+  // The order PUT resolves before the page refresh lands, so let the move settle before retrying a drag that may
+  // already have succeeded.
+  try {
+    await expect(sourceInTarget).toHaveCount(1, { timeout: 3_000 });
     return;
+  } catch {
+    // Not there yet: drag again.
   }
 
   await page.waitForTimeout(120);
@@ -198,7 +223,7 @@ async function dragItemOntoUngrouped(page: Page, sourceName: string): Promise<vo
     await page.mouse.move(targetPointX, targetPointY, { steps: 8 });
     if ((await previewItem.count()) === 1) {
       await page.waitForTimeout(60);
-      const reorderResponse = waitForServerActionResponse(page, { pathIncludes: "/trips/" });
+      const reorderResponse = waitForPackingOrder(page, true);
       await page.mouse.up();
       await reorderResponse;
       return;
@@ -210,7 +235,7 @@ async function dragItemOntoUngrouped(page: Page, sourceName: string): Promise<vo
 
   await expect(previewItem).toHaveCount(1, { timeout: 2_000 });
   await page.waitForTimeout(60);
-  const reorderResponse = waitForServerActionResponse(page, { pathIncludes: "/trips/" });
+  const reorderResponse = waitForPackingOrder(page, true);
   await page.mouse.up();
   await reorderResponse;
 }
@@ -223,9 +248,13 @@ async function dragItemIntoUngroupedArea(page: Page, sourceName: string): Promis
 
   for (let attemptIndex = 0; attemptIndex < 2; attemptIndex += 1) {
     await dragItemOntoUngrouped(page, sourceName);
-    await page.waitForTimeout(150);
-    if ((await ungroupedItem.count()) === 1) {
+    // The order PUT resolves before the page refresh lands, so give the move time to settle before retrying a drag
+    // that may already have succeeded.
+    try {
+      await expect(ungroupedItem).toHaveCount(1, { timeout: 3_000 });
       return;
+    } catch {
+      // Not there yet: drag again.
     }
   }
 
@@ -272,12 +301,11 @@ async function keyboardMovePackingItemDownOnePosition(page: Page, name: string):
       }
     }).toPass({ timeout: 10_000 });
 
-    // Enter drops the item, firing the reorder server action. Wait for that POST
-    // to resolve — the transaction commits and revalidatePath runs before the
-    // response returns — so a later reload cannot out-race persistence. A move
+    // Enter drops the item, sending the order PUT. Wait for it to resolve
+    // — the transaction commits before the response returns — so a later reload cannot out-race persistence. A move
     // that registers as a no-op fires no POST, so tolerate a timeout and fall
     // through to the position check / retry.
-    const reorderResponse = waitForServerActionResponse(page, { pathIncludes: "/trips/", required: false });
+    const reorderResponse = waitForPackingOrder(page, false);
     await dragHandle.press("Enter");
     await reorderResponse;
 
@@ -322,7 +350,13 @@ async function ensureInsidePackingList(page: Page): Promise<void> {
 When("I add a packing item named {string}", async ({ page }, name: string) => {
   await ensureInsidePackingList(page);
   await page.getByPlaceholder("Add item…").fill(name);
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" &&
+      /\/api\/v1\/trips\/[^/]+\/packing-items$/.test(new URL(candidate.url()).pathname)
+  );
   await page.keyboard.press("Enter");
+  expect((await response).ok()).toBe(true);
   await expect(page.locator('[data-packing-kind="item"]').filter({ hasText: name }).first()).toBeVisible({
     timeout: 10_000,
   });
@@ -333,14 +367,27 @@ When("I add a packing label named {string}", async ({ page }, name: string) => {
   await page.getByRole("button", { name: "List options" }).click();
   await page.getByText("New section").click();
   await page.getByPlaceholder("New section…").fill(name);
-  await page.keyboard.press("Enter");
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" &&
+      /\/api\/v1\/trips\/[^/]+\/packing-items$/.test(new URL(candidate.url()).pathname)
+  );
+  // On the input, not the keyboard: the closing "List options" menu can take focus back from the new form.
+  await page.getByPlaceholder("New section…").press("Enter");
+  expect((await response).ok()).toBe(true);
   await expect(page.locator('[data-packing-kind="label"]').filter({ hasText: name }).first()).toBeVisible({
     timeout: 10_000,
   });
+  // The label shows optimistically, before the form closes: a next add would type into the form that is closing.
+  await expect(page.getByPlaceholder("New section…")).toHaveCount(0);
 });
 
 Then("the packing list should contain {string}", async ({ page }, name: string) => {
   await expect(page.locator("[data-packing-kind]").filter({ hasText: name }).first()).toBeVisible();
+});
+
+Then("the first packing section should be {string}", async ({ page }, name: string) => {
+  await expect(page.locator('[data-packing-kind="label"]').first()).toContainText(name);
 });
 
 Then("the packing list should show the label {string}", async ({ page }, name: string) => {
@@ -349,20 +396,82 @@ Then("the packing list should show the label {string}", async ({ page }, name: s
   await expect(labelRow.getByRole("heading", { name })).toBeVisible();
 });
 
-When("I delete the packing entry named {string}", async ({ page }, name: string) => {
+async function packingItemPath(tripId: string, name: string): Promise<string> {
+  const [item] = await withE2EDb((db) =>
+    db
+      .select({ id: packingItems.id })
+      .from(packingItems)
+      .where(and(eq(packingItems.tripId, tripId), eq(packingItems.name, name)))
+  );
+  if (!item) throw new Error("Packing item missing");
+  return `/api/v1/packing-items/${item.id}`;
+}
+
+When("I delete the packing entry named {string}", async ({ page, scenario }, name: string) => {
+  const response = waitForApiResponse(page, {
+    method: "DELETE",
+    path: await packingItemPath(scenario.currentTrip!.id, name),
+  });
   await page
     .getByRole("button", { name: `Remove ${name}` })
     .first()
     .click();
+  await response;
   await expect(page.locator("[data-packing-kind]").filter({ hasText: name })).toHaveCount(0, { timeout: 10_000 });
 });
+
+When(
+  "I reorder {string} while deletion of {string} is held in flight",
+  async ({ page, scenario }, name: string, removed: string) => {
+    const path = await packingItemPath(scenario.currentTrip!.id, removed);
+    let release: () => void = () => {};
+    let reached: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const intercepted = new Promise<void>((resolve) => {
+      reached = resolve;
+    });
+    await page.route(`**${path}`, async (route) => {
+      if (route.request().method() !== "DELETE") return route.continue();
+      reached();
+      await held;
+      await route.continue();
+    });
+    try {
+      const deletion = waitForApiResponse(page, { method: "DELETE", path, timeoutMs: 30_000 });
+      await page
+        .getByRole("button", { name: `Remove ${removed}` })
+        .first()
+        .click();
+      await intercepted;
+      const handle = page.getByTitle(`Reorder ${name}`);
+      const status = page.getByRole("status").filter({ hasText: "was moved over" });
+      await handle.focus();
+      await handle.press("Space");
+      await expect(status).toContainText("was moved over");
+      const pickup = (await status.textContent()) ?? "";
+      await handle.press("ArrowDown");
+      await expect(status).not.toHaveText(pickup);
+      const reordered = waitForPackingOrder(page, true);
+      await handle.press("Enter");
+      await waitForPackingItemPosition(page, name, 1);
+      release();
+      await deletion;
+      await reordered;
+    } finally {
+      release();
+      await page.unroute(`**${path}`);
+    }
+  }
+);
 
 Then("the packing list should not contain {string}", async ({ page }, name: string) => {
   await expect(page.locator("[data-packing-kind]").filter({ hasText: name })).toHaveCount(0);
 });
 
 When("I reload the trip page", async ({ page }) => {
-  await page.reload();
+  await reloadPage(page);
   await page.waitForURL(/\/trips\/.+/);
   await openPackingTab(page);
 });
@@ -376,6 +485,13 @@ Then(
     }).toPass({ timeout: 10_000 });
   }
 );
+
+Then("the packing list order should be {string} then {string}", async ({ page }, first: string, second: string) => {
+  await expect(async () => {
+    const names = await page.locator("[data-packing-name]").allTextContents();
+    expect(names.map((name) => name.trim())).toEqual([first, second]);
+  }).toPass({ timeout: 10_000 });
+});
 
 Given("I have pre-seeded packing items for the trip", async ({ page, scenario }) => {
   const currentTrip = scenario.currentTrip;
@@ -420,15 +536,25 @@ Given("the packing item {string} is already checked", async ({ page, scenario },
   await page.waitForURL(/\/trips/);
 });
 
-When("I check the packing item named {string}", async ({ page }, name: string) => {
+When("I check the packing item named {string}", async ({ page, scenario }, name: string) => {
+  const response = waitForApiResponse(page, {
+    method: "PATCH",
+    path: await packingItemPath(scenario.currentTrip!.id, name),
+  });
   await page.getByRole("checkbox", { name: `Pack ${name}` }).click();
+  await response;
   await expect(page.getByRole("checkbox", { name: `Pack ${name}` })).toHaveAttribute("aria-checked", "true", {
     timeout: 10_000,
   });
 });
 
-When("I uncheck the packing item named {string}", async ({ page }, name: string) => {
+When("I uncheck the packing item named {string}", async ({ page, scenario }, name: string) => {
+  const response = waitForApiResponse(page, {
+    method: "PATCH",
+    path: await packingItemPath(scenario.currentTrip!.id, name),
+  });
   await page.getByRole("checkbox", { name: `Pack ${name}` }).click();
+  await response;
   await expect(page.getByRole("checkbox", { name: `Pack ${name}` })).toHaveAttribute("aria-checked", "false", {
     timeout: 10_000,
   });
@@ -490,7 +616,13 @@ When("I add an item {string} under the section {string}", async ({ page }, itemN
   const input = page.getByPlaceholder(`add to ${sectionName}`);
   await expect(input).toBeVisible({ timeout: 10_000 });
   await input.fill(itemName);
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" &&
+      /\/api\/v1\/trips\/[^/]+\/packing-items$/.test(new URL(candidate.url()).pathname)
+  );
   await page.keyboard.press("Enter");
+  expect((await response).ok()).toBe(true);
   await expect(page.locator('[data-packing-kind="item"]').filter({ hasText: itemName }).first()).toBeVisible({
     timeout: 10_000,
   });
@@ -500,7 +632,13 @@ When("I add an ungrouped item named {string}", async ({ page }, itemName: string
   const input = page.getByPlaceholder("Add item…");
   await expect(input).toBeVisible({ timeout: 10_000 });
   await input.fill(itemName);
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "POST" &&
+      /\/api\/v1\/trips\/[^/]+\/packing-items$/.test(new URL(candidate.url()).pathname)
+  );
   await page.keyboard.press("Enter");
+  expect((await response).ok()).toBe(true);
   await expect(page.locator('[data-packing-kind="item"]').filter({ hasText: itemName }).first()).toBeVisible({
     timeout: 10_000,
   });
@@ -529,14 +667,17 @@ Given("I have pre-seeded packing items for inline editing", async ({ page, scena
   await page.waitForURL(/\/trips/);
 });
 
-When("I rename the packing item {string} to {string}", async ({ page }, oldName: string, newName: string) => {
+When("I rename the packing item {string} to {string}", async ({ page, scenario }, oldName: string, newName: string) => {
+  const path = await packingItemPath(scenario.currentTrip!.id, oldName);
   const nameEl = page.locator("[data-packing-name]").filter({ hasText: oldName }).first();
   await expect(nameEl).toBeVisible({ timeout: 10_000 });
   await nameEl.click();
   const input = page.locator(`input[value="${oldName}"]`);
   await expect(input).toBeVisible({ timeout: 5_000 });
   await input.fill(newName);
+  const response = waitForApiResponse(page, { method: "PATCH", path });
   await page.keyboard.press("Enter");
+  await response;
   await expect(page.locator("[data-packing-name]").filter({ hasText: newName }).first()).toBeVisible({
     timeout: 10_000,
   });
@@ -558,16 +699,22 @@ Given("I have pre-seeded a section label for renaming", async ({ page, scenario 
   await page.waitForURL(/\/trips/);
 });
 
-When("I rename the section label {string} to {string}", async ({ page }, oldName: string, newName: string) => {
-  const heading = page.getByRole("heading", { name: oldName });
-  await expect(heading).toBeVisible({ timeout: 10_000 });
-  await heading.click();
-  const input = page.locator(`input[value="${oldName}"]`);
-  await expect(input).toBeVisible({ timeout: 5_000 });
-  await input.fill(newName);
-  await page.keyboard.press("Enter");
-  await expect(page.getByRole("heading", { name: newName })).toBeVisible({ timeout: 10_000 });
-});
+When(
+  "I rename the section label {string} to {string}",
+  async ({ page, scenario }, oldName: string, newName: string) => {
+    const path = await packingItemPath(scenario.currentTrip!.id, oldName);
+    const heading = page.getByRole("heading", { name: oldName });
+    await expect(heading).toBeVisible({ timeout: 10_000 });
+    await heading.click();
+    const input = page.locator(`input[value="${oldName}"]`);
+    await expect(input).toBeVisible({ timeout: 5_000 });
+    await input.fill(newName);
+    const response = waitForApiResponse(page, { method: "PATCH", path });
+    await page.keyboard.press("Enter");
+    await response;
+    await expect(page.getByRole("heading", { name: newName })).toBeVisible({ timeout: 10_000 });
+  }
+);
 
 Then("the section label {string} should be visible", async ({ page }, name: string) => {
   await expect(page.getByRole("heading", { name })).toBeVisible();
@@ -597,7 +744,13 @@ async function openSectionDeleteDialog(page: Page, name: string): Promise<void> 
 
 When("I delete the section label {string} and move its items to Ungrouped", async ({ page }, name: string) => {
   await openSectionDeleteDialog(page, name);
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "DELETE" &&
+      /\/api\/v1\/packing-items\/[^/]+\/section$/.test(new URL(candidate.url()).pathname)
+  );
   await page.getByRole("button", { name: "Keep Items" }).click();
+  expect((await response).ok()).toBe(true);
   await expect(page.locator('[data-packing-kind="label"]').filter({ hasText: name })).toHaveCount(0, {
     timeout: 10_000,
   });
@@ -605,7 +758,13 @@ When("I delete the section label {string} and move its items to Ungrouped", asyn
 
 When("I delete the section label {string} and its items", async ({ page }, name: string) => {
   await openSectionDeleteDialog(page, name);
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "DELETE" &&
+      /\/api\/v1\/packing-items\/[^/]+\/section$/.test(new URL(candidate.url()).pathname)
+  );
   await page.getByRole("button", { name: "Delete Items" }).click();
+  expect((await response).ok()).toBe(true);
   await expect(page.locator('[data-packing-kind="label"]').filter({ hasText: name })).toHaveCount(0, {
     timeout: 10_000,
   });
@@ -681,4 +840,29 @@ When("I open the trip and go to the Packing tab", async ({ page, scenario }) => 
 When("I return to the trips list", async ({ page }) => {
   await page.locator("#main-content").getByRole("link", { name: "Trips" }).click();
   await page.waitForURL("/trips");
+});
+
+When("the section removal API rejects the request", async ({ page }) => {
+  await page.route("**/api/v1/packing-items/*/section", async (route) => {
+    await route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: { code: "conflict", message: "Section changed" } }),
+    });
+  });
+});
+When("I attempt to delete the section label {string} and keep its items", async ({ page }, name: string) => {
+  await openSectionDeleteDialog(page, name);
+  const response = page.waitForResponse(
+    (candidate) =>
+      candidate.request().method() === "DELETE" &&
+      /\/api\/v1\/packing-items\/[^/]+\/section$/.test(new URL(candidate.url()).pathname)
+  );
+  await page.getByRole("button", { name: "Keep Items" }).click();
+  expect((await response).status()).toBe(409);
+});
+Then("the section removal dialog remains open with an error", async ({ page }) => {
+  await expect(page.getByText("Delete Documents?")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Keep Items" })).toBeEnabled();
+  await expect(page.getByText("Section changed")).toBeVisible();
 });

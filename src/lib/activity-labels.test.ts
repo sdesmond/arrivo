@@ -55,6 +55,20 @@ describe("activity labels", () => {
       action: "Deleted account",
     });
   });
+  it("labels MFA changes under Accounts", () => {
+    expect(EVENT_LABELS[ActivityEventType.MfaEnrollmentConfirmed]).toEqual({
+      type: "Accounts",
+      action: "Turned on two-factor authentication",
+    });
+    expect(EVENT_LABELS[ActivityEventType.RecoveryCodesRegenerated]).toEqual({
+      type: "Accounts",
+      action: "Regenerated recovery codes",
+    });
+    expect(EVENT_LABELS[ActivityEventType.MfaTurnedOff]).toEqual({
+      type: "Accounts",
+      action: "Turned off two-factor authentication",
+    });
+  });
   it("labels every event type", () => {
     for (const type of Object.values(ActivityEventType)) {
       expect(EVENT_LABELS[type].action).not.toBe("");

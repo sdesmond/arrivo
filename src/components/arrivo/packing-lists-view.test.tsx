@@ -6,8 +6,17 @@ import { TripEditAccessProvider } from "./trip-edit-access";
 import type { TripPackingList, PackingItem } from "@/data/types";
 
 vi.mock("./packing-list-view", () => ({
-  PackingListView: ({ items }: { items: PackingItem[] }) => (
-    <div data-testid="packing-list-view">{items.map((item) => item.name).join(", ")}</div>
+  PackingListView: ({
+    items,
+    onSaveAsTemplate,
+  }: {
+    items: PackingItem[];
+    onSaveAsTemplate?: (name: string) => Promise<string | undefined>;
+  }) => (
+    <div data-testid="packing-list-view">
+      {items.map((item) => item.name).join(", ")}
+      {onSaveAsTemplate && <button onClick={() => void onSaveAsTemplate("Beach")}>Save template</button>}
+    </div>
   ),
 }));
 
@@ -26,14 +35,41 @@ const baseProps = {
 };
 
 const lists: TripPackingList[] = [
-  { id: "list-1", tripId: "trip-1", name: "Carry-On", position: 0 },
-  { id: "list-2", tripId: "trip-1", name: "Checked Bag", position: 1 },
+  { version: 1, id: "list-1", tripId: "trip-1", name: "Carry-On", position: 0 },
+  { version: 1, id: "list-2", tripId: "trip-1", name: "Checked Bag", position: 1 },
 ];
 
 const items: PackingItem[] = [
-  { id: "item-1", name: "Passport", done: false, tripId: "trip-1", listId: "list-1", position: 0, isLabel: false },
-  { id: "item-2", name: "Charger", done: false, tripId: "trip-1", listId: "list-1", position: 1, isLabel: false },
-  { id: "item-3", name: "Socks", done: false, tripId: "trip-1", listId: "list-2", position: 0, isLabel: false },
+  {
+    version: 1,
+    id: "item-1",
+    name: "Passport",
+    done: false,
+    tripId: "trip-1",
+    listId: "list-1",
+    position: 0,
+    isLabel: false,
+  },
+  {
+    version: 1,
+    id: "item-2",
+    name: "Charger",
+    done: false,
+    tripId: "trip-1",
+    listId: "list-1",
+    position: 1,
+    isLabel: false,
+  },
+  {
+    version: 1,
+    id: "item-3",
+    name: "Socks",
+    done: false,
+    tripId: "trip-1",
+    listId: "list-2",
+    position: 0,
+    isLabel: false,
+  },
 ];
 
 describe("PackingListsView — empty state", () => {
@@ -66,6 +102,27 @@ describe("PackingListsView — list cards", () => {
   it("renders delete button with accessible label", () => {
     render(<PackingListsView {...baseProps} packingLists={lists} packingItems={[]} />);
     expect(screen.getByRole("button", { name: 'Delete "Carry-On"' })).toBeInTheDocument();
+  });
+});
+
+describe("PackingListsView — save as template", () => {
+  it("passes the open list id, not the default list or the overview, to the save callback", async () => {
+    const user = userEvent.setup();
+    const onSaveAsTemplate = vi.fn().mockResolvedValue("template-id");
+    render(
+      <PackingListsView {...baseProps} packingLists={lists} packingItems={items} onSaveAsTemplate={onSaveAsTemplate} />
+    );
+    expect(screen.queryByRole("button", { name: "Save template" })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: 'Open "Checked Bag"' }));
+    await user.click(screen.getByRole("button", { name: "Save template" }));
+    expect(onSaveAsTemplate).toHaveBeenCalledExactlyOnceWith("Beach", "list-2");
+  });
+
+  it("offers no save when the caller provides none", async () => {
+    const user = userEvent.setup();
+    render(<PackingListsView {...baseProps} packingLists={lists} packingItems={items} />);
+    await user.click(screen.getByRole("button", { name: 'Open "Carry-On"' }));
+    expect(screen.queryByRole("button", { name: "Save template" })).not.toBeInTheDocument();
   });
 });
 
@@ -113,6 +170,18 @@ describe("PackingListsView — drill-down", () => {
     await user.clear(input);
     await user.type(input, "Hand Luggage{Enter}");
     expect(onRenameList).toHaveBeenCalledWith("list-1", "Hand Luggage");
+  });
+
+  it("shows the new title at once while the rename is still saving", async () => {
+    const onRenameList = vi.fn(() => new Promise<void>(() => {}));
+    const user = userEvent.setup();
+    render(<PackingListsView {...baseProps} packingLists={lists} packingItems={items} onRenameList={onRenameList} />);
+    await user.click(screen.getByRole("button", { name: 'Open "Carry-On"' }));
+    await user.click(screen.getByRole("heading", { name: "Carry-On" }));
+    const input = screen.getByDisplayValue("Carry-On");
+    await user.clear(input);
+    await user.type(input, "Hand Luggage{Enter}");
+    expect(screen.getByRole("heading", { name: "Hand Luggage" })).toBeInTheDocument();
   });
 
   it("pressing Escape on the title input cancels without calling onRenameList", async () => {
@@ -226,7 +295,7 @@ describe("PackingListsView — new list form", () => {
       <PackingListsView
         {...baseProps}
         onCreateList={onCreateList}
-        packingLists={[{ id: "new-list-id", tripId: "trip-1", name: "Toiletries", position: 0 }]}
+        packingLists={[{ version: 1, id: "new-list-id", tripId: "trip-1", name: "Toiletries", position: 0 }]}
         packingItems={[]}
       />
     );

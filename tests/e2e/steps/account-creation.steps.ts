@@ -9,7 +9,7 @@ import {
   createCredentialAuthorizationFixture,
   type CredentialAuthorizationFixture,
 } from "../credential-authorization-fixture";
-import { createLockGate } from "../role-service-fixture";
+import { createLockGate, actorOf } from "../role-service-fixture";
 import type { ScenarioFixtureContext } from "../scenario-fixture";
 
 const FIXTURE_KEY = "accountCreationFixture";
@@ -41,7 +41,7 @@ Given("an isolated account creation app", async ({ scenario }) => {
 
 Then("adding a user creates a passwordless member with a hashed 24-hour setup authorization", async ({ scenario }) => {
   const fixture = fixtureOf(scenario);
-  const result = await addUser(fixture.database(), fixture.userId("admin"), { username: "  Alex.Q " }, clock);
+  const result = await addUser(fixture.database(), await actorOf(fixture, "admin"), { username: "  Alex.Q " }, clock);
   if (!result.ok) throw new Error(result.reason);
 
   expect(result.username).toBe("alex.q");
@@ -63,7 +63,7 @@ Then("adding a taken username in any case creates no account or authorization", 
   await rows(fixture, sql`insert into users (username, role) values ('taken.name', 'member')`);
   const before = await countUsers(fixture);
 
-  const result = await addUser(fixture.database(), fixture.userId("admin"), { username: "TAKEN.Name" });
+  const result = await addUser(fixture.database(), await actorOf(fixture, "admin"), { username: "TAKEN.Name" });
 
   expect(result).toEqual({ ok: false, reason: "username-taken" });
   expect(await countUsers(fixture)).toBe(before);
@@ -74,11 +74,11 @@ Then("two concurrent adds of the same username commit exactly once", async ({ sc
   const fixture = fixtureOf(scenario);
   const gate = createLockGate();
   const before = await countUsers(fixture);
-  const first = addUser(fixture.database(gate), fixture.userId("admin"), { username: "alex.q" }, clock);
+  const first = addUser(fixture.database(gate), await actorOf(fixture, "admin"), { username: "alex.q" }, clock);
   let second: ReturnType<typeof addUser> | undefined;
   try {
     await gate.reached;
-    second = addUser(fixture.database(), fixture.userId("other"), { username: "Alex.Q" }, clock);
+    second = addUser(fixture.database(), await actorOf(fixture, "other"), { username: "Alex.Q" }, clock);
     await fixture.waitForBlockedTransaction();
   } finally {
     gate.release();
@@ -95,14 +95,14 @@ Then("an add waiting behind the actor's demotion is refused with no account", as
   const fixture = fixtureOf(scenario);
   const gate = createLockGate();
   const before = await countUsers(fixture);
-  const demotion = changeUserRole(fixture.database(gate), fixture.userId("other"), {
+  const demotion = changeUserRole(fixture.database(gate), await actorOf(fixture, "other"), {
     targetUserId: fixture.userId("admin"),
     role: "member",
   });
   let waiting: ReturnType<typeof addUser> | undefined;
   try {
     await gate.reached;
-    waiting = addUser(fixture.database(), fixture.userId("admin"), { username: "alex.q" }, clock);
+    waiting = addUser(fixture.database(), await actorOf(fixture, "admin"), { username: "alex.q" }, clock);
     await fixture.waitForBlockedTransaction();
   } finally {
     gate.release();
@@ -139,7 +139,7 @@ Then("a failing setup authorization insert leaves no account behind", async ({ s
       ),
   } as unknown as AddUserDatabase;
 
-  await expect(addUser(failing, fixture.userId("admin"), { username: "alex.q" }, clock)).rejects.toThrow(
+  await expect(addUser(failing, await actorOf(fixture, "admin"), { username: "alex.q" }, clock)).rejects.toThrow(
     "authorization insert failed"
   );
   expect(await countUsers(fixture)).toBe(before);

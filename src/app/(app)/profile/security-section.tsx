@@ -1,21 +1,24 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { format, parseISO } from "date-fns";
 import { SecondFactorDialog } from "./second-factor-dialog";
 import { Section } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
-import { SignInNotice, type MfaStatus, type SecondFactorInput, type TrustedDeviceSummary } from "@/data/types";
+import { type MfaStatus, type SecondFactorInput, type SessionSummary } from "@/data/types";
 import { MfaEnrollment } from "./mfa-enrollment";
 import { RecoveryCodesDialog } from "./recovery-codes-dialog";
-import { TrustedDevicesList } from "./trusted-devices-list";
-import { disableMfa, regenerateRecoveryCodes, signOutEverywhere } from "./security-actions";
+import { SessionsList } from "./sessions-list";
+import { api, ApiClientError } from "@/lib/api/client";
+import { authRedirectPath, sessionEndedPath } from "@/lib/api/auth-redirect";
+import { disableMfa, regenerateRecoveryCodes, signOutEverywhere } from "@/lib/api/contract/account-security";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
 
 interface ProfileSecuritySectionProps {
   status: MfaStatus;
   mfaRequired?: boolean;
-  devices: TrustedDeviceSummary[];
+  sessions: SessionSummary[];
   encryptionConfigured: boolean;
 }
 
@@ -25,27 +28,28 @@ const TEXT_STYLE: React.CSSProperties = { fontSize: "calc(13px * var(--font-scal
 
 export function ProfileSecuritySection({
   status,
-  devices,
+  sessions,
   encryptionConfigured,
   mfaRequired,
 }: ProfileSecuritySectionProps) {
   const router = useRouter();
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
-  const [codesFromEnrollment, setCodesFromEnrollment] = useState(false);
+  // Set while showing the codes enrollment returned: where to sign in again once they are saved.
+  const [enrollmentSignInPath, setEnrollmentSignInPath] = useState<string | null>(null);
   const [confirmKind, setConfirmKind] = useState<ConfirmKind | null>(null);
-  const [isSignOutPending, startSignOutTransition] = useTransition();
+  const signingOut = useApiMutation(signOutEverywhere);
   const regenerateRef = useRef<HTMLButtonElement>(null);
   const disableRef = useRef<HTMLButtonElement>(null);
 
-  function handleEnrolled(codes: string[]) {
-    setCodesFromEnrollment(true);
+  function handleEnrolled(codes: string[], signInPath: string) {
+    setEnrollmentSignInPath(signInPath);
     setRecoveryCodes(codes);
   }
 
   function handleCodesSaved() {
     setRecoveryCodes(null);
     // Turning two-factor on already signed out every session, this one included; sign in again with a code.
-    if (codesFromEnrollment) router.push(`/sign-in?notice=${SignInNotice.MfaEnabled}`);
+    if (enrollmentSignInPath) router.push(enrollmentSignInPath);
     else router.refresh();
   }
 
@@ -55,14 +59,30 @@ export function ProfileSecuritySection({
     requestAnimationFrame(() => trigger.current?.focus());
   }
 
+  // Not `useApiMutation`: the dialog shows the failure text, and disable navigates itself once the session has ended.
   async function handleConfirm(input: SecondFactorInput): Promise<string | undefined> {
-    if (confirmKind === "disable") return (await disableMfa(input)).error;
-
-    const result = await regenerateRecoveryCodes(input);
-    if (result.error) return result.error;
-    setConfirmKind(null);
-    setCodesFromEnrollment(false);
-    setRecoveryCodes(result.recoveryCodes ?? null);
+    try {
+      if (confirmKind === "disable") {
+        // A 200 means two-factor is off and the session is over, whatever the body says.
+        router.push(sessionEndedPath(await api(disableMfa, { params: {}, body: input })) ?? "/sign-in");
+        return undefined;
+      }
+      const result = await api(regenerateRecoveryCodes, { params: {}, body: input });
+      setConfirmKind(null);
+      setEnrollmentSignInPath(null);
+      setRecoveryCodes(result.recoveryCodes);
+      return undefined;
+    } catch (failure) {
+      // A disable answered 200 with a body that is not JSON throws, but two-factor is off all the same.
+      const disabled = confirmKind === "disable" && failure instanceof ApiClientError && failure.status === 200;
+      const signInPath = disabled ? "/sign-in" : authRedirectPath(failure);
+      if (signInPath) {
+        router.push(signInPath);
+        return undefined;
+      }
+      if (!(failure instanceof ApiClientError)) return "Something went wrong.";
+      return failure.fields?.code?.[0] ?? failure.message;
+    }
   }
 
   return (
@@ -112,12 +132,11 @@ export function ProfileSecuritySection({
         )}
       </Section>
 
-      <Section title="Your browsers">
+      <Section title="Browsers and apps">
         <p style={TEXT_STYLE}>
-          Browsers you&apos;ve signed in from. Failed sign-ins elsewhere never lock you out of these. Remove any you
-          don&apos;t recognize; removing one signs it out.
+          Everywhere you&apos;re signed in, browsers and apps together. Sign out any you don&apos;t recognize.
         </p>
-        <TrustedDevicesList devices={devices} />
+        <SessionsList sessions={sessions} />
       </Section>
 
       <Section title="Sessions">
@@ -126,8 +145,8 @@ export function ProfileSecuritySection({
           <Button
             variant="outline"
             className="h-11"
-            loading={isSignOutPending}
-            onClick={() => startSignOutTransition(() => signOutEverywhere())}
+            loading={signingOut.isPending}
+            onClick={() => void signingOut.mutate({ params: {}, body: {} })}
           >
             Sign out all devices
           </Button>

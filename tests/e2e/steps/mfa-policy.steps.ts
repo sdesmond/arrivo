@@ -2,11 +2,13 @@ import { expect, type Page, type Request } from "@playwright/test";
 import { Secret, TOTP } from "otpauth";
 import { Given, When, Then, type PolicyAppRegistry } from "../fixtures";
 import { cloneSecurityPolicyUserMother, type SecurityPolicyUser } from "../security-policy-fixture";
-import { waitForServerActionResponse } from "../server-action";
+import { waitForApiResponse } from "../api-response";
+import { DATABASE_SESSION_COOKIE } from "../session-cookie";
 
 const secrets = new WeakMap<PolicyAppRegistry, string>();
 const recoveryCodes = new WeakMap<PolicyAppRegistry, string>();
-const privateRequests = new WeakMap<PolicyAppRegistry, { action: string; body: string }>();
+const INSTANCE_POLICY_PATH = "/api/v1/admin/security/mfa-policy";
+const privateRequests = new WeakMap<PolicyAppRegistry, { url: string; body: string }>();
 
 Then("overlapping instance enable and member disable preserve enrolled MFA", async ({ policyApp }) => {
   const page = policyApp.browser("new");
@@ -53,9 +55,15 @@ Then("overlapping instance enable and member disable preserve enrolled MFA", asy
   let disabling: Promise<unknown> | undefined;
   try {
     await expect.poll(waiting, { timeout: 30_000 }).toBe(1);
-    disabling = waitForServerActionResponse(page, { pathIncludes: "/profile", timeoutMs: 120_000 }).then(() => {
-      disableFinished = true;
-    });
+    disabling = page
+      .waitForResponse(
+        (candidate) => candidate.request().method() === "POST" && candidate.url().endsWith("/api/v1/me/mfa/disable"),
+        { timeout: 120_000 }
+      )
+      .then((response) => {
+        expect(response.status()).toBe(409);
+        disableFinished = true;
+      });
     await dialog.getByRole("button", { name: "Turn off", exact: true }).click();
     await expect.poll(waiting, { timeout: 30_000 }).toBe(2);
     expect(enableFinished).toBe(false);
@@ -96,12 +104,15 @@ async function toggle(registry: PolicyAppRegistry, instance: boolean, enabled: b
   await expect(control).toBeVisible();
   if ((await control.isChecked()) === enabled) return;
   const capture = (request: Request) => {
-    const action = request.headers()["next-action"];
-    if (action && request.method() === "POST")
-      privateRequests.set(registry, { action, body: request.postData() ?? "" });
+    if (instance && request.method() === "PUT" && new URL(request.url()).pathname === INSTANCE_POLICY_PATH)
+      privateRequests.set(registry, { url: request.url(), body: request.postData() ?? "" });
   };
   page.on("request", capture);
-  const response = waitForServerActionResponse(page, { pathIncludes: path, timeoutMs: 120_000 });
+  const response = waitForApiResponse(page, {
+    method: "PUT",
+    path: instance ? INSTANCE_POLICY_PATH : `/api/v1/admin/users/${account(registry).id}/mfa-requirement`,
+    timeoutMs: 120_000,
+  });
   await control.click();
   await response;
   page.off("request", capture);
@@ -179,30 +190,59 @@ Then(
     for (const path of [
       "/api/storage/blocked",
       "/api/users/me/events",
-      "/api/users/me/app-role",
       "/api/trips/00000000-0000-0000-0000-000000000000/events",
     ]) {
       const response = await page.request.get(path, { maxRedirects: 0 });
-      expect(response.headers().location).toContain("/mfa-enrollment");
+      // These routes authenticate themselves and answer the pending session in the API error envelope.
+      expect(response.status()).toBe(403);
+      expect((await response.json()).error.code).toBe("mfa_enrollment_required");
       expect(response.headers()["content-type"] ?? "").not.toContain("text/event-stream");
     }
+    // v1 routes answer the pending session themselves instead of redirecting.
+    const role = await page.request.get("/api/v1/me/app-role", {
+      headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
+      maxRedirects: 0,
+    });
+    expect(role.status()).toBe(403);
+    expect((await role.json()).error.code).toBe("mfa_enrollment_required");
+  }
+);
+
+Then(
+  "the {string} browser's enrollment session reaches only the enrollment endpoints of the API",
+  async ({ policyApp }, label: string) => {
+    const page = policyApp.browser(label);
+    const headers = {
+      "x-arrivo-client": "web",
+      "content-type": "application/json",
+      origin: new URL(page.url()).origin,
+    };
+    const refused = await page.request.get("/api/v1/me", { headers });
+    expect(refused.status()).toBe(403);
+    expect((await refused.json()).error.code).toBe("mfa_enrollment_required");
+    const started = await page.request.post("/api/v1/me/mfa", { headers, data: {} });
+    expect(started.status()).toBe(200);
+    expect(await started.json()).toEqual({
+      secret: expect.stringMatching(/^[A-Z2-7]+$/),
+      qrDataUrl: expect.any(String),
+    });
+    const wrong = await page.request.post("/api/v1/me/mfa/confirm", { headers, data: { code: "000000" } });
+    expect(wrong.status()).toBe(422);
+    expect((await wrong.json()).error.fields).toHaveProperty("code");
   }
 );
 
 Then("the {string} browser cannot replay a private policy action", async ({ policyApp }, label: string) => {
   const captured = privateRequests.get(policyApp);
-  if (!captured) throw new Error("Missing action request.");
+  if (!captured) throw new Error("Missing policy request.");
   const page = policyApp.browser(label);
-  const response = await page.request.post("/admin/security", {
-    headers: {
-      "next-action": captured.action,
-      "content-type": "text/plain;charset=UTF-8",
-      origin: policyApp.app.baseURL!,
-    },
+  const response = await page.request.put(captured.url, {
+    headers: { "content-type": "application/json", "x-arrivo-client": "web", origin: policyApp.app.baseURL! },
     data: captured.body,
     maxRedirects: 0,
   });
-  expect(response.headers()["x-action-redirect"]).toContain("/mfa-enrollment");
+  expect(response.status()).toBe(403);
+  expect((await response.json()).error.code).toBe("mfa_enrollment_required");
   const [row] = await policyApp.app.client`select mfa_required from app_state where id = true`;
   expect(row.mfa_required).toBe(true);
 });
@@ -215,9 +255,11 @@ When("the {string} browser completes required enrollment", async ({ policyApp },
   secrets.set(policyApp, secret);
   const code = new TOTP({ secret: Secret.fromBase32(secret), digits: 6, period: 30 }).generate();
   await dialog.getByLabel("Code from your app").fill(code);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/mfa-enrollment" });
+  const response = page.waitForResponse(
+    (candidate) => candidate.url().endsWith("/api/v1/me/mfa/confirm") && candidate.request().method() === "POST"
+  );
   await dialog.getByRole("button", { name: "Turn on", exact: true }).click();
-  await response;
+  expect((await response).status()).toBe(200);
 });
 
 Then(
@@ -262,6 +304,32 @@ When("the {string} browser signs out and signs in again", async ({ policyApp }, 
   await expect(page).toHaveURL(/\/sign-in$/);
   await passwordSignIn(page, account(policyApp));
   await expect(page).toHaveURL(/\/trips$/);
+});
+
+const enrollmentSessions = new WeakMap<PolicyAppRegistry, string>();
+
+When("the {string} browser signs out from the enrollment page", async ({ policyApp }, label: string) => {
+  const page = policyApp.browser(label);
+  const cookie = (await page.context().cookies()).find((candidate) => candidate.name === DATABASE_SESSION_COOKIE);
+  enrollmentSessions.set(policyApp, cookie!.value);
+  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(page).toHaveURL(/\/sign-in$/, { timeout: 120_000 });
+});
+
+Then("the {string} browser is signed out and its old session is refused", async ({ policyApp }, label: string) => {
+  const page = policyApp.browser(label);
+  const response = await page.request.post("/api/v1/me/mfa", {
+    headers: {
+      "x-arrivo-client": "web",
+      origin: new URL(page.url()).origin,
+      cookie: `${DATABASE_SESSION_COOKIE}=${enrollmentSessions.get(policyApp)}`,
+    },
+    data: {},
+  });
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("unauthenticated");
+  await page.goto("/mfa-enrollment");
+  await expect(page).toHaveURL(/\/sign-in$/);
 });
 
 When("a fresh browser signs in using a mandatory MFA recovery code", async ({ policyApp }) => {

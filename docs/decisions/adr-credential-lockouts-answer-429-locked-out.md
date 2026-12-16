@@ -1,0 +1,5 @@
+# Credential lockouts answer 429 locked_out
+
+Date: 2026-12-04. Status: accepted (decided 2026-12-02, epic 10).
+
+When an account's failed-attempt budget is spent, the account security endpoints answer 429 with the error code `locked_out` and a `Retry-After` header in whole seconds (at least 1). This code is distinct from `rate_limited`, which is the per-user request-volume limit. The epic separates them so a client can tell "this account is locked for a while, stop asking for the password" from "slow down". The two need different messages and different retry behavior. The same decision fixed the rest of the credential error mapping. A wrong password or code is 422 `validation_failed` naming the field. A password-policy refusal is 422 carrying the rules in `error.policy`. A session-version race is 401. Account deletion's stale shared-trip choices are 409 with `error.stale: true`. `policy` and `stale` were added to the error envelope for these cases. Source: epic file `epic-account-security-api.md` (Decision 2026-12-02), plan `story-change-password-through-the-api-plan.md`, commit `bfdbe9cd`.

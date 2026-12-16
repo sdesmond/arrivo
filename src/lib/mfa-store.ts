@@ -5,7 +5,7 @@ import { mfaRecoveryCodes, users } from "@/db/schema";
 import type { MfaStatus } from "@/data/types";
 import { decryptField } from "./field-encryption";
 import { generateRecoveryCodes, hashRecoveryCode, isRecoveryCodeFormat, verifyTotp } from "./mfa";
-import type { DbTransaction } from "./server-action-locks";
+import type { DbTransaction } from "./row-locks";
 
 export interface SecondFactorUser {
   id: string;

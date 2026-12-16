@@ -28,6 +28,10 @@ export interface AdminDeletionFixture extends Omit<DeletionConcurrencyFixture, "
   lockCount(targetKey: string, actorKey: string): Promise<number>;
   /** Holds an uncommitted role change under the app singleton and the user's row, as the role service would. */
   holdRoleChange(userKey: string, role: UserRole): Promise<HeldInsert>;
+  /** Moves the account's session version on, as a sign-out or password change would. */
+  moveSessionOn(userKey: string): Promise<void>;
+  /** Everything the admin stores write to: every account, the app settings and the credential authorizations. */
+  adminStoreState(): Promise<string>;
   completedAdminCount(): Promise<number>;
   tripExists(tripKey: string): Promise<boolean>;
   creatorCount(tripKey: string): Promise<number>;
@@ -129,6 +133,21 @@ export async function createAdminDeletionFixture(
           }
         },
       };
+    },
+    async moveSessionOn(userKey) {
+      await client.unsafe(`update "${schema}".users set session_version = session_version + 1 where id = $1`, [
+        base.userId(userKey),
+      ]);
+    },
+    async adminStoreState() {
+      const [state] = await client.unsafe(
+        `select jsonb_build_object(
+           'users', (select coalesce(jsonb_agg(to_jsonb(account) order by account.id), '[]') from "${schema}".users account),
+           'app', (select to_jsonb(state) from "${schema}".app_state state),
+           'authorizations', (select count(*) from "${schema}".credential_authorizations)
+         ) as snapshot`
+      );
+      return JSON.stringify(state.snapshot);
     },
     async completedAdminCount() {
       const [row] = await client.unsafe(

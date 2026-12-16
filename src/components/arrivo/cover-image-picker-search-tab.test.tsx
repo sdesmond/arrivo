@@ -2,21 +2,34 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent, act } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CoverImageSearchResult } from "@/data/types";
-import type { LocationSuggestion } from "@/app/(app)/trips/actions";
+import {
+  retrieveLocation,
+  searchLocations,
+  type LocationSuggestion,
+  type RetrievedLocation,
+} from "@/lib/api/contract/locations";
 
 const mockSearchCoverImages = vi.fn();
 const mockResolveDestinationCenter = vi.fn();
 const mockSearchLocations = vi.fn();
 const mockRetrieveLocation = vi.fn();
 
-vi.mock("@/app/(app)/trips/cover-image-search-actions", () => ({
-  searchCoverImages: (...args: unknown[]) => mockSearchCoverImages(...args),
-  resolveDestinationCenter: (...args: unknown[]) => mockResolveDestinationCenter(...args),
-}));
-
-vi.mock("@/app/(app)/trips/actions", () => ({
-  searchLocations: (...args: unknown[]) => mockSearchLocations(...args),
-  retrieveLocation: (...args: unknown[]) => mockRetrieveLocation(...args),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn(
+    (
+      endpoint: { path: string },
+      input: { body: { query?: string; name?: string; page?: number; perPage?: number } }
+    ) => {
+      if (endpoint.path === searchLocations.path) return mockSearchLocations();
+      if (endpoint.path === retrieveLocation.path) return mockRetrieveLocation();
+      return endpoint.path.endsWith("/destination")
+        ? mockResolveDestinationCenter(input.body.name).then((center: unknown) => ({ center }))
+        : mockSearchCoverImages(input.body.query, { page: input.body.page, perPage: input.body.perPage }).then(
+            (images: unknown) => ({ images })
+          );
+    }
+  ),
 }));
 
 vi.mock("sonner", () => ({
@@ -25,6 +38,8 @@ vi.mock("sonner", () => ({
 
 import { CoverImagePickerSearchTab } from "./cover-image-picker-search-tab";
 import { toast } from "sonner";
+import { api } from "@/lib/api/client";
+import { searchCoverImages, resolveDestinationCenter } from "@/lib/api/contract/cover-images";
 
 function makeImage(id: string): CoverImageSearchResult {
   return {
@@ -54,18 +69,22 @@ function mockSuggestion(overrides?: Partial<LocationSuggestion>): LocationSugges
   };
 }
 
+const parisLocation: RetrievedLocation = {
+  name: "Paris",
+  fullAddress: "Paris, France",
+  placeName: "Paris, France",
+  country: "France",
+  countryCode: "FR",
+  center: [2.35, 48.86],
+};
+
 describe("CoverImagePickerSearchTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockSearchCoverImages.mockResolvedValue([]);
     mockResolveDestinationCenter.mockResolvedValue(null);
-    mockSearchLocations.mockResolvedValue([]);
-    mockRetrieveLocation.mockResolvedValue({
-      placeName: "Paris, France",
-      country: "France",
-      countryCode: "FR",
-      center: [2.35, 48.86],
-    });
+    mockSearchLocations.mockResolvedValue({ suggestions: [] });
+    mockRetrieveLocation.mockResolvedValue({ location: parisLocation });
   });
 
   it("renders without crypto.randomUUID, as on a plain-HTTP origin", () => {
@@ -106,6 +125,10 @@ describe("CoverImagePickerSearchTab", () => {
 
     await waitFor(() => {
       expect(mockSearchCoverImages).toHaveBeenCalledWith("Paris", expect.objectContaining({ page: 1 }));
+      expect(api).toHaveBeenCalledWith(searchCoverImages, {
+        params: {},
+        body: { query: "Paris", page: 1, perPage: 19 },
+      });
     });
   });
 
@@ -130,6 +153,7 @@ describe("CoverImagePickerSearchTab", () => {
 
     await waitFor(() => {
       expect(mockResolveDestinationCenter).toHaveBeenCalledWith("Paris");
+      expect(api).toHaveBeenCalledWith(resolveDestinationCenter, { params: {}, body: { name: "Paris" } });
     });
   });
 
@@ -179,6 +203,20 @@ describe("CoverImagePickerSearchTab", () => {
     expect(screen.queryByTitle("Map view")).not.toBeInTheDocument();
   });
 
+  it("still loads photos, without a map tile, when destination lookup fails", async () => {
+    mockResolveDestinationCenter.mockRejectedValue(new Error("Mapbox search budget exhausted"));
+    mockSearchCoverImages.mockResolvedValue([makeImage("img-1")]);
+
+    render(<CoverImagePickerSearchTab {...defaultProps} destinationName="Paris" />);
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("button", { name: /Alt img-1/ }).length).toBeGreaterThan(0);
+    });
+    expect(mockSearchCoverImages).toHaveBeenCalledWith("Paris", expect.any(Object));
+    expect(screen.queryByTitle("Map view")).not.toBeInTheDocument();
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
   it("map tile button URL includes the provided coordinates", async () => {
     const center: [number, number] = [2.347, 48.859];
     const onImageSelected = vi.fn();
@@ -192,7 +230,7 @@ describe("CoverImagePickerSearchTab", () => {
     });
 
     await user.click(screen.getByTitle("Map view"));
-    expect(onImageSelected).toHaveBeenCalledWith(expect.stringContaining("/api/mapbox/static"));
+    expect(onImageSelected).toHaveBeenCalledWith(expect.stringContaining("/api/v1/maps/static"));
     expect(onImageSelected).toHaveBeenCalledWith(expect.stringContaining("lng=2.347"));
     expect(onImageSelected).toHaveBeenCalledWith(expect.stringContaining("lat=48.859"));
   });
@@ -288,9 +326,114 @@ describe("CoverImagePickerSearchTab", () => {
     expect(mockSearchCoverImages.mock.calls.length).toBe(callsBefore);
   });
 
+  describe("superseded location", () => {
+    const lyonLocation: RetrievedLocation = {
+      name: "Lyon",
+      fullAddress: "Lyon, France",
+      placeName: "Lyon, France",
+      country: "France",
+      countryCode: "FR",
+      center: [4.83, 45.76],
+    };
+
+    function createDeferred<Value>() {
+      let resolve!: (value: Value) => void;
+      let reject!: (reason: Error) => void;
+      const promise = new Promise<Value>((onResolve, onReject) => {
+        resolve = onResolve;
+        reject = onReject;
+      });
+      return { promise, resolve, reject };
+    }
+
+    async function pickLyon() {
+      mockSearchLocations.mockResolvedValue({
+        suggestions: [mockSuggestion({ placeName: "Lyon, France", mapboxId: "mapbox-lyon" })],
+      });
+      mockRetrieveLocation.mockResolvedValue({ location: lyonLocation });
+      fireEvent.change(screen.getByRole("combobox"), { target: { value: "Lyon" } });
+      fireEvent.mouseDown(await screen.findByRole("option", { name: "Lyon, France" }));
+    }
+
+    async function chooseLyon() {
+      await pickLyon();
+      await screen.findByRole("button", { name: "Alt lyon" });
+    }
+
+    async function expectOnlyLyon() {
+      expect(screen.getByRole("button", { name: "Alt lyon" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Alt paris" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("status", { name: /loading images/i })).not.toBeInTheDocument();
+      expect(toast.error).not.toHaveBeenCalled();
+      await userEvent.setup().click(screen.getByTitle("Map view"));
+      expect(defaultProps.onImageSelected).toHaveBeenCalledExactlyOnceWith(
+        expect.stringContaining("lng=4.83&lat=45.76")
+      );
+    }
+
+    type Deferred<Value> = ReturnType<typeof createDeferred<Value>>;
+
+    it.each([
+      ["succeeds", (lookup: Deferred<[number, number]>) => lookup.resolve([2.35, 48.86])],
+      ["fails", (lookup: Deferred<[number, number]>) => lookup.reject(new Error("lookup failed"))],
+    ])("drops an earlier destination lookup that %s after a second location is chosen", async (_label, settle) => {
+      const lookup = createDeferred<[number, number]>();
+      mockResolveDestinationCenter.mockReturnValueOnce(lookup.promise);
+      mockSearchCoverImages.mockResolvedValue([makeImage("lyon")]);
+      render(<CoverImagePickerSearchTab {...defaultProps} destinationName="Paris" />);
+      expect(mockResolveDestinationCenter).toHaveBeenCalledExactlyOnceWith("Paris");
+
+      await chooseLyon();
+      await act(async () => {
+        settle(lookup);
+      });
+
+      expect(mockSearchCoverImages).toHaveBeenCalledExactlyOnceWith("Lyon, France", expect.any(Object));
+      await expectOnlyLyon();
+    });
+
+    it.each([
+      ["succeeds", (search: Deferred<CoverImageSearchResult[]>) => search.resolve([makeImage("paris")])],
+      ["fails", (search: Deferred<CoverImageSearchResult[]>) => search.reject(new Error("search failed"))],
+    ])("drops an earlier photo search that %s after a second location is chosen", async (_label, settle) => {
+      const search = createDeferred<CoverImageSearchResult[]>();
+      mockSearchCoverImages.mockReturnValueOnce(search.promise).mockResolvedValue([makeImage("lyon")]);
+      render(<CoverImagePickerSearchTab {...defaultProps} destinationName="Paris" center={[2.35, 48.86]} />);
+      expect(mockSearchCoverImages).toHaveBeenCalledExactlyOnceWith("Paris", expect.any(Object));
+
+      await chooseLyon();
+      await act(async () => {
+        settle(search);
+      });
+
+      await expectOnlyLyon();
+    });
+
+    it("keeps loading when an earlier photo search settles while the second location is still pending", async () => {
+      const earlier = createDeferred<CoverImageSearchResult[]>();
+      const later = createDeferred<CoverImageSearchResult[]>();
+      mockSearchCoverImages.mockReturnValueOnce(earlier.promise).mockReturnValueOnce(later.promise);
+      render(<CoverImagePickerSearchTab {...defaultProps} destinationName="Paris" center={[2.35, 48.86]} />);
+
+      await pickLyon();
+      await waitFor(() => expect(mockSearchCoverImages).toHaveBeenCalledTimes(2));
+      await act(async () => {
+        earlier.resolve([makeImage("paris")]);
+      });
+
+      expect(screen.getByRole("status", { name: /loading images/i })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Alt paris" })).not.toBeInTheDocument();
+
+      await act(async () => {
+        later.resolve([makeImage("lyon")]);
+      });
+      await expectOnlyLyon();
+    });
+  });
+
   describe("location autocomplete", () => {
     it("calls searchLocations when user types 2+ characters", async () => {
-      mockSearchLocations.mockResolvedValue([mockSuggestion()]);
+      mockSearchLocations.mockResolvedValue({ suggestions: [mockSuggestion()] });
 
       const user = userEvent.setup();
       render(<CoverImagePickerSearchTab {...defaultProps} destinationName="" />);
@@ -300,7 +443,10 @@ describe("CoverImagePickerSearchTab", () => {
 
       await waitFor(
         () => {
-          expect(mockSearchLocations).toHaveBeenCalledWith("Pa", expect.any(String));
+          expect(api).toHaveBeenCalledWith(searchLocations, {
+            params: {},
+            body: { query: "Pa", mode: "destination", sessionToken: expect.any(String) },
+          });
         },
         { timeout: 500 }
       );
@@ -325,10 +471,12 @@ describe("CoverImagePickerSearchTab", () => {
     });
 
     it("shows suggestions when searchLocations returns results", async () => {
-      mockSearchLocations.mockResolvedValue([
-        mockSuggestion({ placeName: "Paris, France" }),
-        mockSuggestion({ placeName: "Paris, Texas, United States", mapboxId: "mapbox-paris-tx" }),
-      ]);
+      mockSearchLocations.mockResolvedValue({
+        suggestions: [
+          mockSuggestion({ placeName: "Paris, France" }),
+          mockSuggestion({ placeName: "Paris, Texas, United States", mapboxId: "mapbox-paris-tx" }),
+        ],
+      });
 
       const user = userEvent.setup();
       render(<CoverImagePickerSearchTab {...defaultProps} destinationName="" />);
@@ -346,14 +494,7 @@ describe("CoverImagePickerSearchTab", () => {
     });
 
     it("calls retrieveLocation and updates images when suggestion is selected", async () => {
-      const retrieveCenter: [number, number] = [2.35, 48.86];
-      mockRetrieveLocation.mockResolvedValue({
-        placeName: "Paris, France",
-        country: "France",
-        countryCode: "FR",
-        center: retrieveCenter,
-      });
-      mockSearchLocations.mockResolvedValue([mockSuggestion()]);
+      mockSearchLocations.mockResolvedValue({ suggestions: [mockSuggestion()] });
       mockSearchCoverImages.mockResolvedValue([makeImage("paris-pic")]);
 
       const user = userEvent.setup();
@@ -372,21 +513,17 @@ describe("CoverImagePickerSearchTab", () => {
       await user.click(screen.getByText("Paris, France"));
 
       await waitFor(() => {
-        expect(mockRetrieveLocation).toHaveBeenCalledWith("mapbox-paris", expect.any(String));
+        expect(api).toHaveBeenCalledWith(retrieveLocation, {
+          params: {},
+          body: { mapboxId: "mapbox-paris", sessionToken: expect.any(String) },
+        });
         expect(mockSearchCoverImages).toHaveBeenCalledWith("Paris, France", expect.objectContaining({ page: 1 }));
         expect(screen.getByRole("button", { name: "Alt paris-pic" })).toBeInTheDocument();
       });
     });
 
-    it("shows map tile after selecting a suggestion with a center", async () => {
-      mockRetrieveLocation.mockResolvedValue({
-        placeName: "Paris, France",
-        country: "France",
-        countryCode: "FR",
-        center: [2.35, 48.86],
-      });
-      mockSearchLocations.mockResolvedValue([mockSuggestion()]);
-      mockSearchCoverImages.mockResolvedValue([]);
+    it("selects a map tile with the retrieved center", async () => {
+      mockSearchLocations.mockResolvedValue({ suggestions: [mockSuggestion()] });
 
       const user = userEvent.setup();
       render(<CoverImagePickerSearchTab {...defaultProps} destinationName="" />);
@@ -403,9 +540,34 @@ describe("CoverImagePickerSearchTab", () => {
 
       await user.click(screen.getByText("Paris, France"));
 
-      await waitFor(() => {
-        expect(screen.getByTitle("Map view")).toBeInTheDocument();
-      });
+      await user.click(await screen.findByTitle("Map view"));
+      expect(defaultProps.onImageSelected).toHaveBeenCalledWith(expect.stringContaining("lng=2.35&lat=48.86"));
+      expect(mockResolveDestinationCenter).not.toHaveBeenCalled();
+    });
+
+    it("offers photos when retrieving a suggestion fails", async () => {
+      mockSearchLocations.mockResolvedValue({ suggestions: [mockSuggestion()] });
+      mockRetrieveLocation.mockRejectedValue(new Error("Retrieve failed"));
+      mockSearchCoverImages.mockResolvedValue([makeImage("paris-pic")]);
+
+      vi.useFakeTimers();
+      try {
+        render(<CoverImagePickerSearchTab {...defaultProps} />);
+        fireEvent.change(screen.getByRole("combobox"), { target: { value: "Paris" } });
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(300);
+        });
+        fireEvent.mouseDown(screen.getByRole("option", { name: "Paris, France" }));
+        await act(async () => {
+          await vi.runOnlyPendingTimersAsync();
+        });
+
+        expect(screen.getByRole("button", { name: "Alt paris-pic" })).toBeInTheDocument();
+        expect(screen.queryByTitle("Map view")).not.toBeInTheDocument();
+        expect(toast.error).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it("does not render image grid when no active location is set", () => {

@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { Section } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
-import { addCompanion } from "./actions";
+import { addCompanion } from "@/lib/api/contract/profile";
+import { useApiMutation } from "@/lib/api/use-api-mutation";
+import { createRandomId } from "@/lib/utils";
 import { CompanionRow } from "./companion-row";
 import type { Companion } from "@/data/types";
 import { FIELD_LIMITS, overLimitMessage } from "@/lib/validation-limits";
@@ -23,7 +24,8 @@ const INPUT_STYLE: React.CSSProperties = {
 
 export function CompanionsSection({ companions }: CompanionsSectionProps) {
   const [name, setName] = useState("");
-  const [isAdding, startAdd] = useTransition();
+  const adding = useApiMutation(addCompanion);
+  const draftId = useRef<{ name: string; id: string } | null>(null);
 
   const nameError =
     name.trim().length > FIELD_LIMITS.companionName
@@ -32,15 +34,17 @@ export function CompanionsSection({ companions }: CompanionsSectionProps) {
 
   function handleAdd() {
     const trimmed = name.trim();
-    if (!trimmed) return;
-    startAdd(async () => {
-      const result = await addCompanion({ name: trimmed });
-      if (result?.error) {
-        toast.error(result.error);
-        return;
+    if (!trimmed || nameError || adding.isPending) return;
+    if (draftId.current?.name !== trimmed) draftId.current = { name: trimmed, id: createRandomId() };
+    void adding.mutate(
+      { params: {}, body: { id: draftId.current.id, name: trimmed } },
+      {
+        onSuccess: () => {
+          draftId.current = null;
+          setName("");
+        },
       }
-      setName("");
-    });
+    );
   }
 
   return (
@@ -65,13 +69,14 @@ export function CompanionsSection({ companions }: CompanionsSectionProps) {
             type="text"
             placeholder="Name"
             value={name}
+            readOnly={adding.isPending}
             onChange={(event) => setName(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") handleAdd();
             }}
             aria-describedby={nameError ? "companion-name-error" : "companion-name-hint"}
             aria-invalid={!!nameError || undefined}
-            className="w-full rounded-[6px] px-2.5 py-1.5 outline-none transition-colors"
+            className="h-11 w-full rounded-md px-2.5 py-1.5 outline-none transition-colors"
             style={INPUT_STYLE}
           />
           {nameError ? (
@@ -89,7 +94,7 @@ export function CompanionsSection({ companions }: CompanionsSectionProps) {
             </span>
           )}
         </div>
-        <Button size="sm" onClick={handleAdd} disabled={isAdding || !name.trim() || !!nameError}>
+        <Button size="sm" onClick={handleAdd} disabled={adding.isPending || !name.trim() || !!nameError}>
           <Plus size={14} strokeWidth={1.5} aria-hidden="true" />
           Add
         </Button>

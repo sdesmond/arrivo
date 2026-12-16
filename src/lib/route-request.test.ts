@@ -9,22 +9,17 @@ const { mockSelect, mockFrom, mockWhere } = vi.hoisted(() => ({
 
 vi.mock("@/db", () => ({ db: { select: mockSelect } }));
 vi.mock("@/db/schema", () => ({ events: { id: "id", tripId: "tripId" } }));
-vi.mock("drizzle-orm", () => ({ and: vi.fn(), eq: vi.fn(), inArray: vi.fn() }));
+// Each operator returns a description of itself, so a test can read the where clause the query was given.
+vi.mock("drizzle-orm", () => ({
+  and: (...conditions: unknown[]) => ({ and: conditions }),
+  eq: (column: unknown, value: unknown) => ({ eq: [column, value] }),
+  inArray: (column: unknown, values: unknown) => ({ inArray: [column, values] }),
+}));
 
-import {
-  assertEventsBelongToTrip,
-  parseDayRouteBody,
-  parseDistanceBody,
-  readJsonObject,
-  routeJson,
-} from "./route-request";
-import { MAX_ROUTE_EVENTS } from "./validation-limits";
+import { events as eventsTable } from "@/db/schema";
+import { assertEventsBelongToTrip, RouteEventMembershipError } from "./route-request";
 
-const event = { id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 };
-
-function jsonRequest(body: unknown): Request {
-  return new Request("http://localhost/api", { method: "POST", body: JSON.stringify(body) });
-}
+const event = { version: 1, id: "event-1", name: "Museum", position: 0, locationLat: 48.85, locationLng: 2.35 };
 
 describe("assertEventsBelongToTrip", () => {
   beforeEach(() => {
@@ -43,79 +38,19 @@ describe("assertEventsBelongToTrip", () => {
     await expect(assertEventsBelongToTrip("trip-1", [event])).resolves.toBeUndefined();
   });
 
-  it("rejects when any event is foreign", async () => {
-    mockWhere.mockResolvedValue([{ id: "event-1" }]);
-    await expect(assertEventsBelongToTrip("trip-1", [event, { ...event, id: "event-2" }])).rejects.toThrow(
-      "Event(s) do not belong to trip"
-    );
-  });
-});
-
-describe("readJsonObject", () => {
-  it("returns a parsed JSON object", async () => {
-    await expect(readJsonObject(jsonRequest({ a: 1 }))).resolves.toEqual({ a: 1 });
-  });
-
-  it.each([["not json"], ["null"], ["[1]"], ['"text"']])("returns null for %s", async (raw) => {
-    const request = new Request("http://localhost/api", { method: "POST", body: raw });
-    await expect(readJsonObject(request)).resolves.toBeNull();
-  });
-});
-
-describe("parseDistanceBody", () => {
-  const valid = { origin: { lat: 1, lng: 2 }, destination: { lat: 3, lng: 4 }, transitMode: "walk" };
-
-  it("accepts valid coordinates and mode", () => {
-    expect(parseDistanceBody(valid)).toEqual(valid);
-  });
-
-  it.each([
-    ["missing origin", { ...valid, origin: undefined }],
-    ["non-numeric lat", { ...valid, origin: { lat: "1", lng: 2 } }],
-    ["non-finite lng", { ...valid, destination: { lat: 3, lng: null } }],
-    ["unknown mode", { ...valid, transitMode: "teleport" }],
-  ])("rejects %s", (_label, body) => {
-    expect(parseDistanceBody(body as Record<string, unknown>)).toBeNull();
-  });
-});
-
-describe("parseDayRouteBody", () => {
-  it("accepts events, mode and a numeric threshold", () => {
-    expect(parseDayRouteBody({ events: [event], transitMode: "drive", walkThresholdMeters: 400 })).toEqual({
-      events: [event],
-      transitMode: "drive",
-      walkThresholdMeters: 400,
+  it("limits the query to the requested trip and the requested event ids", async () => {
+    mockWhere.mockResolvedValue([{ id: "event-1" }, { id: "event-2" }]);
+    await assertEventsBelongToTrip("trip-1", [event, { ...event, id: "event-2" }]);
+    expect(mockFrom).toHaveBeenCalledExactlyOnceWith(eventsTable);
+    expect(mockWhere).toHaveBeenCalledExactlyOnceWith({
+      and: [{ eq: ["tripId", "trip-1"] }, { inArray: ["id", ["event-1", "event-2"]] }],
     });
   });
 
-  it("treats an absent or null threshold as null", () => {
-    expect(parseDayRouteBody({ events: [], transitMode: "walk" })?.walkThresholdMeters).toBeNull();
-    expect(
-      parseDayRouteBody({ events: [], transitMode: "walk", walkThresholdMeters: null })?.walkThresholdMeters
-    ).toBeNull();
-  });
-
-  it("accepts exactly the maximum number of events and rejects one more", () => {
-    const atCap = Array.from({ length: MAX_ROUTE_EVENTS }, (_, index) => ({ ...event, id: `event-${index}` }));
-    expect(parseDayRouteBody({ events: atCap, transitMode: "walk" })?.events).toHaveLength(MAX_ROUTE_EVENTS);
-    expect(parseDayRouteBody({ events: [...atCap, event], transitMode: "walk" })).toBeNull();
-  });
-
-  it.each([
-    ["events not an array", { events: "x", transitMode: "walk" }],
-    ["event without an id", { events: [{ name: "x" }], transitMode: "walk" }],
-    ["unknown mode", { events: [], transitMode: "boat" }],
-    ["non-numeric threshold", { events: [], transitMode: "walk", walkThresholdMeters: "400" }],
-  ])("rejects %s", (_label, body) => {
-    expect(parseDayRouteBody(body as Record<string, unknown>)).toBeNull();
-  });
-});
-
-describe("routeJson", () => {
-  it("returns the payload uncached", async () => {
-    const response = routeJson({ status: "ready" });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("no-store");
-    expect(await response.json()).toEqual({ status: "ready" });
+  it("rejects when any event is foreign", async () => {
+    mockWhere.mockResolvedValue([{ id: "event-1" }]);
+    const result = assertEventsBelongToTrip("trip-1", [event, { ...event, id: "event-2" }]);
+    await expect(result).rejects.toBeInstanceOf(RouteEventMembershipError);
+    await expect(result).rejects.toThrow("Event(s) do not belong to trip");
   });
 });

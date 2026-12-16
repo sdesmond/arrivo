@@ -11,14 +11,14 @@ import {
 } from "@/data/types";
 import { lockAppAndUsersForUpdate } from "@/lib/account-lifecycle-locks";
 import { issueCredentialAuthorizationInTransaction } from "@/lib/credential-authorizations";
+import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { normalizeUsername, validateUsername } from "@/lib/username";
+import { hasSqlState, isRetryableTransactionError } from "@/lib/sql-state";
+import { isUuid } from "@/lib/validation-limits";
 
 export type AddUserDatabase = Pick<typeof db, "transaction">;
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const RETRYABLE_SQLSTATES = new Set(["40P01", "40001"]);
 const UNIQUE_VIOLATION = "23505";
-const MAX_CAUSE_DEPTH = 5;
 const realClock: CredentialSecurityClock = () => new Date();
 
 type Failure = Extract<AddUserOutcome, { ok: false }>;
@@ -32,84 +32,90 @@ class RollbackWithFailure extends Error {
   }
 }
 
-function hasSqlState(error: unknown, codes: ReadonlySet<string> | string): boolean {
-  let current: unknown = error;
-  for (let depth = 0; depth < MAX_CAUSE_DEPTH && typeof current === "object" && current !== null; depth++) {
-    const { code, cause } = current as { code?: unknown; cause?: unknown };
-    if (typeof code === "string" && (typeof codes === "string" ? code === codes : codes.has(code))) return true;
-    current = cause;
-  }
-  return false;
-}
-
-// Request-independent: the caller authenticates and passes the actor ID. The account and its 24-hour setup
+// Request-independent: the caller authenticates and passes the actor. The account and its 24-hour setup
 // authorization are written in one transaction under the AD-2 locks, so a refusal or failure leaves neither. The
-// token is returned once; the adapter builds the link from the trusted origin.
+// actor's session version is rechecked under those locks, so a session revoked since authentication writes nothing.
+// The transaction commits only before the request deadline. The token is returned once; the adapter builds the link
+// from the trusted origin.
 export async function addUser(
   database: AddUserDatabase,
-  actorUserId: string,
+  caller: { id: string; sessionVersion?: number },
   input: AddUserInput,
   clock: CredentialSecurityClock = realClock
 ): Promise<AddUserOutcome> {
   const username = normalizeUsername(input.username);
   const message = validateUsername(input.username);
   if (message) return fail(AddUserFailure.InvalidUsername, message);
-  if (!UUID_PATTERN.test(actorUserId)) return fail(AddUserFailure.Forbidden);
-  const actorId = actorUserId.toLowerCase();
+  if (!isUuid(caller.id)) return fail(AddUserFailure.Forbidden);
+  const actorId = caller.id.toLowerCase();
 
   try {
-    return await database.transaction(async (transaction): Promise<AddUserOutcome> => {
-      const scope = await lockAppAndUsersForUpdate(transaction, [actorId]);
-      if (!scope.appLocked) return fail(AddUserFailure.AppUnavailable);
-      if (!scope.lockedUserIds.has(actorId)) return fail(AddUserFailure.Forbidden);
+    return await database.transaction((transaction) =>
+      guardTransactionDeadline(transaction, async (): Promise<AddUserOutcome> => {
+        const scope = await lockAppAndUsersForUpdate(transaction, [actorId]);
+        if (!scope.appLocked) return fail(AddUserFailure.AppUnavailable);
+        if (!scope.lockedUserIds.has(actorId)) return fail(AddUserFailure.Forbidden);
 
-      const actorRows = (await transaction.execute(
-        sql`select ${users.id} as "id", ${users.username} as "username", ${users.role} as "role", ${users.passwordHash} as "passwordHash"
-          from ${users} where ${users.id} = ${actorId}`
-      )) as unknown as { id: string; username: string; role: string; passwordHash: string | null }[];
-      const actor = actorRows[0];
-      if (!actor || actor.role !== UserRole.Admin || actor.passwordHash === null) {
-        return fail(AddUserFailure.Forbidden);
-      }
-
-      const existing = await transaction.execute(
-        sql`select ${users.id} from ${users} where lower(${users.username}) = ${username} limit 1`
-      );
-      if (existing.length > 0) return fail(AddUserFailure.UsernameTaken);
-
-      const inserted = (await transaction.execute(
-        sql`insert into ${users} (username, role) values (${username}, ${UserRole.Member}) returning ${users.id} as "id"`
-      )) as unknown as { id: string }[];
-      const userId = inserted[0].id;
-
-      const issued = await issueCredentialAuthorizationInTransaction(
-        transaction,
-        { kind: "admin", actorUserId: actorId },
-        { userId, purpose: CredentialAuthorizationPurpose.Setup },
-        clock
-      );
-      if (!issued.ok) {
-        if (issued.reason === "forbidden") throw new RollbackWithFailure(fail(AddUserFailure.Forbidden));
-        if (issued.reason === "app-unavailable") {
-          throw new RollbackWithFailure(fail(AddUserFailure.AppUnavailable));
+        const actorRows = (await transaction.execute(
+          sql`select ${users.id} as "id", ${users.username} as "username", ${users.role} as "role", ${users.passwordHash} as "passwordHash",
+          ${users.sessionVersion} as "sessionVersion" from ${users} where ${users.id} = ${actorId}`
+        )) as unknown as {
+          id: string;
+          username: string;
+          role: string;
+          passwordHash: string | null;
+          sessionVersion: number;
+        }[];
+        const actor = actorRows[0];
+        if (
+          !actor ||
+          actor.role !== UserRole.Admin ||
+          actor.passwordHash === null ||
+          caller.sessionVersion === undefined ||
+          actor.sessionVersion !== caller.sessionVersion
+        ) {
+          return fail(AddUserFailure.Forbidden);
         }
-        if (issued.reason === "retry") throw new RollbackWithFailure(fail(AddUserFailure.Retry));
-        throw new Error("Setup authorization could not be issued for the new account.");
-      }
 
-      return {
-        ok: true,
-        userId,
-        username,
-        token: issued.token,
-        expiresAt: issued.expiresAt,
-        actor: { id: actor.id, username: actor.username },
-      };
-    });
+        const existing = await transaction.execute(
+          sql`select ${users.id} from ${users} where lower(${users.username}) = ${username} limit 1`
+        );
+        if (existing.length > 0) return fail(AddUserFailure.UsernameTaken);
+
+        const inserted = (await transaction.execute(
+          sql`insert into ${users} (username, role) values (${username}, ${UserRole.Member}) returning ${users.id} as "id"`
+        )) as unknown as { id: string }[];
+        const userId = inserted[0].id;
+
+        const issued = await issueCredentialAuthorizationInTransaction(
+          transaction,
+          { kind: "admin", actorUserId: actorId },
+          { userId, purpose: CredentialAuthorizationPurpose.Setup },
+          clock
+        );
+        if (!issued.ok) {
+          if (issued.reason === "forbidden") throw new RollbackWithFailure(fail(AddUserFailure.Forbidden));
+          if (issued.reason === "app-unavailable") {
+            throw new RollbackWithFailure(fail(AddUserFailure.AppUnavailable));
+          }
+          if (issued.reason === "retry") throw new RollbackWithFailure(fail(AddUserFailure.Retry));
+          throw new Error("Setup authorization could not be issued for the new account.");
+        }
+
+        return {
+          ok: true,
+          userId,
+          username,
+          token: issued.token,
+          expiresAt: issued.expiresAt,
+          actor: { id: actor.id, username: actor.username },
+        };
+      })
+    );
   } catch (error) {
     if (error instanceof RollbackWithFailure) return error.failure;
     if (hasSqlState(error, UNIQUE_VIOLATION)) return fail(AddUserFailure.UsernameTaken);
-    if (hasSqlState(error, RETRYABLE_SQLSTATES)) return fail(AddUserFailure.Retry);
+    if (isRetryableTransactionError(error)) return fail(AddUserFailure.Retry);
     throw error;
   }
 }

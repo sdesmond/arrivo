@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { Copy } from "lucide-react";
 import { Field } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
@@ -14,11 +15,19 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { MfaEnrollmentStart } from "@/data/types";
-import { confirmMfaEnrollment, startMfaEnrollment } from "./security-actions";
+import { authRedirectPath, sessionEndedPath } from "@/lib/api/auth-redirect";
+import { api, ApiClientError } from "@/lib/api/client";
+import { confirmMfaEnrollment, startMfaEnrollment } from "@/lib/api/contract/account-security";
 import { copyToClipboard } from "@/lib/clipboard";
 
 interface MfaEnrollmentProps {
-  onEnrolled: (recoveryCodes: string[]) => void;
+  /** `signInPath` is where the server says to go once the codes are saved: confirm has already ended the session. */
+  onEnrolled: (recoveryCodes: string[], signInPath: string) => void;
+}
+
+function failureMessage(failure: unknown): string {
+  if (!(failure instanceof ApiClientError)) return "Something went wrong.";
+  return failure.fields?.code?.[0] ?? failure.message;
 }
 
 const HINT_STYLE: React.CSSProperties = { fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" };
@@ -30,30 +39,46 @@ export function MfaEnrollment({ onEnrolled }: MfaEnrollmentProps) {
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
+  const router = useRouter();
   const startRef = useRef<HTMLButtonElement>(null);
   const codeInputRef = useRef<HTMLInputElement>(null);
 
   function handleStart() {
     setError(null);
     startTransition(async () => {
-      const result = await startMfaEnrollment();
-      if ("error" in result) setError(result.error);
-      else {
-        setSetup(result);
+      try {
+        setSetup(await api(startMfaEnrollment, { params: {}, body: {} }));
         setOpen(true);
+      } catch (failure) {
+        const authPath = authRedirectPath(failure);
+        if (authPath) {
+          router.push(authPath);
+          return;
+        }
+        setError(failureMessage(failure));
       }
     });
   }
 
+  // Not `useApiMutation`: confirm ends the session, and that hook would navigate before the codes are shown.
   function handleConfirm() {
     setError(null);
     startTransition(async () => {
-      const result = await confirmMfaEnrollment(code);
-      if (result.recoveryCodes) {
-        // Closed first, so it's never open together with the recovery codes dialog.
+      try {
+        const result = await api(confirmMfaEnrollment, { params: {}, body: { code } });
+        // Closed first, so it's never open together with the recovery codes dialog. The session is already gone, so
+        // there is nothing to refresh: the consumer navigates to the server's redirect once the codes are saved.
         setOpen(false);
-        onEnrolled(result.recoveryCodes);
-      } else setError(result.error ?? "Something went wrong.");
+        onEnrolled(result.recoveryCodes, sessionEndedPath(result) ?? "/sign-in");
+      } catch (failure) {
+        const authPath = authRedirectPath(failure);
+        if (authPath) {
+          setOpen(false);
+          router.push(authPath);
+          return;
+        }
+        setError(failureMessage(failure));
+      }
     });
   }
 

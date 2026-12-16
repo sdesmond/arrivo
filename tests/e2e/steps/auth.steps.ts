@@ -1,6 +1,28 @@
+import { createCipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 import { Given, When, Then } from "../fixtures";
-import { waitForServerActionResponse } from "../server-action";
+import { headers } from "../api-support";
+import { waitForApiResponse } from "../api-response";
+import { DATABASE_SESSION_COOKIE, storedSession } from "../session-cookie";
+import { UNKNOWN_USERNAME_KEY, WRONG_PASSWORD } from "../sign-in-attempts";
+
+const PARALLEL_SIGN_INS = 10;
+const BURST_CODES_KEY = "auth.parallelSignInCodes";
+const LEGACY_SESSION_KEY = "auth.legacySessionCookie";
+const HELD_SESSION_KEY = "auth.heldSessionCookie";
+const SIGN_IN_PATH = "/api/v1/auth/session";
+
+/** Clicks Sign in and waits for the refusal, which waitForApiResponse would treat as a failure. */
+async function submitRefusedSignIn(page: Page) {
+  // bcrypt and the throttle transaction can run past the 5s default when the whole suite loads the server.
+  const response = page.waitForResponse(
+    (candidate) => candidate.request().method() === "POST" && new URL(candidate.url()).pathname === SIGN_IN_PATH,
+    { timeout: 15_000 }
+  );
+  await page.getByRole("button", { name: "Sign in" }).click();
+  expect((await response).status()).toBe(401);
+  await expect(page.locator("#form-error")).toHaveText("Invalid username or password.");
+}
 
 When("I enter valid credentials", async ({ page }) => {
   await page.getByRole("textbox", { name: "Username" }).fill(process.env.E2E_USERNAME!);
@@ -21,8 +43,13 @@ Then("I should see a sign-in error message", async ({ page }) => {
 });
 
 When("I sign out", async ({ page, scenario }) => {
-  await page.getByRole("button", { name: "Account menu", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Log out", exact: true }).click();
+  const logOut = page.getByRole("menuitem", { name: "Log out", exact: true });
+  // The trigger is server-rendered, so a click before hydration opens nothing; retry until the menu is up.
+  await expect(async () => {
+    if (!(await logOut.isVisible())) await page.getByRole("button", { name: "Account menu", exact: true }).click();
+    await expect(logOut).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 15_000 });
+  await logOut.click();
   await page.waitForURL("**/sign-in");
   scenario.signOut();
 });
@@ -55,12 +82,8 @@ async function failSignIns(page: Page, username: string, attempts: number) {
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     await page.getByRole("textbox", { name: "Username" }).fill(username);
     await page.getByRole("textbox", { name: "Password" }).fill(`wrong-password-${attempt}`);
-    // bcrypt + the throttle transaction can run past the 5s default when the whole suite loads the server.
-    const response = waitForServerActionResponse(page, { pathIncludes: "/sign-in", timeoutMs: 15_000 });
-    await page.getByRole("button", { name: "Sign in" }).click();
-    await response;
-    await expect(page.locator("#form-error")).toHaveText("Invalid username or password.");
-    // React resets the form after each action; refilling before that lands would be wiped and fail validation.
+    await submitRefusedSignIn(page);
+    // The form resets after each failure; refilling before that lands would be wiped and fail validation.
     await expect(page.getByRole("textbox", { name: "Username" })).toHaveValue("");
   }
 }
@@ -124,5 +147,149 @@ When("I sign in to my account with Keep me signed in ticked", async ({ page, sce
   await page.getByRole("textbox", { name: "Username" }).fill(user.username);
   await page.getByRole("textbox", { name: "Password" }).fill(process.env.E2E_PASSWORD!);
   await page.getByRole("checkbox", { name: "Keep me signed in" }).check();
+  const response = waitForApiResponse(page, { method: "POST", path: SIGN_IN_PATH, timeoutMs: 15_000 });
   await page.getByRole("button", { name: "Sign in" }).click();
+  await response;
+});
+
+When(
+  "ten wrong passwords for my account are posted to the password sign-in API at once",
+  async ({ page, scenario }) => {
+    const user = await scenario.ensureCurrentUser();
+    const codes = await Promise.all(
+      Array.from({ length: PARALLEL_SIGN_INS }, (_unused, index) =>
+        signInErrorCode(page, user.username, `wrong-password-${index}`)
+      )
+    );
+    scenario.setValue(BURST_CODES_KEY, codes);
+  }
+);
+
+Then("no more of those passwords were checked than the failure budget allows", async ({ scenario }) => {
+  const budget = Number(process.env.AUTH_MAX_FAILURES) || 5;
+  const checked = (scenario.getValue<string[]>(BURST_CODES_KEY) ?? []).filter((code) => code !== "locked_out");
+  expect(checked.length).toBeGreaterThan(0);
+  expect(checked.length).toBeLessThanOrEqual(budget);
+});
+
+Then("the rest were refused as locked out", async ({ scenario }) => {
+  const codes = scenario.getValue<string[]>(BURST_CODES_KEY) ?? [];
+  expect(codes.filter((code) => code === "locked_out").length).toBeGreaterThan(0);
+  expect(codes.every((code) => code === "locked_out" || code === "invalid_credentials")).toBe(true);
+});
+
+async function submitSignIn(page: Page, username: string, password: string) {
+  await page.getByRole("textbox", { name: "Username" }).fill(username);
+  await page.getByRole("textbox", { name: "Password" }).fill(password);
+  await submitRefusedSignIn(page);
+}
+
+When("I submit the wrong password for my account", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  await submitSignIn(page, user.username, WRONG_PASSWORD);
+});
+
+When("I submit the wrong password for an account that does not exist", async ({ page, scenario }) => {
+  const username = scenario.uniqueUsername("ghost");
+  scenario.setValue(UNKNOWN_USERNAME_KEY, username);
+  await submitSignIn(page, username, WRONG_PASSWORD);
+});
+
+Then("my browser holds a database session", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  const cookies = await page.context().cookies();
+  const cookie = cookies.find((candidate) => candidate.name === DATABASE_SESSION_COOKIE);
+  expect(cookie).toMatchObject({ httpOnly: true, sameSite: "Lax", path: "/", secure: false });
+  // Kept signed in: the cookie outlives the stored session, whose expiry is the one that counts.
+  expect(cookie!.expires).toBeGreaterThan(Date.now() / 1000 + 399 * 24 * 60 * 60);
+  expect(await storedSession(page)).toMatchObject({ userId: user.id, client: "web", keepSignedIn: true });
+  scenario.setValue(HELD_SESSION_KEY, cookie!.value);
+});
+
+async function readMyProfile(page: Page, cookieHeader?: string) {
+  return page.request.get("/api/v1/me", {
+    headers: {
+      "x-arrivo-client": "web",
+      origin: new URL(page.url()).origin,
+      ...(cookieHeader ? { cookie: cookieHeader } : {}),
+    },
+  });
+}
+
+Then("that session works on a page and the API", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  await page.goto("/profile");
+  await expect(page).toHaveURL(/\/profile/);
+  const response = await readMyProfile(page);
+  expect(response.status()).toBe(200);
+  expect((await response.json()).id).toBe(user.id);
+});
+
+Then("the session cookie I held is refused by the API", async ({ page, scenario }) => {
+  const held = scenario.getValue<string>(HELD_SESSION_KEY)!;
+  const response = await readMyProfile(page, `${DATABASE_SESSION_COOKIE}=${held}`);
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("unauthenticated");
+});
+
+async function signInErrorCode(page: Page, username: string, password: string): Promise<string> {
+  const response = await page.request.post(SIGN_IN_PATH, {
+    data: { client: "web", username, password },
+    headers: headers(page),
+    timeout: 30_000,
+  });
+  expect([401, 429]).toContain(response.status());
+  return (await response.json()).error.code;
+}
+
+// Reproduce the former session cookie’s compact JWE using only Node crypto.
+function legacySessionToken(cookieName: string, userId: string): string {
+  const secret = process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET;
+  if (!secret) throw new Error("Configure AUTH_SECRET or NEXTAUTH_SECRET to build the legacy session fixture.");
+
+  const key = Buffer.from(
+    hkdfSync("sha256", secret, cookieName, `Auth.js Generated Encryption Key (${cookieName})`, 64)
+  );
+  const header = Buffer.from(JSON.stringify({ alg: "dir", enc: "A256CBC-HS512" })).toString("base64url");
+  const iv = randomBytes(16);
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const payload = { sub: userId, sessionVersion: 0, keepSignedIn: true, iat: issuedAt, exp: issuedAt + 300 };
+  const cipher = createCipheriv("aes-256-cbc", key.subarray(32), iv);
+  const ciphertext = Buffer.concat([cipher.update(JSON.stringify(payload)), cipher.final()]);
+  const headerBits = Buffer.alloc(8);
+  headerBits.writeBigUInt64BE(BigInt(Buffer.byteLength(header) * 8));
+  const tag = createHmac("sha512", key.subarray(0, 32))
+    .update(header)
+    .update(iv)
+    .update(ciphertext)
+    .update(headerBits)
+    .digest()
+    .subarray(0, 32);
+  return [header, "", iv.toString("base64url"), ciphertext.toString("base64url"), tag.toString("base64url")].join(".");
+}
+
+Given("my browser holds only a legacy session cookie", async ({ page, scenario }) => {
+  const user = await scenario.ensureCurrentUser();
+  const { origin, protocol } = new URL(page.url());
+  const secure = protocol === "https:";
+  const name = secure ? "__Secure-authjs.session-token" : "authjs.session-token";
+  const value = legacySessionToken(name, user.id);
+  scenario.setValue(LEGACY_SESSION_KEY, `${name}=${value}`);
+  await page.context().clearCookies();
+  await page.context().addCookies([{ name, value, url: origin, httpOnly: true, secure }]);
+});
+
+When("I open a protected profile page", async ({ page, scenario }) => {
+  const request = page.waitForRequest(
+    (candidate) => candidate.isNavigationRequest() && new URL(candidate.url()).pathname === "/profile"
+  );
+  await page.goto("/profile");
+  const cookie = await (await request).headerValue("cookie");
+  expect(cookie === scenario.getValue(LEGACY_SESSION_KEY)).toBe(true);
+});
+
+Then("the profile API refuses my legacy session cookie", async ({ page, scenario }) => {
+  const response = await readMyProfile(page, scenario.getValue<string>(LEGACY_SESSION_KEY)!);
+  expect(response.status()).toBe(401);
+  expect((await response.json()).error.code).toBe("unauthenticated");
 });

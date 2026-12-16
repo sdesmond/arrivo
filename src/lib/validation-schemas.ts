@@ -9,8 +9,8 @@ import {
   overLimitMessage,
 } from "@/lib/validation-limits";
 
-// Server-side input schemas for the trip, itinerary and reservation actions. `z.object` drops unknown keys, so a
-// crafted payload can't smuggle extra columns past an action. Client forms read the caps from validation-limits.
+// Server-side input schemas for the trip, itinerary and reservation writes. `z.object` drops unknown keys, so a
+// crafted payload can't smuggle extra columns into a write. Client forms read the caps from validation-limits.
 
 /** Parse `value` or throw an `Error` carrying the first issue's message. */
 export function parseInput<Output>(schema: z.ZodType<Output>, value: unknown): Output {
@@ -62,7 +62,7 @@ const tags = z
   .array(requiredText("Tag", FIELD_LIMITS.tag), { error: "Tags must be a list." })
   .max(FIELD_LIMITS.tagCount, `A trip can have at most ${FIELD_LIMITS.tagCount} tags.`);
 
-// Currency and transit mode keep their dedicated checks in the trip actions; here they only get type and size bounds.
+// Currency and transit mode keep their dedicated checks in the trip service; here they only get type and size bounds.
 const currencyField = z.string({ error: "Invalid budget currency." }).max(16, "Invalid budget currency.");
 const transitModeField = z.custom<TransitMode>((value) => typeof value === "string" && value.length <= 16, {
   error: "Invalid transit mode.",
@@ -111,31 +111,21 @@ const eventFields = {
   note: text("Note", FIELD_LIMITS.eventNote).optional(),
 };
 
-export const createEventSchema = z.object({
-  name: requiredText("Event name", FIELD_LIMITS.eventName),
-  ...eventFields,
-  afterEventId: z.string().optional(),
-  insertAtPosition: position.optional(),
-});
-
 export const updateEventSchema = z.object({
   name: requiredText("Event name", FIELD_LIMITS.eventName).optional(),
   ...eventFields,
 });
 
-export const updateDaySchema = z.object({
-  label: text("Day label", FIELD_LIMITS.dayLabel).optional(),
-  subtitle: text("Subtitle", FIELD_LIMITS.dayText).optional(),
-  weather: text("Weather", FIELD_LIMITS.dayText).optional(),
-  travelSummary: text("Travel summary", FIELD_LIMITS.dayText).optional(),
-});
+/** Each day text field on its own, so the day API can make them partial or nullable without copying the caps. */
+export const dayFieldSchemas = {
+  label: text("Day label", FIELD_LIMITS.dayLabel),
+  subtitle: text("Subtitle", FIELD_LIMITS.dayText),
+  weather: text("Weather", FIELD_LIMITS.dayText),
+  travelSummary: text("Travel summary", FIELD_LIMITS.dayText),
+};
 
-export const createTripNoteSchema = z.object({
-  title: text("Title", FIELD_LIMITS.noteTitle).optional(),
-  body: text("Note body", FIELD_LIMITS.noteBody).optional(),
-});
-
-export const updateTripNoteSchema = createTripNoteSchema;
+export const tripNoteTitleSchema = text("Title", FIELD_LIMITS.noteTitle);
+export const tripNoteBodySchema = text("Note body", FIELD_LIMITS.noteBody);
 
 export const itineraryNoteContentSchema = text("Note", FIELD_LIMITS.itineraryNote);
 export const checklistTitleSchema = text("Checklist title", FIELD_LIMITS.checklistTitle).optional();
@@ -143,10 +133,7 @@ export const checklistItemContentSchema = text("Checklist item", FIELD_LIMITS.ch
 export const documentNameSchema = requiredText("Document name", FIELD_LIMITS.documentName);
 export const itineraryPositionSchema = position;
 
-const reservationType = z.custom<ReservationType>(
-  (value) => typeof value === "string" && (Object.values(ReservationType) as string[]).includes(value),
-  { error: "Invalid reservation type." }
-);
+const reservationType = z.enum(ReservationType, { error: "Invalid reservation type." });
 
 const reservationFields = {
   startAddress: text("Start address", FIELD_LIMITS.locationAddress).optional(),
@@ -176,14 +163,4 @@ export const updateReservationSchema = z.object({
   startAt: isoDateTime("Invalid start date and time.").or(z.literal("")).optional(),
   endAt: isoDateTime("Invalid end date and time.").or(z.literal("")).optional(),
   ...reservationFields,
-});
-
-export const addDocumentSchema = z.object({
-  tripId: z.string().optional(),
-  eventId: z.string().optional(),
-  reservationId: z.string().optional(),
-  name: documentNameSchema,
-  kind: requiredText("Kind", FIELD_LIMITS.documentKind),
-  size: text("Size", FIELD_LIMITS.documentSize).optional(),
-  url: z.string().optional(),
 });

@@ -5,6 +5,8 @@ vi.mock("./account-lifecycle-locks", () => ({ lockAppAndUsersForUpdate: mocks.lo
 vi.mock("./field-encryption", () => ({ isFieldEncryptionConfigured: mocks.configured }));
 import { PgDialect } from "drizzle-orm/pg-core";
 import { readMfaPolicy, saveMfaPolicy } from "./mfa-policy";
+import { runWithRequestDeadline } from "./request-deadline";
+import { RequestDeadlineError } from "./services/request-deadline-error";
 
 describe("MFA policy", () => {
   beforeEach(() => {
@@ -88,8 +90,19 @@ describe("MFA policy", () => {
     });
     mocks.lock.mockResolvedValue({ appLocked: false, lockedUserIds: new Set() });
     await expect(saveMfaPolicy(store as never, { id: "actor", sessionVersion: 2 }, true, false)).resolves.toEqual({
-      status: "forbidden",
+      status: "app-unavailable",
     });
+  });
+  it("answers not-found for a missing target and forbidden for a missing actor", async () => {
+    const store = database(actor);
+    mocks.lock.mockResolvedValue({ appLocked: true, lockedUserIds: new Set(["actor"]) });
+    await expect(
+      saveMfaPolicy(store as never, { id: "actor", sessionVersion: 2 }, true, false, "gone")
+    ).resolves.toEqual({ status: "not-found" });
+    mocks.lock.mockResolvedValue({ appLocked: true, lockedUserIds: new Set(["target"]) });
+    await expect(
+      saveMfaPolicy(store as never, { id: "actor", sessionVersion: 2 }, true, false, "target")
+    ).resolves.toEqual({ status: "forbidden" });
   });
 });
 
@@ -174,5 +187,33 @@ describe("global requirement removal", () => {
       params: [false, "target"],
     });
     expect(execute).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("request deadline", () => {
+  const row = { role: "admin", passwordHash: "hash", sessionVersion: 2, current: false };
+  function store() {
+    const execute = vi.fn().mockResolvedValue([row]);
+    return { execute, transaction: vi.fn(async (run) => run({ execute })) };
+  }
+  beforeEach(() => {
+    mocks.lock.mockClear();
+    mocks.lock.mockResolvedValue({ appLocked: true, lockedUserIds: new Set(["actor", "target"]) });
+    mocks.configured.mockReturnValue(true);
+  });
+  it("rolls back without taking a lock when the deadline has already passed", async () => {
+    const database = store();
+    await expect(
+      runWithRequestDeadline(0, () => saveMfaPolicy(database as never, { id: "actor", sessionVersion: 2 }, true, false))
+    ).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(mocks.lock).not.toHaveBeenCalled();
+    expect(database.execute).not.toHaveBeenCalled();
+  });
+  it("caps each statement at the time left before the first lock", async () => {
+    const database = store();
+    await runWithRequestDeadline(60_000, () =>
+      saveMfaPolicy(database as never, { id: "actor", sessionVersion: 2 }, true, false)
+    );
+    expect(JSON.stringify(database.execute.mock.calls[0][0])).toContain("statement_timeout");
   });
 });

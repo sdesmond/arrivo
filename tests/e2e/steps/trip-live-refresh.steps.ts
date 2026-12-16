@@ -1,23 +1,12 @@
 import { expect, type Page } from "@playwright/test";
 import { After, Given, Then, When } from "../fixtures";
+import { waitForApiResponse } from "../api-response";
+import { openFirstDay } from "../day-planning-support";
 import { waitForLiveSyncResponse } from "../live-sync";
 
 const SECOND_TAB_PAGE_KEY = "tripLiveRefreshSecondTabPage";
 const CONTRIBUTOR_PAGE_KEY = "tripLiveRefreshContributorPage";
 const CONTRIBUTOR_NAME_KEY = "tripLiveRefreshContributorName";
-
-async function openFirstDay(page: Page): Promise<void> {
-  const dayToggles = page.locator("button").filter({ hasText: /\d+ stops/ });
-  const firstDayToggle = dayToggles.first();
-
-  await expect(firstDayToggle).toBeVisible();
-
-  if ((await firstDayToggle.getAttribute("aria-expanded")) === "false") {
-    await firstDayToggle.click();
-  }
-
-  await expect(page.getByRole("button", { name: /add a place/i }).first()).toBeVisible();
-}
 
 async function editLastEventName(page: Page, newName: string): Promise<void> {
   const row = page.locator('[id^="event-"]').last();
@@ -129,6 +118,20 @@ Then("the contributor's open trip page no longer shows the sharing dialog", asyn
   await expect(contributorPage.getByRole("heading", { name: "Share trip" })).not.toBeVisible({ timeout: 10_000 });
 });
 
+When("I delete the shared trip from its detail page with live sync connected", async ({ page, scenario }) => {
+  const trip = await scenario.ensureCurrentTrip();
+  await openTripWithLiveSync(page, trip.id);
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Delete trip", exact: true }).click();
+  const response = waitForApiResponse(page, { method: "DELETE", path: `/api/v1/trips/${trip.id}` });
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  expect((await response).status()).toBe(204);
+});
+
+Then("the owner returns to the trips list with no deletion dialog", async ({ page }) => {
+  await expect(page).toHaveURL(/\/trips\/?$/, { timeout: 15_000 });
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
 Then("the contributor's open trip page redirects to the trips list with a deletion notice", async ({ scenario }) => {
   const contributorPage = scenario.getValue<Page>(CONTRIBUTOR_PAGE_KEY);
   if (!contributorPage) throw new Error("No contributor page is open for this scenario.");
@@ -148,4 +151,37 @@ After(async ({ scenario }) => {
     await contributorPage.context().close();
     scenario.clearValue(CONTRIBUTOR_PAGE_KEY);
   }
+});
+
+Given("I have a trip checklist with one unchecked live item", async ({ page, scenario }) => {
+  await scenario.ensureCurrentTrip("threeDayTrip", {
+    checklists: [
+      {
+        dayNumber: 1,
+        position: 0,
+        title: "Live API checklist",
+        items: [{ text: "Live passport", position: 0, isChecked: false }],
+      },
+    ],
+  });
+  await scenario.signIn(page);
+});
+When("in the second tab I check the live checklist item", async ({ page, scenario }) => {
+  const secondTabPage = scenario.getValue<Page>(SECOND_TAB_PAGE_KEY);
+  if (!secondTabPage) throw new Error("No second tab is open.");
+  scenario.setValue("checklistLiveDocumentOrigin", await page.evaluate(() => performance.timeOrigin));
+  const checklist = secondTabPage.locator('[id^="checklist-"]').filter({ hasText: "Live API checklist" });
+  await checklist.locator("button[aria-expanded]").click();
+  const itemId = await checklist.locator("[data-checklist-item-id]").getAttribute("data-checklist-item-id");
+  if (!itemId) throw new Error("Live checklist item missing.");
+  const pending = waitForApiResponse(secondTabPage, { method: "PATCH", path: `/api/v1/checklist-items/${itemId}` });
+  await checklist.getByTitle("Check item").click();
+  await pending;
+});
+Then("the first tab shows checklist completion without reloading", async ({ page, scenario }) => {
+  const checklist = page.locator('[id^="checklist-"]').filter({ hasText: "Live API checklist" });
+  await expect(checklist.getByLabel("Complete")).toBeVisible({ timeout: 10000 });
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(
+    scenario.getValue<number>("checklistLiveDocumentOrigin")
+  );
 });

@@ -1,31 +1,32 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, set, where, selectWhere, leftJoin, users } = vi.hoisted(() => {
+const { db, set, where, users, userSessions } = vi.hoisted(() => {
   const where = vi.fn().mockResolvedValue([]);
   const set = vi.fn(() => ({ where }));
-  const selectWhere = vi.fn();
-  const leftJoin = vi.fn(() => ({ where: selectWhere }));
   return {
     where,
     set,
-    selectWhere,
-    leftJoin,
     db: {
       update: vi.fn(() => ({ set })),
-      select: vi.fn(() => ({ from: () => ({ where: selectWhere, leftJoin }) })),
     },
     users: { id: "users.id", sessionVersion: "users.session_version" },
+    userSessions: {
+      id: "user_sessions.id",
+      userId: "user_sessions.user_id",
+      sessionVersion: "user_sessions.session_version",
+      expiresAt: "user_sessions.expires_at",
+    },
   };
 });
 
 vi.mock("@/db", () => ({ db }));
 vi.mock("@/db/schema", () => ({
   users,
-  trustedDevices: { id: "td.id", userId: "td.user_id", sessionVersion: "td.session_version" },
+  userSessions,
 }));
 
-import { bumpSessionVersion, getSessionState, lockCurrentSecurityVersion } from "./session-version";
+import { bumpSessionVersion, lockCurrentSecurityVersion, lockCurrentSession } from "./session-version";
 
 describe("session version", () => {
   beforeEach(() => vi.clearAllMocks());
@@ -48,25 +49,6 @@ describe("session version", () => {
     expect(db.update).not.toHaveBeenCalled();
   });
 
-  it("reads the session version alone when the token names no browser", async () => {
-    selectWhere.mockResolvedValueOnce([{ sessionVersion: 3, deviceId: null }]);
-    await expect(getSessionState("user-1", undefined)).resolves.toEqual({ sessionVersion: 3, deviceActive: false });
-  });
-
-  it("reports whether the token's browser is still active, in the same query", async () => {
-    selectWhere.mockResolvedValueOnce([{ sessionVersion: 3, deviceId: "device-1" }]);
-    await expect(getSessionState("user-1", "device-1")).resolves.toEqual({ sessionVersion: 3, deviceActive: true });
-    expect(leftJoin).toHaveBeenCalledOnce();
-
-    selectWhere.mockResolvedValueOnce([{ sessionVersion: 3, deviceId: null }]);
-    await expect(getSessionState("user-1", "device-1")).resolves.toEqual({ sessionVersion: 3, deviceActive: false });
-  });
-
-  it("returns undefined for a deleted user", async () => {
-    selectWhere.mockResolvedValueOnce([]);
-    await expect(getSessionState("gone", "device-1")).resolves.toBeUndefined();
-  });
-
   it("locks and rejects a session revoked before a credential write", async () => {
     const execute = vi
       .fn()
@@ -84,9 +66,47 @@ describe("session version", () => {
     expect(execute).not.toHaveBeenCalled();
     await expect(lockCurrentSecurityVersion(transaction, "user-1", 1)).resolves.toBe(false);
   });
-});
 
-it("propagates unavailable authoritative session state instead of a valid default", async () => {
-  selectWhere.mockRejectedValueOnce(new Error("database unavailable"));
-  await expect(getSessionState("user", undefined)).rejects.toThrow("database unavailable");
+  describe("lockCurrentSession", () => {
+    const actor = { userId: "user-1", sessionVersion: 4, sessionId: "session-1" };
+    const run = (execute: ReturnType<typeof vi.fn>, who: Parameters<typeof lockCurrentSession>[1] = actor) =>
+      lockCurrentSession({ execute } as never, who);
+
+    it("locks the account first, then the caller's live row, and accepts", async () => {
+      const execute = vi
+        .fn()
+        .mockResolvedValueOnce([{ sessionVersion: 4 }])
+        .mockResolvedValueOnce([{ live: 1 }]);
+      await expect(run(execute)).resolves.toBe(true);
+      expect(execute).toHaveBeenCalledTimes(2);
+      expect(JSON.stringify(execute.mock.calls[0][0])).toContain("users.id");
+      expect(JSON.stringify(execute.mock.calls[1][0])).toContain("user_sessions.id");
+    });
+
+    it.each([
+      ["a missing, foreign, expired or revoked row", []],
+      ["a duplicate answer", [{ live: 1 }, { live: 1 }]],
+    ])("refuses %s", async (_label, rows) => {
+      const execute = vi
+        .fn()
+        .mockResolvedValueOnce([{ sessionVersion: 4 }])
+        .mockResolvedValueOnce(rows);
+      await expect(run(execute)).resolves.toBe(false);
+    });
+
+    it("refuses without touching the row when the account's version moved on", async () => {
+      const execute = vi.fn().mockResolvedValueOnce([{ sessionVersion: 5 }]);
+      await expect(run(execute)).resolves.toBe(false);
+      expect(execute).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ["no session id", { userId: "user-1", sessionVersion: 4 }],
+      ["no version", { userId: "user-1", sessionId: "session-1" }],
+    ])("fails closed with %s, before any query", async (_label, who) => {
+      const execute = vi.fn();
+      await expect(run(execute, who)).resolves.toBe(false);
+      expect(execute).not.toHaveBeenCalled();
+    });
+  });
 });

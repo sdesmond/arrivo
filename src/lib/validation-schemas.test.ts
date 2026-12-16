@@ -1,16 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
-  addDocumentSchema,
-  createEventSchema,
   createReservationSchema,
-  createTripNoteSchema,
   createTripSchema,
+  dayFieldSchemas,
   parseInput,
-  updateDaySchema,
+  tripNoteBodySchema,
+  tripNoteTitleSchema,
   updateEventSchema,
   updateReservationSchema,
-  updateTripNoteSchema,
   updateTripSchema,
 } from "./validation-schemas";
 import { FIELD_LIMITS, MAX_BUDGET_TOTAL } from "./validation-limits";
@@ -104,17 +102,11 @@ describe("updateTripSchema", () => {
   });
 });
 
-describe("createEventSchema / updateEventSchema", () => {
-  it("requires a non-blank name on create and caps text", () => {
-    expect(() => parseInput(createEventSchema, { name: " " })).toThrow("Event name is required.");
-    expect(() => parseInput(createEventSchema, { name: OVER(FIELD_LIMITS.eventName) })).toThrow("Event name");
-    expect(() => parseInput(createEventSchema, { name: "a", note: OVER(FIELD_LIMITS.eventNote) })).toThrow("Note");
-  });
-
-  it("rejects invalid datetimes and out-of-range coordinates", () => {
-    expect(() => parseInput(createEventSchema, { name: "a", startAt: "nope" })).toThrow("Invalid start time.");
+describe("updateEventSchema", () => {
+  it("caps text and rejects invalid datetimes and out-of-range coordinates", () => {
+    expect(() => parseInput(updateEventSchema, { note: OVER(FIELD_LIMITS.eventNote) })).toThrow("Note");
+    expect(() => parseInput(updateEventSchema, { name: " " })).toThrow("Event name is required.");
     expect(() => parseInput(updateEventSchema, { endAt: "2026-13-40T00:00:00Z" })).toThrow("Invalid end time.");
-    expect(() => parseInput(createEventSchema, { name: "a", locationLat: 91 })).toThrow("Latitude");
     expect(() => parseInput(updateEventSchema, { locationLng: -181 })).toThrow("Longitude");
     expect(() => parseInput(updateEventSchema, { locationLat: Number.NaN })).toThrow("Latitude");
   });
@@ -123,34 +115,29 @@ describe("createEventSchema / updateEventSchema", () => {
     expect(parseInput(updateEventSchema, { startAt: "", endAt: "" })).toEqual({ startAt: "", endAt: "" });
   });
 
-  it("bounds insertAtPosition", () => {
-    expect(() => parseInput(createEventSchema, { name: "a", insertAtPosition: -1 })).toThrow("position");
-    expect(() => parseInput(createEventSchema, { name: "a", insertAtPosition: 1.5 })).toThrow("position");
-    expect(() => parseInput(createEventSchema, { name: "a", insertAtPosition: 10_001 })).toThrow("position");
-    expect(parseInput(createEventSchema, { name: "a", insertAtPosition: 0 }).insertAtPosition).toBe(0);
-  });
-
   it("drops keys outside the contract", () => {
     expect(parseInput(updateEventSchema, { name: "a", dayId: "x", tripId: "y", position: 3 })).toEqual({ name: "a" });
   });
 });
 
-describe("updateDaySchema", () => {
-  it("caps label and text", () => {
-    expect(() => parseInput(updateDaySchema, { label: OVER(FIELD_LIMITS.dayLabel) })).toThrow("Day label");
-    expect(() => parseInput(updateDaySchema, { subtitle: OVER(FIELD_LIMITS.dayText) })).toThrow("Subtitle");
-    expect(() => parseInput(updateDaySchema, { weather: OVER(FIELD_LIMITS.dayText) })).toThrow("Weather");
-    expect(() => parseInput(updateDaySchema, { travelSummary: OVER(FIELD_LIMITS.dayText) })).toThrow("Travel summary");
-    expect(parseInput(updateDaySchema, { label: "Day 1", id: "x" })).toEqual({ label: "Day 1" });
+describe("dayFieldSchemas", () => {
+  it("caps label and text with their messages", () => {
+    const { label, subtitle, weather, travelSummary } = dayFieldSchemas;
+    expect(() => parseInput(label, OVER(FIELD_LIMITS.dayLabel))).toThrow("Day label");
+    expect(() => parseInput(subtitle, OVER(FIELD_LIMITS.dayText))).toThrow("Subtitle");
+    expect(() => parseInput(weather, OVER(FIELD_LIMITS.dayText))).toThrow("Weather");
+    expect(() => parseInput(travelSummary, OVER(FIELD_LIMITS.dayText))).toThrow("Travel summary");
+    expect(parseInput(label, "Day 1")).toBe("Day 1");
+    expect(() => parseInput(label, 3)).toThrow("Day label must be text.");
   });
 });
 
 describe("trip note schemas", () => {
   it("caps title and body", () => {
-    expect(() => parseInput(createTripNoteSchema, { title: OVER(FIELD_LIMITS.noteTitle) })).toThrow("Title");
-    expect(() => parseInput(createTripNoteSchema, { body: OVER(FIELD_LIMITS.noteBody) })).toThrow("Note body");
-    expect(() => parseInput(updateTripNoteSchema, { body: OVER(FIELD_LIMITS.noteBody) })).toThrow("Note body");
-    expect(parseInput(createTripNoteSchema, { title: "a" })).toEqual({ title: "a" });
+    expect(() => parseInput(tripNoteTitleSchema, OVER(FIELD_LIMITS.noteTitle))).toThrow("Title");
+    expect(() => parseInput(tripNoteBodySchema, OVER(FIELD_LIMITS.noteBody))).toThrow("Note body");
+    expect(parseInput(tripNoteTitleSchema, "a")).toBe("a");
+    expect(parseInput(tripNoteBodySchema, "b")).toBe("b");
   });
 });
 
@@ -159,6 +146,14 @@ describe("reservation schemas", () => {
 
   it("accepts a valid reservation and trims nothing it does not own", () => {
     expect(parseInput(createReservationSchema, base)).toEqual(base);
+  });
+
+  it("rejects a non-string type with the same message and has a JSON Schema form", () => {
+    expect(() => parseInput(createReservationSchema, { ...base, type: 3 })).toThrow("Invalid reservation type.");
+    expect(() => parseInput(createReservationSchema, { ...base, type: undefined })).toThrow(
+      "Invalid reservation type."
+    );
+    expect(() => z.toJSONSchema(createReservationSchema, { io: "input", unrepresentable: "throw" })).not.toThrow();
   });
 
   it("keeps the established error messages", () => {
@@ -187,20 +182,5 @@ describe("reservation schemas", () => {
     );
     expect(() => parseInput(updateReservationSchema, { startLocationLat: 95 })).toThrow("Latitude");
     expect(() => parseInput(createReservationSchema, { ...base, endLocationLng: 181 })).toThrow("Longitude");
-  });
-});
-
-describe("addDocumentSchema", () => {
-  it("requires name and kind and caps them", () => {
-    expect(() => parseInput(addDocumentSchema, { name: "", kind: "pdf" })).toThrow("Document name is required.");
-    expect(() => parseInput(addDocumentSchema, { name: OVER(FIELD_LIMITS.documentName), kind: "pdf" })).toThrow(
-      "Document name"
-    );
-    expect(() => parseInput(addDocumentSchema, { name: "a", kind: OVER(FIELD_LIMITS.documentKind) })).toThrow("Kind");
-    expect(parseInput(addDocumentSchema, { name: "a", kind: "pdf", url: "https://x.test/a.pdf" })).toEqual({
-      name: "a",
-      kind: "pdf",
-      url: "https://x.test/a.pdf",
-    });
   });
 });

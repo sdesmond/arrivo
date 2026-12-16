@@ -50,10 +50,10 @@ Feature: App activity
     When I open the app Activity page
     Then the Activity table lists a Failed sign-in row for that unknown username
 
-  Scenario: A rejected direct credentials callback is recorded without an actor
+  Scenario: A rejected password API request is recorded without an actor
     Given the current account is an app admin
     And I am on the sign-in page
-    When wrong credentials for my account are posted directly to the sign-in callback
+    When wrong credentials for my account are posted to the password sign-in API
     Then 1 failed sign-in is recorded against my account
     When I sign in with my password
     Then I should be redirected to the trips page
@@ -63,7 +63,7 @@ Feature: App activity
   Scenario: A forged second-factor ticket is recorded with an unavailable identity
     Given the current account is an app admin
     And I am on the sign-in page
-    When a forged second-factor ticket is posted directly to the sign-in callback
+    When a forged second-factor ticket is used with the MFA sign-in API
     Then 1 failed sign-in is recorded with no identity
     When I sign in with my password
     Then I should be redirected to the trips page
@@ -126,14 +126,14 @@ Feature: App activity
   Scenario: Created trip activity shows identity and ID without its name
     Given I am signed in as an app "admin"
     When I create a private trip for Activity
-    And I open the app Activity page
+    And I open Activity filtered to my trip changes
     Then Activity lists one "Created trip" row for that trip without its name
 
   Scenario: Itinerary edits share one private Activity summary
     Given I am signed in as an app "admin"
     And a private itinerary exists for Activity
     When I add two private itinerary notes for Activity
-    And I open the app Activity page
+    And I open Activity filtered to my trip changes
     Then Activity lists one "Updated trip" row for that trip without its name
 
   Scenario: Budget and reservation edits share one private Activity summary
@@ -141,7 +141,7 @@ Feature: App activity
     And a private itinerary exists for Activity
     When I add a private expense for Activity
     And I add a private reservation for Activity
-    And I open the app Activity page
+    And I open Activity filtered to my trip changes
     Then Activity lists one "Updated trip" row for that trip without its name
     And Activity shows no expense amount or reservation provider
 
@@ -208,6 +208,13 @@ Feature: App activity
     Then Activity shows no activity matching the filters
     When I open Activity for the seeded account from "12:00" to "11:00"
     Then Activity explains the date range is invalid and lists nothing
+
+  Scenario: A legacy deep link with a malformed cursor refreshes the first page
+    Given I am signed in as an app "admin"
+    And 3 Activity rows exist for one seeded account
+    When I open Activity with a malformed cursor and a date-only filter for the seeded account
+    And I refresh the Activity list
+    Then Activity lists all rows for the seeded account and the link has a normalized date and no cursor
 
   Scenario: An ongoing batch shows its range and stays ordered after a refresh
     Given I am signed in as an app "admin"
@@ -316,3 +323,41 @@ Feature: App activity
     Then the Username filter lists my account once under its latest name
     And the filtered Activity shows "Sign-in, Changed username" under my original username
     And the filtered Activity shows "Sign-out, Sign-in, Deleted own account" under my latest username
+
+  Scenario: Turning on two-factor authentication is recorded
+    Given the current account is an app admin
+    And I am on the profile page
+    When I open the Security section
+    And I set up two-factor authentication with my authenticator app
+    Then I should see 10 recovery codes
+    When I confirm I saved my recovery codes
+    Then I should be redirected to the sign-in page
+    When I sign in with my password
+    And I enter the next code from my authenticator app
+    Then I should be redirected to the trips page
+    And the admin Activity API lists one "mfa_enrollment_confirmed" event for me without secrets
+
+  Scenario: Regenerating recovery codes is recorded
+    Given the current account is an app admin
+    And my account has two-factor authentication on
+    And I am on the sign-in page
+    When I sign in with my password
+    And I enter the next code from my authenticator app
+    Then I should be redirected to the trips page
+    When I open my profile's Security section
+    And I regenerate my recovery codes with my password and a recovery code
+    Then the admin Activity API lists one "recovery_codes_regenerated" event for me without secrets
+
+  Scenario: Turning off two-factor authentication is recorded
+    Given the current account is an app admin
+    And my account has two-factor authentication on
+    And I am on the sign-in page
+    When I sign in with my password
+    And I enter the next code from my authenticator app
+    Then I should be redirected to the trips page
+    When I open my profile's Security section
+    And I turn off two-factor authentication with my password and a code
+    Then I should be redirected to the sign-in page
+    When I sign in with my password
+    Then I should be redirected to the trips page
+    And the admin Activity API lists one "mfa_turned_off" event for me without secrets

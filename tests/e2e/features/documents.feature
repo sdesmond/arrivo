@@ -18,10 +18,16 @@ Feature: Document Upload
     Then the document "delete-me.pdf" appears in the Documents list
     When I delete the document "delete-me.pdf"
     Then the document "delete-me.pdf" is no longer visible
+    And after reload the document "delete-me.pdf" remains deleted
 
   Scenario: Upload a PDF to the Documents tab
     When I upload a file named "boarding-pass.pdf" with MIME type "application/pdf"
     Then the document "boarding-pass.pdf" appears in the Documents list
+
+  Scenario: Upload a document larger than the old 10 MB proxy buffer
+    When I upload a 12 MB PDF named "twelve-megabytes.pdf"
+    Then the document "twelve-megabytes.pdf" appears in the Documents list
+    And the document "twelve-megabytes.pdf" is listed after reloading
 
   Scenario: Reject an unsupported document upload type
     When I upload a file named "notes.docx" with MIME type "application/msword"
@@ -34,6 +40,7 @@ Feature: Document Upload
     When I rename the document "rename-me.pdf" to "My Boarding Pass"
     Then the document "My Boarding Pass" appears in the Documents list
     And the document "rename-me.pdf" is no longer visible
+    And the document "My Boarding Pass" is listed after reloading
 
   Scenario: View a document in the in-app viewer
     When I upload a file named "view-test.pdf" with MIME type "application/pdf"

@@ -1,10 +1,11 @@
 import * as React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("./actions", () => ({
-  updateProfile: vi.fn().mockResolvedValue({}),
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  api: vi.fn().mockResolvedValue({ name: null, username: "x" }),
 }));
 
 vi.mock("sonner", () => ({
@@ -167,13 +168,19 @@ describe("PassportSection", () => {
     expect(screen.getByRole("button", { name: /save/i })).not.toBeDisabled();
   });
 
-  it("calls updateProfile with updated passport number on save", async () => {
-    const { updateProfile } = await import("./actions");
+  it("patches /me with the updated passport number on save", async () => {
+    const { api } = await import("@/lib/api/client");
+    const { updateProfile } = await import("@/lib/api/contract/profile");
     const user = userEvent.setup();
     render(<PassportSection user={baseUser} />);
     await user.type(screen.getByPlaceholderText("e.g. A12345678"), "CD999");
     await user.click(screen.getByRole("button", { name: /save/i }));
-    expect(updateProfile).toHaveBeenCalledWith(expect.objectContaining({ passportNumber: "CD999" }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, {
+        params: {},
+        body: { passportNumber: "CD999" },
+      })
+    );
   });
 
   it("shows error and disables Save when passport number exceeds 20 chars (AC8)", async () => {
@@ -194,5 +201,64 @@ describe("PassportSection", () => {
     await user.type(input, "A12345678");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /save/i })).not.toBeDisabled();
+  });
+
+  it("sends only the fields that changed", async () => {
+    const { api } = await import("@/lib/api/client");
+    const { updateProfile } = await import("@/lib/api/contract/profile");
+    vi.mocked(api).mockClear();
+    const user = userEvent.setup();
+    render(
+      <PassportSection
+        user={{ ...baseUser, passportNumber: "AB123456", knownTravelerNumber: "KTN1", passportNationality: "American" }}
+      />
+    );
+    await user.clear(screen.getByPlaceholderText("e.g. American"));
+    await user.type(screen.getByPlaceholderText("e.g. American"), "French");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { passportNationality: "French" } })
+    );
+  });
+
+  it("sends null for a cleared field and leaves the others out", async () => {
+    const { api } = await import("@/lib/api/client");
+    const { updateProfile } = await import("@/lib/api/contract/profile");
+    vi.mocked(api).mockClear();
+    const user = userEvent.setup();
+    render(<PassportSection user={{ ...baseUser, passportNumber: "AB123456", knownTravelerNumber: "KTN1" }} />);
+    await user.clear(screen.getByPlaceholderText("e.g. 123456789"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api).toHaveBeenCalledWith(updateProfile, { params: {}, body: { knownTravelerNumber: null } })
+    );
+  });
+
+  it("keeps the section dirty when an edit was typed while the save was in flight", async () => {
+    const { api } = await import("@/lib/api/client");
+    let finish: () => void = () => {};
+    vi.mocked(api).mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(undefined))));
+    const user = userEvent.setup();
+    const onDirtyChange = vi.fn();
+    render(<PassportSection user={baseUser} onDirtyChange={onDirtyChange} />);
+    const input = screen.getByPlaceholderText("e.g. A12345678");
+    await user.type(input, "AB12");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await user.type(input, "34");
+    onDirtyChange.mockClear();
+
+    await act(async () => finish());
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+  });
+
+  it("goes clean after a save with nothing typed since", async () => {
+    const user = userEvent.setup();
+    const onDirtyChange = vi.fn();
+    render(<PassportSection user={baseUser} onDirtyChange={onDirtyChange} />);
+    await user.type(screen.getByPlaceholderText("e.g. A12345678"), "AB123456");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
   });
 });

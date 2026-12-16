@@ -11,6 +11,7 @@ import {
 } from "@/data/types";
 import { BATCH_GAP_MS, BATCHED_TYPES } from "./activity-batches";
 import { isAppAdmin } from "./app-roles";
+import { isUuid } from "./validation-limits";
 
 /** Takes a database handle (not the singleton) so tests can bind it to an isolated schema. */
 export type ActivityReadDatabase = Pick<typeof db, "select">;
@@ -19,7 +20,6 @@ export const ACTIVITY_PAGE_SIZE = 20;
 export const ACTIVITY_ACTOR_LIMIT = 200;
 
 const KNOWN_TYPES: readonly string[] = Object.values(ActivityEventType);
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 interface Cursor {
   endedAt: Date;
@@ -34,7 +34,7 @@ export function encodeActivityCursor(endedAt: Date, id: string): string {
 export function decodeActivityCursor(cursor: string | undefined): Cursor | undefined {
   if (!cursor) return undefined;
   const [instant, id, ...extra] = Buffer.from(cursor, "base64url").toString("utf8").split("|");
-  if (extra.length > 0 || !instant || !id || !UUID.test(id)) return undefined;
+  if (extra.length > 0 || !instant || !id || !isUuid(id)) return undefined;
   const endedAt = new Date(instant);
   if (Number.isNaN(endedAt.getTime()) || endedAt.toISOString() !== instant) return undefined;
   return { endedAt, id };
@@ -145,7 +145,7 @@ export async function readActivityPage(
   const from = parseInstant(query.from);
   const to = parseInstant(query.to);
   if (from === "invalid" || to === "invalid" || (from && to && from > to)) return empty(true);
-  if (query.actorId !== undefined && query.actorId !== "" && !UUID.test(query.actorId)) return empty();
+  if (query.actorId !== undefined && query.actorId !== "" && !isUuid(query.actorId)) return empty();
 
   const cursor = decodeActivityCursor(query.cursor);
   const conditions: (SQL | undefined)[] = [inArray(activityEvents.type, KNOWN_TYPES)];

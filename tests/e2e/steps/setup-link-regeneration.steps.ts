@@ -12,14 +12,23 @@ import {
 import { changeUserRole } from "../../../src/lib/account-role-changes";
 import { After, Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
-import { waitForServerActionResponse } from "../server-action";
 import type { ScenarioFixtureContext, ScenarioUserRecord } from "../scenario-fixture";
 import {
   createCredentialAuthorizationFixture,
   type CredentialAuthorizationFixture,
 } from "../credential-authorization-fixture";
-import { createLockGate } from "../role-service-fixture";
+import { createLockGate, actorOf } from "../role-service-fixture";
 import { openCredentialLink, recipientContext } from "../onboarding-browser";
+import { reloadPage } from "../page-reload";
+
+/** Waits for the setup-link call whatever its status: a stale target answers 409 and the scenario asserts the UI. */
+function waitForSetupLinkCall(page: Page, method: "GET" | "POST", target: ScenarioUserRecord) {
+  const path = `/api/v1/admin/users/${target.id}/setup-link`;
+  return page.waitForResponse(
+    (candidate) => candidate.request().method() === method && new URL(candidate.url()).pathname === path,
+    { timeout: 10_000 }
+  );
+}
 
 interface RegenerationTarget extends ScenarioUserRecord {
   oldToken: string;
@@ -78,7 +87,7 @@ Then("the regeneration row shows {string}", async ({ page, scenario }, label: st
 });
 When("I generate the target's replacement setup link", async ({ page, scenario }) => {
   await page.getByRole("button", { name: `Generate new link: ${targetOf(scenario).username}`, exact: true }).click();
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForSetupLinkCall(page, "POST", targetOf(scenario));
   scenario.setValue("regenerationStartedAt", Date.now());
   await page.getByRole("dialog").getByRole("button", { name: "Generate new link", exact: true }).click();
   await response;
@@ -103,7 +112,7 @@ Then("regeneration keeps the account ID and gives a fresh 24-hour setup link", a
   expect(lifetime).toBeLessThanOrEqual(24 * 3_600_000 + 10_000);
   await expect(dialog.locator("time")).toHaveAttribute("datetime", current.expiresAt.toISOString());
   await dialog.getByRole("button", { name: "Close", exact: true }).click();
-  await page.reload();
+  await reloadPage(page);
   await expect(targetRow(page, scenario)).toHaveCount(1);
 });
 Then("regeneration Activity identifies only the admin and target", async ({ scenario }) => {
@@ -137,7 +146,7 @@ Then("the prior setup link is rejected and the replacement opens setup", async (
   try {
     const oldSetupPage = scenario.getValue<Page>("regenerationOldSetupPage");
     if (oldSetupPage) {
-      await oldSetupPage.reload();
+      await reloadPage(oldSetupPage);
       await expect(oldSetupPage.getByRole("heading", { name: "Setup link unavailable" })).toBeVisible();
     }
     const recipient = await context.newPage();
@@ -180,19 +189,25 @@ Then(
 );
 When("regeneration commits but its response and first state check are lost", async ({ page, scenario }) => {
   let posts = 0;
-  await page.route("**/admin/users", async (route) => {
-    if (route.request().method() !== "POST") return route.continue();
-    posts++;
-    if (posts === 1) {
-      await route.fetch();
-      await route.abort("failed");
-    } else if (posts === 2) await route.abort("failed");
-    else await route.continue();
+  let gets = 0;
+  await page.route("**/api/v1/admin/users/*/setup-link", async (route) => {
+    if (route.request().method() === "POST") {
+      posts++;
+      if (posts === 1) {
+        await route.fetch();
+        await route.abort("failed");
+      } else await route.continue();
+    } else {
+      gets++;
+      if (gets === 1) await route.abort("failed");
+      else await route.continue();
+    }
   });
   await page.getByRole("button", { name: `Generate new link: ${targetOf(scenario).username}`, exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Generate new link", exact: true }).click();
   await expect(page.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
-  expect(posts).toBe(2);
+  expect(posts).toBe(1);
+  expect(gets).toBe(1);
   expect(await currentAuthorizations(scenario)).toHaveLength(2);
 });
 Then("regeneration remains locked across close and reopen", async ({ page, scenario }) => {
@@ -201,8 +216,8 @@ Then("regeneration remains locked across close and reopen", async ({ page, scena
   await expect(page.getByRole("button", { name: "Check again", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog").getByRole("button", { name: "Generate new link", exact: true })).toHaveCount(0);
 });
-When("I check regeneration state again", async ({ page }) => {
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+When("I check regeneration state again", async ({ page, scenario }) => {
+  const response = waitForSetupLinkCall(page, "GET", targetOf(scenario));
   await page.getByRole("button", { name: "Check again", exact: true }).click();
   await response;
 });
@@ -210,12 +225,12 @@ Then("regeneration permits only deliberate replacement of the lost result", asyn
   await expect(page.getByRole("button", { name: "Generate replacement link", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Copy link" })).toHaveCount(0);
   expect(await currentAuthorizations(scenario)).toHaveLength(2);
-  const response = waitForServerActionResponse(page, { pathIncludes: "/admin/users" });
+  const response = waitForSetupLinkCall(page, "POST", targetOf(scenario));
   await page.getByRole("button", { name: "Generate replacement link", exact: true }).click();
   await response;
   await expect(page.getByRole("heading", { name: "New setup link ready" })).toBeVisible();
   expect(await currentAuthorizations(scenario)).toHaveLength(3);
-  await page.unroute("**/admin/users");
+  await page.unroute("**/api/v1/admin/users/*/setup-link");
 });
 
 After(async ({ scenario }) => {
@@ -255,7 +270,12 @@ Then("regeneration waiting behind completion refuses the completed account", asy
   let waiting: ReturnType<typeof regenerateSetupLink> | undefined;
   try {
     await gate.reached;
-    waiting = regenerateSetupLink(fixture.database(), fixture.userId("admin"), fixture.userId("pending"), clock);
+    waiting = regenerateSetupLink(
+      fixture.database(),
+      await actorOf(fixture, "admin"),
+      fixture.userId("pending"),
+      clock
+    );
     await fixture.waitForBlockedTransaction();
   } finally {
     gate.release();
@@ -266,14 +286,19 @@ Then("regeneration waiting behind completion refuses the completed account", asy
 Then("regeneration waiting behind admin demotion is forbidden", async ({ scenario }) => {
   const fixture = fixtureOf(scenario);
   const gate = createLockGate();
-  const demotion = changeUserRole(fixture.database(gate), fixture.userId("other"), {
+  const demotion = changeUserRole(fixture.database(gate), await actorOf(fixture, "other"), {
     targetUserId: fixture.userId("admin"),
     role: "member",
   });
   let waiting: ReturnType<typeof regenerateSetupLink> | undefined;
   try {
     await gate.reached;
-    waiting = regenerateSetupLink(fixture.database(), fixture.userId("admin"), fixture.userId("pending"), clock);
+    waiting = regenerateSetupLink(
+      fixture.database(),
+      await actorOf(fixture, "admin"),
+      fixture.userId("pending"),
+      clock
+    );
     await fixture.waitForBlockedTransaction();
   } finally {
     gate.release();
@@ -305,9 +330,9 @@ Then("an authorization insert failure rolls back regeneration invalidation", asy
         )
       ),
   } as SetupLinkRegenerationDatabase;
-  await expect(regenerateSetupLink(failing, fixture.userId("admin"), fixture.userId("pending"), clock)).rejects.toThrow(
-    "replacement insert failed"
-  );
+  await expect(
+    regenerateSetupLink(failing, await actorOf(fixture, "admin"), fixture.userId("pending"), clock)
+  ).rejects.toThrow("replacement insert failed");
   expect(
     (await validateCredentialAuthorization(fixture.database(), { token: original.token, purpose: "setup" }, clock)).ok
   ).toBe(true);

@@ -10,6 +10,7 @@ import {
 } from "../e2e-seed-data";
 import type { DaySeed, EventSeed, ReservationSeed, TripMotherOverrides } from "../e2e-seed-data";
 import { withE2EDb } from "../e2e-db";
+import { waitForApiResponse } from "../api-response";
 import { Given, Then, When } from "../fixtures";
 
 const EXTENSION_PROVIDER = "Extension Hotel";
@@ -68,11 +69,18 @@ async function openAddLodgingReservationDrawer(page: Page): Promise<void> {
   await expect(page.getByText("Add Lodging Reservation")).toBeVisible({ timeout: 10_000 });
 }
 
-async function saveReservation(page: Page): Promise<void> {
+async function saveReservation(page: Page, tripId: string): Promise<void> {
   const saveButton = page.getByRole("button", { name: "Save" });
+  const saved = waitForApiResponse(page, {
+    method: "POST",
+    path: `/api/v1/trips/${tripId}/reservations`,
+    timeoutMs: 15_000,
+  });
   await saveButton.focus();
   await saveButton.press("Enter");
+  await saved;
   await expect(page.getByText("Add Lodging Reservation")).not.toBeVisible({ timeout: 10_000 });
+  await expect(page.getByRole("button", { name: /^Lodging, \d+ reservations?,/ })).toBeVisible({ timeout: 15_000 });
 }
 
 async function selectCalendarDate(page: Page, ariaLabel: string, dateString: string): Promise<void> {
@@ -82,7 +90,8 @@ async function selectCalendarDate(page: Page, ariaLabel: string, dateString: str
   const day = Number(dayString);
   const today = new Date();
   const targetMonthIndex = year * 12 + (month - 1);
-  const currentMonthIndex = today.getUTCFullYear() * 12 + today.getUTCMonth();
+  // The calendar opens on the local month; playwright.config.ts pins runner and browser to one timezone.
+  const currentMonthIndex = today.getFullYear() * 12 + today.getMonth();
   const stepCount = targetMonthIndex - currentMonthIndex;
   const navButtonName = stepCount >= 0 ? /Go to the Next Month/i : /Go to the Previous Month/i;
   const targetDataDay = `${month}/${day}/${year}`;
@@ -143,6 +152,36 @@ Given(
           events: [
             { name: firstEventName, position: 0, dayNumber: 1 },
             { name: secondEventName, position: 1, dayNumber: 1 },
+          ],
+        }),
+        setCurrent: true,
+      },
+    });
+
+    await scenario.gotoCurrentTrip(page);
+    await ensureDayExpanded(page, 1);
+  }
+);
+
+Given(
+  "the trip has a Lodging reservation with Check-in on Day 1 and draggable events {string}, {string} and {string} on Day 1",
+  async ({ page, scenario }, firstEventName: string, secondEventName: string, thirdEventName: string) => {
+    await scenario.materialize({
+      trip: {
+        mother: "threeDayTrip",
+        overrides: buildLinkedEventsTripOverrides({
+          reservations: [
+            {
+              type: "lodging",
+              provider: "Torel Avantgarde",
+              startAt: e2eTripDateTime(0, "15:00:00"),
+              endAt: e2eTripDateTime(1, "11:00:00"),
+            },
+          ],
+          events: [
+            { name: firstEventName, position: 0, dayNumber: 1 },
+            { name: secondEventName, position: 1, dayNumber: 1 },
+            { name: thirdEventName, position: 2, dayNumber: 1 },
           ],
         }),
         setCurrent: true,
@@ -254,40 +293,40 @@ Then(
 
 When(
   "I add a Lodging reservation from {string} at {string} to {string} at {string}",
-  async ({ page }, startDate: string, startTime: string, endDate: string, endTime: string) => {
+  async ({ page, scenario }, startDate: string, startTime: string, endDate: string, endTime: string) => {
     await openAddLodgingReservationDrawer(page);
     await page.getByLabel("Provider *").fill(EXTENSION_PROVIDER);
     await selectCalendarDate(page, "Check-in date", startDate);
     await page.getByLabel("Check-in time").fill(startTime);
     await selectCalendarDate(page, "Check-out date", endDate);
     await page.getByLabel("Check-out time").fill(endTime);
-    await saveReservation(page);
+    await saveReservation(page, scenario.currentTrip!.id);
   }
 );
 
 When(
   "I add a Lodging reservation from the day before the trip at {string} to trip day 1 at {string}",
-  async ({ page }, startTime: string, endTime: string) => {
+  async ({ page, scenario }, startTime: string, endTime: string) => {
     await openAddLodgingReservationDrawer(page);
     await page.getByLabel("Provider *").fill(EXTENSION_PROVIDER);
     await selectCalendarDate(page, "Check-in date", e2eTripDate(-1));
     await page.getByLabel("Check-in time").fill(startTime);
     await selectCalendarDate(page, "Check-out date", E2E_TRIP_START_DATE);
     await page.getByLabel("Check-out time").fill(endTime);
-    await saveReservation(page);
+    await saveReservation(page, scenario.currentTrip!.id);
   }
 );
 
 When(
   "I add a Lodging reservation from the day after the trip at {string} to two days after the trip at {string}",
-  async ({ page }, startTime: string, endTime: string) => {
+  async ({ page, scenario }, startTime: string, endTime: string) => {
     await openAddLodgingReservationDrawer(page);
     await page.getByLabel("Provider *").fill(EXTENSION_PROVIDER);
     await selectCalendarDate(page, "Check-in date", e2eTripDate(3));
     await page.getByLabel("Check-in time").fill(startTime);
     await selectCalendarDate(page, "Check-out date", e2eTripDate(4));
     await page.getByLabel("Check-out time").fill(endTime);
-    await saveReservation(page);
+    await saveReservation(page, scenario.currentTrip!.id);
   }
 );
 

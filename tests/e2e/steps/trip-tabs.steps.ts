@@ -1,6 +1,7 @@
 import { expect, type Page } from "@playwright/test";
 import { TripDetailTab } from "../../../src/data/types";
 import { Given, Then, When } from "../fixtures";
+import { reloadPage } from "../page-reload";
 
 const tabParamsByLabel = {
   Itinerary: TripDetailTab.Itinerary,
@@ -62,7 +63,7 @@ When("I open the {string} trip tab", async ({ page }, label: string) => {
 });
 
 When("I reload the browser page", async ({ page }) => {
-  await page.reload();
+  await reloadPage(page);
   // "networkidle" never resolves once the app-shell's SyncStatusIndicator opens its persistent SSE connection.
   await page.waitForLoadState("domcontentloaded");
 });
@@ -87,4 +88,9 @@ Then("the trip URL has the {string} tab deep link", async ({ page }, label: stri
 Then("the trip URL has no tab deep link", async ({ page }) => {
   const currentUrl = new URL(page.url());
   expect(currentUrl.searchParams.has("tab")).toBe(false);
+});
+
+Then("the edited trip title persists after reload as {string}", async ({ page }, name: string) => {
+  await reloadPage(page);
+  await expect(page.getByRole("heading", { level: 1 })).toContainText(name);
 });

@@ -1,6 +1,48 @@
 @feat:profile
 Feature: User profile page
 
+  Scenario: Migrated profile changes persist exclusively through v1
+    Given I am on the profile page
+    And I track profile mutation requests
+    When I update my name to "Migration Profile"
+    And I save my Account details
+    And I upload a profile photo
+    And I navigate to the Traveler section
+    And I enter passport number "MIGRATION-01" and known traveler number "900001234"
+    And I save my travel documents
+    And I add the loyalty number "MIG-1234" for "Migration Air"
+    And I add a wishlist destination named "Oslo"
+    And I navigate to the Companions section
+    And I add a companion named "Migration Companion"
+    And I expand the companion "Migration Companion"
+    And I set the companion age to 41 and save
+    And I reload the page
+    Then my name "Migration Profile" should appear in the sidebar
+    And my profile photo should be shown on the profile page
+    When I navigate to the Traveler section
+    Then my travel document fields should show "MIGRATION-01" and "900001234"
+    And the Traveler section should show "MIG-1234"
+    And the Traveler section should show "Oslo"
+    When I navigate to the Companions section
+    And I expand the companion "Migration Companion"
+    Then the companion age should be "41"
+    When I remove the companion "Migration Companion"
+    And I navigate to the Traveler section
+    And I remove the loyalty number for "Migration Air"
+    And I remove the wishlist destination "Oslo"
+    And I navigate to the Account section
+    And I remove my profile photo
+    And I reload the page
+    Then my initials should be shown instead of a profile photo
+    When I navigate to the Traveler section
+    Then the Traveler section should show "TA-123456"
+    And the Traveler section should not show "MIG-1234"
+    And the Traveler section should not show "Oslo"
+    When I navigate to the Companions section
+    Then I should see the companion "Alex Companion"
+    And the companion "Migration Companion" should not be visible
+    And the migrated profile requests should use only their expected v1 mutations
+
   Scenario: Navigate to profile from sidebar
     Given I am signed in
     When I click the user area in the sidebar
@@ -11,6 +53,7 @@ Feature: User profile page
     When I navigate to the Account section
     And I update my name to "E2E Profile User"
     And I save my Account details
+    And I reload the page
     Then my name "E2E Profile User" should appear in the sidebar
 
   Scenario: Upload a profile photo
@@ -72,6 +115,15 @@ Feature: User profile page
     Then the transit mode should show "Walk"
     And the walk threshold should show "200 ft"
 
+  Scenario: The highest warning threshold saves with a higher danger threshold
+    Given I am on the profile page
+    When I navigate to the Preferences section
+    And I choose the highest budget warning threshold
+    And I save the Preferences section
+    And I reload the page
+    And I navigate to the Preferences section
+    Then the budget thresholds should be "90%" warning and "100%" danger
+
   Scenario: Font size preference persists across reload
     Given I am on the profile page
     When I navigate to the Appearance section
@@ -104,6 +156,14 @@ Feature: User profile page
     And I accept the unsaved-changes dialog when switching to the Preferences section
     Then I should be on the Preferences section
 
+  Scenario: An edit typed while the name saves still blocks leaving
+    Given I am on the profile page
+    When I navigate to the Account section
+    And I update my name to "Saving Name"
+    And I save my Account details while typing more in the name field
+    Then leaving the Account section for Traveler should ask to confirm
+    And I should still be on the Account section
+
   Scenario: No dirty-state warning after discarding changes and returning to section
     Given I am on the profile page
     When I navigate to the Account section
@@ -118,6 +178,27 @@ Feature: User profile page
     Then I should see the loyalty number "TA-123456"
     When I click the copy button for the loyalty number
     Then I see the copied to clipboard toast
+
+  Scenario: Adding and removing a loyalty number persists across a reload
+    Given I am on the profile page
+    When I navigate to the Traveler section
+    And I add the loyalty number "SM-9001" for "SkyMiles"
+    And I reload the profile page on the Traveler section
+    Then the Traveler section should show "SM-9001"
+    When I remove the loyalty number for "SkyMiles"
+    And I reload the profile page on the Traveler section
+    Then the Traveler section should not show "SM-9001"
+    And the Traveler section should show "TA-123456"
+
+  Scenario: Adding and removing a wishlist destination persists across a reload
+    Given I am on the profile page
+    When I navigate to the Traveler section
+    And I add a wishlist destination named "Lisbon"
+    And I reload the profile page on the Traveler section
+    Then the Traveler section should show "Lisbon"
+    When I remove the wishlist destination "Lisbon"
+    And I reload the profile page on the Traveler section
+    Then the Traveler section should not show "Lisbon"
 
   Scenario Outline: Profile icon controls have usable targets on desktop and mobile
     Given I am on the profile page
@@ -168,12 +249,26 @@ Feature: User profile page
     When I navigate to the Companions section
     And I add a companion named "Jordan Travel"
     Then I should see the companion "Jordan Travel"
+    When I reload the profile page on the Companions section
+    Then I should see the companion "Jordan Travel"
 
   Scenario: Delete a companion
     Given I am on the profile page
     When I navigate to the Companions section
     And I remove the companion "Alex Companion"
     Then the companion "Alex Companion" should not be visible
+    When I reload the profile page on the Companions section
+    Then the companion "Alex Companion" should not be visible
+
+  Scenario: Clear one companion field and preserve the others
+    Given I am on the profile page
+    When I navigate to the Companions section
+    And I expand the companion "Alex Companion"
+    Then the companion age should be "30"
+    When I clear the companion age and save
+    And I reload the profile page on the Companions section
+    And I expand the companion "Alex Companion"
+    Then the companion age should be empty and nationality should be "Canadian"
 
   Scenario: Changing my password signs out my other sessions
     Given I am on the profile page
@@ -193,12 +288,20 @@ Feature: User profile page
     And I should see the sign-in notice "Signed out on all devices"
     And my second device should be signed out
 
-  Scenario: Removing a browser signs it out
+  Scenario: Signing out another browser signs it out
     Given I am on the profile page
     And I am also signed in on a second device
     When I open the Security section
-    And I remove my other browser
+    And I sign out my other browser
     Then my second device should be signed out
+
+  Scenario: An app session shows in the list and can be signed out
+    Given I am on the profile page
+    And an app is also signed in through the API as "Arrivo iPhone"
+    When I open the Security section
+    Then my session list shows "Arrivo iPhone" as an app
+    When I sign out the app "Arrivo iPhone"
+    Then the app "Arrivo iPhone" should be signed out
 
   Scenario: Deleting my account needs my current password
     Given I am on the profile page

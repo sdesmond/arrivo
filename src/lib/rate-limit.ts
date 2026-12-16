@@ -1,10 +1,10 @@
 import "server-only";
 
-// Per-user request budgets for the routes and actions that spend the server's Mapbox/Unsplash quota or its CPU
+// Per-user request budgets for the requests that spend the server's Mapbox/Unsplash quota or its CPU
 // (avatar image decoding). Counts live in
 // process memory (fixed windows), so each server instance enforces its own budget: enough to stop one signed-in
 // account draining a shared API key, with no table to maintain. Real clock on purpose: the dev date picker must not
-// move a window.
+// move a window. `mapboxRouting` counts Mapbox Directions calls, not requests.
 
 export interface RateLimitPolicy {
   max: number;
@@ -12,6 +12,7 @@ export interface RateLimitPolicy {
 }
 
 export const RATE_LIMITS = {
+  api: { max: 600, windowMs: 60_000 },
   // Typeahead fires on a 300ms debounce, so this leaves room for fast typists and several open forms.
   mapboxSearch: { max: 120, windowMs: 60_000 },
   mapboxStatic: { max: 120, windowMs: 60_000 },
@@ -46,6 +47,10 @@ export function resetRateLimits(): void {
   globalThis.__rateLimitWindows = undefined;
 }
 
+function getRetryAfterSeconds(entry: WindowEntry, now: number): number {
+  return Math.max(1, Math.ceil((entry.resetAt - now) / 1000));
+}
+
 export function checkRateLimit(bucket: string, userId: string, policy: RateLimitPolicy): RateLimitResult {
   const windows = getWindows();
   const now = Date.now();
@@ -63,7 +68,7 @@ export function checkRateLimit(bucket: string, userId: string, policy: RateLimit
     return { limited: false };
   }
   if (existing.count >= policy.max) {
-    return { limited: true, retryAfterSeconds: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)) };
+    return { limited: true, retryAfterSeconds: getRetryAfterSeconds(existing, now) };
   }
   existing.count += 1;
   return { limited: false };
@@ -76,18 +81,22 @@ export class RateLimitError extends Error {
   }
 }
 
-/** For server actions: throws `RateLimitError` once `userId` has spent the bucket's budget. */
+/** Throws `RateLimitError` once `userId` has spent the bucket's budget. */
 export function assertWithinRateLimit(bucket: RateLimitBucket, userId: string): void {
   const result = checkRateLimit(bucket, userId, RATE_LIMITS[bucket]);
   if (result.limited) throw new RateLimitError(result.retryAfterSeconds);
 }
 
-/** For route handlers: a 429 to return when the budget is spent, otherwise null. */
-export function rateLimitedResponse(bucket: RateLimitBucket, userId: string): Response | null {
-  const result = checkRateLimit(bucket, userId, RATE_LIMITS[bucket]);
-  if (!result.limited) return null;
-  return new Response("Too many requests. Try again in a moment.", {
-    status: 429,
-    headers: { "Retry-After": String(result.retryAfterSeconds) },
-  });
+/** Throws `RateLimitError` if the bucket's budget is already spent, without counting against it. */
+export function assertRateLimitAvailable(bucket: RateLimitBucket, userId: string): void {
+  const now = Date.now();
+  const entry = getWindows().get(`${bucket}:${userId}`);
+  if (entry && entry.resetAt > now && entry.count >= RATE_LIMITS[bucket].max) {
+    throw new RateLimitError(getRetryAfterSeconds(entry, now));
+  }
+}
+
+/** Spends one token if the bucket has one left; returns whether it was granted. */
+export function spendRateLimitToken(bucket: RateLimitBucket, userId: string): boolean {
+  return !checkRateLimit(bucket, userId, RATE_LIMITS[bucket]).limited;
 }

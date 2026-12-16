@@ -5,7 +5,8 @@ import type { ReactElement } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { DayCardDnd, type RenderEntry, type TimelineItem } from "./day-card-dnd";
 import { DayCardBottomAdd } from "./day-card-bottom-add";
-import type { DayItinerary, TripEvent, DayItemType, Document, TransitMode } from "@/data/types";
+import type { DayItinerary, DayItemType, Document, TransitMode } from "@/data/types";
+import type { EventUpdateIntent } from "@/data/types";
 import { DayRouteStrip } from "./day-route-strip";
 import { useScheduleConflicts } from "./use-schedule-conflicts";
 import { useDayDraft } from "./use-day-draft";
@@ -18,15 +19,26 @@ export interface DayCardBodyProps {
   walkThresholdMeters?: number | null;
   defaultExpenseCurrency?: string;
   tripDocs?: Document[];
-  onUpdateEvent: (event: TripEvent) => void;
+  onUpdateEvent: (event: EventUpdateIntent) => void;
   onDeleteEvent: (id: string) => void;
   onLinkedEventTap?: (linkedReservationId: string) => void;
   onReorderDayItems: (dayNumber: number, orderedItems: { type: DayItemType; id: string }[]) => void;
-  onAddEvent?: (dayNumber: number, name: string, afterEventId?: string, insertAtPosition?: number) => Promise<void>;
-  onAddNote?: (dayNumber: number, content: string, insertAtPosition?: number) => Promise<void>;
+  onAddEvent?: (
+    dayNumber: number,
+    name: string,
+    afterEventId?: string,
+    insertAtPosition?: number,
+    clientId?: string
+  ) => Promise<void>;
+  onAddNote?: (dayNumber: number, content: string, insertAtPosition?: number, clientId?: string) => Promise<void>;
   onUpdateNote?: (noteId: string, content: string) => void;
   onDeleteNote?: (noteId: string) => void;
-  onAddChecklist?: (dayNumber: number, insertAtPosition: number, firstItemContent?: string) => Promise<void>;
+  onAddChecklist?: (
+    dayNumber: number,
+    insertAtPosition: number,
+    firstItemContent?: string,
+    clientId?: string
+  ) => Promise<void>;
   newlyCreatedChecklistId?: string;
   highlightedEventId?: string | null;
   onOpenPackingListPicker?: (insertAtPosition: number) => void;
@@ -96,7 +108,7 @@ export function DayCardBody({
   const { draft, openGapKey, openGap, closeGap, activateDraft, commitDraft, cancelDraft, makeGapProps } = useDayDraft({
     dayNumber: day.dayNumber,
     timelineItems,
-    propTimelineItemCount: propTimelineItems.length,
+    propTimelineItemIds: propTimelineItems.map((item) => item.data.id),
     onAddEvent,
     onAddNote,
     onAddChecklist,
@@ -133,13 +145,7 @@ export function DayCardBody({
     if (propIds === optimisticIds) setOptimisticOrder(null);
   }, [propTimelineItems, optimisticOrder]);
 
-  const conflicts = useScheduleConflicts(
-    conflictEvents,
-    conflictEvents.filter((event) => event.locationLat != null && event.locationLng != null).length,
-    tripId,
-    tripTransitMode,
-    walkThresholdMeters
-  );
+  const conflicts = useScheduleConflicts(conflictEvents, tripId, tripTransitMode, walkThresholdMeters);
   const conflictingEventIds = useMemo(() => new Set(conflicts.map((conflict) => conflict.currentEventId)), [conflicts]);
   const conflictingEventNames = useMemo(() => {
     const eventsById = new Map(day.events.map((event) => [event.id, event]));

@@ -31,6 +31,17 @@ const applicationStorageImportRestrictions = {
   patterns: blobImportRestrictions.patterns,
 };
 
+const libImportRestrictions = {
+  paths: applicationStorageImportRestrictions.paths,
+  patterns: [
+    ...applicationStorageImportRestrictions.patterns,
+    {
+      group: ["@/app", "@/app/**"],
+      message: "src/lib must not import route-folder code from src/app; move the shared module under src/lib.",
+    },
+  ],
+};
+
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
@@ -80,9 +91,41 @@ const eslintConfig = defineConfig([
     },
   },
   {
+    files: ["src/lib/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", libImportRestrictions],
+    },
+  },
+  {
     files: ["src/lib/storage/local-filesystem-adapter.ts", "src/lib/storage/local-filesystem-adapter.test.ts"],
     rules: {
       "no-restricted-imports": ["error", blobImportRestrictions],
+    },
+  },
+  {
+    files: ["src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ExpressionStatement[directive='use server']",
+          message: 'Add an /api/v1 route. "use server" is prohibited in src.',
+        },
+      ],
+    },
+  },
+  {
+    files: ["tests/e2e/**/*.ts"],
+    ignores: ["tests/e2e/page-reload.ts", "tests/e2e/page-reload.test.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "CallExpression[callee.type='MemberExpression'][callee.property.name='reload']",
+          message:
+            "Use reloadPage(page) from tests/e2e/page-reload.ts: a bare reload aborts when it cancels an in-flight router.refresh().",
+        },
+      ],
     },
   },
   eslintConfigPrettier,

@@ -1,10 +1,7 @@
 import "server-only";
-import type { NextRequest } from "next/server";
-import { requireUser } from "@/lib/auth-helpers";
+import { streamRoute } from "@/lib/api/stream-route";
 import { createLiveSyncResponse, subscribeUser } from "@/lib/trip-events";
 
-export async function GET(request: NextRequest) {
-  const user = await requireUser();
-
-  return createLiveSyncResponse(request.signal, (callback) => subscribeUser(user.id!, callback));
-}
+export const GET = streamRoute(async ({ request, actor }) =>
+  createLiveSyncResponse(request.signal, (callback) => subscribeUser(actor.userId, callback))
+);

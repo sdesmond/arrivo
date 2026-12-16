@@ -1,24 +1,58 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import * as navigation from "next/navigation";
 const save = vi.hoisted(() => vi.fn());
-vi.mock("@/app/(app)/admin/users/actions", () => ({ saveUserMfaRequirement: save }));
+// `save` answers `{ required }`, `{ stale: true }` for the API's stale refusal, or `{ refusal: [status, code] }`.
+vi.mock("@/lib/api/client", async (original) => {
+  const actual = await original<typeof import("@/lib/api/client")>();
+  return {
+    ...actual,
+    api: async (endpoint: unknown, input: unknown) => {
+      const result = await save(endpoint, input);
+      if (result.refusal) throw new actual.ApiClientError(result.refusal[0], result.refusal[1], "refused");
+      if (result.stale)
+        throw new actual.ApiClientError(409, "conflict", "stale", undefined, undefined, undefined, undefined, true);
+      return result;
+    },
+  };
+});
+import { saveUserMfaRequirement } from "@/lib/api/contract/admin";
 import { UserMfaRequirement } from "./user-mfa-requirement";
 describe("UserMfaRequirement", () => {
-  beforeEach(() => save.mockReset());
-  it("saves expected value and shows no save status", async () => {
-    save.mockResolvedValue({ status: "ok", required: true });
+  const push = vi.fn();
+  beforeEach(() => {
+    save.mockReset();
+    push.mockReset();
+    vi.spyOn(navigation, "useRouter").mockReturnValue({ ...navigation.useRouter(), push });
+  });
+  afterEach(() => vi.restoreAllMocks());
+  it.each([
+    [401, "unauthenticated", "/sign-in"],
+    [403, "mfa_enrollment_required", "/mfa-enrollment"],
+  ])("sends a %i %s save to %s and keeps the saved value", async (status, code, path) => {
+    save.mockResolvedValue({ refusal: [status, code] });
     render(<UserMfaRequirement userId="user" instanceRequired={false} required={false} />);
     await userEvent.click(screen.getByRole("switch"));
-    expect(save).toHaveBeenCalledWith("user", true, false);
+    expect(push).toHaveBeenCalledWith(path);
+    expect(screen.getByRole("switch")).not.toBeChecked();
+  });
+  it("saves expected value and shows no save status", async () => {
+    save.mockResolvedValue({ required: true });
+    render(<UserMfaRequirement userId="user" instanceRequired={false} required={false} />);
+    await userEvent.click(screen.getByRole("switch"));
+    expect(save).toHaveBeenCalledWith(saveUserMfaRequirement, {
+      params: { id: "user" },
+      body: { required: true, expected: false },
+    });
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
   });
   it("preserves value and explains refused saves", async () => {
-    save.mockResolvedValue({ status: "stale" });
+    save.mockResolvedValue({ stale: true });
     render(<UserMfaRequirement userId="user" instanceRequired={false} required={false} />);
     await userEvent.click(screen.getByRole("switch"));
     expect(screen.getByRole("switch")).not.toBeChecked();
-    expect(screen.getByRole("alert")).toBeVisible();
+    expect(await screen.findByRole("alert")).toHaveTextContent("Policy changed");
   });
 });
 

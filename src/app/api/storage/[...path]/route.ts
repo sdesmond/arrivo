@@ -1,13 +1,15 @@
-import type { NextRequest } from "next/server";
-import { assertTripAccess, requireUser } from "@/lib/auth-helpers";
-import { getStorageAdapter, isStorageNotFoundError } from "@/lib/storage/storage-adapter";
+import "server-only";
+import { ApiError } from "@/lib/api/errors";
+import { streamRoute } from "@/lib/api/stream-route";
+import { requireTripRole } from "@/lib/services/trip-access";
+import { getStorageAdapter, isStorageNotFoundError, isStorageOwnerNotFoundError } from "@/lib/storage/storage-adapter";
 import { resolveOwningTripId } from "@/lib/storage/trip-resolution";
 import { EXTENSION_MIME_TYPES, MalformedKeyError, parseUploadStorageName } from "@/lib/upload-policy";
 
-export async function GET(request: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
-  const user = await requireUser();
+const notFound = () => new ApiError({ status: 404, code: "not_found", message: "Resource not found." });
 
-  const key = (await params).path.join("/");
+export const GET = streamRoute<{ path: string[] }>(async ({ actor, params }) => {
+  const key = params.path.join("/");
 
   let tripId: string | undefined;
   let isAvatar = false;
@@ -18,14 +20,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       tripId = await resolveOwningTripId(key);
     }
   } catch (error) {
-    if (error instanceof MalformedKeyError) {
-      return new Response("Not found", { status: 400 });
-    }
+    if (error instanceof MalformedKeyError)
+      throw new ApiError({ status: 400, code: "bad_request", message: "Malformed storage key." });
+    // The event or reservation behind the key is gone and no document row keeps the file reachable.
+    if (isStorageOwnerNotFoundError(error)) throw notFound();
     throw error;
   }
 
   if (tripId !== undefined) {
-    await assertTripAccess(tripId, user.id!);
+    await requireTripRole(tripId, actor.userId, "viewer");
   }
 
   try {
@@ -34,9 +37,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const extension = key.split(".").pop()!;
     const mimeType = EXTENSION_MIME_TYPES[extension];
 
-    if (!mimeType) {
-      return new Response(`Unsupported storage file extension: ${extension}`, { status: 400 });
-    }
+    if (!mimeType)
+      throw new ApiError({
+        status: 400,
+        code: "bad_request",
+        message: `Unsupported storage file extension: ${extension}`,
+      });
 
     return new Response(stream, {
       headers: {
@@ -48,9 +54,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (error) {
-    if (isStorageNotFoundError(error)) {
-      return new Response("Not found", { status: 404 });
-    }
+    if (isStorageNotFoundError(error)) throw notFound();
     throw error;
   }
-}
+});

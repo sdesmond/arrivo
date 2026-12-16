@@ -5,12 +5,7 @@ import { TripNotesRow } from "./trip-notes-row";
 import type { TripNote } from "@/data/types";
 
 function buildNote(overrides: Partial<TripNote> = {}): TripNote {
-  return {
-    id: "note-1",
-    tripId: "trip-1",
-    position: 0,
-    ...overrides,
-  };
+  return { version: 1, id: "note-1", tripId: "trip-1", position: 0, ...overrides };
 }
 
 function renderRow(note: TripNote, isExpanded = false, onToggle = vi.fn(), onDeleteRequest = vi.fn()) {

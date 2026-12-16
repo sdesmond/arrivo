@@ -46,6 +46,8 @@ Feature: Map tab
     Given I have a trip with a routed day and another located stop
     When I tap the day 1 route strip thumbnail
     Then the Map tab is open with day 1 selected
+    And the map worker has initialized
+    And the map shows the stops "1. Museum" and "2. Cafe"
     When I select map scope "Whole Trip"
     Then the Whole Trip scope is selected
 
@@ -91,13 +93,14 @@ Feature: Map tab
   @map-itinerary-link
   @trip-with-map-pins
   Scenario: View in Itinerary is not undone by slow route lookups finishing afterwards
-    Given I have an existing trip with days
-    And every POST request takes 1.5 seconds to answer
+    Given day route summary requests are held
+    And I have an existing trip with days
+    And an itinerary day route summary request is pending
     When I open the Map tab
     And I tap the map pin for "Eiffel Tower"
     And I tap the View in Itinerary action in the map detail card
     Then I land on the Itinerary tab with "Eiffel Tower" focused
-    And the URL is still on the Itinerary tab once every slow request has answered
+    And the pending summary response renders with "Eiffel Tower" still focused
 
   @map-itinerary-link
   @trip-with-reservation-map-pin

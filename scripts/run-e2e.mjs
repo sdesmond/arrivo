@@ -1,7 +1,9 @@
 import "dotenv/config";
 import { BOOTSTRAP_E2E_PORT, deriveBootstrapConnectionString, ensureBootstrapDatabase } from "./e2e-bootstrap.mjs";
+import { E2E_DIST_DIRECTORY, e2eBuildEnv, hasE2EBuild as hasExistingE2EBuild } from "./e2e-server.mjs";
 import { spawnSync } from "node:child_process";
-import { dirname, join } from "node:path";
+import { rmSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -260,7 +262,9 @@ function prepareServerPort({ serverMode, port, rootDir }) {
 }
 
 export function buildPlaywrightArgs(ui, grep) {
-  return ["playwright", "test", ...(ui ? ["--ui"] : []), ...(grep ? ["--grep", grep] : [])];
+  // A filtered run may select only features whose scenarios are all skipped (@fixme), for which playwright-bdd
+  // generates no spec; finding no tests there is a pass.
+  return ["playwright", "test", ...(ui ? ["--ui"] : []), ...(grep ? ["--grep", grep, "--pass-with-no-tests"] : [])];
 }
 
 // Interprets affected-e2e.mjs stdout into an action. "FULL" (or empty/garbage, defensively) runs
@@ -290,6 +294,12 @@ export function getE2EServerPorts(port) {
   if (port === BOOTSTRAP_E2E_PORT)
     throw new Error("Bootstrap E2E port 3002 must be separate from the regular app port.");
   return [port, BOOTSTRAP_E2E_PORT];
+}
+
+export function clearE2ECaches(rootDir, remove = rmSync) {
+  const target = resolve(rootDir, E2E_DIST_DIRECTORY);
+  if (dirname(target) !== resolve(rootDir)) throw new Error("Invalid E2E cache path");
+  remove(target, { recursive: true, force: true });
 }
 
 export async function prepareE2EDatabases(source, runDatabaseCommand, ensureDatabase = ensureBootstrapDatabase) {
@@ -323,6 +333,17 @@ export async function main(argv = process.argv.slice(2), dependencies = {}) {
     E2E_REUSE_SERVER: plan.serverMode === SERVER_MODE_REUSE ? "true" : "false",
     PORT: `${plan.port}`,
   };
+
+  // Every E2E server runs `next start` on one production build. Kill mode rebuilds it from the current tree; reuse
+  // mode keeps an existing build, since a reused server may be serving it, and builds only when there is none.
+  const hasE2EBuild = dependencies.hasE2EBuild ?? hasExistingE2EBuild;
+  if (plan.serverMode === SERVER_MODE_KILL) {
+    (dependencies.clearE2ECaches ?? clearE2ECaches)(rootDir);
+  }
+  if (plan.serverMode === SERVER_MODE_KILL || !hasE2EBuild(rootDir)) {
+    log("Building the production app for E2E.");
+    runPackage("npm", ["run", "build"], { cwd: rootDir, env: { ...env, ...e2eBuildEnv() } });
+  }
 
   await prepareE2EDatabases(
     process.env.E2E_DATABASE_URL,
