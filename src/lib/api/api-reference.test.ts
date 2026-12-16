@@ -17,6 +17,11 @@ const routeSources = import.meta.glob("/src/app/api/v1/**/route.ts", {
   eager: true,
 }) as Record<string, string>;
 
+const docSources = import.meta.glob("/docs/**/*.md", { query: "?raw", import: "default", eager: true }) as Record<
+  string,
+  string
+>;
+
 const contractModules = import.meta.glob(["./contract/*.ts", "!./contract/*.test.ts"], { eager: true }) as Record<
   string,
   Record<string, unknown>
@@ -69,6 +74,20 @@ function documentedSections(): Map<string, string> {
   });
   return sections;
 }
+
+describe("docs/**/*.md", () => {
+  // The same damage reaches any page an agent edits, so every page is checked, not only the API reference.
+  it("finds the docs pages", () => {
+    expect(Object.keys(docSources).length).toBeGreaterThan(10);
+  });
+
+  it.each(Object.entries(docSources))("%s has no replacement characters", (file, source) => {
+    const damaged = [...source.matchAll(/\uFFFD/g)].map(
+      (match) => `line ${source.slice(0, match.index).split("\n").length}`
+    );
+    expect(damaged).toEqual([]);
+  });
+});
 
 describe("docs/api-v1.md", () => {
   // Three admin stories broke the file's encoding (U+FFFD, lone 0xB7 bytes); an invalid byte decodes to U+FFFD here.
