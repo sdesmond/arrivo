@@ -23,6 +23,12 @@ const TEXT_SIZE = "calc(13px * var(--font-scale))";
 // Pickers carry their own text size, so give them the editor size to follow the font-size setting.
 const CONTROL_STYLE: React.CSSProperties = { fontSize: TEXT_SIZE };
 
+/** The drafts hold hours and minutes only, so two instants in the same minute are the same edit. */
+function sameMinute(left: string | undefined, right: string | undefined): boolean {
+  if (!left || !right) return !left && !right;
+  return Math.floor(Date.parse(left) / 60_000) === Math.floor(Date.parse(right) / 60_000);
+}
+
 function isoToParts(iso: string): { date: string; time: string } {
   const date = new Date(iso);
   return {
@@ -42,10 +48,16 @@ export function ReservationDateEditor({ reservationId, type, startAt, endAt, onS
   const savingDatesRef = useRef(false);
   const isCalendarOpenRef = useRef(false);
   const dateEditRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const restoreTriggerFocus = useRef(false);
 
   useEffect(() => {
     if (editingDates) {
       dateEditRef.current?.focus();
+    } else if (restoreTriggerFocus.current) {
+      // Escape unmounts the focused editor; put focus back on the control that opened it.
+      restoreTriggerFocus.current = false;
+      triggerRef.current?.focus();
     }
   }, [editingDates]);
 
@@ -85,10 +97,10 @@ export function ReservationDateEditor({ reservationId, type, startAt, endAt, onS
       return;
     }
 
-    // Send null for a cleared pair and omit unchanged pairs.
+    // Send null for a cleared pair and omit unchanged pairs; a stored second or millisecond is not a change.
     const patch: ReservationPatchBody = {};
-    if (newStartAt !== (startAt ?? "")) patch.startAt = newStartAt || null;
-    if (newEndAt !== (endAt ?? "")) patch.endAt = newEndAt || null;
+    if (!sameMinute(newStartAt, startAt)) patch.startAt = newStartAt || null;
+    if (!sameMinute(newEndAt, endAt)) patch.endAt = newEndAt || null;
     if (Object.keys(patch).length > 0) {
       if (savingDatesRef.current) return;
 
@@ -114,6 +126,7 @@ export function ReservationDateEditor({ reservationId, type, startAt, endAt, onS
     <div style={{ fontSize: TEXT_SIZE }}>
       {!editingDates ? (
         <button
+          ref={triggerRef}
           type="button"
           className="min-h-11 min-w-11"
           onClick={handleOpenDateEdit}
@@ -134,6 +147,7 @@ export function ReservationDateEditor({ reservationId, type, startAt, endAt, onS
           }}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
+              restoreTriggerFocus.current = true;
               setDateError(undefined);
               setEditingDates(false);
             }

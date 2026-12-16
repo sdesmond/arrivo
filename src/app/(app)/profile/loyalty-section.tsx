@@ -34,7 +34,7 @@ export function LoyaltySection({ loyaltyNumbers }: LoyaltySectionProps) {
   function handleAdd() {
     const programName = program.trim();
     const memberNumber = memberNum.trim();
-    if (!programName || !memberNumber) return;
+    if (isAdding || !programName || !memberNumber) return;
     if (draftId.current?.program !== programName || draftId.current.number !== memberNumber)
       draftId.current = { program: programName, number: memberNumber, id: createRandomId() };
     void adding.mutate(
@@ -107,6 +107,7 @@ export function LoyaltySection({ loyaltyNumbers }: LoyaltySectionProps) {
           placeholder="Program name"
           value={program}
           maxLength={FIELD_LIMITS.loyaltyProgram}
+          readOnly={isAdding}
           onChange={(event) => setProgram(event.target.value)}
           className="flex-1 rounded-[6px] px-2.5 py-1.5 outline-none transition-colors"
           style={INPUT_STYLE}
@@ -116,6 +117,7 @@ export function LoyaltySection({ loyaltyNumbers }: LoyaltySectionProps) {
           placeholder="Member #"
           value={memberNum}
           maxLength={FIELD_LIMITS.loyaltyNumber}
+          readOnly={isAdding}
           onChange={(event) => setMemberNum(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") handleAdd();

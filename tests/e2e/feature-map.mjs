@@ -913,6 +913,7 @@ export const FEATURE_MAP = [
     "tests/e2e/activity-integration-fixture.ts",
     "src/lib/activity.ts",
     "src/lib/activity-queries.ts",
+    "src/lib/activity-deep-link.ts",
     "src/lib/authorize-credentials.ts",
     ...SIGN_IN,
     "src/lib/app-bootstrap.ts",

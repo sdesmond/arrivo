@@ -156,6 +156,14 @@ Feature: User profile page
     And I accept the unsaved-changes dialog when switching to the Preferences section
     Then I should be on the Preferences section
 
+  Scenario: An edit typed while the name saves still blocks leaving
+    Given I am on the profile page
+    When I navigate to the Account section
+    And I update my name to "Saving Name"
+    And I save my Account details while typing more in the name field
+    Then leaving the Account section for Traveler should ask to confirm
+    And I should still be on the Account section
+
   Scenario: No dirty-state warning after discarding changes and returning to section
     Given I am on the profile page
     When I navigate to the Account section

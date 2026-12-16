@@ -139,7 +139,11 @@ Tests first: `src/lib/services/expense-conversions.test.ts` and `src/lib/service
 
 Tests first: `src/lib/services/app-setup.test.ts`, `src/lib/api/contract/auth.test.ts`, `src/lib/membership-writes.test.ts` (the invitation insert lives in `membership-writes.ts`) and `src/lib/services/sharing.test.ts`, `src/lib/account-deletion.test.ts`, `src/lib/services/expenses.test.ts` and `src/lib/services/expense-conversions.test.ts`, `src/lib/api/route.test.ts`; E2E `app-bootstrap.feature` "A setup name with a null character is refused" and `budget.feature` "Saving an unconverted expense again retries the conversion" (lookup stubbed to fail, then succeed).
 
-### E. Web UI races and accessibility
+### E. Web UI races and accessibility — built 2026-12-15 on `story/web-ui-races-accessibility`
+
+**Branch workflow:** `story/web-ui-races-accessibility`, stacked on `story/close-service-setup-gaps` (#711). PR base is that branch until #711, #710 and #709 merge, then `feature/api-v1`.
+
+**Corrections found while building:** the entry numbers in the table are deferred-work line numbers from before story D and no longer match; the entries were found by text. The activity helper is `src/lib/activity-deep-link.ts` (test `activity-deep-link.test.ts`), not `activity-filters`, which is already a component. The MFA redirect answer is a client-only `redirecting` result (`MfaControlResult`); `MfaPolicySaveResult` stays the store's type, because widening it broke the exhaustive switch in `admin-security.ts`.
 
 | Entry | Fix |
 | --- | --- |

@@ -382,9 +382,11 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 - source_plan: epic-reservations-budget-api/story-refactor-sweep-plan.md
   summary: Escape leaves focus outside the date trigger.
   evidence: ReservationDateEditor unmounts the focused editor without moving focus to the collapsed trigger.
+  completed: 2026-12-15 on `story/web-ui-races-accessibility`; Escape returns focus to the collapsed trigger. Test: `reservation-date-editor.test.tsx`.
 - source_plan: epic-reservations-budget-api/story-refactor-sweep-plan.md
   summary: Preserve second and millisecond precision when leaving an unchanged reservation date draft.
   evidence: ReservationDateEditor converts initial dates to hour and minute drafts, then compares minute-precision ISO values to the original timestamps on blur.
+  completed: 2026-12-15 on `story/web-ui-races-accessibility`; the editor compares at minute precision and sends nothing for an unchanged draft. Test: `reservation-date-editor.test.tsx`.
 
 - source_plan: epic-reservations-budget-api/story-refactor-sweep-plan.md
   summary: Audit deletion records for trips deleted during account removal.
@@ -588,6 +590,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Profile UI save-race and sparse-patch parity with companions and preferences.
   evidence: |
     Epic 9 retro A6, L4 (2026-12-02). `identity-section.tsx:59` and `passport-section.tsx:65` call `onDirtyChange(false)` on success unconditionally, so edits typed during a save read as clean and the page guard (`page-client.tsx:58-67`) lets the user leave; 9.5's confirmed-draft comparison (`preferences-section.tsx`) is the model. Loyalty and wishlist inputs stay editable while adding, `onSuccess` clears text typed since, and Enter (`loyalty-section.tsx:120-122`, `wishlist-section.tsx:27`) sends during an in-flight add; companions use `readOnly` while pending. `passport-section.tsx:55-66` sends all four document fields on every save (needs the key to edit only nationality; overwrites mobile changes). `isNameDirty` (`identity-section.tsx:36`) compares untrimmed input.
+  completed: 2026-12-15 on `story/web-ui-races-accessibility`; identity and passport compare the confirmed draft before clearing dirty, passport sends only changed fields, loyalty and wishlist lock their inputs and ignore Enter while adding, and the name compares trimmed. Tests: `identity-section.test.tsx`, `passport-section.test.tsx`, `loyalty-section.test.tsx`, `wishlist-section.test.tsx`, `profile.feature` "An edit typed while the name saves still blocks leaving".
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-profile-api/epic-profile-api-retrospective.md`
   summary: Profile API limits — decide before epic 14 (mobile contracts), since each changes the public contract.
@@ -739,6 +742,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Normalize or drop Activity deep-link filters the contract rejects, so the next page does not fail (retro L-7).
   evidence: `admin/activity/page.tsx` keeps unreadable `from`/`to` and an unchecked `actor` for the first render; `getActivity` rejects them on the next filter change or page.
   disposition: 2026-12-06 — deferred (low; recoverable by editing the URL).
+  completed: 2026-12-15 on `story/web-ui-races-accessibility`; `parseActivityQuery` in `src/lib/activity-deep-link.ts` drops an unreadable `from`/`to`, a non-id `actor`, an unknown type and a bad cursor when the page reads the URL. Test: `activity-deep-link.test.ts`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Add one real-database `session_version` mismatch case for the stores 11.9 changed (retro L-9).
   evidence: The under-lock recheck in account creation, role changes, setup-link regeneration, password policy and retention is proven only against in-memory fakes; only the deletion stores have a real-database case.
@@ -747,6 +751,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Stop the brief error flash when a per-user or instance MFA policy save redirects to sign-in or enrollment.
   evidence: On redirect, `mfa-policy-settings.tsx` `saveRequirement` returns `unavailable`, so the error shows until navigation completes.
   disposition: 2026-12-06 — deferred (cosmetic).
+  completed: 2026-12-15 on `story/web-ui-races-accessibility`; `saveRequirement` answers a redirect with `redirecting`, which the control shows nothing for. Test: `mfa-policy-settings.test.tsx`.
 - source_plan: `_bmad-output/initiative-mobile-api/epic-admin-api/epic-admin-api-retrospective.md`
   summary: Push down the 11.10 end-to-end scenarios that the invariant sweep makes redundant (scenarios 2, 8, 9, 14, 17, 18, 23, 27 and 28).
   evidence: `story-verify-administration-end-to-end-plan.md:131` lists them for removal once the sweep is green; nobody owns the removal.
@@ -912,3 +917,7 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   summary: Only the event response has a `version` schema/OpenAPI entry; other resources and a cross-day event move bump rule need schemas and docs.
   evidence: Other resources have no response schemas (response/pending.ts); day_id change bumps because only position is excluded.
   completed: 2026-12-15 by story 14.13: every trip-content resource now has a response schema carrying `version` (stories 14.9 to 14.11); `docs/api-v1.md` Ordering says a cross-day event move changes `version`.
+- source_plan: `_bmad-output/initiative-mobile-api/plan-close-deferred-work.md`
+  summary: `src/app/account-recovery/page-client.test.tsx` "shows the generic unavailable page for an unusable link" failed once in a full coverage run: `Recovery link unavailable` heading was not focused (body was).
+  evidence: 2026-12-15, story E validator coverage run (10,252 passed, 1 failed). The same file passes alone (4 of 4). Focus is asserted right after render, so it depends on the effect running before the assertion under load. A repeat is investigated, not deferred again.
+  disposition: 2026-12-15 — first failure recorded; rerun in the same validator pass.
