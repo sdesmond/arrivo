@@ -12,9 +12,6 @@ Applies to every epic, story entry, story file, and build plan under this initia
 - After opening a story PR, switch back to `feature/api-v1`.
 - Before creating any story branch, `git switch feature/api-v1` and pull the latest (`git pull --ff-only`), so the branch starts from the integration branch with every merged prerequisite.
 - Before starting a later story, use the updated integration branch containing its completed prerequisites.
-- A plan's `ticket` is the `id` that `tickets.py find` returns (`"2"`), never its `ref` (`14.2`).
-- A plan is not `built` until `review` names the review that ran; a pinned review also records its reason in the plan.
-- When a story PR merges into `feature/api-v1`, mark its ticket `done` through `bmad-ticket`.
 
 Required story note:
 

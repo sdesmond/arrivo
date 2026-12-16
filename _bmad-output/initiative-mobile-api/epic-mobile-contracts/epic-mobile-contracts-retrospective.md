@@ -96,7 +96,7 @@ Applied 2026-12-16 at the user's request, on `chore/epic-14-retro`:
 3. Done: `docs/api-v1.md`, Row versions.
 4. Done: `AGENTS.md`.
 5. Done: the plan is `done`; all 14 tickets are marked `done`.
-6. Done: three rules added to the initiative `AGENTS.md` (ticket id, review recorded before `built`, mark `done` on merge).
+6. Done: three rules added to the root `AGENTS.md` (ticket id, review recorded before `built`, mark `done` on merge).
 
 ## Decision records
 

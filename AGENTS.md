@@ -149,6 +149,12 @@ Before starting any new development task, you MUST ask the user whether they wan
 6. Run `build-validator` **once** after the change is fully implemented and targeted tests have already passed: lint, TypeScript, coverage, build, and affected Playwright E2E should confirm work that is already complete. Run coverage and E2E each alone, in that order after lint/TypeScript/build finish, and keep each separate from all other validation commands to avoid resource contention. The validator owns this single gate — BMad skills (bmad-build, bmad-build-auto, etc.) must **not** invoke it themselves
 7. If the validator flags issues, fix them and run `build-validator` again. The validator's fingerprint marker makes a re-run on an unchanged tree a no-op, so it is safe to invoke whenever in doubt — it will skip itself if nothing changed since the last PASS. Agents always run the affected subset (via the validator) and never the full suite as a gate; running the full E2E suite (`npm run test:e2e`) is the user's call — do not launch it automatically before commit/push/PR
 
+## Build Plans and Tickets
+
+- A plan's `ticket` is the `id` that `tickets.py find` returns (`"2"`), never its `ref` (`14.2`).
+- A plan is not `built` until `review` names the review that ran; a pinned review also records its reason in the plan.
+- When a story PR merges, mark its ticket `done` through `bmad-ticket`.
+
 ## Key Conventions
 
 ### TypeScript
