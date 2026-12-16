@@ -48,6 +48,15 @@ describe("CoverImageGrid", () => {
     });
   });
 
+  it("passes a photo's download URL along", () => {
+    const downloadUrl = "https://api.unsplash.com/photos/img-1/download";
+    const props = renderGrid({ images: [{ ...image, downloadUrl }] });
+
+    fireEvent.click(screen.getByRole("button", { name: "A canal" }));
+
+    expect(props.onImageSelected).toHaveBeenCalledWith(expect.objectContaining({ downloadUrl }));
+  });
+
   it("labels a photo with no description by its photographer", () => {
     renderGrid({ images: [{ ...image, alt: "" }] });
 

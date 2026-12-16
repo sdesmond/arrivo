@@ -53,6 +53,7 @@ export const coverImageSearchResponse = defineResponse<{ images: CoverImageSearc
       photographer: z.string(),
       photographerUrl: z.string().optional(),
       alt: z.string(),
+      downloadUrl: z.string().optional(),
     }).schema as z.ZodType<CoverImageSearchResult>
   ),
 });

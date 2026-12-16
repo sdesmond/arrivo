@@ -243,6 +243,7 @@ interface CoverImageSearchResult {
   photographer: string;
   photographerUrl?: string;
   alt: string;
+  downloadUrl?: string; // send back as coverDownloadUrl when this photo is picked
 }
 
 interface LocationSuggestion {
@@ -1195,11 +1196,12 @@ Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismat
 
 Sets the cover to an image URL, typically a result from [cover image search](#get-apiv1cover-images).
 
-| Field                  | Type                     | Notes                                                                                                                  |
-| ---------------------- | ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `coverImageUrl`        | string                   | Required. An `http(s)` URL, a built-in graphic, a [map cover](#get-apiv1mapsstatic), or this trip's own uploaded cover |
-| `coverPhotographer`    | string 1–200, or `null`  | Attribution; trimmed                                                                                                   |
-| `coverPhotographerUrl` | `http(s)` URL, or `null` | Attribution link                                                                                                       |
+| Field                  | Type                                  | Notes                                                                                                                                     |
+| ---------------------- | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `coverImageUrl`        | string                                | Required. An `http(s)` URL, a built-in graphic, a [map cover](#get-apiv1mapsstatic), or this trip's own uploaded cover                    |
+| `coverPhotographer`    | string 1–200, or `null`               | Attribution; trimmed                                                                                                                      |
+| `coverPhotographerUrl` | `http(s)` URL, or `null`              | Attribution link                                                                                                                          |
+| `coverDownloadUrl`     | the result's `downloadUrl`, or `null` | Send it with a searched photo: the server reports the pick to Unsplash after saving. Only `https://api.unsplash.com/photos/<id>/download` |
 
 A map cover is the relative path `/api/v1/maps/static?lat=<lat>&lng=<lng>`, with those two query fields and no others, both in range. The earlier `/api/mapbox/static` path is 422; a trip still stored with it reads back with the new path.
 

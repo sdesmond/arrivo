@@ -9306,6 +9306,12 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "coverDownloadUrl": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -11964,6 +11970,9 @@
                   "type": "string"
                 },
                 "alt": {
+                  "type": "string"
+                },
+                "downloadUrl": {
                   "type": "string"
                 }
               },

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { isHttpUrl, isValidCoverImageUrl, parseOwnStorageUrl } from "@/lib/url-policy";
+import { isHttpUrl, isUnsplashDownloadUrl, isValidCoverImageUrl, parseOwnStorageUrl } from "@/lib/url-policy";
 import { MAX_COVER_IMAGE_UPLOAD_BYTES } from "@/lib/utils";
 import { defineEndpoint } from "../endpoint";
 const params = z.object({ tripId: z.uuid().toLowerCase() });
@@ -18,6 +18,7 @@ export const setTripCover = defineEndpoint<null>()({
     }, "Invalid cover image URL."),
     coverPhotographer: z.string().trim().min(1).max(MAX_COVER_PHOTOGRAPHER_LENGTH).nullable().optional(),
     coverPhotographerUrl: z.string().refine(isHttpUrl, "Invalid photographer URL.").nullable().optional(),
+    coverDownloadUrl: z.string().refine(isUnsplashDownloadUrl, "Invalid download URL.").nullable().optional(),
   }),
 });
 /**

@@ -7,6 +7,7 @@ import {
   isOwnTripCoverFile,
   isValidCoverImageUrl,
   parseOwnStorageUrl,
+  isUnsplashDownloadUrl,
 } from "./url-policy";
 
 const TRIP_ID = "11111111-1111-4111-8111-111111111111";
@@ -188,5 +189,21 @@ describe("isOwnTripCoverFile", () => {
     ["a document file", `/api/storage/trip-documents/${TRIP_ID}/11111111-1111-4111-8111-111111111111.pdf`, TRIP_ID],
   ])("rejects %s", (_label, value, tripId) => {
     expect(isOwnTripCoverFile(value, tripId)).toBe(false);
+  });
+});
+
+describe("isUnsplashDownloadUrl", () => {
+  it("accepts only Unsplash's photo download endpoint", () => {
+    expect(isUnsplashDownloadUrl("https://api.unsplash.com/photos/Ab_c-1/download?ixid=xyz")).toBe(true);
+    for (const url of [
+      "http://api.unsplash.com/photos/abc/download",
+      "https://api.unsplash.com.evil.test/photos/abc/download",
+      "https://user@api.unsplash.com/photos/abc/download",
+      "https://api.unsplash.com:8443/photos/abc/download",
+      "https://api.unsplash.com/photos/abc",
+      "https://api.unsplash.com/me",
+      "not a url",
+    ])
+      expect(isUnsplashDownloadUrl(url)).toBe(false);
   });
 });

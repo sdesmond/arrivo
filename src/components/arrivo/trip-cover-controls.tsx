@@ -53,6 +53,7 @@ export function TripCoverControls({ trip, canEdit }: TripCoverControlsProps): Re
           coverImageUrl: image.url,
           coverPhotographer: image.photographer || null,
           coverPhotographerUrl: image.photographerUrl || null,
+          ...(image.downloadUrl ? { coverDownloadUrl: image.downloadUrl } : {}),
         },
       },
       { onSuccess: () => setIsPickerOpen(false), onSettled: release, onAuthLost: release }
