@@ -54,6 +54,8 @@ describe("MfaPolicySettings", () => {
     await userEvent.click(screen.getByRole("switch"));
     expect(router.push).toHaveBeenCalledWith(path);
     expect(screen.getByRole("switch")).not.toBeChecked();
+    // The page is already on its way out, so an error would only flash until navigation finishes.
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
   it("calls the real origin refusal a change of admin access, since it shares the forbidden code", async () => {
     save.mockResolvedValue({ status: "csrf" });

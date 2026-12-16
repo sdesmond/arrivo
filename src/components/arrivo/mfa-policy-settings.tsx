@@ -9,13 +9,16 @@ import { adminFailure } from "@/lib/api/admin-failure";
 import { api } from "@/lib/api/client";
 import { saveMfaPolicy } from "@/lib/api/contract/admin";
 
+/** What a save answers the control: the store's result, or that the page is already leaving to sign in or enroll. */
+export type MfaControlResult = MfaPolicySaveResult | { status: "redirecting" };
+
 interface MfaRequirementControlProps {
   required: boolean;
   label: string;
   inherited?: boolean;
   unavailable?: boolean;
   explainTiming?: boolean;
-  onSave: (required: boolean, expected: boolean) => Promise<MfaPolicySaveResult>;
+  onSave: (required: boolean, expected: boolean) => Promise<MfaControlResult>;
 }
 
 const ERRORS = {
@@ -61,7 +64,7 @@ export function MfaRequirementControl({
               if (result.status === "ok") {
                 setSaved(result.required);
                 router.refresh();
-              } else setError(ERRORS[result.status]);
+              } else if (result.status !== "redirecting") setError(ERRORS[result.status]);
             } catch {
               setError(ERRORS.unavailable);
             }
@@ -112,7 +115,7 @@ export function MfaRequirementControl({
 export async function saveRequirement(
   request: () => Promise<{ required: boolean }>,
   signIn: (path: string) => void
-): Promise<MfaPolicySaveResult> {
+): Promise<MfaControlResult> {
   try {
     const result = await request();
     return { status: "ok", required: result.required };
@@ -122,7 +125,7 @@ export async function saveRequirement(
     // A lost session or owed enrollment is not a policy refusal: send the admin where the app sends everyone.
     if (failure.kind === "signed-out") {
       signIn(failure.path);
-      return { status: "unavailable" };
+      return { status: "redirecting" };
     }
     if (failure.kind === "forbidden") return { status: "forbidden" };
     if (failure.kind === "stale") return { status: "stale" };
