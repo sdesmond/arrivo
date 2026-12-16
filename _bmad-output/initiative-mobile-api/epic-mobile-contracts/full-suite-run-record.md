@@ -1,8 +1,8 @@
 # Full E2E suite run record
 
-- Date: pending user run
+- Date: 2026-12-16
 - Command: `npm run test:e2e`
-- Status: pending user run
+- Status: passed, 1,540 of 1,540, no flaky results (12.2m), on `64b13858` with only docs and plan edits uncommitted. Run at the user's request.
 
 AGENTS.md reserves the full suite for the user, so no result is recorded here until it is observed. Each failure is
 investigated under the repeat-failure rule and becomes a fix entry or a recorded deferral.
