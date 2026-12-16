@@ -1,9 +1,9 @@
 ---
 title: "Measure the snapshot and decide on delta sync"
 type: "feature"
-ticket: "14.12"
+ticket: "12"
 created: "2026-12-14"
-status: "built"
+status: done
 baseline_revision: "d055a7a9df4c67e5282d173ff8ff083ef4fa62c9"
 route: "full"
 route_source: "auto"

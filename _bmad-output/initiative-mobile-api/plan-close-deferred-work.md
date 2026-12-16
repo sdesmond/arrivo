@@ -2,7 +2,7 @@
 title: "Close the initiative's deferred work before the phone flow is verified"
 type: "triage-plan"
 created: "2026-12-15"
-status: "draft"
+status: "done"
 baseline_revision: "2827c120"
 context: [_bmad-output/initiative-mobile-api/AGENTS.md, _bmad-output/initiative-mobile-api/deferred-work.md, .agents/memories/feedback_defer_is_the_exception.md]
 ---

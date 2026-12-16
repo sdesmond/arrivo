@@ -3,7 +3,7 @@ title: "Give phones the reads only pages have"
 type: "feature"
 ticket: "8"
 created: "2026-12-13"
-status: "built"
+status: done
 baseline_revision: "20c9284a3801d3178b865f1d472f45576268b607"
 route: "full"
 route_source: "auto"

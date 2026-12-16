@@ -1,9 +1,9 @@
 ---
 title: "Give every trip row a version"
 type: "feature"
-ticket: "14.2"
+ticket: "2"
 created: "2026-12-11"
-status: "built"
+status: done
 baseline_revision: "dacbd1a7ceb8de2b706c3da0775b699f7b00e802"
 route: "full"
 route_source: "auto"

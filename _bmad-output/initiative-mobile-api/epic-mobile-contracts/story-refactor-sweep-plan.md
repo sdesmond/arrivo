@@ -1,9 +1,9 @@
 ---
 title: "Refactor sweep"
 type: "chore"
-ticket: "14.13"
+ticket: "13"
 created: "2026-12-15"
-status: "built"
+status: done
 baseline_revision: "f3036b13526ebe0e9d13ca3aa2a936427eaf733b"
 route: "oneshot"
 route_source: "auto"

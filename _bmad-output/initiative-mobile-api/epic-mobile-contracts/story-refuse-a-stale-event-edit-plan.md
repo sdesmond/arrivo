@@ -1,9 +1,9 @@
 ---
 title: "Refuse a stale event edit"
 type: "feature"
-ticket: "14.3"
+ticket: "3"
 created: "2026-12-11"
-status: "built"
+status: done
 baseline_revision: "69d0d4ca3633b228b5874c93e157093c02490542"
 route: "full"
 route_source: "auto"

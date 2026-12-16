@@ -3,7 +3,7 @@ title: "Prove one endpoint from response schema to OpenAPI"
 type: "feature"
 ticket: "1"
 created: "2026-12-10"
-status: "built"
+status: done
 baseline_revision: "c9b71c43224a8b439bcd3024ff9e0c75b06b14d6"
 route: "full"
 route_source: "auto"
