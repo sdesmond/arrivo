@@ -233,7 +233,7 @@ Travel itinerary planner. Next.js 16 App Router, React 19, TypeScript strict, Ta
 
 ## Conventions that differ from defaults
 
-- Route handlers: `apiRoute` authenticates, checks CSRF and rate limits (`admin: true` for admin routes). The service then calls `requireTripRole(tripId, actor.userId, minRole)` (`viewer` < `editor` < `manager`) before any trip read or write, passing the transaction when writing. Let `TripNotFoundError` and `TripForbiddenError` propagate: `apiRoute` answers 404 and 403.
+- Route handlers: `apiRoute` authenticates, checks CSRF and rate limits (`admin: true` for admin routes). The service then calls `requireTripRole(tripId, actor.userId, minRole)` (`viewer` < `editor` < `manager`) before any trip read or write, passing the transaction when writing. Let `TripNotFoundError` and `TripForbiddenError` propagate: `apiRoute` answers 404 and 403. The live-update streams and stored files, which answer with bytes outside `/api/v1`, use `streamRoute` (`src/lib/api/stream-route.ts`) instead: it authenticates, with no CSRF check or rate limit, so it is for GETs only.
 - Trip-content writes go through `runTripWrite` (`src/lib/services/trip-write.ts`): `authorize` makes the role check inside the transaction, and `mutate` must call `markChanged()` when it writes, or the after-commit `revalidatePath` and live sync are skipped. Other writes revalidate the pages they change themselves, after commit.
 - Server Components call `requireUser()` (admin pages `requireAdmin()`) and read trips through `src/lib/queries.ts`, which calls `assertTripAccess()`. Denied trip access calls `notFound()`, so don't catch it.
 - Never import `src/lib/queries.ts` or `src/lib/auth-helpers.ts` from client components (`server-only`).
