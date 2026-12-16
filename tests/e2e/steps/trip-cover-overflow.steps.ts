@@ -95,19 +95,27 @@ Then("the cover attribution dialog shows the stub photographer", async ({ page }
 });
 
 When("I remove the current cover photo", async ({ page }) => {
-  const saved = waitForApiResponse(page, {
-    method: "DELETE",
-    path: "/api/v1" + new URL(page.url()).pathname + "/cover",
-  });
+  const tripPath = new URL(page.url()).pathname;
+  const saved = waitForApiResponse(page, { method: "DELETE", path: "/api/v1" + tripPath + "/cover" });
+  // The mutation re-enables the trigger when the DELETE answers, but its router refresh commits later and
+  // closes a menu reopened in between; wait for that refresh so the next step opens a settled menu.
+  const refreshed = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === tripPath && response.request().headers().rsc === "1",
+    { timeout: 15_000 }
+  );
   await page.getByRole("menuitem", { name: "Remove Cover" }).click();
   await saved;
+  await refreshed;
 });
 
 Then("the cover options menu hides remove and info actions", async ({ page }) => {
-  await openCoverOptionsMenu(page);
-  await expect(page.getByRole("menuitem", { name: "Edit Cover" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Remove Cover" })).not.toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Info" })).not.toBeVisible();
+  // Reopen and assert together, so a late re-render that closes the menu is retried rather than failed.
+  await expect(async () => {
+    await openCoverOptionsMenu(page);
+    await expect(page.getByRole("menuitem", { name: "Edit Cover" })).toBeVisible({ timeout: 1_000 });
+    await expect(page.getByRole("menuitem", { name: "Remove Cover" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Info" })).toHaveCount(0);
+  }).toPass({ timeout: 15_000 });
 });
 
 When("I open the cover picker from the cover options menu", async ({ page }) => {
