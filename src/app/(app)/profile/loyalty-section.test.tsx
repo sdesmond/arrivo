@@ -174,4 +174,27 @@ describe("LoyaltySection adding", () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not remove it."));
   });
+
+  it("locks the fields and ignores Enter while an add is in flight", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    vi.mocked(api).mockClear();
+    vi.mocked(api).mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (finish = () => resolve(undefined)))
+    );
+    render(<LoyaltySection loyaltyNumbers={[]} />);
+
+    await user.type(screen.getByPlaceholderText("Program name"), "SkyMiles");
+    await user.type(screen.getByPlaceholderText("Member #"), "42{Enter}");
+    await waitFor(() => expect(screen.getByPlaceholderText("Member #")).toHaveAttribute("readonly"));
+    expect(screen.getByPlaceholderText("Program name")).toHaveAttribute("readonly");
+
+    await user.type(screen.getByPlaceholderText("Member #"), "9{Enter}");
+    expect(screen.getByPlaceholderText("Member #")).toHaveValue("42");
+    expect(api).toHaveBeenCalledTimes(1);
+
+    finish();
+    await waitFor(() => expect(screen.getByPlaceholderText("Member #")).toHaveValue(""));
+    expect(screen.getByPlaceholderText("Member #")).not.toHaveAttribute("readonly");
+  });
 });

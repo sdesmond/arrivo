@@ -5,6 +5,7 @@ import {
   type BrowserContext,
   type Page,
   type Request,
+  type Route,
 } from "@playwright/test";
 import { and, eq } from "drizzle-orm";
 import { collaborators, invitations, trips } from "../../../src/db/schema";
@@ -247,6 +248,45 @@ When("I reload the page", async ({ page }) => {
 When("I type in the name field", async ({ page }) => {
   const nameInput = page.locator("#profile-name");
   await nameInput.fill("Dirty Name");
+});
+
+When("I save my Account details while typing more in the name field", async ({ page }) => {
+  // Hold the save so the extra keystroke lands while it is in flight, as it does on a slow connection.
+  let release: () => void = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  const holdSave = async (route: Route) => {
+    if (route.request().method() !== "PATCH") return route.fallback();
+    await held;
+    return route.continue();
+  };
+  await page.route("**/api/v1/me", holdSave);
+  try {
+    const saved = waitForApiResponse(page, { method: "PATCH", path: "/api/v1/me" });
+    await page.getByRole("button", { name: "Save" }).click();
+    const nameInput = page.locator("#profile-name");
+    await nameInput.press("End");
+    await nameInput.pressSequentially("!");
+    release();
+    await saved;
+  } finally {
+    release();
+    await page.unroute("**/api/v1/me", holdSave);
+  }
+});
+
+Then("leaving the Account section for Traveler should ask to confirm", async ({ page }) => {
+  const dialog = new Promise<string>((resolve) =>
+    page.once("dialog", async (opened) => {
+      resolve(opened.message());
+      await opened.dismiss();
+    })
+  );
+  await page.getByRole("tab", { name: "Traveler" }).click();
+  expect(await dialog).toContain("unsaved changes");
+});
+
+Then("I should still be on the Account section", async ({ page }) => {
+  await expect(page.getByRole("tab", { name: "Account" })).toHaveAttribute("aria-selected", "true");
 });
 
 When("I accept the unsaved-changes dialog when switching to the Preferences section", async ({ page }) => {

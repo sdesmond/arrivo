@@ -118,4 +118,26 @@ describe("WishlistSection adding", () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not remove it."));
   });
+
+  it("locks the field and ignores Enter while an add is in flight", async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => {};
+    vi.mocked(api).mockClear();
+    vi.mocked(api).mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (finish = () => resolve(undefined)))
+    );
+    render(<WishlistSection wishlistDestinations={[]} />);
+
+    const field = screen.getByPlaceholderText("e.g. Kyoto, Japan");
+    await user.type(field, "Lisbon{Enter}");
+    await waitFor(() => expect(field).toHaveAttribute("readonly"));
+
+    await user.type(field, "x{Enter}");
+    expect(field).toHaveValue("Lisbon");
+    expect(api).toHaveBeenCalledTimes(1);
+
+    finish();
+    await waitFor(() => expect(field).toHaveValue(""));
+    expect(field).not.toHaveAttribute("readonly");
+  });
 });

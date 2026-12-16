@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
+import type { z } from "zod";
 import { Copy } from "lucide-react";
 import { Section, Field } from "@/components/arrivo/form-section";
 import { Button } from "@/components/ui/button";
@@ -17,25 +18,52 @@ interface PassportSectionProps {
   onDirtyChange?: (dirty: boolean) => void;
 }
 
-export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
-  const [passportNumber, setPassportNumber] = useState(user.passportNumber ?? "");
-  const [passportExpiry, setPassportExpiry] = useState<string | undefined>(user.passportExpiry ?? undefined);
-  const [passportNationality, setPassportNationality] = useState(user.passportNationality ?? "");
-  const [knownTravelerNumber, setKnownTravelerNumber] = useState(user.knownTravelerNumber ?? "");
-  const { mutate: saveProfile, isPending } = useApiMutation(updateProfile);
+interface PassportDraft {
+  passportNumber: string;
+  passportExpiry: string | undefined;
+  passportNationality: string;
+  knownTravelerNumber: string;
+}
 
-  function computeDirty(
-    passportNumber: string,
-    passportExpiry: string | undefined,
-    passportNationality: string,
-    knownTravelerNumber: string
-  ) {
-    return (
-      passportNumber !== (user.passportNumber ?? "") ||
-      passportExpiry !== (user.passportExpiry ?? undefined) ||
-      passportNationality !== (user.passportNationality ?? "") ||
-      knownTravelerNumber !== (user.knownTravelerNumber ?? "")
-    );
+type ProfilePatch = z.input<typeof updateProfile.body>;
+
+function savedPassport(user: UserProfile): PassportDraft {
+  return {
+    passportNumber: user.passportNumber ?? "",
+    passportExpiry: user.passportExpiry ?? undefined,
+    passportNationality: user.passportNationality ?? "",
+    knownTravelerNumber: user.knownTravelerNumber ?? "",
+  };
+}
+
+/** Only the fields that differ from what is saved, so a save never overwrites a field changed elsewhere. */
+function buildPassportPatch(saved: PassportDraft, draft: PassportDraft): ProfilePatch {
+  const patch: ProfilePatch = {};
+  if (draft.passportNumber !== saved.passportNumber) patch.passportNumber = draft.passportNumber || null;
+  if (draft.passportExpiry !== saved.passportExpiry) patch.passportExpiry = draft.passportExpiry ?? null;
+  if (draft.passportNationality !== saved.passportNationality)
+    patch.passportNationality = draft.passportNationality || null;
+  if (draft.knownTravelerNumber !== saved.knownTravelerNumber)
+    patch.knownTravelerNumber = draft.knownTravelerNumber || null;
+  return patch;
+}
+
+export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
+  const [confirmed, setConfirmed] = useState<{ user: UserProfile; draft: PassportDraft }>();
+  const saved = confirmed?.user === user ? confirmed.draft : savedPassport(user);
+  const [draft, setDraft] = useState(saved);
+  // Edits typed while a save is in flight must still count against what that save wrote.
+  const latestDraft = useRef(draft);
+  const { mutate: saveProfile, isPending } = useApiMutation(updateProfile);
+  const { passportNumber, passportExpiry, passportNationality, knownTravelerNumber } = draft;
+  const patch = buildPassportPatch(saved, draft);
+
+  function updateDraft(changes: Partial<PassportDraft>) {
+    const next = { ...latestDraft.current, ...changes };
+    if (Object.keys(buildPassportPatch(latestDraft.current, next)).length === 0) return;
+    latestDraft.current = next;
+    setDraft(next);
+    onDirtyChange?.(Object.keys(buildPassportPatch(saved, next)).length > 0);
   }
 
   const passportNumberError =
@@ -53,21 +81,19 @@ export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
   const hasError = !!(passportNumberError || nationalityError || ktnError);
 
   function handleSave() {
+    const sent = draft;
     void saveProfile(
+      { params: {}, body: patch },
       {
-        params: {},
-        body: {
-          passportNumber: passportNumber || null,
-          passportExpiry: passportExpiry ?? null,
-          passportNationality: passportNationality || null,
-          knownTravelerNumber: knownTravelerNumber || null,
+        onSuccess: () => {
+          setConfirmed({ user, draft: sent });
+          onDirtyChange?.(Object.keys(buildPassportPatch(sent, latestDraft.current)).length > 0);
         },
-      },
-      { onSuccess: () => onDirtyChange?.(false) }
+      }
     );
   }
 
-  const isDirty = computeDirty(passportNumber, passportExpiry, passportNationality, knownTravelerNumber);
+  const isDirty = Object.keys(patch).length > 0;
 
   return (
     <Section title="Passport & Travel Documents">
@@ -78,12 +104,7 @@ export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
             id="passport-number"
             type="text"
             value={passportNumber}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (next === passportNumber) return;
-              setPassportNumber(next);
-              onDirtyChange?.(computeDirty(next, passportExpiry, passportNationality, knownTravelerNumber));
-            }}
+            onChange={(event) => updateDraft({ passportNumber: event.target.value })}
             placeholder="e.g. A12345678"
             autoComplete="off"
             aria-invalid={!!passportNumberError || undefined}
@@ -109,11 +130,7 @@ export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
       <Field label="Expiry date">
         <DatePicker
           value={passportExpiry}
-          onChange={(value) => {
-            if (value === passportExpiry) return;
-            setPassportExpiry(value);
-            onDirtyChange?.(computeDirty(passportNumber, value, passportNationality, knownTravelerNumber));
-          }}
+          onChange={(value) => updateDraft({ passportExpiry: value })}
           placeholder="Expiry date"
         />
       </Field>
@@ -123,12 +140,7 @@ export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
           id="passport-nationality"
           type="text"
           value={passportNationality}
-          onChange={(event) => {
-            const next = event.target.value;
-            if (next === passportNationality) return;
-            setPassportNationality(next);
-            onDirtyChange?.(computeDirty(passportNumber, passportExpiry, next, knownTravelerNumber));
-          }}
+          onChange={(event) => updateDraft({ passportNationality: event.target.value })}
           placeholder="e.g. American"
           aria-invalid={!!nationalityError || undefined}
           aria-describedby={nationalityError ? "passport-nationality-error" : undefined}
@@ -142,12 +154,7 @@ export function PassportSection({ user, onDirtyChange }: PassportSectionProps) {
             id="ktn"
             type="text"
             value={knownTravelerNumber}
-            onChange={(event) => {
-              const next = event.target.value;
-              if (next === knownTravelerNumber) return;
-              setKnownTravelerNumber(next);
-              onDirtyChange?.(computeDirty(passportNumber, passportExpiry, passportNationality, next));
-            }}
+            onChange={(event) => updateDraft({ knownTravelerNumber: event.target.value })}
             placeholder="e.g. 123456789"
             autoComplete="off"
             aria-invalid={!!ktnError || undefined}

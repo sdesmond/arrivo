@@ -203,6 +203,62 @@ function mockAvatarCall(implementation: () => Promise<unknown>) {
       : fallback(endpoint as never, input as never)) as never);
 }
 
+describe("ProfileIdentitySection — saves while editing", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  function holdNextSave() {
+    let finish: () => void = () => {};
+    vi.mocked(api).mockImplementationOnce(() => new Promise((resolve) => (finish = () => resolve(undefined))));
+    return () => finish();
+  }
+
+  it("keeps the section dirty when an edit was typed while the save was in flight", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onDirtyChange = vi.fn();
+    const finish = holdNextSave();
+    render(<ProfileIdentitySection user={baseUser} onDirtyChange={onDirtyChange} />);
+    const nameInput = screen.getByDisplayValue("Alice");
+    await user.type(nameInput, " Smith");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    await user.type(nameInput, "son");
+    onDirtyChange.mockClear();
+
+    await act(async () => finish());
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(true));
+    expect(screen.getByRole("button", { name: /save/i })).toBeEnabled();
+  });
+
+  it("goes clean once the saved draft is what is on screen, before the page refreshes the user", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onDirtyChange = vi.fn();
+    render(<ProfileIdentitySection user={baseUser} onDirtyChange={onDirtyChange} />);
+    await user.type(screen.getByDisplayValue("Alice"), " Smith");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+
+    await waitFor(() => expect(onDirtyChange).toHaveBeenLastCalledWith(false));
+    expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
+  });
+
+  it("treats surrounding spaces on the name as unchanged", async () => {
+    const user = userEvent.setup({ delay: null });
+    const onDirtyChange = vi.fn();
+    render(<ProfileIdentitySection user={baseUser} onDirtyChange={onDirtyChange} />);
+    await user.type(screen.getByDisplayValue("Alice"), "  ");
+    expect(screen.getByRole("button", { name: /save/i })).toBeDisabled();
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it("sends the trimmed name", async () => {
+    const user = userEvent.setup({ delay: null });
+    render(<ProfileIdentitySection user={baseUser} />);
+    await user.type(screen.getByDisplayValue("Alice"), " Smith  ");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith(...sent({ name: "Alice Smith" })));
+  });
+});
+
 describe("ProfileIdentitySection — profile photo", () => {
   beforeEach(() => {
     vi.clearAllMocks();

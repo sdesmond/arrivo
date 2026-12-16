@@ -24,7 +24,7 @@ export function WishlistSection({ wishlistDestinations }: WishlistSectionProps) 
 
   function handleAdd() {
     const destination = name.trim();
-    if (!destination) return;
+    if (isAdding || !destination) return;
     if (draftId.current?.name !== destination) draftId.current = { name: destination, id: createRandomId() };
     void adding.mutate(
       { params: {}, body: { id: draftId.current.id, name: destination } },
@@ -71,6 +71,7 @@ export function WishlistSection({ wishlistDestinations }: WishlistSectionProps) 
           placeholder="e.g. Kyoto, Japan"
           value={name}
           maxLength={FIELD_LIMITS.wishlistDestination}
+          readOnly={isAdding}
           onChange={(event) => setName(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Enter") handleAdd();
