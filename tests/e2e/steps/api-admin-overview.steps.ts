@@ -1,5 +1,5 @@
 import { expect } from "@playwright/test";
-import { apiClient, markAnonymousApiRole } from "../anonymous-api";
+import { apiClient } from "../anonymous-api";
 import { Given, Then, When } from "../fixtures";
 import { latest, responses } from "../api-admin-support";
 
@@ -15,10 +15,6 @@ Given("I am signed in as an admin for the admin API", async ({ page, scenario })
   await scenario.signIn(page);
   await page.goto("/trips");
   responses.set(page, []);
-});
-
-Given("I am signed out for the admin API", async ({ page }) => {
-  await markAnonymousApiRole(page);
 });
 
 When("I read the {string} Overview metric through the admin API", async ({ page }, metric: string) => {
