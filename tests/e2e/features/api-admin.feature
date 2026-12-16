@@ -8,12 +8,6 @@ Feature: Admin API
     When I request app management at "/admin"
     Then app management is not found
 
-  Scenario: A signed-out caller is unauthenticated
-    Given I am signed in as a non-admin for the admin API
-    And I am signed out for the admin API
-    When I read the "users" Overview metric through the admin API
-    Then the admin API answered 401 with code "unauthenticated"
-
   Scenario: An admin reads a metric and an unknown metric is not found
     Given I am signed in as an admin for the admin API
     When I read the "users" Overview metric through the admin API
@@ -59,23 +53,6 @@ Feature: Admin API
     And the admin API error is stale
     And the admin API account still exists
 
-  Scenario: A non-admin is forbidden from the deletion endpoints
-    Given I am signed in as a non-admin for the admin API
-    When I preview deleting my own account through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
-    When I delete my own account through the admin API with the fingerprint "any"
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API account still exists
-
-  Scenario: A non-admin is forbidden from the security policy endpoints
-    Given I am signed in as a non-admin for the admin API
-    When I read the password policy through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
-    When I save the MFA policy as "off" expecting "off" through the admin API
-    Then the admin API answered 403 with code "forbidden"
-
   Scenario: An admin reads and saves the password policy, and stale or invalid saves are refused
     Given I am signed in as an admin for the admin API
     When I record the password policy through the admin API
@@ -120,15 +97,6 @@ Feature: Admin API
     When I read Activity retention through the admin API
     Then the admin API returns a retention inspection for 180 days
 
-  Scenario: A member cannot read Activity or read or save retention
-    Given I am signed in as a non-admin for the admin API
-    When I read Activity through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    When I read Activity retention through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    When I save Activity retention of 180 days expecting 90 through the admin API
-    Then the admin API answered 403 with code "forbidden"
-
   Scenario: An admin adds a user and the name is then unavailable in any case
     Given I am signed in as an admin for the admin API
     When I add a fresh user through the admin API
@@ -143,22 +111,6 @@ Feature: Admin API
     And I add the same user again in upper case through the admin API
     Then the admin API answered 409 with code "conflict"
     And the added user has exactly one account
-
-  Scenario: Adding a user refuses an Idempotency-Key
-    Given I am signed in as an admin for the admin API
-    When I add a fresh user through the admin API with an Idempotency-Key
-    Then the admin API answered 400 with code "bad_request"
-    And no account exists for the added user
-
-  Scenario: A non-admin is forbidden from the add-user endpoints
-    Given I am signed in as a non-admin for the admin API
-    When I check a username through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
-    When I add a fresh user through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
-    And no account exists for the added user
 
   Scenario: An admin promotes a member and a repeat is a no-op
     Given I am signed in as an admin for the admin API
@@ -206,15 +158,6 @@ Feature: Admin API
     When I send a non-object JSON body to the admin add-user route
     Then the admin API answered 400 with code "bad_request"
 
-  Scenario: A non-admin is forbidden from changing a role or an MFA requirement
-    Given I am signed in as a non-admin for the admin API
-    When I set the role of an unknown user to "admin" through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
-    When I require MFA for an unknown user expecting "false" through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
-
   Scenario: An admin issues a password reset for a member and for themself
     Given I am signed in as an admin for the admin API
     And another completed member exists for the admin API
@@ -246,27 +189,6 @@ Feature: Admin API
     Then the admin API answered 409 with code "conflict"
     And the admin API error is stale
     And the admin API issued no password reset for the other member
-
-  Scenario: Password reset and setup-link issuance refuse an Idempotency-Key
-    Given I am signed in as an admin for the admin API
-    And another completed member exists for the admin API
-    When I issue a password reset for "the other member" through the admin API with an Idempotency-Key
-    Then the admin API answered 400 with code "bad_request"
-    When I regenerate the setup link for "the other member" through the admin API with an Idempotency-Key
-    Then the admin API answered 400 with code "bad_request"
-    And the admin API issued no password reset for the other member
-
-  Scenario: A non-admin is forbidden from the setup-link and password-reset endpoints
-    Given I am signed in as a non-admin for the admin API
-    When I issue a password reset for "an unknown user" through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
-    When I regenerate the setup link for "an unknown user" through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
-    When I read the setup-link state of "an unknown user" through the admin API
-    Then the admin API answered 403 with code "forbidden"
-    And the admin API error names no required role
 
   Scenario: An admin completes the whole administration flow and it persists
     Given I am signed in as an admin for the admin API

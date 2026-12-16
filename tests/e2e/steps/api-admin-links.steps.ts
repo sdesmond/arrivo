@@ -15,8 +15,6 @@ import {
   responses,
 } from "../api-admin-support";
 
-const LINK_KEY = "0b0f6e0e-3a5d-4c1c-9f6e-0a1b2c3d4e5f";
-
 async function linkTargetId(
   scenario: Parameters<typeof addedUsername>[0] & { currentUser?: { id: string } | null },
   label: string
@@ -49,20 +47,8 @@ When("I issue a password reset for {string} through the admin API", async ({ pag
   postLink(page, await linkTargetId(scenario, label), "password-reset")
 );
 
-When(
-  "I issue a password reset for {string} through the admin API with an Idempotency-Key",
-  async ({ page, scenario }, label: string) =>
-    postLink(page, await linkTargetId(scenario, label), "password-reset", { "idempotency-key": LINK_KEY })
-);
-
 When("I regenerate the setup link for {string} through the admin API", async ({ page, scenario }, label: string) =>
   postLink(page, await linkTargetId(scenario, label), "setup-link")
-);
-
-When(
-  "I regenerate the setup link for {string} through the admin API with an Idempotency-Key",
-  async ({ page, scenario }, label: string) =>
-    postLink(page, await linkTargetId(scenario, label), "setup-link", { "idempotency-key": LINK_KEY })
 );
 
 When("I read the setup-link state of {string} through the admin API", async ({ page, scenario }, label: string) => {

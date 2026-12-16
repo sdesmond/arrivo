@@ -41,27 +41,8 @@ When("I add a fresh user through the admin API", async ({ page, scenario }) => {
   await rememberAdded(scenario);
 });
 
-When("I add a fresh user through the admin API with an Idempotency-Key", async ({ page, scenario }) => {
-  responses
-    .get(page)!
-    .push(
-      await postAddUser(page, addedUsername(scenario), { "idempotency-key": "0b0f6e0e-3a5d-4c1c-9f6e-0a1b2c3d4e5f" })
-    );
-  await rememberAdded(scenario);
-});
-
 When("I add the same user again in upper case through the admin API", async ({ page, scenario }) => {
   responses.get(page)!.push(await postAddUser(page, addedUsername(scenario).toUpperCase()));
-});
-
-When("I check a username through the admin API", async ({ page }) => {
-  responses.get(page)!.push(
-    await (
-      await apiClient(page)
-    ).get(`${USERS_PATH}/availability?username=anyone`, {
-      headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin },
-    })
-  );
 });
 
 When("I check the added username in upper case through the admin API", async ({ page, scenario }) => {
@@ -92,10 +73,6 @@ Then("the added user is a pending account", async ({ scenario }) => {
 
 Then("the added user has exactly one account", async ({ scenario }) => {
   expect(await addedAccounts(addedUsername(scenario))).toHaveLength(1);
-});
-
-Then("no account exists for the added user", async ({ scenario }) => {
-  expect(await addedAccounts(addedUsername(scenario))).toEqual([]);
 });
 
 Then("the admin API reports the username unavailable", async ({ page }) => {

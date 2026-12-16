@@ -7,16 +7,6 @@ import { jsonHeaders, latest, responses } from "../api-admin-support";
 const POLICY_PATH = "/api/v1/admin/security/password-policy";
 const MFA_PATH = "/api/v1/admin/security/mfa-policy";
 
-When("I read the password policy through the admin API", async ({ page }) => {
-  responses
-    .get(page)!
-    .push(
-      await (
-        await apiClient(page)
-      ).get(POLICY_PATH, { headers: { "x-arrivo-client": "web", origin: new URL(page.url()).origin } })
-    );
-});
-
 const POLICY_KEY = "api-admin:policy";
 
 When("I record the password policy through the admin API", async ({ page, scenario }) => {

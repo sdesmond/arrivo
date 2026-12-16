@@ -132,3 +132,8 @@ Feature: Admin deletes accounts and their trips pass on privately
     And the admin deletion kept the account of alpha
     And the admin deletion removed the account of beta
     And exactly 1 completed admin remains
+
+  Scenario: Every admin store refuses a session that has moved on, under its locks
+    Given an isolated admin deletion app with admins "boss,other" and members "member"
+    When the admin boss signs in again elsewhere while an older session waits
+    Then every admin store refuses that older session of member and writes nothing
