@@ -10,6 +10,7 @@ import { DATABASE_SESSION_COOKIE, storedSession } from "../session-cookie";
 
 const TOTP_SECRET_KEY = "mfa:totp-secret";
 const RECOVERY_CODE_KEY = "mfa:recovery-code";
+const SPARE_RECOVERY_CODE_KEY = "mfa:spare-recovery-code";
 const NEW_RECOVERY_CODE_KEY = "mfa:new-recovery-code";
 const STEP_MS = 30_000;
 const MFA_PATH = "/api/v1/auth/session/mfa";
@@ -49,6 +50,8 @@ Given("my account has two-factor authentication on", async ({ scenario }) => {
   const user = await scenario.ensureCurrentUser();
   const secret = new Secret({ size: 20 }).base32;
   const recoveryCode = "e2eaa-bbbbb";
+  // A second code nothing spends, so regeneration can be shown to retire codes it never saw used.
+  const spareRecoveryCode = "e2ecc-ddddd";
 
   await withE2EDb(async (db) => {
     await db
@@ -56,14 +59,19 @@ Given("my account has two-factor authentication on", async ({ scenario }) => {
       .set({ totpSecret: encryptField(secret), mfaEnabledAt: new Date() })
       .where(eq(users.id, user.id));
     // Same normalization + SHA-256 as hashRecoveryCode() in src/lib/mfa.ts (server-only, so not importable here).
-    const codeHash = createHash("sha256")
-      .update(recoveryCode.replace(/[^a-z0-9]/g, ""))
-      .digest("hex");
-    await db.insert(mfaRecoveryCodes).values({ userId: user.id, codeHash });
+    const hash = (code: string) =>
+      createHash("sha256")
+        .update(code.replace(/[^a-z0-9]/g, ""))
+        .digest("hex");
+    await db.insert(mfaRecoveryCodes).values([
+      { userId: user.id, codeHash: hash(recoveryCode) },
+      { userId: user.id, codeHash: hash(spareRecoveryCode) },
+    ]);
   });
 
   scenario.setValue(TOTP_SECRET_KEY, secret);
   scenario.setValue(RECOVERY_CODE_KEY, recoveryCode);
+  scenario.setValue(SPARE_RECOVERY_CODE_KEY, spareRecoveryCode);
 });
 
 When("I open my profile's Security section", async ({ page }) => {
@@ -216,6 +224,10 @@ When("I save the new recovery codes", async ({ page, scenario }) => {
 When("I enter my old recovery code", async ({ page, scenario }) => {
   await page.getByRole("button", { name: "Use a recovery code" }).click();
   await submitCode(page, scenario.getValue<string>(RECOVERY_CODE_KEY)!, 401);
+});
+
+When("I enter my old recovery code that was never used", async ({ page, scenario }) => {
+  await submitCode(page, scenario.getValue<string>(SPARE_RECOVERY_CODE_KEY)!, 401);
 });
 
 When("I enter a new recovery code", async ({ page, scenario }) => {

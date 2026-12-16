@@ -62,6 +62,8 @@ Feature: Two-factor authentication
     And I sign in with my password
     And I enter my old recovery code
     Then I should see the two-factor error "That code didn't work. Try again."
+    When I enter my old recovery code that was never used
+    Then I should see the two-factor error "That code didn't work. Try again."
     When I enter a new recovery code
     Then I should be redirected to the trips page
 
