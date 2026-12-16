@@ -92,6 +92,39 @@ Then("creating the same id with another name returns 409 and the name is unchang
   const stored = (await storedPackingLists(current.tripId)).find((list) => list.id === current.created!.id);
   expect(stored?.name).toBe("Created list");
 });
+When("I create a packing list through the API, rename it elsewhere, and retry the create", async ({ page }) => {
+  const current = packingListApi(page);
+  const body = { id: randomUUID(), name: "Created list" };
+  current.created = body;
+  await sendPackingList(page, "post", `/api/v1/trips/${current.tripId}/packing-lists`, body);
+  await withE2EDb((database) =>
+    database.update(tripPackingLists).set({ name: "Renamed list" }).where(eq(tripPackingLists.id, body.id))
+  );
+  await sendPackingList(page, "post", `/api/v1/trips/${current.tripId}/packing-lists`, body);
+});
+Then("the retried packing list creation returns 200 with the renamed list", async ({ page }) => {
+  const [, retry] = packingListApi(page).responses;
+  expect(retry.status).toBe(200);
+  expect(retry.body).toMatchObject({ id: packingListApi(page).created!.id, name: "Renamed list" });
+});
+Then("creating that id under a third name returns 409 and the renamed list stays", async ({ page }) => {
+  const current = packingListApi(page);
+  const conflict = await sendPackingList(page, "post", `/api/v1/trips/${current.tripId}/packing-lists`, {
+    id: current.created!.id,
+    name: "Third name",
+  });
+  expect(conflict.status).toBe(409);
+  const stored = (await storedPackingLists(current.tripId)).find((list) => list.id === current.created!.id);
+  expect(stored?.name).toBe("Renamed list");
+});
+When("I add an item to the kept packing list through the API", async ({ page }) => {
+  const current = packingListApi(page);
+  await sendPackingList(page, "post", `/api/v1/trips/${current.tripId}/packing-items`, {
+    id: randomUUID(),
+    name: "One too many",
+    listId: current.keptId,
+  });
+});
 When("I {word} a packing list named with 31 characters", async ({ page }, operation: string) => {
   const current = packingListApi(page);
   const name = "x".repeat(31);

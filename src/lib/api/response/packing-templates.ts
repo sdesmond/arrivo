@@ -7,7 +7,7 @@ import { defineResponse } from "./define-response";
 export const packingTemplateResponse = defineResponse<PackingTemplate>()("PackingTemplate", {
   id: z.uuid(),
   name: z.string(),
-  createdAt: z.iso.datetime().optional(),
+  createdAt: z.iso.datetime(),
 });
 
 /** A template item or section as `dbTemplateItemToType` maps it: `labelId` is always sent, null outside a section. */

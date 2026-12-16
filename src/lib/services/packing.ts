@@ -23,7 +23,10 @@ import {
   pullTemplatesOntoTrip as pullContract,
 } from "@/lib/api/contract/packing";
 import type { DbTransaction } from "@/lib/row-locks";
+import { MAX_PACKING_LIST_ITEMS } from "@/lib/validation-limits";
 import { lockClientIds } from "./client-ids";
+import { matchesRecordedCreation, recordCreation } from "./creation-records";
+import { assertTripListHasRoom } from "./packing-limits";
 import { ConflictError } from "./conflict-error";
 import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";
 import { ValidationFailedError } from "./validation-failed-error";
@@ -235,6 +238,7 @@ export async function createPackingItem(
           const label = await readItem(transaction, body.labelId);
           if (!label || label.tripId !== tripId || label.listId !== body.listId || !label.isLabel) invalid();
         }
+        await assertTripListHasRoom(transaction, tripId, body.listId);
         const scope = and(
           eq(packingItems.tripId, tripId),
           body.listId === null ? isNull(packingItems.listId) : eq(packingItems.listId, body.listId)
@@ -350,7 +354,13 @@ export async function createPackingList(
       mutate: async () => {
         const existing = await readList(transaction, body.id);
         if (existing) {
-          if (existing.tripId !== tripId || existing.name !== body.name)
+          // Compare against what the create asked for; the list may have been renamed since. A list made before
+          // creation records existed falls back to comparing the live name.
+          const recorded =
+            existing.tripId === tripId
+              ? await matchesRecordedCreation(transaction, actor.userId, "packing-list", body.id, body)
+              : false;
+          if (recorded === false || (recorded === undefined && existing.name !== body.name))
             throw new ConflictError("This ID was already used for a different packing list.");
           return dbPackingListToType(existing);
         }
@@ -363,6 +373,7 @@ export async function createPackingList(
           .insert(tripPackingLists)
           .values({ id: body.id, tripId, name: body.name, position: (maxPosition ?? -1) + 1 })
           .returning();
+        await recordCreation(transaction, actor.userId, "packing-list", body.id, body);
         markChanged();
         return dbPackingListToType(created);
       },
@@ -528,6 +539,11 @@ export async function pullTemplatesOntoTrip(
               skipped++;
               continue;
             }
+            // Throwing rolls the whole pull back, so a refused pull leaves the list as it was.
+            if (existing.length + added >= MAX_PACKING_LIST_ITEMS)
+              throw new ValidationFailedError(`A packing list holds at most ${MAX_PACKING_LIST_ITEMS} items.`, {
+                templateIds: [`A packing list holds at most ${MAX_PACKING_LIST_ITEMS} items.`],
+              });
             const [inserted] = await transaction
               .insert(packingItems)
               .values({

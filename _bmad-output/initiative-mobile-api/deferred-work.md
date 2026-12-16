@@ -258,6 +258,7 @@
   summary: F8: Trip-create replay compares editable fields, so a retry after a collaborator's edit gets 409 instead of the trip.
   evidence: `isSameTrip` (`src/lib/services/trips.ts`) compares name, dates, tags and similar fields; packing list create compares name the same way. A fix needs a stored creation fingerprint; the scenario "Reusing a trip UUID for another name conflicts" relies on the field comparison, and no mobile outbox exists yet.
   disposition: 2026-11-22 — not planned for this sprint; retain for future prioritization.
+  completed: 2026-12-15 on `story/settle-write-contracts`; create replay now compares the retry against a creation fingerprint recorded with the create (`services/creation-records.ts`, 30-day window) for trips and packing lists, so a retry after an edit returns the resource; rows without a record fall back to the live comparison.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-trips-packing-api/epic-trips-packing-api-retrospective.md`
   summary: F9: A trip PATCH whose dates equal the stored dates still renumbers days and changes `updatedAt`, the live event and the ETag; `resolution`/`confirmation` without a date change is silently ignored.
@@ -272,6 +273,7 @@
   summary: F13: Pull-templates is unbounded: `templateIds` has no max, inserts run per item under the trip lock, and lists can grow past the 1000-item reorder cap.
   evidence: `src/lib/api/contract/packing.ts` (pull-templates and order schemas). Add a `.max()` that matches downstream caps, and refuse a pull that would push a list over 1000 rows.
   disposition: 2026-11-22 — not planned for this sprint; retain for future prioritization.
+  completed: 2026-12-15 on `story/settle-write-contracts`; pull-templates is capped at 50 templates and refuses a pull that would pass 1,000 items; item creation, template item creation and save-as-template refuse past 1,000 (`services/packing-limits.ts`); order bodies are capped at 1,000.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-trips-packing-api/epic-trips-packing-api-retrospective.md`
   summary: F14: Pull-templates compares section and item names in one namespace, so a template section matching a plain item is skipped and its children land ungrouped.
@@ -282,6 +284,7 @@
   summary: F15: Currency conversion runs its FX lookup inside the trip lock; `convertCurrency` without `budgetCurrency` is silently ignored.
   evidence: `updateTrip` calls `recalculateAll` under `lockTrip` (`src/lib/services/trips.ts`). Fetch rates before taking the lock.
   disposition: 2026-11-22 — not planned for this sprint; retain for future prioritization.
+  completed: 2026-12-15 on `story/settle-write-contracts`; FX rates are prefetched before `lockTrip` with a per-row fingerprint and a fallback fetch under the lock for new or edited rows; `convertCurrency` without `budgetCurrency` returns 422.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-trips-packing-api/epic-trips-packing-api-retrospective.md`
   summary: F16: Packing reorder and delete use separate client queues, so a reorder can race a just-sent delete and roll back on a spurious 409.
@@ -299,6 +302,7 @@
   evidence: Clean up when next touching those files.
   disposition: 2026-11-22 — theoretical deleted flag and duplicate refresh-queue investigation are not planned for this sprint; retain the maintenance comment separately.
   disposition: 2026-12-15 — the stale `packing-actions.ts` comment is gone (14.13 `119d2358`); the remaining items are tracked in the close-deferred-work plan.
+  completed: 2026-12-15 on `story/settle-write-contracts`; the `deleted` flag in `deleteTrip` resets at the start of each `authorize` retry.
 
 - source_plan: `_bmad-output/initiative-mobile-api/epic-trips-packing-api/epic-trips-packing-api-retrospective.md`
   summary: AV1: Services import route-folder code: `src/lib/services/trips.ts` and `trip-date-change.ts` import `@/app/(app)/trips/create-trip-days` and `date-sync`.
@@ -321,6 +325,7 @@
   evidence: The schema permits null, while lifecycle replay validation fails closed for null timestamps; deployed data is needed to establish impact.
   disposition: 2026-11-22 — still open. `packingTemplates.createdAt` defaults to now but is nullable in `src/db/schema.ts`; create, save-list, and rename replay validators in `src/lib/services/packing-templates.ts` reject null or mismatched timestamps. No deployed data was inspected. Count nulls in each deployment, then design and test a backfill or stable identity scheme that preserves deleted/recreated resource protection before changing replay behavior.
   sprint_disposition: 2026-11-22 — not planned for this sprint.
+  completed: 2026-12-15 on `story/settle-write-contracts`; `packing_templates.created_at` is NOT NULL with a backfill migration (0022); the response schema requires it.
 - source_plan: `epic-packing-templates-api/story-open-rename-and-delete-owned-templates-plan.md`
   summary: Handle editor title rename promise rejections in the template editor.
   evidence: Existing title commit is invoked without awaiting or catching failures from its rename callback.
@@ -342,6 +347,7 @@
   evidence: The service updates changed items individually under a transaction deadline; a representative large-template test would establish the practical limit.
   disposition: 2026-11-22 — limit remains unmeasured. The order contract has no array size cap, and `reorderPackingTemplateItems` awaits one update per changed row inside `guardTransactionDeadline`. One local timing would not establish a supported limit across DB latency, load, deadline, and deployment configurations. Follow up with a reproducible real-Postgres benchmark across representative item counts and deployment latencies, then set an explicit supported bound or batch updates with compatibility tests; do not infer a limit from a single run.
   sprint_disposition: 2026-11-22 — representative-latency benchmark not planned for this sprint.
+  completed: 2026-12-15 on `story/settle-write-contracts`; the order contract now caps `items` and `expectedItems` at 1,000, which bounds the per-row update loop; latency benchmark stays out of scope.
 
 Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
 

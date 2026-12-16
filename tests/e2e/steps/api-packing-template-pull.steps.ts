@@ -59,6 +59,33 @@ Then("the packing pull API replays counts and ignores the foreign template", asy
   expect(items.filter((item) => item.name === "API passport")).toHaveLength(1);
   expect(items.some((item) => item.name === "Foreign secret")).toBe(false);
 });
+Given("the kept packing list already holds 1000 items", async ({ page }) => {
+  const current = packingListApi(page);
+  // The kept list starts with one item, so 999 more fill it to the cap.
+  await withE2EDb((database) =>
+    database.insert(packingItems).values(
+      Array.from({ length: 999 }, (_, index) => ({
+        tripId: current.tripId,
+        listId: current.keptId,
+        name: `Filler ${index}`,
+        position: index + 1,
+        done: false,
+      }))
+    )
+  );
+});
+Then("the packing pull API refuses the pull as over the list cap and adds nothing", async ({ page }) => {
+  const [response] = pullApiFixtures.get(page)!.responses;
+  expect(response.status).toBe(422);
+  expect((response.body as { error: { code: string } }).error.code).toBe("validation_failed");
+  const items = await withE2EDb((database) =>
+    database
+      .select({ name: packingItems.name })
+      .from(packingItems)
+      .where(eq(packingItems.tripId, packingListApi(page).tripId))
+  );
+  expect(items.some((item) => item.name === "API passport")).toBe(false);
+});
 When("I attempt the packing template pull API", async ({ page }) => {
   await sendPullApi(page, randomUUID());
 });

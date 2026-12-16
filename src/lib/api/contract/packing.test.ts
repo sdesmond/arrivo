@@ -99,6 +99,12 @@ it("validates packing list create, rename and delete", async () => {
   );
 });
 
+it("caps the templates one pull names", async () => {
+  const { pullTemplatesOntoTrip } = await import("./packing");
+  expect(pullTemplatesOntoTrip.body.safeParse({ templateIds: Array(50).fill(uuid) }).success).toBe(true);
+  expect(pullTemplatesOntoTrip.body.safeParse({ templateIds: Array(51).fill(uuid) }).success).toBe(false);
+});
+
 it("validates strict template pulls and normalizes IDs", async () => {
   const { pullTemplatesOntoTrip } = await import("./packing");
   expect(pullTemplatesOntoTrip.body.parse({ templateIds: [uuid.toUpperCase()], listId: null })).toEqual({

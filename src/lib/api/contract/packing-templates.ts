@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { PackingTemplate, PackingTemplateItem, PackingTemplateItemOrder } from "@/data/types";
-import { FIELD_LIMITS, overLimitMessage } from "@/lib/validation-limits";
+import { FIELD_LIMITS, MAX_PACKING_LIST_ITEMS, overLimitMessage } from "@/lib/validation-limits";
 import { defineEndpoint } from "../endpoint";
 
 export const listPackingTemplates = defineEndpoint<{ templates: PackingTemplate[] }>()({
@@ -108,9 +108,10 @@ export const reorderPackingTemplateItems = defineEndpoint<PackingTemplateItemOrd
   path: "/api/v1/packing-templates/:templateId/order",
   params: templateParams,
   body: z.strictObject({
-    items: z.array(orderItem).refine(uniqueIds, { message: "Each item can appear once." }),
+    items: z.array(orderItem).max(MAX_PACKING_LIST_ITEMS).refine(uniqueIds, { message: "Each item can appear once." }),
     expectedItems: z
       .array(orderItem.extend({ position: z.number().int() }))
+      .max(MAX_PACKING_LIST_ITEMS)
       .refine(uniqueIds, { message: "Each item can appear once." }),
   }),
 });

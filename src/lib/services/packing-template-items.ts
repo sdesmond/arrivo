@@ -16,6 +16,7 @@ import { dbTemplateItemToType } from "@/lib/db-mappers";
 import { guardTransactionDeadline } from "@/lib/request-deadline";
 import { lockPackingTemplateForUpdate, type DbTransaction } from "@/lib/row-locks";
 import { lockClientIds } from "./client-ids";
+import { assertTemplateHasRoom } from "./packing-limits";
 import { ConflictError } from "./conflict-error";
 import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";
 import { TripNotFoundError } from "./trip-access";
@@ -96,6 +97,7 @@ export async function createPackingTemplateItem(
               return dbTemplateItemToType(existing);
             }
             await refuseRecentlyDeleted(transaction, "packing-template-item", body.id);
+            await assertTemplateHasRoom(transaction, templateId);
             const invalid = (): never => {
               throw new ValidationFailedError("Invalid template section or placement.", {});
             };

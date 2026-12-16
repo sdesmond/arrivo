@@ -121,13 +121,17 @@ it("validates complete reorder bodies and rejects duplicates", () => {
   ).toBe(false);
 });
 
-it("requires a unique exact expected snapshot and permits templates over 1000 items", () => {
-  const items = Array.from({ length: 1001 }, (_, index) => ({
-    id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
-    labelId: null,
-  }));
-  const expectedItems = items.map((item, position) => ({ ...item, position }));
+it("requires a unique exact expected snapshot and refuses an order over 1000 items", () => {
+  const make = (count: number) => {
+    const items = Array.from({ length: count }, (_, index) => ({
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+      labelId: null,
+    }));
+    return { items, expectedItems: items.map((item, position) => ({ ...item, position })) };
+  };
+  const { items, expectedItems } = make(1000);
   expect(reorderPackingTemplateItems.body.safeParse({ items, expectedItems }).success).toBe(true);
+  expect(reorderPackingTemplateItems.body.safeParse(make(1001)).success).toBe(false);
   expect(reorderPackingTemplateItems.body.safeParse({ items }).success).toBe(false);
   expect(
     reorderPackingTemplateItems.body.safeParse({ items, expectedItems: [expectedItems[0], expectedItems[0]] }).success

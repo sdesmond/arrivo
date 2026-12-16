@@ -2,6 +2,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { packingTemplateItems } from "@/db/schema";
 
 const mocks = vi.hoisted(() => ({
+  assertTemplateHasRoom: vi.fn(),
   transaction: vi.fn(),
   idempotent: vi.fn(),
   lockIds: vi.fn(),
@@ -23,6 +24,7 @@ vi.mock("@/lib/api/idempotency", () => ({ withIdempotency: mocks.idempotent }));
 vi.mock("@/lib/request-deadline", () => ({
   guardTransactionDeadline: (_transaction: unknown, work: () => Promise<unknown>) => work(),
 }));
+vi.mock("./packing-limits", () => ({ assertTemplateHasRoom: mocks.assertTemplateHasRoom }));
 vi.mock("./client-ids", () => ({ lockClientIds: mocks.lockIds }));
 vi.mock("./deletion-records", () => ({
   recordDeletions: mocks.recordDeletions,
@@ -104,6 +106,19 @@ it("appends after the last position, trims the text and revalidates", async () =
   expect(mocks.refuseRecentlyDeleted).toHaveBeenCalledWith(expect.anything(), "packing-template-item", itemId);
   expect(mocks.update).not.toHaveBeenCalled();
   expect(mocks.revalidate).toHaveBeenCalledWith(`/packing/${templateId}`);
+});
+
+it("checks the template has room before adding an item, and refuses a full one without writing", async () => {
+  selectResults = [owned, [], [], [{ position: 4 }]];
+  await createPackingTemplateItem(actor, templateId, { id: itemId, text: "Hat" });
+  expect(mocks.assertTemplateHasRoom).toHaveBeenCalledWith(expect.anything(), templateId);
+  vi.clearAllMocks();
+  selectResults = [owned, [], []];
+  mocks.assertTemplateHasRoom.mockRejectedValueOnce(new ValidationFailedError("full", {}));
+  await expect(createPackingTemplateItem(actor, templateId, { id: itemId, text: "Hat" })).rejects.toBeInstanceOf(
+    ValidationFailedError
+  );
+  expect(mocks.insert).not.toHaveBeenCalled();
 });
 
 it("starts an empty template at position zero", async () => {
