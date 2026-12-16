@@ -34,6 +34,11 @@ jobs:
         with:
           node-version-file: .nvmrc
 
+      # The reviewer imports typescript. These are the base branch's dependencies; no cache, so nothing is shared.
+      - run: npm ci --ignore-scripts
+        env:
+          npm_config_audit: "false"
+
       - name: Review
         run: node scripts/pr-review/review.mjs --pr "$PR_NUMBER" --repo "$REPO"
         env:
