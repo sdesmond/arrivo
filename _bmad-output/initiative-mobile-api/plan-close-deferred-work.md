@@ -155,7 +155,11 @@ Tests first: `src/lib/services/app-setup.test.ts`, `src/lib/api/contract/auth.te
 
 Tests first: `identity-section.test.tsx`, `passport-section.test.tsx`, `loyalty-section.test.tsx`, `wishlist-section.test.tsx` (`src/app/(app)/profile/`), `src/components/arrivo/reservation-date-editor.test.tsx`, `src/components/arrivo/mfa-policy-settings.test.tsx`, a new `src/lib/activity-filters.test.ts`; E2E `profile.feature` "An edit typed while the name saves still blocks leaving".
 
-### F. Test debt and flakes
+### F. Test debt and flakes — built 2026-12-15 on `story/test-debt-and-flakes`
+
+**Branch workflow:** `story/test-debt-and-flakes`, stacked on `story/web-ui-races-accessibility` (#712). PR base is that branch until #712 to #709 merge, then `feature/api-v1`.
+
+**Corrections found while building:** entry numbers are stale, so entries were found by text. The 11.10 scenario numbers had drifted from file order for the later ones (23 is the role/MFA 403 scenario at position 25, 27 the Idempotency-Key one at 29, 28 the setup-link one at 30), so the nine were matched by name. The budget flake did not reproduce in 32 repeats under load, so the 15 s wait is a hardening, not a confirmed fix; `PLAYWRIGHT_REPEAT_EACH` was added for the repeats. The 765 and `account-recovery` repeats ran together under a full coverage run; the `account-recovery` entry stays retained, not closed, because one failure is not a cause.
 
 | Entry | Fix |
 | --- | --- |
