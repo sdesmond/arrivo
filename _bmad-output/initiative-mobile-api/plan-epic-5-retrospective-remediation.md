@@ -1,7 +1,6 @@
 ---
 title: "Make trip snapshots, deletions and date changes safe before closing epic 5"
 type: "bugfix"
-ticket: ""
 created: "2026-11-20"
 status: "built"
 baseline_revision: "42c5cffb"

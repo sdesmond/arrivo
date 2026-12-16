@@ -233,6 +233,7 @@
   summary: Unsupported stored account currency makes every create 422 on a field the client never sent.
   evidence: `resolveBudgetCurrency` throws for the account default; behavior carried over from the old action.
   disposition: 2026-11-22 — not planned for this sprint; retain for future prioritization.
+  completed: 2026-12-16 (closing the entry; fixed by story C): an unsupported stored account currency now falls back to the `Accept-Language` detection, then none (`services/trips.ts`).
 
 - source_plan: story-delete-a-trip-through-the-api-plan.md
   summary: Prevent deletion notifications from reaching a newly created trip that reuses the deleted trip ID.
@@ -929,3 +930,25 @@ Follow-up evidence, 2026-11-22 (`plan-template-api-follow-ups.md`):
   evidence: 2026-12-15, story E validator coverage run (10,252 passed, 1 failed). The same file passes alone (4 of 4). Focus is asserted right after render, so it depends on the effect running before the assertion under load. A repeat is investigated, not deferred again.
   disposition: 2026-12-15 — first failure recorded; rerun in the same validator pass.
   retained: 2026-12-15 on `story/test-debt-and-flakes`; one failure only. 20 repeats of the file under a full coverage run and that run itself passed, so there is nothing to fix yet. The repeat rule stands: a second failure is investigated, not deferred.
+  completed: 2026-12-16 on `chore/epic-14-retro`; the test now waits for the heading to take focus instead of asserting it as soon as the heading renders.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/epic-mobile-contracts-retrospective.md`
+  summary: The "bearer or cookie, not both" refusal was written twice (finding 6).
+  completed: 2026-12-16 on `chore/epic-14-retro`; `assertSingleCredential` (`lib/api/csrf.ts`) serves `apiRoute` and `streamRoute`.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/epic-mobile-contracts-retrospective.md`
+  summary: Picking an Unsplash cover never called its `download_location` (part of issue #471).
+  completed: 2026-12-16 on `chore/epic-14-retro`; search results carry `downloadUrl`, and the cover PUT reports the pick after saving.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/epic-mobile-contracts-retrospective.md`
+  summary: A versioned delete of a list or day removes children changed since they were read (finding 8).
+  discarded: 2026-12-16 — never: deleting a parent means deleting its contents, as on the web. Bumping the parent version on child edits would refuse unrelated parent edits. Documented in `docs/api-v1.md`, Row versions.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/epic-mobile-contracts-retrospective.md`
+  summary: Only some routing endpoints check event ids against the trip (epic 8 retro L9).
+  discarded: 2026-12-16 — never: distance takes only coordinates, so it has no event ids to check; day-summary and conflicts take events.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/epic-mobile-contracts-retrospective.md`
+  summary: A retention pass removes at most 20,000 idempotency rows every 12 hours (finding 9).
+  discarded: 2026-12-16 — never: it falls behind only above 40,000 keyed writes a day, far past a self-hosted travel planner.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/epic-mobile-contracts-retrospective.md`
+  summary: Some response schema types are not checked at compile time (finding 10).
+  discarded: 2026-12-16 — never: `openapi.test.ts`, route tests and the E2E build check the bodies the server sends.
+- source_plan: `_bmad-output/initiative-mobile-api/epic-mobile-contracts/epic-mobile-contracts-retrospective.md`
+  summary: Intermittent E2E failures in full runs (issue #450).
+  discarded: 2026-12-16 — never as a standing item: E2E now runs on a production build and the 2026-12-16 full run passed 1,540 of 1,540. A repeat is investigated as a new failure.

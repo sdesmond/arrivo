@@ -1,7 +1,6 @@
 ---
 title: "Fix the epic 12 retrospective findings"
 type: "bugfix"
-ticket: ""
 created: "2026-12-07"
 status: "built"
 baseline_revision: "c6ab9e50"

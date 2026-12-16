@@ -1,7 +1,6 @@
 ---
 title: "Show new packing sections first"
 type: "bugfix"
-ticket: ""
 created: "2026-11-19"
 status: "built"
 baseline_revision: "ef53eff6eaa8ea06799e6a2288cc4e19b135ba97"

@@ -1,7 +1,6 @@
 ---
 title: "Template API follow-ups"
 type: refactor
-ticket: ""
 created: 2026-11-22
 status: built
 baseline_revision: "f8a20a24a57b9da4282ea39e031cf5c354965fc6"

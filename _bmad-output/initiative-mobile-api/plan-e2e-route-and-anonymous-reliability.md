@@ -1,7 +1,6 @@
 ---
 title: "Stabilize E2E route discovery and anonymous requests"
 type: bugfix
-ticket: ""
 created: "2026-11-11"
 status: built
 baseline_revision: "5c3dc801a4cef333d00ff887f82834608199de46"

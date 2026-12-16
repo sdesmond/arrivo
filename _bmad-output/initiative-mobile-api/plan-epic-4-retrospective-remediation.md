@@ -1,7 +1,6 @@
 ---
 title: "Protect collaboration decisions and verify their concurrency"
 type: "bugfix"
-ticket: ""
 created: "2026-11-18"
 status: "built"
 baseline_revision: "09916cb92cfb0cd6078917f63911e4ef949bf37d"

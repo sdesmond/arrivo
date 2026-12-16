@@ -1,7 +1,6 @@
 ---
 title: "Safe provider failure logs and cover search fixes (epic 8 deferred D2–D6)"
 type: "bugfix"
-ticket: ""
 created: "2026-11-30"
 status: "built"
 baseline_revision: "9aad5a9ae51bb170172249fdb2189cd132665730"

@@ -1,7 +1,6 @@
 ---
 title: "Close the epic 11 retrospective's fix-now findings"
 type: "bugfix"
-ticket: ""
 created: "2026-12-06"
 status: "built"
 baseline_revision: "10882ee4"

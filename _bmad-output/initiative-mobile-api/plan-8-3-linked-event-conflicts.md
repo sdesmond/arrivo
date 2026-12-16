@@ -1,7 +1,6 @@
 ---
 title: "Schedule conflicts on days with linked reservation events"
 type: "bugfix"
-ticket: ""
 created: "2026-11-28"
 status: "built"
 baseline_revision: "0fbe3396deda4e122efc9bd3ae16359899cbecc7"

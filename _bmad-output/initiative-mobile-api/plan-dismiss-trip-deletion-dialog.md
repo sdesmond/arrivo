@@ -1,7 +1,6 @@
 ---
 title: "Dismiss trip deletion dialog after success"
 type: bugfix
-ticket: ""
 created: 2026-11-20
 status: built
 baseline_revision: "ccac0cb28e805b2025a5d737504f1e85da64e522"
