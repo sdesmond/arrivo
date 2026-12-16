@@ -73,6 +73,7 @@ export function createDatabase(fixture: Fixture = {}) {
   const writes: Write[] = [];
   const lockedUsers: string[] = [];
   const lockedTrips: string[] = [];
+  const statementTimeouts: string[] = [];
   let memberReadCount = 0;
   const selectResults = new Map<unknown, unknown[]>([
     [
@@ -131,6 +132,7 @@ export function createDatabase(fixture: Fixture = {}) {
           return [];
         return [{ id: params[0] }];
       }
+      if (text.includes("statement_timeout")) statementTimeouts.push(String(params[0]));
       events.push("guard");
       return fixture.peerAdmin ? [{ id: "peer" }] : [];
     },
@@ -161,7 +163,15 @@ export function createDatabase(fixture: Fixture = {}) {
     },
   } as unknown as AccountDeletionDatabase;
 
-  return { database, events, writes, lockedUsers, lockedTrips, transactionCount: () => transactions };
+  return {
+    database,
+    events,
+    writes,
+    lockedUsers,
+    lockedTrips,
+    statementTimeouts,
+    transactionCount: () => transactions,
+  };
 }
 
 export const SOLO_TRIP = { id: "trip-solo", name: "Weekend in Porto", coverImageUrl: "/api/storage/covers/porto.jpg" };

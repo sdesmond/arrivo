@@ -277,6 +277,33 @@ describe("previewAccountDeletionAsAdmin", () => {
   });
 });
 
+describe("previewAccountDeletionAsAdmin deadline", () => {
+  withAuthSecret();
+
+  it("caps statements at the time left, as a commit does", async () => {
+    const { database, events, statementTimeouts, writes } = createDatabase(adminFixture());
+
+    const result = await runWithRequestDeadline(60_000, () =>
+      previewAccountDeletionAsAdmin(database, ACTOR, TARGET_ID)
+    );
+
+    expect(result).toMatchObject({ ok: true });
+    expect(events.slice(0, 2)).toEqual(["guard", "lock:app"]);
+    expect(statementTimeouts).toHaveLength(1);
+    expect(Number.parseInt(statementTimeouts[0], 10)).toBeLessThanOrEqual(60_000);
+    expect(writes).toEqual([]);
+  });
+
+  it("throws the deadline before any lock when the budget is already spent", async () => {
+    const { database, events } = createDatabase(adminFixture());
+
+    await expect(
+      runWithRequestDeadline(0, () => previewAccountDeletionAsAdmin(database, ACTOR, TARGET_ID))
+    ).rejects.toBeInstanceOf(RequestDeadlineError);
+    expect(events).toEqual([]);
+  });
+});
+
 describe("deleteAccountAsAdmin", () => {
   withAuthSecret();
 
@@ -325,6 +352,44 @@ describe("deleteAccountAsAdmin", () => {
       runWithRequestDeadline(60_000, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, fingerprint))
     ).resolves.toMatchObject({ ok: true });
     expect(events.slice(0, 2)).toEqual(["guard", "lock:app"]);
+  });
+
+  it("sets statement_timeout to the time left, never more than the request budget", async () => {
+    const fixture = adminFixture();
+    const { fingerprint } = await previewOf(fixture);
+    const { database, statementTimeouts } = createDatabase(fixture);
+
+    await runWithRequestDeadline(60_000, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, fingerprint));
+
+    expect(statementTimeouts).toHaveLength(1);
+    expect(statementTimeouts[0]).toMatch(/^\d+ms$/);
+    const milliseconds = Number.parseInt(statementTimeouts[0], 10);
+    expect(milliseconds).toBeGreaterThan(0);
+    expect(milliseconds).toBeLessThanOrEqual(60_000);
+  });
+
+  it("rolls back instead of committing when the budget expires after the writes", async () => {
+    const fixture = adminFixture({
+      members: [targetSeat, member(BO_ID, CollaboratorRole.Viewer, "2026-02-01T00:00:00.000Z")],
+    });
+    const { fingerprint } = await previewOf(fixture);
+    const { database, writes, transactionCount } = createDatabase(fixture);
+    const clock = vi.spyOn(performance, "now").mockReturnValue(1_000);
+    // The trip delete runs inside the transaction; the clock jumps past the 1 s budget while it does.
+    cascadeMocks.recordTripCascade.mockImplementation(async () => {
+      clock.mockReturnValue(5_000);
+    });
+
+    try {
+      await expect(
+        runWithRequestDeadline(1_000, () => deleteAccountAsAdmin(database, ACTOR, TARGET_ID, fingerprint))
+      ).rejects.toBeInstanceOf(RequestDeadlineError);
+    } finally {
+      clock.mockRestore();
+    }
+    // The writes were issued, so the throw is what rolls them back; it is not retried as a lock conflict.
+    expect(writes.length).toBeGreaterThan(0);
+    expect(transactionCount()).toBe(1);
   });
 
   it("answers the deadline, not a retry, when a lock wait outlasts it, and makes no further attempt", async () => {
