@@ -11,12 +11,18 @@ import {
 } from "../../../src/db/schema";
 import {
   CollaboratorRole,
+  DEFAULT_PASSWORD_POLICY,
   UserRole,
   type AdminDeletionOutcome,
   type AdminDeletionPreview,
   type AdminDeletionPreviewResult,
 } from "../../../src/data/types";
 import { deleteAccountAsAdmin, previewAccountDeletionAsAdmin } from "../../../src/lib/account-deletion-admin";
+import { addUser, type AddUserDatabase } from "../../../src/lib/account-creation";
+import { changeUserRole, type RoleChangeDatabase } from "../../../src/lib/account-role-changes";
+import { regenerateSetupLink, type SetupLinkRegenerationDatabase } from "../../../src/lib/setup-link-regeneration";
+import { savePasswordPolicy, type PasswordPolicyDatabase } from "../../../src/lib/password-policy-store";
+import { saveActivityRetention, type ActivityRetentionDatabase } from "../../../src/lib/activity-retention";
 import { After, Given, When, Then } from "../fixtures";
 import { withE2EDb } from "../e2e-db";
 import { createAdminDeletionFixture, type AdminDeletionFixture } from "../admin-account-deletion-fixture";
@@ -489,3 +495,62 @@ Then("trip {word} is still owned by {word}", async ({ scenario }, trip: string, 
 Then("exactly {int} completed admin remains", async ({ scenario }, count: number) => {
   expect(await fixtureOf(scenario).completedAdminCount()).toBe(count);
 });
+
+// ── Session version under the locks: the stores 11.9 changed, against real Postgres ────────────────────────────
+const STALE_ACTOR_KEY = "adminDeletionStaleActor";
+const STORE_STATE_KEY = "adminDeletionStoreState";
+
+When(
+  "the admin {word} signs in again elsewhere while an older session waits",
+  async ({ scenario }, adminKey: string) => {
+    const fixture = fixtureOf(scenario);
+    scenario.setValue(STALE_ACTOR_KEY, await fixture.actor(adminKey));
+    await fixture.moveSessionOn(adminKey);
+    // Taken after the bump, so a later difference can only be a store write.
+    scenario.setValue(STORE_STATE_KEY, await fixture.adminStoreState());
+  }
+);
+
+Then(
+  "every admin store refuses that older session of {word} and writes nothing",
+  async ({ scenario }, memberKey: string) => {
+    const fixture = fixtureOf(scenario);
+    const actor = scenario.getValue<{ id: string; sessionVersion: number }>(STALE_ACTOR_KEY)!;
+    const database = fixture.database();
+    const refusals = {
+      "account creation": await addUser(database as unknown as AddUserDatabase, actor, {
+        username: "newcomer",
+      }),
+      "role change": await changeUserRole(database as unknown as RoleChangeDatabase, actor, {
+        targetUserId: fixture.userId(memberKey),
+        role: UserRole.Admin,
+      }),
+      "setup-link regeneration": await regenerateSetupLink(
+        database as unknown as SetupLinkRegenerationDatabase,
+        actor,
+        fixture.userId(memberKey)
+      ),
+      "password policy": await savePasswordPolicy(
+        database as unknown as PasswordPolicyDatabase,
+        actor,
+        { ...DEFAULT_PASSWORD_POLICY, minLength: DEFAULT_PASSWORD_POLICY.minLength + 1 },
+        DEFAULT_PASSWORD_POLICY
+      ),
+      retention: await saveActivityRetention(database as unknown as ActivityRetentionDatabase, actor, 30, 90),
+    };
+    const reasons = Object.fromEntries(
+      Object.entries(refusals).map(([store, outcome]) => [
+        store,
+        "ok" in outcome ? (outcome.ok ? "accepted" : outcome.reason) : outcome.status,
+      ])
+    );
+    expect(reasons).toEqual({
+      "account creation": "forbidden",
+      "role change": "forbidden",
+      "setup-link regeneration": "forbidden",
+      "password policy": "forbidden",
+      retention: "forbidden",
+    });
+    expect(await fixture.adminStoreState()).toBe(scenario.getValue<string>(STORE_STATE_KEY));
+  }
+);

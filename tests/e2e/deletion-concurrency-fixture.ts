@@ -30,6 +30,8 @@ const TABLES = [
   "trip_packing_lists",
   "packing_items",
   "idempotency_keys",
+  // The account-creation and setup-link stores write their one-time links here.
+  "credential_authorizations",
 ];
 const SCHEMA_IDENTIFIER = /^[a-z_][a-z0-9_]{0,62}$/;
 const BLOCKED_POLL_MS = 25;
