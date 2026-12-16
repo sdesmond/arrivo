@@ -393,6 +393,26 @@ it("starts B2 only after B refresh begins and its props commit", async () => {
   router.refresh.mockReset();
 });
 
+it("reports the write as settled while its refresh transition is still stuck", async () => {
+  api.mockResolvedValue({ id: "item" });
+  const stuck = new Promise<void>(() => {});
+  const { result, unmount } = renderHook(() => {
+    const [refresh, setRefresh] = useState<Promise<void> | null>(null);
+    router.refresh.mockImplementationOnce(() => setRefresh(stuck));
+    const mutation = useApiMutation(updateChecklistItem);
+    if (refresh) use(refresh);
+    return mutation;
+  });
+  await act(async () => {
+    await result.current.mutate(input);
+  });
+  expect(router.refresh).toHaveBeenCalledOnce();
+  expect(result.current.isPending).toBe(false);
+  // Unmounting releases the stuck waiter; otherwise the shared coordinator would hold later tests for its timeout.
+  unmount();
+  router.refresh.mockReset();
+});
+
 it("releases other active refresh waiters promptly after auth loss", async () => {
   let releaseRefresh!: () => void;
   const blockedRefresh = new Promise<void>((resolve) => {

@@ -14,6 +14,14 @@ import { E2E_TRIP_ALT_START_DATE, E2E_TRIP_ALT_THIRD_DATE } from "../e2e-seed-da
 import { Given, Then, When } from "../fixtures";
 import { reloadPage } from "../page-reload";
 
+// A slow browser keeps a router refresh in flight long enough for the next tab switch to land on top of it, which is
+// the race a loaded machine produces. Chromium only, like every project in playwright.config.ts.
+Given("my browser runs slowly", async ({ page, $testInfo }) => {
+  $testInfo.setTimeout(120_000);
+  const session = await page.context().newCDPSession(page);
+  await session.send("Emulation.setCPUThrottlingRate", { rate: 8 });
+});
+
 async function seedList(tripId: string, name: string, position: number, items: { name: string; done: boolean }[]) {
   await withE2EDb(async (db) => {
     const [list] = await db.insert(tripPackingLists).values({ tripId, name, position }).returning({

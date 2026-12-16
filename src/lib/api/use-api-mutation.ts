@@ -197,5 +197,5 @@ export function useApiMutation<Result, Params extends z.ZodType, Body extends z.
     }
     return pending;
   }
-  return { mutate, isPending: pendingCount > 0 || refreshPending, fields };
+  return { mutate, isPending: pendingCount > 0, fields };
 }
