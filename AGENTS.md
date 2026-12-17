@@ -180,7 +180,7 @@ Before starting any new development task, you MUST ask the user whether they wan
 - No arbitrary Tailwind values (`text-[14px]`) — use inline styles instead
 - Lucide icons: `strokeWidth={1.5}` always; icon buttons need a `title` attribute
 - Font variables need fallbacks: `var(--font-body, ui-sans-serif)`
-- **Interactive element sizing — all interactive targets must be at least 44×44px (WCAG 2.5.8). Do not guess or use smaller values:**
+- **Interactive element sizing — all interactive targets must be at least 44×44px (WCAG 2.5.5 AAA and Apple HIG; WCAG 2.5.8 AA asks only 24×24, so it is not the source of this rule). Do not guess or use smaller values:**
 
   | Size    | Height | Horizontal padding | Icon button |
   | ------- | ------ | ------------------ | ----------- |

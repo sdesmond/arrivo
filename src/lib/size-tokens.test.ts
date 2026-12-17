@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { IconSize } from "./size-tokens";
 
-/** WCAG 2.5.8 minimum target the itinerary row actions are drawn inside (`size-11`). */
+/** Project 44px minimum target (WCAG 2.5.5 AAA / Apple HIG) the itinerary row actions are drawn inside (`size-11`). */
 const ROW_ACTION_TARGET_PX = 44;
 
 describe("IconSize", () => {
