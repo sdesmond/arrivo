@@ -1,0 +1,111 @@
+# API lane: 1 -> 3 -> 4, then 5. Design lane: 6 -> 11 -> 7 -> 8. Docs: 9. Closing: 10.
+
+[[entry]]
+id = 1
+type = "story"
+title = "Stored files answer with validators and byte ranges"
+description = "Adds ETag, Content-Length, conditional GET (304) and Range/206 to /api/storage/** and advertises stored-file-validators in meta; also turns the meta capabilities response schema and ApiMeta.capabilities from string[] into the capability enum AD-8 asks for, which 4 extends; api-v1.md and openapi.json updated."
+verify = "Route tests and an API E2E scenario show a ranged GET returns 206 with the right bytes, If-None-Match returns 304, and meta lists stored-file-validators."
+covers = ["E1"]
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 3
+type = "story"
+title = "Trip create and day append accept client ids"
+description = "POST /trips (which already takes a client trip id) also accepts client day ids, and day append (which already takes an optional client id) also takes the date, refusing with conflict when it is not the next date; both idempotent on replay."
+verify = "Replaying either request with the same ids and Idempotency-Key leaves one trip/day; a wrong next date returns conflict; API E2E covers both."
+covers = ["E3"]
+after = [1]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 4
+type = "story"
+title = "Destructive structure writes refuse unseen deletions; advertise offline-structure-writes"
+description = "day remove takes confirmDestructive plus the seen item ids and trip dates takes the full resulting day list with expectRemoved; both refuse with conflict if anything else would be deleted; trip delete and cover upload replay safely; adds offline-structure-writes to the meta enum, which is only true once 3 has landed."
+verify = "Service tests and API E2E show a day remove or date change that would delete an unlisted item is refused with conflict, listed deletions succeed, and meta lists offline-structure-writes."
+covers = ["E3"]
+after = [3]
+hitl = false
+risk = "high"
+
+[[entry]]
+id = 5
+type = "story"
+title = "API docs state the wall-clock time convention"
+description = "docs/api-v1.md says event and reservation startAt/endAt are destination wall-clock times carried as YYYY-MM-DDTHH:mm:00.000Z where Z carries no meaning."
+verify = "The api-v1.md section exists and matches src/lib/utils.ts behaviour; api-reference.test.ts passes."
+covers = ["E4"]
+after = []
+hitl = false
+risk = "low"
+
+[[entry]]
+id = 6
+type = "story"
+title = "Named text size scale in globals.css"
+description = "Completes the size scale from the existing --fs-* tokens and src/lib/size-tokens.ts and migrates web components off inline calc(Npx * var(--font-scale)) sizes (about 300 uses in 126 files) with a codemod, with no visual change."
+verify = "No inline calc(... var(--font-scale)) size remains in src; size-tokens tests cover the scale; affected E2E and a before/after screenshot spot check show no visual change."
+covers = ["E5"]
+after = []
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 11
+type = "story"
+title = "Named font weight set, and a lint rule for both scales"
+description = "Defines the weight set as tokens (this set decides which per-weight font files 8 ships), migrates the ~107 inline fontWeight uses in 71 files, and adds a lint rule rejecting inline font sizes and weights."
+verify = "Lint fails on a new inline fontSize calc or fontWeight literal; no inline weight remains; affected E2E pass."
+covers = ["E5"]
+after = [6]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 7
+type = "story"
+title = "Contrast test and fixes for every failing pair"
+description = "Adds a shared test computing WCAG contrast for the listed foreground/background pairs in light and dark, records the checked pairs (taken from DESIGN.md) in one list that 8 exports, fixes every failure (--fg-3, --fg-4, --accent-brand as small text, text on danger), adds a text-on-danger token and defines --fg-on-accent."
+verify = "The contrast test passes for every pair in both themes; the person approves the changed colours from before/after screenshots."
+covers = ["E6"]
+after = [11]
+hitl = true
+risk = "medium"
+
+[[entry]]
+id = 8
+type = "story"
+title = "Design export with drift test"
+description = "Generates and commits design/tokens.json (formatVersion, JSON schema; colors light/dark, text, radius, shadows, status, covers, fonts; sRGB #RRGGBBAA and px only) including the contrast pair list from 7, and design/fonts: one static TTF per weight in 11's weight set, instanced from the upstream full-charset variable fonts (Google Fonts repos for Manrope, DM Sans, JetBrains Mono) by a script and committed with OFL licences so the drift test runs offline, plus a test that fails when the export drifts from globals.css, utils.ts covers, trip-tints.ts and budget.ts or holds a value React Native cannot parse."
+verify = "The generator reproduces the committed export on a clean checkout; changing a token in globals.css without regenerating fails the drift test."
+covers = ["E7"]
+after = [11, 7]
+hitl = false
+risk = "medium"
+
+[[entry]]
+id = 9
+type = "story"
+title = "Privacy policy on the docs site"
+description = "Publishes a privacy policy page on the Astro docs site stating the app sends data only to the server the user enters and the developer collects nothing, at a stable URL the stores and the app can link."
+verify = "The page builds in site/ and is reachable at its URL; the person approves the wording."
+covers = ["E8"]
+after = []
+hitl = true
+risk = "low"
+
+[[entry]]
+id = 10
+type = "story"
+title = "Refactor sweep"
+description = "Cleanup only, scoped when it starts from the plans and review findings deferred during this epic."
+verify = "build-validator passes with no behaviour change."
+covers = []
+after = [1, 3, 4, 5, 6, 7, 8, 9, 11]
+hitl = false
+risk = "low"
