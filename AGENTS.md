@@ -153,7 +153,7 @@ Before starting any new development task, you MUST ask the user whether they wan
 
 - A plan's `ticket` is the `id` that `tickets.py find` returns (`"2"`), never its `ref` (`14.2`).
 - A plan is not `built` until `review` names the review that ran; a pinned review also records its reason in the plan.
-- When a story PR merges, mark its ticket `done` through `bmad-ticket`.
+- When a story PR merges, mark its ticket `done` through `bmad-agent-po`.
 
 ## Key Conventions
 
