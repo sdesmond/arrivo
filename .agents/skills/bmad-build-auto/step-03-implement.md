@@ -23,7 +23,6 @@ Capture `baseline_revision` (current HEAD, or `NO_VCS` if version control is una
 Change `{plan_file}` status to `in-progress` in the frontmatter before starting implementation. Execute only the matching route below, then continue with Both routes.
 
 {% if workflow.route != "full" %}
-
 #### Oneshot (`route: oneshot`)
 
 Implement in this main session from the plan's Intent and working notes. Do not launch an implementing subagent or execute the full-route handoff. Append decisions, files touched, and surprises to `## Implementation Notes`.
@@ -32,7 +31,6 @@ Stop if the intent left out something the user would notice in the result. Recor
 
 {% endif %}
 {% if workflow.route != "oneshot" %}
-
 #### Full (`route: full`, or a legacy plan with no route)
 
 Substitute the runtime placeholders (e.g. `{plan_file}`) into the implementation handoff below, then follow it verbatim. Do not add parent-authored goal restatements, file lists, ownership boundaries, or acceptance criteria to the handoff — the plan is the subagent's sole source of truth. If the handoff conflicts with the plan, HALT with status `blocked` and blocking condition `handoff conflicts with plan`, and include both conflicting passages.
@@ -42,7 +40,6 @@ Substitute the runtime placeholders (e.g. `{plan_file}`) into the implementation
 Invoke the subagent **synchronously** and wait for it to return in this same turn — do not background/detach it (`run_in_background`) or end your turn to await a notification (see workflow.md → Subagents). Resume at "Verify" only after it returns. If the platform allows, keep the subagent available for re-engagement after it returns — step-04 may send it review fixes.
 
 {% endif %}
-
 ### Both routes
 
 **Path formatting rule:** Any markdown links written into `{plan_file}` must use paths relative to `{plan_file}`'s directory so they are clickable in VS Code. Any file paths displayed in terminal/conversation output must use CWD-relative format with `:line` notation (e.g., `src/path/file.ts:42`) for terminal clickability. No leading `/` in either case.
