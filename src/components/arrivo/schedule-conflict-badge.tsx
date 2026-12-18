@@ -33,7 +33,7 @@ export function ScheduleConflictBadge({
           style={{
             background: "var(--warning-soft)",
             color: "var(--warning-ink)",
-            fontSize: "calc(12px * var(--font-scale))",
+            fontSize: "var(--fs-12)",
             fontWeight: 600,
           }}
         >

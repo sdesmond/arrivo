@@ -54,10 +54,8 @@ export function TripDetailHero({
           <ChevronLeft size={14} strokeWidth={1.5} />
           Trips
         </Link>
-        <span style={{ color: "var(--fg-4)", fontSize: "calc(13px * var(--font-scale))" }}>/</span>
-        <span style={{ fontSize: "calc(13px * var(--font-scale))", fontWeight: 500, color: "var(--fg)" }}>
-          {trip.name}
-        </span>
+        <span style={{ color: "var(--fg-4)", fontSize: "var(--fs-13)" }}>/</span>
+        <span style={{ fontSize: "var(--fs-13)", fontWeight: 500, color: "var(--fg)" }}>{trip.name}</span>
         <span className="flex-1" />
         <div className="flex items-center gap-2">
           {canEdit ? (
@@ -104,7 +102,7 @@ export function TripDetailHero({
           <div
             style={{
               fontFamily: "var(--font-mono-family, ui-monospace)",
-              fontSize: "calc(10.5px * var(--font-scale))",
+              fontSize: "var(--fs-10-5)",
               fontWeight: 500,
               letterSpacing: "0.08em",
               textTransform: "uppercase",
@@ -129,7 +127,7 @@ export function TripDetailHero({
           </h1>
           <div
             className="flex items-center gap-4 flex-wrap"
-            style={{ color: "var(--cover-text-sub)", fontSize: "calc(12.5px * var(--font-scale))" }}
+            style={{ color: "var(--cover-text-sub)", fontSize: "var(--fs-12-5)" }}
           >
             <span className="flex items-center gap-1.5">
               <Calendar size={13} strokeWidth={1.5} />

@@ -54,7 +54,7 @@ export function TripNotesDeleteDialog({
         <DialogHeader>
           <DialogTitle>Delete {noteLabel}?</DialogTitle>
         </DialogHeader>
-        <DialogDescription style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" }}>
+        <DialogDescription style={{ fontSize: "var(--fs-13)", color: "var(--fg-2)" }}>
           This note will be permanently removed. This cannot be undone.
         </DialogDescription>
         <div ref={statusRef} role="status" tabIndex={-1}>
@@ -66,7 +66,7 @@ export function TripNotesDeleteDialog({
               id="trip-note-delete-error"
               role="alert"
               aria-live="polite"
-              style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--destructive)" }}
+              style={{ fontSize: "var(--fs-12)", color: "var(--destructive)" }}
             >
               {error}
             </p>

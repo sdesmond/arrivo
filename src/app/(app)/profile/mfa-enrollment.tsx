@@ -30,7 +30,7 @@ function failureMessage(failure: unknown): string {
   return failure.fields?.code?.[0] ?? failure.message;
 }
 
-const HINT_STYLE: React.CSSProperties = { fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" };
+const HINT_STYLE: React.CSSProperties = { fontSize: "var(--fs-13)", color: "var(--fg-2)" };
 
 export function MfaEnrollment({ onEnrolled }: MfaEnrollmentProps) {
   // Kept after closing so the dialog doesn't empty out while it animates shut; the next start replaces it.
@@ -99,7 +99,7 @@ export function MfaEnrollment({ onEnrolled }: MfaEnrollmentProps) {
   }
 
   const errorMessage = error && (
-    <p role="alert" style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--destructive)" }}>
+    <p role="alert" style={{ fontSize: "var(--fs-12)", color: "var(--destructive)" }}>
       {error}
     </p>
   );

@@ -24,7 +24,7 @@ interface ProfileSecuritySectionProps {
 
 type ConfirmKind = "regenerate" | "disable";
 
-const TEXT_STYLE: React.CSSProperties = { fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" };
+const TEXT_STYLE: React.CSSProperties = { fontSize: "var(--fs-13)", color: "var(--fg-2)" };
 
 export function ProfileSecuritySection({
   status,

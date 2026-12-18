@@ -38,7 +38,7 @@ const nameStyle: React.CSSProperties = {
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-  fontSize: "calc(12px * var(--font-scale))",
+  fontSize: "var(--fs-12)",
   color: "var(--fg)",
   fontFamily: "var(--font-body, ui-sans-serif)",
 };
@@ -157,7 +157,7 @@ export function EventDocRow({ doc, tripId }: EventDocRowProps) {
             minHeight: 44,
             minWidth: 44,
             flex: 1,
-            fontSize: "calc(12px * var(--font-scale))",
+            fontSize: "var(--fs-12)",
             color: "var(--fg)",
             background: "transparent",
             border: "none",

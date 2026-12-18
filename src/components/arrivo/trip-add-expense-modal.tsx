@@ -23,7 +23,7 @@ const currencyOptions = listSupportedCurrencies();
 
 const FIELD_LABEL_STYLE: React.CSSProperties = {
   fontFamily: "var(--font-mono-family, ui-monospace)",
-  fontSize: "calc(9px * var(--font-scale))",
+  fontSize: "var(--fs-9)",
   fontWeight: 700,
   letterSpacing: "0.08em",
   textTransform: "uppercase",
@@ -49,7 +49,7 @@ function FieldRow({ children, label, error }: RowProps): ReactElement {
           role="status"
           aria-live="polite"
           className="mt-2"
-          style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--destructive)" }}
+          style={{ fontSize: "var(--fs-11)", color: "var(--destructive)" }}
         >
           {error}
         </p>

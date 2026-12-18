@@ -25,7 +25,7 @@ export function TripCurrencyChangeDialog({
           <DialogTitle>Change Trip Currency</DialogTitle>
         </DialogHeader>
 
-        <p style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" }}>
+        <p style={{ fontSize: "var(--fs-13)", color: "var(--fg-2)" }}>
           Some of your expenses don&apos;t match your new currency selection. Do you want to convert them to this new
           currency?
         </p>

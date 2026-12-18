@@ -39,11 +39,8 @@ export function SpendingHeadlineFigures({ summary, currency }: SpendingHeadlineF
           className={cn("rounded-xl p-4")}
           style={{ border: "1px solid var(--line)", background: "var(--surface)" }}
         >
-          <p style={{ color: "var(--fg-3)", fontSize: "calc(12px * var(--font-scale))" }}>{figure.label}</p>
-          <p
-            className="mt-1"
-            style={{ color: "var(--fg)", fontSize: "calc(20px * var(--font-scale))", fontWeight: 600 }}
-          >
+          <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-12)" }}>{figure.label}</p>
+          <p className="mt-1" style={{ color: "var(--fg)", fontSize: "var(--fs-20)", fontWeight: 600 }}>
             {figure.display}
           </p>
         </div>

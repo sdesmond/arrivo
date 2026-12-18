@@ -203,7 +203,7 @@ export function ExpenseTable({
               className="flex h-10 items-center gap-1 px-4 text-left"
               style={{
                 color: "var(--fg-3)",
-                fontSize: "calc(12px * var(--font-scale))",
+                fontSize: "var(--fs-12)",
                 fontWeight: 600,
                 letterSpacing: "0.04em",
                 textTransform: "uppercase",
@@ -234,32 +234,16 @@ export function ExpenseTable({
           )}
           style={{ gridTemplateColumns: GRID_TEMPLATE_COLUMNS, borderBottom: "1px solid var(--line)" }}
         >
-          <span
-            role="cell"
-            className="truncate px-4"
-            style={{ fontSize: "calc(14px * var(--font-scale))", color: "var(--fg-2)" }}
-          >
+          <span role="cell" className="truncate px-4" style={{ fontSize: "var(--fs-14)", color: "var(--fg-2)" }}>
             {formatDate(expense.date, dateFormat)}
           </span>
-          <span
-            role="cell"
-            className="truncate px-4"
-            style={{ fontSize: "calc(14px * var(--font-scale))", color: "var(--fg)" }}
-          >
+          <span role="cell" className="truncate px-4" style={{ fontSize: "var(--fs-14)", color: "var(--fg)" }}>
             {title}
           </span>
-          <span
-            role="cell"
-            className="truncate px-4"
-            style={{ fontSize: "calc(14px * var(--font-scale))", color: "var(--fg-2)" }}
-          >
+          <span role="cell" className="truncate px-4" style={{ fontSize: "var(--fs-14)", color: "var(--fg-2)" }}>
             {CATEGORY_LABELS[expense.category]}
           </span>
-          <span
-            role="cell"
-            className="truncate px-4"
-            style={{ fontSize: "calc(14px * var(--font-scale))", color: "var(--fg)" }}
-          >
+          <span role="cell" className="truncate px-4" style={{ fontSize: "var(--fs-14)", color: "var(--fg)" }}>
             {formatAmount(expense, tripCurrency)}
           </span>
         </div>

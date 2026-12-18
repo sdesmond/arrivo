@@ -193,7 +193,7 @@ export function SpendingDateFilter({ range, onChange, tripCount }: SpendingDateF
         ) : null}
       </div>
 
-      <p id={helperId} style={{ color: "var(--fg-3)", fontSize: "calc(13px * var(--font-scale))" }}>
+      <p id={helperId} style={{ color: "var(--fg-3)", fontSize: "var(--fs-13)" }}>
         Includes any trip overlapping this period.
       </p>
 

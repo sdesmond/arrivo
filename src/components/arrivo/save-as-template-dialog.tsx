@@ -76,10 +76,7 @@ export function SaveAsTemplateDialog({ open, onClose, onSave, itemCount }: SaveA
 
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="save-template-name"
-              style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" }}
-            >
+            <label htmlFor="save-template-name" style={{ fontSize: "var(--fs-13)", color: "var(--fg-2)" }}>
               Template name
             </label>
             <Input
@@ -94,14 +91,11 @@ export function SaveAsTemplateDialog({ open, onClose, onSave, itemCount }: SaveA
               style={{ color: "var(--fg)" }}
             />
             {error && (
-              <span
-                role="alert"
-                style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--destructive, red)" }}
-              >
+              <span role="alert" style={{ fontSize: "var(--fs-12)", color: "var(--destructive, red)" }}>
                 {error}
               </span>
             )}
-            <span style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--fg-3)" }}>
+            <span style={{ fontSize: "var(--fs-12)", color: "var(--fg-3)" }}>
               {itemCount} {itemCount === 1 ? "item" : "items"} will be saved
             </span>
           </div>

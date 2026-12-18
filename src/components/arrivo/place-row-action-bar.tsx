@@ -97,7 +97,7 @@ export function PlaceRowActionBar({
           onClick={onOpenLocation}
           className={cn(CHIP_CLASS, "transition-colors hover:bg-surface-2")}
           style={{
-            fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+            fontSize: "var(--fs-action-chip)",
             color: "var(--fg-4)",
             border: "1px solid transparent",
             maxWidth: 160,
@@ -118,7 +118,7 @@ export function PlaceRowActionBar({
           onClick={onOpenCost}
           className={cn(CHIP_CLASS, "transition-colors hover:bg-surface-2")}
           style={{
-            fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+            fontSize: "var(--fs-action-chip)",
             color: place.expense ? "var(--accent-ink)" : "var(--fg-4)",
             background: place.expense ? "var(--accent-soft)" : "none",
             border: "1px solid transparent",
@@ -143,7 +143,7 @@ export function PlaceRowActionBar({
           title="Show attached documents"
           className="flex h-11 items-center gap-1 rounded-full px-3 py-0.5 transition-colors hover:bg-surface-2"
           style={{
-            fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+            fontSize: "var(--fs-action-chip)",
             color: "var(--accent-ink)",
             background: "var(--accent-soft)",
             border: "1px solid transparent",
@@ -167,7 +167,7 @@ export function PlaceRowActionBar({
           onClick={onOpenAddDoc}
           className="flex h-11 items-center gap-1 rounded-full px-3 py-0.5 transition-colors hover:bg-surface-2"
           style={{
-            fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+            fontSize: "var(--fs-action-chip)",
             color: "var(--fg-4)",
             border: "1px solid transparent",
           }}

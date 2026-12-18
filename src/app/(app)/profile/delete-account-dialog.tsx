@@ -116,7 +116,7 @@ export function DeleteAccountDialog({ open, onOpenChange, sharedTrips }: DeleteA
             <h3
               id="delete-account-shared-heading"
               className="font-medium tracking-wide uppercase"
-              style={{ color: "var(--fg-2)", fontSize: "calc(11px * var(--font-scale))" }}
+              style={{ color: "var(--fg-2)", fontSize: "var(--fs-11)" }}
             >
               Shared trips — choose who takes over
             </h3>
@@ -134,7 +134,7 @@ export function DeleteAccountDialog({ open, onOpenChange, sharedTrips }: DeleteA
                     className="flex flex-col gap-2 p-3"
                     style={index > 0 ? { borderTop: "1px solid var(--line)" } : undefined}
                   >
-                    <p style={{ color: "var(--fg)", fontSize: "calc(14px * var(--font-scale))" }}>
+                    <p style={{ color: "var(--fg)", fontSize: "var(--fs-14)" }}>
                       <span id={nameId} className="font-medium">
                         {trip.name}
                       </span>{" "}
@@ -166,7 +166,7 @@ export function DeleteAccountDialog({ open, onOpenChange, sharedTrips }: DeleteA
                       </SelectContent>
                     </Select>
                     {value === DELETE_TRIP_VALUE && (
-                      <p style={{ color: "var(--destructive)", fontSize: "calc(12px * var(--font-scale))" }}>
+                      <p style={{ color: "var(--destructive)", fontSize: "var(--fs-12)" }}>
                         Everyone on this trip will lose access.
                       </p>
                     )}
@@ -177,7 +177,7 @@ export function DeleteAccountDialog({ open, onOpenChange, sharedTrips }: DeleteA
           </section>
         )}
 
-        <p style={{ color: "var(--fg-3)", fontSize: "calc(13px * var(--font-scale))" }}>
+        <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-13)" }}>
           {hasSharedTrips
             ? "New owners become managers. Pending invites you sent will be cancelled."
             : "Pending invites you sent will be cancelled."}
@@ -201,7 +201,7 @@ export function DeleteAccountDialog({ open, onOpenChange, sharedTrips }: DeleteA
         </Field>
 
         {errorMessage && (
-          <p role="alert" style={{ color: "var(--destructive)", fontSize: "calc(13px * var(--font-scale))" }}>
+          <p role="alert" style={{ color: "var(--destructive)", fontSize: "var(--fs-13)" }}>
             {errorMessage}
           </p>
         )}

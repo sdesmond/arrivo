@@ -31,7 +31,7 @@ export function TripDetailTabBar({
             key={tabItem.id}
             className="h-11 shrink-0 inline-flex flex-row-reverse items-center gap-1 px-3.5 py-3 transition-colors relative"
             style={{
-              fontSize: "calc(13px * var(--font-scale))",
+              fontSize: "var(--fs-13)",
               fontWeight: activeTab === tabItem.id ? 600 : 400,
               color: activeTab === tabItem.id ? "var(--fg)" : "var(--fg-3)",
               background: "none",

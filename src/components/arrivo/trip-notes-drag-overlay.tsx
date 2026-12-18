@@ -44,13 +44,13 @@ export function TripNotesDragOverlay({ note }: TripNotesDragOverlayProps) {
       <div className="min-w-0 flex-1">
         <div
           className="line-clamp-1"
-          style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg)", overflowWrap: "anywhere" }}
+          style={{ fontSize: "var(--fs-13)", color: "var(--fg)", overflowWrap: "anywhere" }}
         >
           {getNoteTitle(note)}
         </div>
         <div
           className="line-clamp-1"
-          style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--fg-2)", overflowWrap: "anywhere" }}
+          style={{ fontSize: "var(--fs-12)", color: "var(--fg-2)", overflowWrap: "anywhere" }}
         >
           {getNotePreviewLine(note)}
         </div>

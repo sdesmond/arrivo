@@ -1,6 +1,6 @@
 const LABEL_STYLE: React.CSSProperties = {
   fontFamily: "var(--font-mono-family, ui-monospace)",
-  fontSize: "calc(9px * var(--font-scale))",
+  fontSize: "var(--fs-9)",
   fontWeight: 600,
   letterSpacing: "0.08em",
   textTransform: "uppercase",
@@ -21,7 +21,7 @@ export function Section({ title, children }: SectionProps) {
         <div
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
-            fontSize: "calc(9px * var(--font-scale))",
+            fontSize: "var(--fs-9)",
             fontWeight: 700,
             letterSpacing: "0.1em",
             textTransform: "uppercase",
@@ -70,7 +70,7 @@ export function Field({ label, htmlFor, error, children }: FieldProps) {
           id={errorId}
           role="status"
           aria-live="polite"
-          style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--destructive)", marginTop: 4 }}
+          style={{ fontSize: "var(--fs-11)", color: "var(--destructive)", marginTop: 4 }}
         >
           {error}
         </p>

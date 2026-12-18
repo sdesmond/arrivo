@@ -10,7 +10,7 @@ interface SessionsListProps {
   sessions: SessionSummary[];
 }
 
-const DETAIL_STYLE: React.CSSProperties = { fontSize: "calc(12px * var(--font-scale))", color: "var(--fg-3)" };
+const DETAIL_STYLE: React.CSSProperties = { fontSize: "var(--fs-12)", color: "var(--fg-3)" };
 
 const formatDate = (iso: string) => format(parseISO(iso), "MMM d, yyyy");
 

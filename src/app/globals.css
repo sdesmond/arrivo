@@ -87,20 +87,45 @@
   --font-size-base: 18px;
   --font-scale: 1.125;
 
-  /* ─── Text-size tokens (base px values; always multiply by var(--font-scale)) ─── */
-  --fs-chip-name: 14px;
+  /* Text-size scale. Each token already includes --font-scale, so use var(--fs-N) directly.
+     Names are --fs-<base px> with "." written as "-" (--fs-10-5).
+     --font-scale must be set on <html> (html[data-font-size] or an inline style): tokens resolve on :root. */
+  --fs-9: calc(9px * var(--font-scale));
+  --fs-9-5: calc(9.5px * var(--font-scale));
+  --fs-10: calc(10px * var(--font-scale));
+  --fs-10-5: calc(10.5px * var(--font-scale));
+  --fs-11: calc(11px * var(--font-scale));
+  --fs-11-5: calc(11.5px * var(--font-scale));
+  --fs-12: calc(12px * var(--font-scale));
+  --fs-12-5: calc(12.5px * var(--font-scale));
+  --fs-13: calc(13px * var(--font-scale));
+  --fs-13-5: calc(13.5px * var(--font-scale));
+  --fs-14: calc(14px * var(--font-scale));
+  --fs-15: calc(15px * var(--font-scale));
+  --fs-16: calc(16px * var(--font-scale));
+  --fs-18: calc(18px * var(--font-scale));
+  --fs-20: calc(20px * var(--font-scale));
+  --fs-22: calc(22px * var(--font-scale));
+  --fs-26: calc(26px * var(--font-scale));
+  --fs-28: calc(28px * var(--font-scale));
+  --fs-32: calc(32px * var(--font-scale));
+  --fs-36: calc(36px * var(--font-scale));
+  --fs-52: calc(52px * var(--font-scale));
+
+  /* Semantic aliases */
+  --fs-chip-name: var(--fs-14);
   /* event chip event name */
-  --fs-chip-meta: 11px;
+  --fs-chip-meta: var(--fs-11);
   /* event chip time / mono metadata */
-  --fs-action-chip: 12px;
+  --fs-action-chip: var(--fs-12);
   /* place-row action-bar chips */
-  --fs-card-title: 15px;
+  --fs-card-title: var(--fs-15);
   /* day card date heading */
-  --fs-card-sub: 13px;
+  --fs-card-sub: var(--fs-13);
   /* day card subtitle, stops count, notes */
-  --fs-nav: 14px;
+  --fs-nav: var(--fs-14);
   /* sidebar nav item label */
-  --fs-nav-badge: 11px;
+  --fs-nav-badge: var(--fs-11);
   /* sidebar nav count badge */
 
   /* Arrivo design tokens — light */

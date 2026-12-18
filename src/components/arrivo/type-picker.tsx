@@ -30,7 +30,7 @@ function PickerOption({ autoFocus, icon, label, onClick, title }: PickerOptionPr
         background: "none",
         border: "none",
         cursor: "pointer",
-        fontSize: "calc(13px * var(--font-scale))",
+        fontSize: "var(--fs-13)",
       }}
       title={title}
     >

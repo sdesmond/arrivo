@@ -143,7 +143,7 @@ export function ReservationsTab({
     <div ref={containerRef} className="flex flex-col gap-4">
       {sections.length > 0 && (
         <div className="flex items-center justify-between">
-          <h2 style={{ fontSize: "calc(16px * var(--font-scale))", fontWeight: 600 }}>Reservations</h2>
+          <h2 style={{ fontSize: "var(--fs-16)", fontWeight: 600 }}>Reservations</h2>
           <ReservationTypePicker onSelectType={handleSelectType} open={pickerOpen} onOpenChange={setPickerOpen} />
         </div>
       )}

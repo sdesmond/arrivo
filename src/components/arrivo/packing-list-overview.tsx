@@ -115,7 +115,7 @@ export function PackingListOverview({
                       }}
                       className="h-11 min-w-0 flex-1 rounded px-1 py-0.5 outline-none"
                       style={{
-                        fontSize: "calc(14px * var(--font-scale))",
+                        fontSize: "var(--fs-14)",
                         fontWeight: 500,
                         color: "var(--fg)",
                         background: "var(--surface)",
@@ -139,7 +139,7 @@ export function PackingListOverview({
                         style={{
                           flex: 1,
                           fontWeight: 500,
-                          fontSize: "calc(14px * var(--font-scale))",
+                          fontSize: "var(--fs-14)",
                           color: "var(--fg)",
                         }}
                       >
@@ -147,7 +147,7 @@ export function PackingListOverview({
                       </span>
                       <span
                         style={{
-                          fontSize: "calc(12px * var(--font-scale))",
+                          fontSize: "var(--fs-12)",
                           color: "var(--fg-3)",
                           marginRight: 4,
                         }}
@@ -157,7 +157,7 @@ export function PackingListOverview({
                     </button>
                   )}
                   {isRenaming && (
-                    <span style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--fg-3)", marginRight: 4 }}>
+                    <span style={{ fontSize: "var(--fs-12)", color: "var(--fg-3)", marginRight: 4 }}>
                       {itemCount} items
                     </span>
                   )}

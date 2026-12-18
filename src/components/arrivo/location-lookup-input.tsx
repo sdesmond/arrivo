@@ -147,9 +147,7 @@ export function LocationLookupInput({
             >
               <div>{suggestion.primaryText}</div>
               {suggestion.secondaryText ? (
-                <div style={{ color: "var(--fg-3)", fontSize: "calc(12px * var(--font-scale))" }}>
-                  {suggestion.secondaryText}
-                </div>
+                <div style={{ color: "var(--fg-3)", fontSize: "var(--fs-12)" }}>{suggestion.secondaryText}</div>
               ) : null}
             </li>
           ))}

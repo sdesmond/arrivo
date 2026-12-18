@@ -117,7 +117,7 @@ export function CoverImagePickerUpload({ tripId, onClose }: CoverImagePickerUplo
         style={{
           color: "var(--fg-3)",
           fontFamily: "var(--font-mono-family, ui-monospace)",
-          fontSize: "calc(10.5px * var(--font-scale))",
+          fontSize: "var(--fs-10-5)",
           letterSpacing: "0.04em",
           marginTop: 8,
           textTransform: "uppercase",

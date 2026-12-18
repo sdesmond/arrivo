@@ -131,13 +131,11 @@ export function TripsDesktopLayout({
                       coverImageUrl={trip.coverImageUrl}
                     />
                     <div className="flex-1 min-w-0">
-                      <div style={{ fontSize: "calc(14px * var(--font-scale))", fontWeight: 500, color: "var(--fg)" }}>
-                        {trip.name}
-                      </div>
+                      <div style={{ fontSize: "var(--fs-14)", fontWeight: 500, color: "var(--fg)" }}>{trip.name}</div>
                     </div>
                     <span
                       style={{
-                        fontSize: "calc(12.5px * var(--font-scale))",
+                        fontSize: "var(--fs-12-5)",
                         color: "var(--fg-3)",
                         fontVariantNumeric: "tabular-nums",
                       }}
@@ -147,7 +145,7 @@ export function TripsDesktopLayout({
                     <span
                       style={{
                         fontFamily: "var(--font-mono-family, ui-monospace)",
-                        fontSize: "calc(10.5px * var(--font-scale))",
+                        fontSize: "var(--fs-10-5)",
                         color: "var(--fg-4)",
                         letterSpacing: "0.04em",
                         textTransform: "uppercase",

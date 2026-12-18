@@ -38,7 +38,7 @@ export function UpdateNotice() {
         style={{
           color: "var(--accent-ink)",
           background: "var(--accent-soft)",
-          fontSize: "calc(13px * var(--font-scale))",
+          fontSize: "var(--fs-13)",
         }}
       >
         <CircleArrowUp aria-hidden="true" size={16} strokeWidth={1.5} className="shrink-0" />

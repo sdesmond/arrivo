@@ -35,7 +35,7 @@ export function PackingRail({ items }: PackingRailProps) {
             <span
               style={{
                 flex: 1,
-                fontSize: "calc(12.5px * var(--font-scale))",
+                fontSize: "var(--fs-12-5)",
                 fontWeight: 500,
                 color: "var(--fg)",
                 textDecoration: item.done ? "line-through" : "none",
@@ -46,7 +46,7 @@ export function PackingRail({ items }: PackingRailProps) {
             <span
               style={{
                 fontFamily: "var(--font-mono-family, ui-monospace)",
-                fontSize: "calc(10px * var(--font-scale))",
+                fontSize: "var(--fs-10)",
                 color: "var(--fg-4)",
               }}
             >

@@ -57,7 +57,7 @@ export function PackingListCreateForm({ hasLists, onCreateList, onCreated }: Pac
           }}
           className="h-11 min-w-0 flex-1 rounded-lg px-3 outline-none"
           style={{
-            fontSize: "calc(13.5px * var(--font-scale))",
+            fontSize: "var(--fs-13-5)",
             color: "var(--fg)",
             background: "var(--surface)",
             border: "1px solid var(--accent-brand)",
@@ -68,7 +68,7 @@ export function PackingListCreateForm({ hasLists, onCreateList, onCreated }: Pac
           disabled={!newListName.trim() || creating}
           className="h-11 rounded-lg px-3 transition-colors hover:bg-surface-2 disabled:opacity-40"
           style={{
-            fontSize: "calc(13px * var(--font-scale))",
+            fontSize: "var(--fs-13)",
             color: "var(--fg)",
             border: "1px solid var(--line)",
             background: "none",
@@ -81,7 +81,7 @@ export function PackingListCreateForm({ hasLists, onCreateList, onCreated }: Pac
           onClick={closeForm}
           className="h-11 rounded-lg px-3 transition-colors hover:bg-surface"
           style={{
-            fontSize: "calc(13px * var(--font-scale))",
+            fontSize: "var(--fs-13)",
             color: "var(--fg-3)",
             border: "none",
             background: "none",
@@ -112,7 +112,7 @@ export function PackingListCreateForm({ hasLists, onCreateList, onCreated }: Pac
               onClick={() => setShowNewForm(true)}
               className="inline-flex h-11 items-center gap-2 rounded-lg px-4 transition-colors hover:bg-surface"
               style={{
-                fontSize: "calc(13.5px * var(--font-scale))",
+                fontSize: "var(--fs-13-5)",
                 color: "var(--fg)",
                 border: "1px solid var(--line)",
                 background: "none",
@@ -133,7 +133,7 @@ export function PackingListCreateForm({ hasLists, onCreateList, onCreated }: Pac
       onClick={() => setShowNewForm(true)}
       className="inline-flex h-11 items-center gap-2 self-end rounded-lg px-3 transition-colors hover:bg-surface"
       style={{
-        fontSize: "calc(13px * var(--font-scale))",
+        fontSize: "var(--fs-13)",
         color: "var(--fg-3)",
         border: "1px solid var(--line)",
         background: "none",

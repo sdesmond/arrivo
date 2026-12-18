@@ -24,7 +24,7 @@ export function PlaceRowNoteEditor({
 }: PlaceRowNoteEditorProps) {
   const canEdit = useCanEditTrip();
   const noteStyle: React.CSSProperties = {
-    fontSize: "calc(var(--fs-card-sub) * var(--font-scale))",
+    fontSize: "var(--fs-card-sub)",
     borderRadius: 6,
     padding: "4px 10px",
     lineHeight: 1.5,
@@ -52,7 +52,7 @@ export function PlaceRowNoteEditor({
         rows={2}
         style={{
           width: "100%",
-          fontSize: "calc(var(--fs-card-sub) * var(--font-scale))",
+          fontSize: "var(--fs-card-sub)",
           color: "var(--fg-2)",
           background: "var(--surface-2)",
           border: "1px solid var(--accent-brand)",

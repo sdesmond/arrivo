@@ -132,7 +132,7 @@ export function ChecklistItem({
       ref={wrapperRef}
       onBlur={handleWrapperBlur}
       className="group relative"
-      style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" }}
+      style={{ fontSize: "var(--fs-13)", color: "var(--fg-2)" }}
     >
       {/* Header. The grip sits beside the expand button, not inside it, so it never toggles. */}
       {showDragHandle && (
@@ -191,7 +191,7 @@ export function ChecklistItem({
           )}
         </span>
         {!isDraft && !isComplete && itemCount > 0 && (
-          <span style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--fg-4)", flexShrink: 0 }}>
+          <span style={{ fontSize: "var(--fs-11)", color: "var(--fg-4)", flexShrink: 0 }}>
             {checkedCount}/{itemCount}
           </span>
         )}
@@ -237,7 +237,7 @@ export function ChecklistItem({
                 }
               }}
               style={{
-                fontSize: "calc(13px * var(--font-scale))",
+                fontSize: "var(--fs-13)",
                 fontWeight: 500,
                 color: "var(--fg)",
                 background: "transparent",
@@ -273,7 +273,7 @@ export function ChecklistItem({
                 }
               }}
               style={{
-                fontSize: "calc(13px * var(--font-scale))",
+                fontSize: "var(--fs-13)",
                 fontWeight: checklist.title ? 500 : 400,
                 color: checklist.title ? "var(--fg)" : "var(--fg-4)",
                 cursor: "text",
@@ -310,7 +310,7 @@ export function ChecklistItem({
               onKeyDown={handleItemKeyDown}
               onBlur={!isDraft ? commitNewItem : undefined}
               style={{
-                fontSize: "calc(13px * var(--font-scale))",
+                fontSize: "var(--fs-13)",
                 color: "var(--fg-2)",
                 background: "transparent",
                 border: "none",

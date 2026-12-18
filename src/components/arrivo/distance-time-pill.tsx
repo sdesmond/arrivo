@@ -14,7 +14,7 @@ export interface DistanceTimePillProps {
 }
 
 const PILL_LAYOUT_CLASSNAME = "inline-flex items-center gap-1.5 h-11 min-w-11 px-3 rounded-full";
-const PILL_TEXT_STYLE = { fontSize: "calc(13px * var(--font-scale))" } as const;
+const PILL_TEXT_STYLE = { fontSize: "var(--fs-13)" } as const;
 const PILL_ACTIVE_STYLE = {
   background: "var(--bg)",
   color: "var(--accent-ink)",
