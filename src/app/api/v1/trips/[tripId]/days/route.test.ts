@@ -24,3 +24,15 @@ it("forwards actor, trip, body and replay to the service", async () => {
   await expect((POST as unknown as (input: unknown) => Promise<unknown>)(input)).resolves.toEqual({ id: "day" });
   expect(add).toHaveBeenCalledWith(input.actor, "trip", input.body, input.replay);
 });
+it("forwards the expected date to the service and the contract rejects unknown keys", async () => {
+  const input = {
+    actor: { userId: "user" },
+    params: { tripId: "trip" },
+    body: { id: "day", date: "2026-05-03" },
+    replay: undefined,
+  };
+  add.mockResolvedValue({ id: "day" });
+  await (POST as unknown as (input: unknown) => Promise<unknown>)(input);
+  expect(add).toHaveBeenLastCalledWith(input.actor, "trip", input.body, undefined);
+  expect(addDay.body.safeParse({ date: "2026-05-03", day: 4 }).success).toBe(false);
+});
