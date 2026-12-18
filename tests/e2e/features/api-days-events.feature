@@ -660,6 +660,32 @@ Feature: Days, events and day notes API
     Then the retry returns the stored day and the trip holds it once
     And the trip holds 4 days
 
+  Scenario: A day append naming the next date lands on it and replays once under one key
+    Given scenario-owned days for the day API
+    And my checklist API role is "editor"
+    When I send the keyed day append with the next date twice
+    Then both keyed day requests return identical JSON for the client ID day
+    And the appended day follows the last date and the trip ends on it
+    And the trip holds 4 days
+
+  Scenario: A day append naming a date that is not the next conflicts and writes nothing
+    Given scenario-owned days for the day API
+    And my checklist API role is "editor"
+    When I append a day naming the trip's last existing date through the day API
+    Then the day API returns 409 with code "conflict"
+    And the stored days keep their original state
+    When I append a day naming the date after the next through the day API
+    Then the day API returns 409 with code "conflict"
+    And the stored days keep their original state
+
+  Scenario: A same-ID day append retry naming another date conflicts
+    Given scenario-owned days for the day API
+    And my checklist API role is "editor"
+    When I append a day with a client ID and the next date through the day API
+    And I retry the client ID day append naming another date
+    Then the day API returns 409 with code "conflict"
+    And the trip holds 4 days
+
   Scenario: Keyed day appends replay once and conflict on a different body
     Given scenario-owned days for the day API
     And my checklist API role is "editor"
@@ -701,7 +727,7 @@ Feature: Days, events and day notes API
       | case         |
       | malformed-id |
       | unknown-key  |
-      | date-key     |
+      | bad-date     |
 
   Scenario: Editor removes an empty last day, the end date moves back and a repeat succeeds without effect
     Given scenario-owned days for the day API

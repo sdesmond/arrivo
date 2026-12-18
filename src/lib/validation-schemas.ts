@@ -29,7 +29,7 @@ function requiredText(label: string, limit: number) {
   return text(label, limit).refine((value) => value.trim().length > 0, `${label} is required.`);
 }
 
-function isoDate(message: string) {
+export function isoDate(message: string) {
   return z.string({ error: message }).refine(isValidIsoDate, message);
 }
 

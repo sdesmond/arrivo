@@ -82,6 +82,13 @@ export const createTrip = defineEndpoint<Trip>()({
     ...createTripSchema.omit({ coverImageUrl: true }).shape,
     budgetCurrency,
     transitMode: z.enum(TransitMode).nullable().optional(),
+    // One id per day the trip is created with, in day order; the service checks the count against the dates.
+    dayIds: z
+      .array(z.uuid().toLowerCase())
+      .min(1)
+      .max(45)
+      .refine((ids) => new Set(ids).size === ids.length, { message: "Each day ID can appear once." })
+      .optional(),
   }),
 });
 export const listTrips = defineEndpoint<{ trips: TripListEntry[] }>()({

@@ -4,6 +4,7 @@ import {
   createReservationSchema,
   createTripSchema,
   dayFieldSchemas,
+  isoDate,
   parseInput,
   tripNoteBodySchema,
   tripNoteTitleSchema,
@@ -182,5 +183,18 @@ describe("reservation schemas", () => {
     );
     expect(() => parseInput(updateReservationSchema, { startLocationLat: 95 })).toThrow("Latitude");
     expect(() => parseInput(createReservationSchema, { ...base, endLocationLng: 181 })).toThrow("Longitude");
+  });
+});
+
+describe("isoDate", () => {
+  const schema = isoDate("Bad date.");
+
+  it("accepts a real calendar date", () => {
+    expect(schema.parse("2026-02-28")).toBe("2026-02-28");
+  });
+
+  it("rejects impossible dates and non-text with the given message", () => {
+    for (const value of ["2026-02-30", "2026-13-01", "05/03/2026", "", 20260503, null])
+      expect(schema.safeParse(value).error?.issues[0].message).toBe("Bad date.");
   });
 });
