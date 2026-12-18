@@ -120,13 +120,6 @@ describe("addDay", () => {
     expect(addDay.body.safeParse({ id: "bad" }).success).toBe(false);
     expect(addDay.body.safeParse({ label: "Day 9" }).success).toBe(false);
   });
-
-  it("takes an optional calendar date as the date the client expects the day to land on", () => {
-    expect(addDay.body.parse({ id: dayId, date: "2026-05-03" })).toEqual({ id: dayId, date: "2026-05-03" });
-    expect(addDay.body.parse({ date: "2026-05-03" })).toEqual({ date: "2026-05-03" });
-    for (const date of ["2026-13-01", "2026-02-30", "05/03/2026", "", 20260503, null])
-      expect(addDay.body.safeParse({ date }).success).toBe(false);
-  });
 });
 
 describe("deleteDay", () => {

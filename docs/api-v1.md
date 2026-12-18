@@ -58,7 +58,6 @@ A failure is always this envelope:
 | 409    | `confirmation_required`       | The write would destroy content; resend with the confirmation flag the endpoint names.                                                                                                                                                                                             |
 | 412    | `version_mismatch`            | The `If-Match` version is not the stored row's: someone changed it since you read it. Nothing was written; read the row again and redo the edit.                                                                                                                                   |
 | 413    | `payload_too_large`           | The upload is over the endpoint's file limit.                                                                                                                                                                                                                                      |
-| 416    | `range_not_satisfiable`       | The `Range` asked for no byte of the file. Only the [stored-file route](#get-apistoragepath) returns it.                                                                                                                                                                           |
 | 422    | `validation_failed`           | A field failed validation; see `fields`.                                                                                                                                                                                                                                           |
 | 429    | `rate_limited`                | Too many requests; wait the `Retry-After` seconds.                                                                                                                                                                                                                                 |
 | 429    | `locked_out`                  | Too many failed attempts on an account credential; wait the `Retry-After` seconds. Unlike `rate_limited` it is not a request budget.                                                                                                                                               |
@@ -290,14 +289,13 @@ The one public endpoint, so a client can discover the API before signing in. It 
     "app-sessions",
     "edit-conflicts",
     "live-updates",
-    "stored-files",
-    "stored-file-validators"
+    "stored-files"
   ],
   "idempotencyRetentionHours": 720
 }
 ```
 
-`idempotencyRetentionHours` is how long a retry stays safe: a keyed write replays its stored response, a create that reuses a deleted id is refused, and an invitation intent is remembered for 30 days (720 hours). Rows older than that are deleted by a maintenance pass that any authenticated API request can schedule, at most once per server process every 12 hours. `app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). `live-updates` and `stored-files` mean the two event streams and the stored-file route accept a bearer session (see [Live updates and files](#live-updates-and-files)). `stored-file-validators` means [the stored-file route](#get-apistoragepath) sends `ETag`, and answers conditional and byte-range requests. `capabilities` is a closed list in the OpenAPI description; a later server can add values, so a client ignores one it does not know. The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Every endpoint that sends a JSON body has a response schema, and a test fails for one that lacks it.
+`idempotencyRetentionHours` is how long a retry stays safe: a keyed write replays its stored response, a create that reuses a deleted id is refused, and an invitation intent is remembered for 30 days (720 hours). Rows older than that are deleted by a maintenance pass that any authenticated API request can schedule, at most once per server process every 12 hours. `app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). `live-updates` and `stored-files` mean the two event streams and the stored-file route accept a bearer session (see [Live updates and files](#live-updates-and-files)). The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Every endpoint that sends a JSON body has a response schema, and a test fails for one that lacks it.
 
 ## Sign-in
 
@@ -649,7 +647,7 @@ On success the authenticator secret, recovery codes and trusted browsers are rem
 
 **Auth** signed in · **`Idempotency-Key`** yes · **Success** `200` `Trip`
 
-Creates a trip owned by the caller, who becomes its manager and creator. Body (strict): `id` (a client-chosen UUID, required), `name` (required), and optionally `startDate`, `endDate`, `dayIds`, `destinationName`, `destinationCountry`, `destinationCountryCode`, `destinationCenter` (`[longitude, latitude]`, used only to pick the cover), `notes`, `budgetTotal`, `budgetCurrency`, `tags` and `transitMode`. Field limits match the web trip form. `coverImageUrl` and other cover fields are rejected: the server picks the cover (see below). A missing `budgetCurrency` defaults to the account's currency, then to one derived from `Accept-Language`; an account currency this build no longer supports is skipped for the next default, never refused, while a `budgetCurrency` the request sends must be supported; a missing `transitMode` defaults to the account's, then `drive`. Dates are `YYYY-MM-DD`; a trip gets one day per date, or a single dateless Day 1 without a `startDate`. `dayIds` (optional, UUIDs, no repeats) names the days the create makes, in day order: the first id is Day 1. Send exactly one per day the dates produce, or one for a dateless trip, so a client that shows its days before the server answers can name them. A list of another length returns 422 `validation_failed`; an id held by a trip the caller cannot see returns 404 `not_found`, and one held by a visible trip, or deleted within the last 30 days, returns 409 `conflict`; either way nothing is written. A retry must send the same `dayIds` as the create, or it returns 409 `conflict`. Without `dayIds` the server mints the day ids. A range over 45 days or an `endDate` before the `startDate` returns 422 `validation_failed` and writes nothing.
+Creates a trip owned by the caller, who becomes its manager and creator. Body (strict): `id` (a client-chosen UUID, required), `name` (required), and optionally `startDate`, `endDate`, `destinationName`, `destinationCountry`, `destinationCountryCode`, `destinationCenter` (`[longitude, latitude]`, used only to pick the cover), `notes`, `budgetTotal`, `budgetCurrency`, `tags` and `transitMode`. Field limits match the web trip form. `coverImageUrl` and other cover fields are rejected: the server picks the cover (see below). A missing `budgetCurrency` defaults to the account's currency, then to one derived from `Accept-Language`; an account currency this build no longer supports is skipped for the next default, never refused, while a `budgetCurrency` the request sends must be supported; a missing `transitMode` defaults to the account's, then `drive`. Dates are `YYYY-MM-DD`; a trip gets one day per date, or a single dateless Day 1 without a `startDate`. A range over 45 days or an `endDate` before the `startDate` returns 422 `validation_failed` and writes nothing.
 
 Repeating the same `id` with the same content returns the current trip without writing, recording activity or touching the cover, whatever `Idempotency-Key` it carries. Content means the request body: the retry is compared with the request that created the trip (kept 30 days), so it still returns the trip after the owner edited it. A trip created before that record existed, or more than 30 days ago, is compared field by field with its current row: dates, destination, notes, budget and tags absent when not sent; currency and transit mode count only when sent, tags compare in order, and `destinationCenter` and the cover never count. The same `id` with different content returns 409 `conflict`, an `id` that belongs to a trip the caller cannot see returns 404 `not_found`, and the `id` of a trip deleted within the last 30 days returns 409 `conflict` and creates nothing; mint a new `id`. A keyed replay returns the stored response, which is the trip as it was when created, before its cover was set; a retry by `id` returns the current row, cover included. The generated cover only fills an empty cover: one chosen while it was generating is kept, and a map tile fetch that takes longer than 5 seconds leaves the trip without a cover.
 
@@ -763,12 +761,9 @@ Honors `If-Match`: a stale version keeps the row and answers 412 `version_mismat
 
 Appends a day after the trip's last day, labelled `Day N`, dated the day after the last one when the trip has dates (the trip's end date moves to it).
 
-| Field  | Type         | Notes                                                                                                                                     |
-| ------ | ------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`   | UUID         | Optional client id for retries                                                                                                            |
-| `date` | `YYYY-MM-DD` | Optional. The date the client expects the day to land on. A guard, not a value: the server still picks the date and refuses on a mismatch |
-
-Send `date` when the client shows the new day before the server answers, so two offline appends cannot land on other dates than the ones displayed. A `date` that is not the day after the last one, or any `date` on a trip without dates, returns 409 `conflict` and writes nothing. A retry with the same `id` and the same `date` returns the stored day with no write; the same `id` with a `date` other than the stored day's returns 409 `conflict`. A retry that sends the `id` alone still replays. A `date` that is not a valid calendar date returns 422 `validation_failed`.
+| Field | Type | Notes                          |
+| ----- | ---- | ------------------------------ |
+| `id`  | UUID | Optional client id for retries |
 
 409 when the trip has no days or its day order is inconsistent; 422 when the trip already has 45 days.
 
@@ -1567,26 +1562,9 @@ A trip's channel, with the same framing and heartbeat. It carries `itinerary-cha
 
 ### GET /api/storage/:path
 
-**Auth** session · **Success** `200` file bytes, `206` part of them, or `304`
+**Auth** session · **Success** `200` file bytes
 
 Serves a stored file by the `url` the API returned for it (`/api/storage/<scope>/<id>/<name>`). The body and headers (`Content-Type`, `Content-Disposition: inline`, `X-Content-Type-Options: nosniff`) are those a web user gets. A trip document, event document, reservation document or cover needs `viewer` or above on the owning trip; a user avatar is readable by any signed-in user. Failures: 400 `bad_request` for a malformed key or an unsupported file extension, 404 `not_found` for a missing file, a missing owner, or a trip the caller cannot read.
-
-`HEAD` is accepted too and sends the headers of a full `GET` with no body. A `200` or `206` also carries:
-
-| Header          | Value                                                                                      |
-| --------------- | ------------------------------------------------------------------------------------------ |
-| `ETag`          | A strong tag from the file's size and modification time. It is not a hash of the contents. |
-| `Accept-Ranges` | `bytes`                                                                                    |
-| `Content-Range` | On a `206` only: `bytes <first>-<last>/<size>`, both ends inclusive and counted from zero. |
-
-Do not rely on `Content-Length`: a `200` or `206` from the running server does not carry it. To learn a file's size, send `Range: bytes=0-`; the `206` ends its `Content-Range` with the size.
-
-- **Revalidate.** Send the tag back as `If-None-Match` (a list, a `W/` prefix and `*` are accepted); a match returns `304` with the `ETag` and no body, even when `Range` is sent too.
-- **Ranges.** `GET` takes one range: `bytes=0-99`, `bytes=100-` or `bytes=-100` (the last 100 bytes). An end past the file is cut to its last byte. A malformed header, another unit, several ranges or a first byte after the last are ignored: `200` with the whole file.
-- **Unsatisfiable.** A start at or past the size, `bytes=-0`, or any range on an empty file returns 416 `range_not_satisfiable` with `Content-Range: bytes */<size>`.
-- **Resume.** Send the `ETag` as `If-Range` with the `Range`. If it is not exactly the current tag (a `W/` tag or a date never is), the answer is `200` with the whole file, so a resumed download cannot splice two versions.
-
-Every check above runs after sign-in and the trip role, so a caller who cannot read the file learns nothing about it from a `304` or `416`.
 
 ### Session lifetime
 

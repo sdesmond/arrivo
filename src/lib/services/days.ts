@@ -130,8 +130,7 @@ export async function updateDay(
  * Appends a day after the last one. A dated trip gets the next calendar date and its end date follows; a dateless trip
  * gets no date. A client `id` makes the create retry-safe: the same id in the same trip returns the stored day with no
  * write or effect, an id held by a trip the actor cannot see is not found, and one held by a visible trip is a 409.
- * A `date` is the date the client expects: anything but the date the server would give the day, or a stored day with that
- * id on another date, is a 409 with no write. A trip at 45 days is a `ValidationFailedError`.
+ * A trip at 45 days is a `ValidationFailedError`.
  */
 export async function addDay(
   actor: Actor,
@@ -163,8 +162,6 @@ export async function addDay(
           const existing = await readDay(transaction, draft.id);
           if (existing) {
             if (existing.tripId !== tripId) throw new ConflictError("This ID was already used for a different day.");
-            if (draft.date !== undefined && draft.date !== (existing.date ?? undefined))
-              throw new ConflictError("This ID was already used for a day on a different date.");
             return dbDayToType(existing);
           }
           // A retry whose first attempt landed and was then removed must not bring the day back.
@@ -187,13 +184,6 @@ export async function addDay(
         }
         const dayNumber = lastDay.dayNumber + 1;
         const date = trip.startDate && lastDay.date ? nextCalendarDate(lastDay.date) : null;
-        if (draft.date !== undefined && draft.date !== date) {
-          throw new ConflictError(
-            date
-              ? `The next day is ${date}, not ${draft.date}. Refresh the itinerary.`
-              : "This trip has no dates, so a day cannot be appended with one."
-          );
-        }
         const [created] = await transaction
           .insert(days)
           .values({ ...(draft.id ? { id: draft.id } : {}), tripId, dayNumber, date, label: `Day ${dayNumber}` })

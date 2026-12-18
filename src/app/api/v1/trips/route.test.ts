@@ -26,17 +26,6 @@ it("registers the idempotent create route and passes the locale as an option", a
   expect(create).toHaveBeenCalledWith(actor, body, replay, { acceptLanguage: "en-GB" });
 });
 
-it("forwards client day ids to the service and the contract rejects unknown keys", async () => {
-  readHeaders.mockResolvedValue(new Headers());
-  const actor = { userId: "user" };
-  const body = { id: "trip", name: "Trip", dayIds: ["day-1"] };
-  await (POST as unknown as (input: unknown) => Promise<unknown>)({ actor, params: {}, body });
-  expect(create).toHaveBeenLastCalledWith(actor, body, undefined, { acceptLanguage: "" });
-  expect(createTrip.body.safeParse({ ...body, id: "123e4567-e89b-12d3-a456-426614174000", dayId: "x" }).success).toBe(
-    false
-  );
-});
-
 it("passes an empty locale when the header is absent", async () => {
   readHeaders.mockResolvedValue(new Headers());
   const actor = { userId: "user" };

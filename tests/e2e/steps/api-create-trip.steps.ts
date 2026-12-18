@@ -10,7 +10,6 @@ interface CreateTripState {
   tripId: string;
   name: string;
   responses: APIResponse[];
-  dayIds?: string[];
   listed?: { trip: { id: string; status: string; name: string } }[];
   others: { owned?: string; shared?: string; unrelated?: string };
 }
@@ -51,71 +50,6 @@ When(
     await postTrip(page, data, secondKey === "none" ? undefined : `${secondKey}-${suffix}`);
   }
 );
-
-const THREE_DAYS = { startDate: "2031-03-01", endDate: "2031-03-03" };
-
-When(
-  "I create the trip through the API with client day ids and keys {string} and {string}",
-  async ({ page }, firstKey: string, secondKey: string) => {
-    const current = state(page);
-    current.dayIds = [randomUUID(), randomUUID(), randomUUID()];
-    const data = { id: current.tripId, name: current.name, ...THREE_DAYS, dayIds: current.dayIds };
-    const suffix = randomUUID();
-    await postTrip(page, data, `${firstKey}-${suffix}`);
-    await postTrip(page, data, `${secondKey}-${suffix}`);
-  }
-);
-
-When("I create the trip through the API with client day ids and then other client day ids", async ({ page }) => {
-  const current = state(page);
-  current.dayIds = [randomUUID(), randomUUID(), randomUUID()];
-  await postTrip(page, { id: current.tripId, name: current.name, ...THREE_DAYS, dayIds: current.dayIds });
-  await postTrip(page, {
-    id: current.tripId,
-    name: current.name,
-    ...THREE_DAYS,
-    dayIds: [randomUUID(), randomUUID(), randomUUID()],
-  });
-});
-
-When("I create a trip through the API with {int} client day ids for 3 days", async ({ page }, count: number) => {
-  const current = state(page);
-  await postTrip(page, {
-    id: current.tripId,
-    name: current.name,
-    ...THREE_DAYS,
-    dayIds: Array.from({ length: count }, () => randomUUID()),
-  });
-});
-
-async function postTripReusingDayOf(page: Page, ownerTripId: string | undefined): Promise<void> {
-  const current = state(page);
-  const [taken] = await withE2EDb((database) =>
-    database.select({ id: days.id }).from(days).where(eq(days.tripId, ownerTripId!)).limit(1)
-  );
-  await postTrip(page, {
-    id: current.tripId,
-    name: "Reused day id",
-    ...THREE_DAYS,
-    dayIds: [taken.id, randomUUID(), randomUUID()],
-  });
-}
-
-When("I create a trip through the API reusing a day id of my own trip", async ({ page }) => {
-  await postTripReusingDayOf(page, state(page).others.owned);
-});
-
-When("I create a trip through the API reusing a day id of the trip I cannot see", async ({ page }) => {
-  await postTripReusingDayOf(page, state(page).others.unrelated);
-});
-
-Then("the created trip's days carry the client day ids in order", async ({ page }) => {
-  const { tripId, dayIds } = state(page);
-  const rows = await withE2EDb((database) =>
-    database.select({ id: days.id, dayNumber: days.dayNumber }).from(days).where(eq(days.tripId, tripId))
-  );
-  expect(rows.sort((first, second) => first.dayNumber - second.dayNumber).map((row) => row.id)).toEqual(dayIds);
-});
 
 When("I create the trip through the API under another name", async ({ page }) => {
   const current = state(page);

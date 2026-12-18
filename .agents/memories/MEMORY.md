@@ -12,4 +12,3 @@
 - [GitHub CLI needs elevated sandbox access](feedback_gh_needs_elevated_sandbox.md) — Run authenticated gh commands outside the sandbox so Windows keyring credentials are available
 - [No manual E2E before validator](feedback_no_manual_e2e_before_validator.md) — validator runs affected E2E itself; a manual run doubles it
 - [Defer is the exception](feedback_defer_is_the_exception.md) — fix findings by default; every defer needs a stated reason
-- [Story branch prefix](feedback_story_branch_prefix.md) — story branches are story/<slug>, off the epic's feature branch
