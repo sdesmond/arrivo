@@ -11,6 +11,15 @@ Feature: Documents and covers API
     And the trip holds 1 uploaded file
     And after reload the Documents tab lists "boarding.pdf"
 
+  Scenario: A stored file can be verified, revalidated and resumed
+    Given my checklist API role is "editor"
+    When I upload "resume.pdf" as a PDF through the document API
+    Then the document API returns 200
+    And the stored file downloads whole with an ETag and byte-range support
+    And a HEAD of the stored file returns the same validators and no body
+    And a range request for the first 4 bytes of the stored file returns 206 with those bytes
+    And a conditional request with the stored file's ETag returns 304
+
   Scenario: A same-id retry of the same file returns the stored document and keeps one file
     Given my checklist API role is "editor"
     When I upload "retry.pdf" as a PDF with the scenario document id through the document API
