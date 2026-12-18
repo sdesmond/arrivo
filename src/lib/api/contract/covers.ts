@@ -23,14 +23,14 @@ export const setTripCover = defineEndpoint<null>()({
 });
 /**
  * Uploads an image (multipart `file` part) as the trip's custom cover and clears its attribution. There is no
- * `Idempotency-Key`: no file body is hashed, so a retry stores a fresh file and replaces the cover again.
+ * `Idempotency-Key`: an optional client ID identifies an upload retry.
  */
 export const uploadTripCoverImage = defineEndpoint<null>()({
   method: "POST",
   path: "/api/v1/trips/:tripId/cover/image",
   status: 204,
   params,
-  body: z.strictObject({}),
+  body: z.strictObject({ id: z.uuid().toLowerCase().optional() }),
   multipart: { maxFileBytes: MAX_COVER_IMAGE_UPLOAD_BYTES },
 });
 export const deleteTripCover = defineEndpoint<null>()({

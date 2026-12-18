@@ -68,9 +68,23 @@ export async function updateTrip(
 ): Promise<Trip> {
   tripId = contract.params.parse({ tripId }).tripId;
   const body = contract.body.parse(input);
-  const { convertCurrency, resolution, confirmation, startDate, endDate, ...patch } = body;
+  const {
+    convertCurrency,
+    resolution,
+    confirmation,
+    startDate,
+    endDate,
+    days: expectedDays,
+    expectRemoved,
+    ...patch
+  } = body;
   await requireTripRole(tripId, actor.userId, "editor");
-  if (resolution && !confirmation) {
+  if ((expectedDays === undefined) !== (expectRemoved === undefined)) {
+    throw new ValidationFailedError("Send days and expectRemoved together.", {
+      days: ["Required together with expectRemoved."],
+    });
+  }
+  if (resolution && !confirmation && !expectedDays) {
     throw new ValidationFailedError("Send the confirmation from the preview with the resolution.", {
       confirmation: ["Required with a resolution."],
     });
@@ -95,6 +109,11 @@ export async function updateTrip(
     { replay, payload: body, revalidate: ["/trips"] },
     (transaction, markChanged) => ({
       authorize: async () => {
+        if (expectedDays)
+          await lockClientIds(
+            transaction,
+            expectedDays.map((day) => `day:${day.id}`)
+          );
         await lockTrip(transaction, tripId);
         await requireTripRole(tripId, actor.userId, "editor", transaction);
       },
@@ -111,18 +130,24 @@ export async function updateTrip(
         const effectiveStart = startDate === null ? null : (range.startDate ?? null);
         const effectiveEnd = effectiveStart === null ? null : (range.endDate ?? null);
         const datesDiffer = effectiveStart !== current.startDate || effectiveEnd !== current.endDate;
-        if ((confirmation || resolution) && (!changesDates || !datesDiffer || startDate === null)) {
+        if (!expectedDays && (confirmation || resolution) && (!changesDates || !datesDiffer || startDate === null)) {
           throw new ConflictError(
             "Trip dates changed before this confirmation was applied. Review the date change again."
           );
         }
-        if (changesDates && datesDiffer) {
+        if (expectedDays || (changesDates && datesDiffer)) {
           // A preview throws here, before any write, so the transaction rolls back and nothing is cached for replay.
           const change = await applyTripDateChange(
             transaction,
             tripId,
             current,
-            { startDate, endDate, resolution, confirmation },
+            {
+              startDate,
+              endDate,
+              resolution,
+              confirmation,
+              ...(expectedDays ? { days: expectedDays, expectRemoved } : {}),
+            },
             actor.userId
           );
           queued = await queueFileDeletions(transaction, change.documentUrls);
