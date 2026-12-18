@@ -19,7 +19,7 @@ it("registers the idempotent route and forwards the request", async () => {
   });
   const actor = { userId: "user" };
   const replay = { key: "retry", method: "PATCH", path: "/test" };
-  const body = { name: "Trip" };
+  const body = { name: "Trip", days: [{ id: "day", date: null }], expectRemoved: [] };
   await (PATCH as unknown as (input: unknown) => Promise<unknown>)({ actor, params: { tripId: "trip" }, body, replay });
   expect(update).toHaveBeenCalledWith(actor, "trip", body, replay, undefined);
 });

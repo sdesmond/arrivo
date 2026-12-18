@@ -77,3 +77,8 @@ it("preserves offline search stubs only in E2E mode", () => {
   expect(setTripCover.body.safeParse({ coverImageUrl: "data:image/svg+xml;charset=utf-8,<svg/>" }).success).toBe(true);
   vi.unstubAllEnvs();
 });
+
+it("accepts an optional normalized client upload ID", () => {
+  expect(uploadTripCoverImage.body.parse({ id: tripId.toUpperCase() })).toEqual({ id: tripId });
+  expect(uploadTripCoverImage.body.safeParse({ id: "bad" }).success).toBe(false);
+});

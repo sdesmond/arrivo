@@ -1370,3 +1370,23 @@ describe("a trip with no creation record", () => {
     await expect(createTrip(actor, legacyBody)).resolves.toMatchObject({ id: newId });
   });
 });
+
+it("rejects half of the guarded date change pair", async () => {
+  await expect(updateTrip(actor, tripId, { days: [{ id: tripId, date: null }] })).rejects.toBeInstanceOf(
+    ValidationFailedError
+  );
+  await expect(updateTrip(actor, tripId, { expectRemoved: [] })).rejects.toBeInstanceOf(ValidationFailedError);
+});
+
+it("locks guarded day ids before the trip and passes the list without an echo", async () => {
+  const structure = { days: [{ id: tripId, date: "2026-08-01" }], expectRemoved: [] };
+  await updateTrip(actor, tripId, { startDate: "2026-08-01", resolution: "delete-events", ...structure });
+  expect(mocks.lockIds).toHaveBeenCalledWith(expect.anything(), [`day:${tripId}`]);
+  expect(mocks.applyDateChange).toHaveBeenCalledWith(
+    expect.anything(),
+    tripId,
+    row,
+    expect.objectContaining(structure),
+    actor.userId
+  );
+});

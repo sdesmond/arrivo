@@ -3,6 +3,9 @@ import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   role: vi.fn(),
   lock: vi.fn(),
+  clientLock: vi.fn(),
+  matches: vi.fn(),
+  record: vi.fn(),
   queue: vi.fn(),
   remove: vi.fn(),
   effects: vi.fn(),
@@ -56,11 +59,15 @@ vi.mock("./trip-write", () => ({
     return result;
   },
 }));
+vi.mock("./client-ids", () => ({ lockClientIds: mocks.clientLock }));
+vi.mock("./creation-records", () => ({ matchesRecordedCreation: mocks.matches, recordCreation: mocks.record }));
+import { ConflictError } from "./conflict-error";
 import { setTripCover, removeTripCover, uploadTripCoverImage } from "./covers";
 import { TripForbiddenError, TripNotFoundError } from "./trip-access";
 import { deriveGraphicCover, MAX_COVER_IMAGE_UPLOAD_BYTES } from "@/lib/utils";
 import { UploadInvalidError, UploadTooLargeError } from "@/lib/upload-policy";
 const tripId = "223e4567-e89b-12d3-a456-426614174000";
+const coverId = "323e4567-e89b-12d3-a456-426614174000";
 const actor = { userId: "user" };
 const own = `/api/storage/trip-covers/${tripId}/map.png`;
 const body = {
@@ -311,4 +318,36 @@ it("refuses a download URL outside Unsplash", async () => {
     setTripCover(actor, tripId, { ...body, coverDownloadUrl: "https://evil.test/photos/a/download" })
   ).rejects.toThrow();
   expect(mocks.update).not.toHaveBeenCalled();
+});
+
+it("claims and records the client ID before storing a cover", async () => {
+  await expect(uploadTripCoverImage(actor, tripId, { id: coverId }, gif())).resolves.toBeNull();
+  expect(mocks.clientLock).toHaveBeenCalledWith(expect.anything(), [`trip-cover:${coverId}`]);
+  expect(mocks.clientLock).toHaveBeenCalledBefore(mocks.lock);
+  expect(mocks.matches).toHaveBeenCalledBefore(mocks.put);
+  expect(mocks.record).toHaveBeenCalledWith(expect.anything(), actor.userId, "trip-cover", coverId, { tripId });
+});
+it.each([true, false])("stores nothing for a recorded ID matching %s", async (matches) => {
+  mocks.matches.mockResolvedValueOnce(matches);
+  const result = uploadTripCoverImage(actor, tripId, { id: coverId }, gif());
+  if (matches) await expect(result).resolves.toBeNull();
+  else await expect(result).rejects.toBeInstanceOf(ConflictError);
+  expect(mocks.put).not.toHaveBeenCalled();
+  expect(mocks.update).not.toHaveBeenCalled();
+  expect(mocks.record).not.toHaveBeenCalled();
+});
+it.each(["update", "record"])("removes the stored file when a client-ID upload fails at %s", async (failure) => {
+  if (failure === "update") mocks.update.mockRejectedValueOnce(new Error("update failed"));
+  else mocks.record.mockRejectedValueOnce(new Error("record failed"));
+  await expect(uploadTripCoverImage(actor, tripId, { id: coverId }, gif())).rejects.toThrow();
+  expect(mocks.put).toHaveBeenCalledTimes(1);
+  expect(mocks.discard).toHaveBeenCalledWith(await mocks.put.mock.results[0].value);
+});
+it("keeps the stored file when a client-ID upload fails after the commit", async () => {
+  mocks.effects.mockImplementationOnce(() => {
+    throw new Error("effect failed");
+  });
+  mocks.committed = [{ id: tripId }];
+  await expect(uploadTripCoverImage(actor, tripId, { id: coverId }, gif())).rejects.toThrow("effect failed");
+  expect(mocks.discard).not.toHaveBeenCalled();
 });

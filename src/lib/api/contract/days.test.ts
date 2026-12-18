@@ -143,6 +143,8 @@ describe("deleteDay", () => {
       tripId: otherId,
       confirmDestructive: true,
     });
+    expect(deleteDay.body.parse({ tripId: otherId, seenItemIds: [dayId.toUpperCase()] }).seenItemIds).toEqual([dayId]);
+    expect(deleteDay.body.safeParse({ tripId: otherId, seenItemIds: ["bad"] }).success).toBe(false);
     for (const body of [
       {},
       { tripId: "bad" },
