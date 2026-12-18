@@ -130,6 +130,14 @@ Ordering never changes an event's `version` (a change of `position` alone does n
 
 Ordering endpoints replace the whole order with the list sent. The list must name exactly the items there now; a missing, extra or foreign id means the client's view is stale, and the answer is 409 `conflict` so it refreshes instead of overwriting another editor's change.
 
+### Times
+
+Event and reservation `startAt` and `endAt` are wall-clock times at the place they happen, not instants. They are carried as `YYYY-MM-DDTHH:mm:00.000Z`, and the `Z` has no meaning: `2026-03-14T09:30:00.000Z` is 09:30 on 14 March wherever the trip is and wherever the reader is. Read the date and time from the UTC components of the string (the characters), and never convert it to the device's time zone.
+
+- **Send** the same form: the date, `T`, the time as `HH:mm`, then `:00.000Z`. The server stores the string as the instant it names and returns it with `toISOString()`, so a value sent with another offset (`+02:00`) comes back shifted to UTC and no longer shows the wall-clock time the user meant.
+- **Compare** two times by their strings or as UTC instants. Their difference is the elapsed wall-clock time, so it is wrong across a time-zone change (a flight that lands in another zone).
+- **Trip and day dates** are plain `YYYY-MM-DD` calendar dates with no time and no zone.
+
 ### Row versions
 
 Every trip-content row carries `version`, an integer that starts at 1: the `Trip`, `DayRecord`, `TripEvent`, `Reservation`, `Expense`, `Document`, `TripPackingList`, `PackingItem`, `Checklist`, `ChecklistItem`, `Note` (a day note) and `TripNote` returned by every endpoint and by the trip snapshot. Other rows (collaborators, invitations, templates) have none.
@@ -150,7 +158,7 @@ interface TripEvent {
   dayId?: string;
   name: string;
   note?: string;
-  startAt?: string; // ISO 8601, UTC
+  startAt?: string; // wall-clock time as YYYY-MM-DDTHH:mm:00.000Z, see Times
   endAt?: string;
   locationName?: string;
   locationAddress?: string;
