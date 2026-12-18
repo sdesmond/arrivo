@@ -91,6 +91,21 @@ it("defines trip creation with a client UUID and the web form fields", () => {
     expect(createTrip.body.safeParse(body).success).toBe(false);
 });
 
+it("takes optional lowercased unique day ids, at most one per possible day", () => {
+  const first = "323e4567-e89b-12d3-a456-426614174001";
+  const second = "323e4567-e89b-12d3-a456-426614174002";
+  const base = { id: tripId, name: "Paris" };
+  expect(createTrip.body.parse(base)).not.toHaveProperty("dayIds");
+  expect(createTrip.body.parse({ ...base, dayIds: [first.toUpperCase(), second] }).dayIds).toEqual([first, second]);
+  const many = Array.from(
+    { length: 46 },
+    (_, index) => `323e4567-e89b-12d3-a456-4266141740${String(index).padStart(2, "0")}`
+  );
+  expect(createTrip.body.safeParse({ ...base, dayIds: many.slice(0, 45) }).success).toBe(true);
+  for (const dayIds of [[], ["nope"], [first, first], [first, first.toUpperCase()], many, "x"])
+    expect(createTrip.body.safeParse({ ...base, dayIds }).success).toBe(false);
+});
+
 it("defines the trip list as a bodiless GET on the collection", () => {
   expect(listTrips.method).toBe("GET");
   expect(listTrips.path).toBe("/api/v1/trips");

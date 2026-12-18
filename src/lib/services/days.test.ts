@@ -512,6 +512,59 @@ describe("addDay", () => {
     expect(mocks.afterTripWrite).not.toHaveBeenCalled();
   });
 
+  describe("with a date", () => {
+    it("appends when the date is the next date", async () => {
+      allDays = [dayRow(1), dayRow(2, { date: "2026-05-02" })];
+      await expect(addDay(actor, tripId, { date: "2026-05-03" })).resolves.toMatchObject({
+        dayNumber: 3,
+        date: "2026-05-03",
+      });
+      expect(sets).toEqual([{ table: trips, values: { endDate: "2026-05-03", updatedAt: mocks.now } }]);
+    });
+
+    it("answers 409 when it is not the next date, writing nothing", async () => {
+      allDays = [dayRow(1), dayRow(2, { date: "2026-05-02" })];
+      await expect(addDay(actor, tripId, { date: "2026-05-04" })).rejects.toBeInstanceOf(ConflictError);
+      await expect(addDay(actor, tripId, { date: "2026-05-02" })).rejects.toBeInstanceOf(ConflictError);
+      expect(mocks.insert).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 for a trip with no dates, writing nothing", async () => {
+      tripRows = [{ startDate: null }];
+      allDays = [dayRow(1, { date: null })];
+      await expect(addDay(actor, tripId, { date: "2026-05-02" })).rejects.toBeInstanceOf(ConflictError);
+      expect(mocks.insert).not.toHaveBeenCalled();
+    });
+
+    it("replays the stored day for the same id and date with no write", async () => {
+      const stored = dayRow(4, { id: clientId, date: "2026-05-04" });
+      dayReads = [[stored], [stored]];
+      await expect(addDay(actor, tripId, { id: clientId, date: "2026-05-04" })).resolves.toMatchObject({
+        id: clientId,
+        date: "2026-05-04",
+      });
+      expect(mocks.insert).not.toHaveBeenCalled();
+      expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["another date", "2026-05-09"],
+      ["no date", null],
+    ])("answers 409 when the stored day with the id has %s", async (_label, storedDate) => {
+      const stored = dayRow(4, { id: clientId, date: storedDate });
+      dayReads = [[stored], [stored]];
+      await expect(addDay(actor, tripId, { id: clientId, date: "2026-05-04" })).rejects.toBeInstanceOf(ConflictError);
+      expect(mocks.insert).not.toHaveBeenCalled();
+    });
+
+    it("keeps a replay with only an id working when the stored day has a date", async () => {
+      const stored = dayRow(4, { id: clientId, date: "2026-05-04" });
+      dayReads = [[stored], [stored]];
+      await expect(addDay(actor, tripId, { id: clientId })).resolves.toMatchObject({ id: clientId });
+    });
+  });
+
   it("needs viewer access to a trip that already holds the id, then reports the conflict", async () => {
     const foreign = dayRow(4, { id: clientId, tripId: otherTripId });
     dayReads = [[foreign], [foreign]];

@@ -34,6 +34,7 @@ function fakeStorage(overrides: Partial<StorageAdapter> = {}): StorageAdapter {
     put: vi.fn(),
     del: vi.fn(),
     read: vi.fn(),
+    stat: vi.fn(),
     probe: vi.fn().mockResolvedValue(undefined),
     getUsageBytes: vi.fn().mockResolvedValue(1234567),
     ...overrides,

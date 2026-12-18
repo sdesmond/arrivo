@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   checklistItems,
   collaborators,
@@ -1186,4 +1186,187 @@ it("answers a delete of a trip that is already gone with any expectedVersion", a
   await expect(deleteTrip(actor, tripId, {}, undefined, 1)).resolves.toBeNull();
   expect(mocks.publishTrip).not.toHaveBeenCalled();
   expect(mocks.recordDeletions).not.toHaveBeenCalled();
+});
+
+const dayA = "323e4567-e89b-12d3-a456-426614174001";
+const dayB = "323e4567-e89b-12d3-a456-426614174002";
+const dayC = "323e4567-e89b-12d3-a456-426614174003";
+const threeDays = { startDate: "2026-08-01", endDate: "2026-08-03" };
+
+it("gives the created days the client ids in day order, locking them with the trip id", async () => {
+  stubCreate();
+  selectResults = [[], [], [], [storedRow]];
+  await createTrip(actor, { id: newId, name: "Paris", ...threeDays, dayIds: [dayC.toUpperCase(), dayA, dayB] });
+  expect(mocks.lockIds).toHaveBeenCalledWith(expect.anything(), [
+    `trip:${newId}`,
+    `day:${dayC}`,
+    `day:${dayA}`,
+    `day:${dayB}`,
+  ]);
+  const rows = preparedValues().days as Array<{ id: string; dayNumber: number }>;
+  expect(rows.map((day) => [day.dayNumber, day.id])).toEqual([
+    [1, dayC],
+    [2, dayA],
+    [3, dayB],
+  ]);
+  for (const id of [dayC, dayA, dayB])
+    expect(mocks.refuseRecentlyDeleted).toHaveBeenCalledWith(expect.anything(), "day", id);
+});
+
+it("names the single day of a dateless trip", async () => {
+  stubCreate();
+  selectResults = [[], [], [], [storedRow]];
+  await createTrip(actor, { id: newId, name: "Paris", dayIds: [dayA] });
+  expect(preparedValues().days).toEqual({ id: dayA, tripId: newId, dayNumber: 1, date: null, label: "Day 1" });
+});
+
+it("leaves day ids to the database when none are sent", async () => {
+  stubCreate();
+  selectResults = [[], [], [storedRow]];
+  await createTrip(actor, { id: newId, name: "Paris", ...threeDays });
+  const rows = preparedValues().days as Array<Record<string, unknown>>;
+  expect(rows.every((day) => !("id" in day))).toBe(true);
+  expect(mocks.lockIds).toHaveBeenCalledWith(expect.anything(), [`trip:${newId}`]);
+});
+
+it.each([
+  ["too few", [dayA, dayB]],
+  ["too many", [dayA, dayB, dayC, "323e4567-e89b-12d3-a456-426614174004"]],
+])("rejects %s day ids for the dates before opening a transaction", async (_label, dayIds) => {
+  stubCreate();
+  await expect(createTrip(actor, { id: newId, name: "Paris", ...threeDays, dayIds })).rejects.toBeInstanceOf(
+    ValidationFailedError
+  );
+  expect(mocks.transaction).not.toHaveBeenCalled();
+});
+
+it("rejects more than one day id for a dateless trip", async () => {
+  stubCreate();
+  await expect(createTrip(actor, { id: newId, name: "Paris", dayIds: [dayA, dayB] })).rejects.toBeInstanceOf(
+    ValidationFailedError
+  );
+  expect(mocks.transaction).not.toHaveBeenCalled();
+});
+
+it("rejects a repeated day id", async () => {
+  stubCreate();
+  await expect(
+    createTrip(actor, { id: newId, name: "Paris", ...threeDays, dayIds: [dayA, dayA, dayB] })
+  ).rejects.toThrow();
+  expect(mocks.transaction).not.toHaveBeenCalled();
+});
+
+it("answers 409 for a day id held by a trip the caller can see, creating nothing", async () => {
+  stubCreate();
+  selectResults = [[], [], [{ id: dayB, tripId: otherTripId }]];
+  await expect(
+    createTrip(actor, { id: newId, name: "Paris", ...threeDays, dayIds: [dayA, dayB, dayC] })
+  ).rejects.toBeInstanceOf(ConflictError);
+  expect(mocks.requireRole).toHaveBeenCalledWith(otherTripId, "user", "viewer", expect.anything());
+  expect(mocks.createInTransaction).not.toHaveBeenCalled();
+});
+
+it("answers 404 for a day id held by a trip the caller cannot see, creating nothing", async () => {
+  stubCreate();
+  selectResults = [[], [], [{ id: dayB, tripId: otherTripId }]];
+  mocks.requireRole.mockRejectedValueOnce(new TripNotFoundError());
+  await expect(
+    createTrip(actor, { id: newId, name: "Paris", ...threeDays, dayIds: [dayA, dayB, dayC] })
+  ).rejects.toBeInstanceOf(TripNotFoundError);
+  expect(mocks.createInTransaction).not.toHaveBeenCalled();
+});
+
+it("answers 409 for a day id deleted within the retention window, creating nothing", async () => {
+  stubCreate();
+  selectResults = [[], [], []];
+  // The trip id is checked first, then each day id in order.
+  mocks.refuseRecentlyDeleted
+    .mockResolvedValueOnce(undefined)
+    .mockResolvedValueOnce(undefined)
+    .mockRejectedValueOnce(new ConflictError("This day was deleted."));
+  await expect(
+    createTrip(actor, { id: newId, name: "Paris", ...threeDays, dayIds: [dayA, dayB, dayC] })
+  ).rejects.toBeInstanceOf(ConflictError);
+  expect(mocks.createInTransaction).not.toHaveBeenCalled();
+});
+
+it("returns the stored trip for a replay with the same day ids, writing nothing", async () => {
+  stubCreate();
+  selectResults = [[{ id: newId }], [storedRow]];
+  mocks.matchesRecordedCreation.mockResolvedValueOnce(true);
+  await expect(
+    createTrip(actor, { id: newId, name: "Paris", ...threeDays, dayIds: [dayA, dayB, dayC] })
+  ).resolves.toMatchObject({ id: newId });
+  expect(mocks.createInTransaction).not.toHaveBeenCalled();
+  expect(mocks.generateCover).not.toHaveBeenCalled();
+});
+
+it("answers 409 when a replay of the trip id sends other day ids", async () => {
+  stubCreate();
+  selectResults = [[{ id: newId }], [storedRow]];
+  mocks.matchesRecordedCreation.mockResolvedValueOnce(false);
+  await expect(
+    createTrip(actor, { id: newId, name: "Paris", ...threeDays, dayIds: [dayA, dayB, dayC] })
+  ).rejects.toBeInstanceOf(ConflictError);
+  expect(mocks.createInTransaction).not.toHaveBeenCalled();
+});
+
+describe("a trip with no creation record", () => {
+  const legacyRow = { ...storedRow, ...threeDays };
+  const legacyBody = { id: newId, name: "Paris", ...threeDays };
+
+  it("matches when the stored days carry the sent ids in order", async () => {
+    stubCreate();
+    selectResults = [
+      [{ id: newId }],
+      [legacyRow],
+      [
+        { id: dayA, dayNumber: 1 },
+        { id: dayB, dayNumber: 2 },
+        { id: dayC, dayNumber: 3 },
+      ],
+    ];
+    await expect(createTrip(actor, { ...legacyBody, dayIds: [dayA, dayB, dayC] })).resolves.toMatchObject({
+      id: newId,
+    });
+    expect(mocks.createInTransaction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "other ids",
+      [
+        { id: dayA, dayNumber: 1 },
+        { id: dayB, dayNumber: 2 },
+        { id: "423e4567-e89b-12d3-a456-426614174009", dayNumber: 3 },
+      ],
+    ],
+    [
+      "another order",
+      [
+        { id: dayA, dayNumber: 2 },
+        { id: dayB, dayNumber: 1 },
+        { id: dayC, dayNumber: 3 },
+      ],
+    ],
+    [
+      "fewer days",
+      [
+        { id: dayA, dayNumber: 1 },
+        { id: dayB, dayNumber: 2 },
+      ],
+    ],
+  ])("answers 409 when the stored days have %s", async (_label, stored) => {
+    stubCreate();
+    selectResults = [[{ id: newId }], [legacyRow], stored];
+    await expect(createTrip(actor, { ...legacyBody, dayIds: [dayA, dayB, dayC] })).rejects.toBeInstanceOf(
+      ConflictError
+    );
+  });
+
+  it("does not read the days when no ids were sent", async () => {
+    stubCreate();
+    selectResults = [[{ id: newId }], [legacyRow]];
+    await expect(createTrip(actor, legacyBody)).resolves.toMatchObject({ id: newId });
+  });
 });

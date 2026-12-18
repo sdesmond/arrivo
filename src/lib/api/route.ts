@@ -6,6 +6,7 @@ import { MULTIPART_OVERHEAD_BYTES, type Endpoint } from "./endpoint";
 import { requireApiAdmin, requireApiUser } from "./auth";
 import { assertJsonContentType, assertWebMutation, assertSingleCredential, assertWebRead } from "./csrf";
 import { ApiError, errorResponse } from "./errors";
+import { matchesEtag } from "./etag";
 import { concretePath, parseIdempotencyKey } from "./idempotency";
 import { checkResponse, type ResponseSchema } from "./response/define-response";
 import { scheduleActivityMaintenance } from "@/lib/activity-maintenance";
@@ -52,13 +53,6 @@ interface PublicRouteInput<Params extends z.ZodType, Body extends z.ZodType> ext
   headers: Headers;
 }
 type RouteHandler = (request: Request, context: { params: Promise<Record<string, string>> }) => Promise<Response>;
-function matchesEtag(header: string | null, etag: string): boolean {
-  if (header === null) return false;
-  return header.split(",").some((candidate) => {
-    const value = candidate.trim();
-    return value === "*" || value.replace(/^W\//, "") === etag;
-  });
-}
 /** One strong entity-tag holding a positive integer, e.g. `"3"`; anything else is a 400. */
 function parseIfMatch(header: string): number {
   const match = /^"([1-9]\d*)"$/.exec(header.trim());
