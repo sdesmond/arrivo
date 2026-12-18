@@ -58,6 +58,7 @@ A failure is always this envelope:
 | 409    | `confirmation_required`       | The write would destroy content; resend with the confirmation flag the endpoint names.                                                                                                                                                                                             |
 | 412    | `version_mismatch`            | The `If-Match` version is not the stored row's: someone changed it since you read it. Nothing was written; read the row again and redo the edit.                                                                                                                                   |
 | 413    | `payload_too_large`           | The upload is over the endpoint's file limit.                                                                                                                                                                                                                                      |
+| 416    | `range_not_satisfiable`       | The `Range` asked for no byte of the file. Only the [stored-file route](#get-apistoragepath) returns it.                                                                                                                                                                           |
 | 422    | `validation_failed`           | A field failed validation; see `fields`.                                                                                                                                                                                                                                           |
 | 429    | `rate_limited`                | Too many requests; wait the `Retry-After` seconds.                                                                                                                                                                                                                                 |
 | 429    | `locked_out`                  | Too many failed attempts on an account credential; wait the `Retry-After` seconds. Unlike `rate_limited` it is not a request budget.                                                                                                                                               |
@@ -289,13 +290,14 @@ The one public endpoint, so a client can discover the API before signing in. It 
     "app-sessions",
     "edit-conflicts",
     "live-updates",
-    "stored-files"
+    "stored-files",
+    "stored-file-validators"
   ],
   "idempotencyRetentionHours": 720
 }
 ```
 
-`idempotencyRetentionHours` is how long a retry stays safe: a keyed write replays its stored response, a create that reuses a deleted id is refused, and an invitation intent is remembered for 30 days (720 hours). Rows older than that are deleted by a maintenance pass that any authenticated API request can schedule, at most once per server process every 12 hours. `app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). `live-updates` and `stored-files` mean the two event streams and the stored-file route accept a bearer session (see [Live updates and files](#live-updates-and-files)). The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Every endpoint that sends a JSON body has a response schema, and a test fails for one that lacks it.
+`idempotencyRetentionHours` is how long a retry stays safe: a keyed write replays its stored response, a create that reuses a deleted id is refused, and an invitation intent is remembered for 30 days (720 hours). Rows older than that are deleted by a maintenance pass that any authenticated API request can schedule, at most once per server process every 12 hours. `app-sessions` means the [sign-in](#sign-in) endpoints issue bearer session tokens to an app. `edit-conflicts` means every trip-content edit and delete honors `If-Match` (see [Row versions](#row-versions)). `live-updates` and `stored-files` mean the two event streams and the stored-file route accept a bearer session (see [Live updates and files](#live-updates-and-files)). `stored-file-validators` means [the stored-file route](#get-apistoragepath) sends `ETag`, and answers conditional and byte-range requests. `capabilities` is a closed list in the OpenAPI description; a later server can add values, so a client ignores one it does not know. The body is checked against its schema in tests; the machine-readable [OpenAPI 3.1 description](openapi.json) of every endpoint is generated from the contracts with `npm run api:openapi`. Every endpoint that sends a JSON body has a response schema, and a test fails for one that lacks it.
 
 ## Sign-in
 
@@ -1562,9 +1564,26 @@ A trip's channel, with the same framing and heartbeat. It carries `itinerary-cha
 
 ### GET /api/storage/:path
 
-**Auth** session · **Success** `200` file bytes
+**Auth** session · **Success** `200` file bytes, `206` part of them, or `304`
 
 Serves a stored file by the `url` the API returned for it (`/api/storage/<scope>/<id>/<name>`). The body and headers (`Content-Type`, `Content-Disposition: inline`, `X-Content-Type-Options: nosniff`) are those a web user gets. A trip document, event document, reservation document or cover needs `viewer` or above on the owning trip; a user avatar is readable by any signed-in user. Failures: 400 `bad_request` for a malformed key or an unsupported file extension, 404 `not_found` for a missing file, a missing owner, or a trip the caller cannot read.
+
+`HEAD` is accepted too and sends the headers of a full `GET` with no body. A `200` or `206` also carries:
+
+| Header          | Value                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `ETag`          | A strong tag from the file's size and modification time. It is not a hash of the contents. |
+| `Accept-Ranges` | `bytes`                                                                                    |
+| `Content-Range` | On a `206` only: `bytes <first>-<last>/<size>`, both ends inclusive and counted from zero. |
+
+Do not rely on `Content-Length`: a `200` or `206` from the running server does not carry it. To learn a file's size, send `Range: bytes=0-`; the `206` ends its `Content-Range` with the size.
+
+- **Revalidate.** Send the tag back as `If-None-Match` (a list, a `W/` prefix and `*` are accepted); a match returns `304` with the `ETag` and no body, even when `Range` is sent too.
+- **Ranges.** `GET` takes one range: `bytes=0-99`, `bytes=100-` or `bytes=-100` (the last 100 bytes). An end past the file is cut to its last byte. A malformed header, another unit, several ranges or a first byte after the last are ignored: `200` with the whole file.
+- **Unsatisfiable.** A start at or past the size, `bytes=-0`, or any range on an empty file returns 416 `range_not_satisfiable` with `Content-Range: bytes */<size>`.
+- **Resume.** Send the `ETag` as `If-Range` with the `Range`. If it is not exactly the current tag (a `W/` tag or a date never is), the answer is `200` with the whole file, so a resumed download cannot splice two versions.
+
+Every check above runs after sign-in and the trip role, so a caller who cannot read the file learns nothing about it from a `304` or `416`.
 
 ### Session lifetime
 

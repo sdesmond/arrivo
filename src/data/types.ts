@@ -737,10 +737,22 @@ export type EventUpdateIntent = Pick<TripEvent, "id"> &
     >
   >;
 
+/** What a server offers beyond `apiVersion`, listed by `GET /api/v1/meta`. */
+export const ApiCapability = {
+  IdempotencyKey: "idempotency-key",
+  SharingInvitations: "sharing-invitations",
+  AppSessions: "app-sessions",
+  EditConflicts: "edit-conflicts",
+  LiveUpdates: "live-updates",
+  StoredFiles: "stored-files",
+  StoredFileValidators: "stored-file-validators",
+} as const;
+export type ApiCapability = (typeof ApiCapability)[keyof typeof ApiCapability];
+
 /** Public `GET /api/v1/meta` body. */
 export interface ApiMeta {
   apiVersion: number;
-  capabilities: readonly string[];
+  capabilities: readonly ApiCapability[];
   /** How long a retry of a keyed write, a create after a delete, or an invitation intent stays safe. */
   idempotencyRetentionHours: number;
 }
