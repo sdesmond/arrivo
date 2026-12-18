@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StorageNotFoundError } from "./storage-adapter";
@@ -348,52 +348,6 @@ describe("createLocalFileSystemAdapter", () => {
       const adapter = createLocalFileSystemAdapter(storageRoot);
 
       await expect(adapter.read("../outside.txt")).rejects.toBeInstanceOf(StorageNotFoundError);
-    });
-  });
-
-  describe("stat", () => {
-    it("returns the size and modification time of a stored file", async () => {
-      const adapter = createLocalFileSystemAdapter(rootDir);
-      await adapter.put("trip-documents/trip-1/uuid.pdf", makeFile("a.pdf", "hello"));
-      const modifiedAt = new Date("2026-01-02T03:04:05.000Z");
-      await utimes(join(rootDir, "trip-documents", "trip-1", "uuid.pdf"), modifiedAt, modifiedAt);
-
-      await expect(adapter.stat("trip-documents/trip-1/uuid.pdf")).resolves.toEqual({ size: 5, modifiedAt });
-    });
-
-    it("throws StorageNotFoundError for a missing key", async () => {
-      const adapter = createLocalFileSystemAdapter(rootDir);
-      await expect(adapter.stat("trip-documents/trip-1/nope.pdf")).rejects.toBeInstanceOf(StorageNotFoundError);
-    });
-
-    it("treats keys that escape the storage root as not found", async () => {
-      const nestedRoot = join(rootDir, "root");
-      await mkdir(nestedRoot);
-      await writeFile(join(rootDir, "outside.txt"), "secret");
-
-      await expect(createLocalFileSystemAdapter(nestedRoot).stat("../outside.txt")).rejects.toBeInstanceOf(
-        StorageNotFoundError
-      );
-    });
-
-    it("preserves errors other than a missing file", async () => {
-      const adapter = createLocalFileSystemAdapter(rootDir);
-      await expect(adapter.stat("bad\0key.pdf")).rejects.not.toBeInstanceOf(StorageNotFoundError);
-    });
-  });
-
-  describe("ranged read", () => {
-    it.each([
-      [0, 3, "0123"],
-      [4, 4, "4"],
-      [7, 9, "789"],
-    ])("streams bytes %i to %i inclusive", async (start, end, expected) => {
-      const adapter = createLocalFileSystemAdapter(rootDir);
-      await adapter.put("trip-documents/trip-1/uuid.pdf", makeFile("a.pdf", "0123456789"));
-
-      const stream = await adapter.read("trip-documents/trip-1/uuid.pdf", { start, end });
-
-      expect(await streamToString(stream)).toBe(expected);
     });
   });
 

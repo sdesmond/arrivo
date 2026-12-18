@@ -6,7 +6,6 @@ const { createLocalFileSystemAdapter } = vi.hoisted(() => ({
     put: vi.fn(),
     del: vi.fn(),
     read: vi.fn(),
-    stat: vi.fn(),
     probe: vi.fn(),
     getUsageBytes: vi.fn(),
   })),

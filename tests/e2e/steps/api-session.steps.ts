@@ -40,7 +40,6 @@ Then("the API metadata is exactly the public version, capabilities and retry win
       "edit-conflicts",
       "live-updates",
       "stored-files",
-      "stored-file-validators",
     ],
   });
 });

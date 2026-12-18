@@ -229,31 +229,6 @@ Feature: Trips, currency, dates and reservations API
     When I list my trips through the API
     Then the created trip is listed once
 
-  Scenario: A trip created with client day ids names its days and replays once
-    Given a new trip id and name for the create trip API
-    When I create the trip through the API with client day ids and keys "first" and "second"
-    Then both create trip API responses return the same trip
-    And the create trip API stored one trip with three days
-    And the created trip's days carry the client day ids in order
-
-  Scenario: Reusing a trip UUID with other client day ids conflicts
-    Given a new trip id and name for the create trip API
-    When I create the trip through the API with client day ids and then other client day ids
-    Then the create trip API answers 409 with code "conflict"
-    And the created trip's days carry the client day ids in order
-
-  Scenario: A client day id already used by one of my trips conflicts and creates nothing
-    Given a trip owned by someone else that is shared with me and one that is not
-    When I create a trip through the API reusing a day id of my own trip
-    Then the create trip API answers 409 with code "conflict"
-    And the create trip API created no trip
-
-  Scenario: A client day id held by a trip I cannot see is hidden and creates nothing
-    Given a trip owned by someone else that is shared with me and one that is not
-    When I create a trip through the API reusing a day id of the trip I cannot see
-    Then the create trip API answers 404 with code "not_found"
-    And the create trip API created no trip
-
   Scenario: A replayed Idempotency-Key returns one trip
     Given a new trip id and name for the create trip API
     When I create the trip through the API with keys "same" and "same"
@@ -289,7 +264,6 @@ Feature: Trips, currency, dates and reservations API
       | request                                           |
       | I create a trip through the API spanning 46 days  |
       | I create a trip through the API ending before it starts |
-      | I create a trip through the API with 2 client day ids for 3 days |
 
   Scenario: Listing trips returns only owned and shared trips
     Given a trip owned by someone else that is shared with me and one that is not
