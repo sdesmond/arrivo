@@ -11764,7 +11764,16 @@
           "capabilities": {
             "type": "array",
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "idempotency-key",
+                "sharing-invitations",
+                "app-sessions",
+                "edit-conflicts",
+                "live-updates",
+                "stored-files",
+                "stored-file-validators"
+              ]
             }
           },
           "idempotencyRetentionHours": {
