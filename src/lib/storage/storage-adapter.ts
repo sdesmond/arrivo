@@ -29,10 +29,18 @@ export function isStorageNotFoundError(error: unknown): error is StorageNotFound
   return error instanceof StorageNotFoundError || (error instanceof Error && error.name === "StorageNotFoundError");
 }
 
+export interface StoredFileStat {
+  size: number;
+  modifiedAt: Date;
+}
+
 export interface StorageAdapter {
   put(key: string, file: File): Promise<string>;
   del(url: string): Promise<void>;
-  read(key: string): Promise<ReadableStream<Uint8Array>>;
+  /** Size and modification time, without opening the file. */
+  stat(key: string): Promise<StoredFileStat>;
+  /** The whole file, or the bytes from `start` to `end` inclusive. */
+  read(key: string, range?: { start: number; end: number }): Promise<ReadableStream<Uint8Array>>;
   /** Verify storage write/read/delete health; reject if any operation or cleanup fails. */
   probe(): Promise<void>;
   /** Sum actual upload file bytes, excluding transient probes and symbolic links. */

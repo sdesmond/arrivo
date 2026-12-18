@@ -21,6 +21,20 @@ function resolveInsideRoot(rootDir: string, key: string): string | null {
 }
 
 export function createLocalFileSystemAdapter(rootDir: string): StorageAdapter {
+  async function locate(key: string) {
+    const targetPath = resolveInsideRoot(rootDir, key);
+    if (!targetPath) throw new StorageNotFoundError(key);
+
+    try {
+      return { targetPath, stats: await stat(targetPath) };
+    } catch (error) {
+      if (isErrnoException(error) && error.code === "ENOENT") {
+        throw new StorageNotFoundError(key);
+      }
+      throw error;
+    }
+  }
+
   return {
     async probe() {
       const probeDirectory = join(rootDir, PROBE_DIRECTORY);
@@ -101,20 +115,14 @@ export function createLocalFileSystemAdapter(rootDir: string): StorageAdapter {
       }
     },
 
-    async read(key) {
-      const targetPath = resolveInsideRoot(rootDir, key);
-      if (!targetPath) throw new StorageNotFoundError(key);
+    async stat(key) {
+      const { stats } = await locate(key);
+      return { size: stats.size, modifiedAt: stats.mtime };
+    },
 
-      try {
-        await stat(targetPath);
-      } catch (error) {
-        if (isErrnoException(error) && error.code === "ENOENT") {
-          throw new StorageNotFoundError(key);
-        }
-        throw error;
-      }
-
-      const stream = Readable.toWeb(createReadStream(targetPath));
+    async read(key, range) {
+      const { targetPath } = await locate(key);
+      const stream = Readable.toWeb(createReadStream(targetPath, range));
       if (!stream) throw new Error("Failed to create readable stream");
       return stream as ReadableStream<Uint8Array>;
     },
