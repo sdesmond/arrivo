@@ -750,6 +750,17 @@ Feature: Days, events and day notes API
     Then the day API returns 204
     And the populated last day, its event, document and file are gone
 
+  Scenario: Guarded day removal refuses unseen content and accepts listed content
+    Given scenario-owned days for the day API
+    And the last day holds an event with a document file for the day API
+    And my checklist API role is "editor"
+    When I delete the last day listing "unseen" content
+    Then the day API returns 409 with code "conflict"
+    And the populated last day, its event and its file are untouched
+    When I delete the last day listing "seen" content
+    Then the day API returns 204
+    And the populated last day, its event, document and file are gone
+
   Scenario: Keyed day deletes succeed twice without further effect
     Given scenario-owned days for the day API
     And my checklist API role is "editor"
