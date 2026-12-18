@@ -746,6 +746,7 @@ export const ApiCapability = {
   LiveUpdates: "live-updates",
   StoredFiles: "stored-files",
   StoredFileValidators: "stored-file-validators",
+  OfflineStructureWrites: "offline-structure-writes",
 } as const;
 export type ApiCapability = (typeof ApiCapability)[keyof typeof ApiCapability];
 

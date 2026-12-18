@@ -99,6 +99,16 @@ Feature: Trips, currency, dates and reservations API
     Then the trip date API returns 200
     And the final-day event is kept unscheduled with its file
 
+  Scenario: Guarded trip date PATCH refuses unseen content and accepts listed content
+    Given a final-day event with a stored document for the trip date API
+    And my checklist API role is "editor"
+    When I PATCH the trip to end on day 1 listing "unseen" removals
+    Then the trip date API returns 409 with code "conflict"
+    And the trip still has its original dates, name, event and file
+    When I PATCH the trip to end on day 1 listing "seen" removals
+    Then the trip date API returns 200
+    And the final-day event and its stored file are deleted and the trip ends on its first day
+
   Scenario: Trip date PATCH rejects a stale confirmation
     Given a final-day event with a stored document for the trip date API
     And my checklist API role is "editor"

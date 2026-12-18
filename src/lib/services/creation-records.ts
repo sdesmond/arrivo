@@ -12,7 +12,7 @@ import type { DbTransaction } from "@/lib/row-locks";
  */
 export const CREATION_RECORD_NAMESPACE = "created:";
 
-export type CreationRecordResource = "trip" | "packing-list";
+export type CreationRecordResource = "trip" | "packing-list" | "trip-cover";
 
 function recordKey(resource: CreationRecordResource, id: string): string {
   return `${CREATION_RECORD_NAMESPACE}${resource}:${id.toLowerCase()}`;

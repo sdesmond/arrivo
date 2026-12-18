@@ -1,5 +1,5 @@
 import { expect, type APIResponse, type Page } from "@playwright/test";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { access, mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -7,6 +7,7 @@ import {
   days,
   documents,
   events,
+  itineraryChecklists,
   itineraryNotes,
   pendingFileDeletions,
   reservations,
@@ -159,6 +160,39 @@ Given("a dateless trip with an event on day 2 for the trip date API", async ({ p
   states.set(page, { tripId, eventId, file: "" });
 });
 
+When("I PATCH the trip to end on day 1 listing {string} removals", async ({ page }, visibility: string) => {
+  const current = state(page);
+  const { rows, removedContentIds } = await withE2EDb(async (database) => {
+    const dayRows = await database.select().from(days).where(eq(days.tripId, current.tripId));
+    const removedDayIds = dayRows.filter((row) => row.dayNumber > 1).map((row) => row.id);
+    const [removedEvents, removedNotes, removedChecklists] = await Promise.all([
+      database.select({ id: events.id }).from(events).where(inArray(events.dayId, removedDayIds)),
+      database
+        .select({ id: itineraryNotes.id })
+        .from(itineraryNotes)
+        .where(inArray(itineraryNotes.dayId, removedDayIds)),
+      database
+        .select({ id: itineraryChecklists.id })
+        .from(itineraryChecklists)
+        .where(inArray(itineraryChecklists.dayId, removedDayIds)),
+    ]);
+    return {
+      rows: dayRows,
+      removedContentIds: [...removedEvents, ...removedNotes, ...removedChecklists].map((row) => row.id),
+    };
+  });
+  const first = rows.find((row) => row.dayNumber === 1)!;
+  await patchTrip(page, {
+    name: "Shortened by API",
+    endDate: END_DATES[1],
+    resolution: "delete-events",
+    days: [{ id: first.id, date: first.date }],
+    expectRemoved: [
+      ...rows.filter((row) => row.dayNumber > 1).map((row) => row.id),
+      ...removedContentIds.filter((id) => visibility === "seen" || id !== current.eventId),
+    ],
+  });
+});
 When("I PATCH the trip to end on day {int} and a new name", async ({ page }, day: number) => {
   const response = await patchTrip(page, { name: "Shortened by API", endDate: END_DATES[day] });
   if (response.status() === 409) state(page).confirmation = (await response.json()).error.confirmation;

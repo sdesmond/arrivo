@@ -635,3 +635,8 @@ Feature: Documents and covers API
     When a page on another localhost port runs cover and destination searches with my session
     Then the server refused every one of those searches with 403
     And my own cover and destination searches still return 200
+
+  Scenario: Client cover upload ID safely replays
+    Given a scenario-owned trip for the cover API
+    When I replay a cover upload with its client ID
+    Then the API cover is a stored upload without attribution

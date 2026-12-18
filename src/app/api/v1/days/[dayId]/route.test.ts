@@ -37,7 +37,7 @@ it("forwards DELETE actor, day, body and replay to the service", async () => {
   const input = {
     actor: { userId: "user" },
     params: { dayId: "day" },
-    body: { tripId: "trip", confirmDestructive: true },
+    body: { tripId: "trip", confirmDestructive: true, seenItemIds: ["event"] },
     replay,
   };
   remove.mockResolvedValue(null);

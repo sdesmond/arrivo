@@ -42,6 +42,14 @@ async function daySnapshot(tripId: string): Promise<DayApiSnapshot> {
   );
   return { days: await storedDays(tripId), endDate: trip.endDate };
 }
+When("I delete the last day listing {string} content", async ({ page }, visibility: string) => {
+  const current = dayApi(page);
+  await deleteDay(page, dayIdAt(page, "last"), {
+    tripId: current.tripId,
+    confirmDestructive: true,
+    seenItemIds: visibility === "seen" ? [current.populated!.eventId] : [],
+  });
+});
 const DAY_ORDINALS: Record<string, number> = { first: 0, second: 1, third: 2, last: 2 };
 function dayIdAt(page: Page, which: string): string {
   // "last" and "third" name the same day of the three-day trip.

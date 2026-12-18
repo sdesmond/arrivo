@@ -268,6 +268,12 @@ export async function deleteDay(
           .from(itineraryChecklists)
           .where(eq(itineraryChecklists.dayId, dayId))
           .for("update");
+        if (body.seenItemIds) {
+          const seen = new Set(body.seenItemIds);
+          if ([...dayEvents, ...dayNotes, ...dayChecklists].some(({ id }) => !seen.has(id))) {
+            throw new ConflictError("This day contains content the client has not seen.");
+          }
+        }
         const hasContent = dayEvents.length > 0 || dayNotes.length > 0 || dayChecklists.length > 0;
         if (hasContent && !body.confirmDestructive) {
           throw new ConfirmationRequiredError("This day has planned content. Confirm to remove it.");

@@ -63,6 +63,12 @@ export const updateTrip = defineEndpoint<Trip>()({
     convertCurrency: z.boolean().optional(),
     resolution: z.enum(TripDateConflictResolution).optional(),
     confirmation: dateChangeConfirmation.optional(),
+    days: z
+      .array(z.strictObject({ id: z.uuid().toLowerCase(), date: z.iso.date().nullable() }))
+      .max(45)
+      .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, "Each day ID can appear once.")
+      .optional(),
+    expectRemoved: z.array(z.uuid().toLowerCase()).max(5000).optional(),
   }),
 });
 

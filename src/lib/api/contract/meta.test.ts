@@ -12,6 +12,7 @@ it("exposes only the API version, capabilities and retry window", () => {
       "live-updates",
       "stored-files",
       "stored-file-validators",
+      "offline-structure-writes",
     ],
     idempotencyRetentionHours: 720,
   });

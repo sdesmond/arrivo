@@ -713,6 +713,40 @@ describe("addDay", () => {
 const deleteReplay = { key: "delete-1", method: "DELETE", path: `/api/v1/days/${dayId}` };
 
 describe("deleteDay", () => {
+  it("refuses a guarded delete with unseen content before confirmation", async () => {
+    eventRows = [{ id: "event" }];
+    await expect(deleteDay(actor, dayId, { tripId, seenItemIds: [] })).rejects.toBeInstanceOf(ConflictError);
+    expect(calls).not.toContain("delete-day");
+  });
+  it.each([
+    ["note", () => (noteRows = [{ id: "note" }])],
+    ["checklist", () => (checklistRows = [{ id: "list" }])],
+  ])("refuses a guarded delete with an unseen %s", async (_name, populate) => {
+    populate();
+    await expect(deleteDay(actor, dayId, { tripId, seenItemIds: [], confirmDestructive: true })).rejects.toBeInstanceOf(
+      ConflictError
+    );
+    expect(calls).not.toContain("delete-day");
+  });
+  it("applies a guarded delete when every event, note and checklist is listed", async () => {
+    const [eventId, noteId, listId] = [
+      "423e4567-e89b-12d3-a456-426614174001",
+      "423e4567-e89b-12d3-a456-426614174002",
+      "423e4567-e89b-12d3-a456-426614174003",
+    ];
+    eventRows = [{ id: eventId }];
+    noteRows = [{ id: noteId }];
+    checklistRows = [{ id: listId }];
+    await expect(
+      deleteDay(actor, dayId, { tripId, seenItemIds: [eventId, noteId, listId], confirmDestructive: true })
+    ).resolves.toBeNull();
+    expect(calls).toContain("delete-day");
+  });
+  it("allows a guarded delete with previously removed content", async () => {
+    await expect(
+      deleteDay(actor, dayId, { tripId, seenItemIds: [dayId], confirmDestructive: true })
+    ).resolves.toBeNull();
+  });
   it("removes an empty last day, ends the trip on the preceding date and revalidates the trips list", async () => {
     await expect(deleteDay(actor, dayId, { tripId })).resolves.toBeNull();
     expect(calls.slice(0, 3)).toEqual(["trip-lock", "delete-day", "commit"]);

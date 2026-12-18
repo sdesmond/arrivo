@@ -59,6 +59,10 @@ export const deleteDay = defineEndpoint<null>()({
   method: "DELETE",
   path: "/api/v1/days/:dayId",
   params: z.object({ dayId: uuidLower }),
-  body: z.strictObject({ tripId: uuidLower, confirmDestructive: z.boolean().optional() }),
+  body: z.strictObject({
+    tripId: uuidLower,
+    confirmDestructive: z.boolean().optional(),
+    seenItemIds: z.array(uuidLower).max(500).optional(),
+  }),
   status: 204,
 });

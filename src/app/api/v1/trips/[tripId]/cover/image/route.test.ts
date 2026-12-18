@@ -81,3 +81,9 @@ it("answers 403 without the X-Arrivo-Client header", async () => {
   expect((await POST(bare, context)).status).toBe(403);
   expect(mocks.upload).not.toHaveBeenCalled();
 });
+
+it("forwards the optional multipart upload ID", async () => {
+  const response = await POST(request(formWith(gif(), { id: tripId.toUpperCase() })), context);
+  expect(response.status).toBe(204);
+  expect(mocks.upload).toHaveBeenCalledWith({ userId: "user" }, tripId, { id: tripId }, expect.any(File));
+});

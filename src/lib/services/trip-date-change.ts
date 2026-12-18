@@ -19,7 +19,8 @@ import { buildDayRows } from "@/lib/create-trip-days";
 import { buildTripDateChangeConfirmation, buildTripDateSyncPlan, resolveTripDateRange } from "@/lib/date-sync";
 import { ConfirmationRequiredError } from "./confirmation-required-error";
 import { ConflictError } from "./conflict-error";
-import { recordDeletions } from "./deletion-records";
+import { requireTripRole } from "./trip-access";
+import { recordDeletions, refuseRecentlyDeleted } from "./deletion-records";
 import { ValidationFailedError } from "./validation-failed-error";
 
 const DAY_NUMBER_TEMP_OFFSET = 1000;
@@ -31,6 +32,8 @@ export interface TripDateChangeInput {
   endDate?: string | null;
   resolution?: TripDateConflictResolution;
   confirmation?: TripDateChangeConfirmation;
+  days?: { id: string; date: string | null }[];
+  expectRemoved?: string[];
 }
 
 export interface TripDateChangeResult {
@@ -256,8 +259,21 @@ export async function applyTripDateChange(
   }
   const desiredDayRows = buildRows(tripId, desiredRange.startDate, desiredRange.endDate);
 
+  const assertResult = (result: { id?: string; date: string | null }[]) => {
+    if (!input.days) return;
+    if (
+      input.days.length !== result.length ||
+      result.some(
+        (row, index) =>
+          row.date !== input.days![index].date || (row.id !== undefined && row.id !== input.days![index].id)
+      )
+    )
+      throw new ConflictError(STALE_MESSAGE);
+  };
+
   // ── dated → dateless: null out day dates, preserve rows ──────────────────
   if (!isCurrentlyDateless && isClearingDates) {
+    assertResult(existingDays.map((day) => ({ id: day.id, date: null })));
     await transaction
       .update(days)
       .set({ date: null })
@@ -272,6 +288,7 @@ export async function applyTripDateChange(
 
   // ── dateless → dateless: nothing to move ─────────────────────────────────
   if (isCurrentlyDateless && !desiredRange.startDate) {
+    assertResult(existingDays);
     return { startDate: null, endDate: null, documentUrls: [] };
   }
 
@@ -298,11 +315,41 @@ export async function applyTripDateChange(
     survivingDays = existingDays.filter((day) => desiredDateSet.has(day.date!));
   }
 
+  const resultDays = desiredDayRows.map((row, index) => ({
+    date: row.date ?? null,
+    id: (isCurrentlyDateless ? mappedDays[index] : currentDayByDate.get(row.date!))?.id,
+  }));
+  assertResult(resultDays);
+  if (input.days) {
+    const addedIds = resultDays.flatMap((row, index) => (row.id ? [] : [input.days![index].id]));
+    if (addedIds.length > 0) {
+      const taken = await transaction
+        .select({ id: days.id, tripId: days.tripId })
+        .from(days)
+        .where(inArray(days.id, addedIds));
+      for (const row of taken) await requireTripRole(row.tripId, userId, "viewer", transaction);
+      if (taken.length > 0) throw new ConflictError("This ID was already used for a different day.");
+      for (const id of addedIds) await refuseRecentlyDeleted(transaction, "day", id);
+    }
+  }
   const removedContent = await summarizeRemovedDayContent(transaction, tripId, removedDays);
+  if (input.expectRemoved) {
+    const seen = new Set(input.expectRemoved);
+    const removedIds = [
+      ...removedDays.map((day) => day.id),
+      ...removedContent.noteIds,
+      ...removedContent.checklistIds,
+      ...(resolution === TripDateConflictResolution.DeleteEvents
+        ? [...removedContent.events.map((event) => event.id), ...removedContent.reservationIds]
+        : []),
+    ];
+    if (removedIds.some((id) => !seen.has(id))) throw new ConflictError(STALE_MESSAGE);
+  }
   if (removedContent.requiresConfirmation && !resolution) {
     throw new ConfirmationRequiredError(CONFIRMATION_MESSAGE, removedContent.confirmation);
   }
   if (
+    !input.days &&
     resolution &&
     expectedConfirmation &&
     stableStringify(removedContent.confirmation) !== stableStringify(expectedConfirmation)
@@ -376,7 +423,9 @@ export async function applyTripDateChange(
         .set({ dayNumber: day.dayNumber + DAY_NUMBER_TEMP_OFFSET, label: `Temp Day ${day.dayNumber}` })
         .where(eq(days.id, day.id));
     }
-    const addedDayRows = desiredDayRows.filter((day) => syncPlan.addedDates.includes(day.date!));
+    const addedDayRows = desiredDayRows
+      .map((day, index) => ({ ...day, ...(input.days ? { id: input.days[index].id } : {}) }))
+      .filter((day) => syncPlan.addedDates.includes(day.date!));
     if (addedDayRows.length > 0) await transaction.insert(days).values(addedDayRows);
     for (let index = 0; index < desiredDayRows.length; index++) {
       const desiredDay = desiredDayRows[index];
@@ -394,7 +443,9 @@ export async function applyTripDateChange(
         .set({ dayNumber: index + 1, date: desiredDayRows[index].date, label: `Day ${index + 1}` })
         .where(eq(days.id, mappedDays[index].id));
     }
-    const appendedDayRows = desiredDayRows.slice(mappedDays.length);
+    const appendedDayRows = desiredDayRows
+      .map((day, index) => ({ ...day, ...(input.days ? { id: input.days[index].id } : {}) }))
+      .slice(mappedDays.length);
     if (appendedDayRows.length > 0) await transaction.insert(days).values(appendedDayRows);
   }
 

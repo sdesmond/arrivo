@@ -122,3 +122,9 @@ it("defines a strict bodiless trip deletion with a normalized UUID", () => {
   expect(deleteTrip.body.parse({})).toEqual({});
   expect(deleteTrip.body.safeParse({ force: true }).success).toBe(false);
 });
+
+it("accepts guarded date changes with normalized UUIDs and nullable dates", () => {
+  const body = { days: [{ id: tripId.toUpperCase(), date: null }], expectRemoved: [tripId.toUpperCase()] };
+  expect(updateTrip.body.parse(body)).toEqual({ days: [{ id: tripId, date: null }], expectRemoved: [tripId] });
+  expect(updateTrip.body.safeParse({ days: [{ id: "bad", date: null }] }).success).toBe(false);
+});

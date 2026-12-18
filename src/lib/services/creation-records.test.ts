@@ -101,3 +101,9 @@ it("compares the retry against the recorded body, not the live row", async () =>
     matchesRecordedCreation(fakeTransaction(recorded).transaction, "user", "trip", tripId, { name: "Rome" })
   ).resolves.toBe(false);
 });
+
+it("records cover upload IDs in their own namespace", async () => {
+  const { transaction, calls } = fakeTransaction();
+  await recordCreation(transaction, "user", "trip-cover", tripId, { tripId });
+  expect(calls.values).toMatchObject({ key: `created:trip-cover:${tripId.toLowerCase()}` });
+});
