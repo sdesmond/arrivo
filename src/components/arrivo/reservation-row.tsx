@@ -34,12 +34,12 @@ export interface ReservationRowProps {
 
 const TITLE_DISPLAY_STYLE: React.CSSProperties = {
   fontSize: "var(--fs-card-title)",
-  fontWeight: 600,
+  fontWeight: "var(--fw-semibold)",
   color: "var(--fg)",
 };
 const TITLE_INPUT_STYLE: React.CSSProperties = {
   fontSize: "var(--fs-card-title)",
-  fontWeight: 600,
+  fontWeight: "var(--fw-semibold)",
   flex: "none",
   width: 140,
 };
@@ -118,7 +118,7 @@ export function ReservationRow({
             maxLength={FIELD_LIMITS.provider}
             placeholder=""
             displayStyle={TITLE_DISPLAY_STYLE}
-            inputStyle={{ fontSize: "var(--fs-card-title)", fontWeight: 600 }}
+            inputStyle={{ fontSize: "var(--fs-card-title)", fontWeight: "var(--fw-semibold)" }}
             onSave={async (next) => {
               await patchReservation(reservation.id, { provider: next });
               setProvider(next.trim());
@@ -254,7 +254,7 @@ export function ReservationRow({
         multiline
         displayStyle={{
           color: "var(--fg-2)",
-          fontSize: 13,
+          fontSize: "var(--fs-13)",
           whiteSpace: "pre-wrap",
           textAlign: "left",
           width: "100%",

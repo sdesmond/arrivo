@@ -146,7 +146,7 @@ export function TripCover({
           className="absolute bottom-3.5 left-3.5 z-10"
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
-            fontWeight: 700,
+            fontWeight: "var(--fw-bold)",
             fontSize: "var(--fs-26)",
             letterSpacing: "-0.02em",
             color: "white",
@@ -164,7 +164,7 @@ export function TripCover({
               style={{
                 display: "block",
                 fontFamily: "var(--font-mono-family, ui-monospace)",
-                fontWeight: 400,
+                fontWeight: "var(--fw-regular)",
                 fontSize: "var(--fs-10-5)",
                 letterSpacing: "0.06em",
                 color: "rgba(255,255,255,0.8)",

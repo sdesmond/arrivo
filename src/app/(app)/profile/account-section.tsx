@@ -36,7 +36,7 @@ export function ProfileAccountSection({
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
             fontSize: "var(--fs-18)",
-            fontWeight: 700,
+            fontWeight: "var(--fw-bold)",
             color: "var(--fg)",
           }}
         >

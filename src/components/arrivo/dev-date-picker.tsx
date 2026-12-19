@@ -98,7 +98,7 @@ function DevDatePickerInner() {
                 cursor: "pointer",
                 fontFamily: "inherit",
                 fontSize: "var(--fs-11)",
-                fontWeight: 700,
+                fontWeight: "var(--fw-bold)",
               }}
             >
               Apply
@@ -138,7 +138,7 @@ function DevDatePickerInner() {
           cursor: "pointer",
           fontFamily: "inherit",
           fontSize: "var(--fs-10)",
-          fontWeight: 700,
+          fontWeight: "var(--fw-bold)",
           letterSpacing: "0.05em",
           textTransform: "uppercase",
           opacity: open ? 1 : 0.85,

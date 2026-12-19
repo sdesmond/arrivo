@@ -40,7 +40,10 @@ export function SpendingHeadlineFigures({ summary, currency }: SpendingHeadlineF
           style={{ border: "1px solid var(--line)", background: "var(--surface)" }}
         >
           <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-12)" }}>{figure.label}</p>
-          <p className="mt-1" style={{ color: "var(--fg)", fontSize: "var(--fs-20)", fontWeight: 600 }}>
+          <p
+            className="mt-1"
+            style={{ color: "var(--fg)", fontSize: "var(--fs-20)", fontWeight: "var(--fw-semibold)" }}
+          >
             {figure.display}
           </p>
         </div>

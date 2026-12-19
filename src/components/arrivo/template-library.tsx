@@ -22,7 +22,7 @@ export function TemplateLibrary({ templates, onNew, onRename, onDelete }: Templa
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
               fontSize: "var(--fs-22)",
-              fontWeight: 700,
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
             }}
@@ -72,7 +72,7 @@ export function TemplateLibrary({ templates, onNew, onRename, onDelete }: Templa
                     color: "var(--fg)",
                     fontFamily: "var(--font-body, ui-sans-serif)",
                     fontSize: "var(--fs-15)",
-                    fontWeight: 600,
+                    fontWeight: "var(--fw-semibold)",
                   }}
                 >
                   {template.name}

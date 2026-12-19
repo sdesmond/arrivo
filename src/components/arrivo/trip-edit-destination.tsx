@@ -130,7 +130,7 @@ export function TripEditDestination({
                 borderRadius: 8,
                 background: "var(--surface)",
                 color: "var(--fg-muted, var(--fg))",
-                fontSize: "0.875rem",
+                fontSize: "var(--fs-14)",
                 boxShadow: "0 10px 30px color-mix(in srgb, var(--surface-3) 45%, transparent)",
               }}
             >

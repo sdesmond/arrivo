@@ -57,7 +57,7 @@ export function TripShareInvitationRow({
           width: 28,
           height: 28,
           fontSize: "var(--fs-10)",
-          fontWeight: 700,
+          fontWeight: "var(--fw-bold)",
           letterSpacing: "0.04em",
           background: "var(--accent-soft)",
           color: "var(--accent-ink)",

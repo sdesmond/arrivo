@@ -173,7 +173,7 @@ export function NowCard({
             style={{
               fontFamily: "var(--font-mono-family, ui-monospace)",
               fontSize: "var(--fs-10-5)",
-              fontWeight: 500,
+              fontWeight: "var(--fw-medium)",
               letterSpacing: "0.06em",
               textTransform: "uppercase",
               color: "var(--fg-3)",
@@ -194,7 +194,7 @@ export function NowCard({
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
               fontSize: "var(--fs-28)",
-              fontWeight: 700,
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
               lineHeight: 1.1,

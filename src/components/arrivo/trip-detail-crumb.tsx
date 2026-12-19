@@ -20,7 +20,7 @@ export function TripDetailCrumb({ tripName }: TripDetailCrumbProps) {
         Trips
       </Link>
       <span style={{ color: "var(--fg-4)", fontSize: "var(--fs-13)" }}>/</span>
-      <span style={{ fontSize: "var(--fs-13)", fontWeight: 500, color: "var(--fg)" }}>{tripName}</span>
+      <span style={{ fontSize: "var(--fs-13)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}>{tripName}</span>
       <span className="flex-1" />
       <div className="flex items-center gap-2">
         <Button variant="outline" size="sm">

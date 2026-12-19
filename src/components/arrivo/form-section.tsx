@@ -1,7 +1,7 @@
 const LABEL_STYLE: React.CSSProperties = {
   fontFamily: "var(--font-mono-family, ui-monospace)",
   fontSize: "var(--fs-9)",
-  fontWeight: 600,
+  fontWeight: "var(--fw-semibold)",
   letterSpacing: "0.08em",
   textTransform: "uppercase",
   color: "var(--fg-4)",
@@ -22,7 +22,7 @@ export function Section({ title, children }: SectionProps) {
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
             fontSize: "var(--fs-9)",
-            fontWeight: 700,
+            fontWeight: "var(--fw-bold)",
             letterSpacing: "0.1em",
             textTransform: "uppercase",
             color: "var(--fg-4)",

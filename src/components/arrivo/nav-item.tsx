@@ -41,7 +41,7 @@ export function NavItem({ icon: Icon, label, href, count, countLabel, countTint,
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
             fontSize: "var(--fs-nav-badge)",
-            fontWeight: 500,
+            fontWeight: "var(--fw-medium)",
             letterSpacing: "0.04em",
             color: countTint === "warning" ? "var(--warning)" : "var(--fg-3)",
           }}

@@ -40,7 +40,9 @@ export function MobilePastTab({ trips, dateFormat, onEditTrip, onDeleteTrip }: M
                 coverImageUrl={trip.coverImageUrl}
               />
               <div className="flex min-w-0 flex-1 flex-col gap-1 p-3">
-                <div style={{ fontSize: "var(--fs-14)", fontWeight: 600, color: "var(--fg)" }}>{trip.name}</div>
+                <div style={{ fontSize: "var(--fs-14)", fontWeight: "var(--fw-semibold)", color: "var(--fg)" }}>
+                  {trip.name}
+                </div>
                 <div style={{ fontSize: "var(--fs-12-5)", color: "var(--fg-3)" }}>
                   {trip.startDate ? formatDate(trip.startDate, dateFormat) : "No dates"} · {getDisplayedTripDays(trip)}{" "}
                   days

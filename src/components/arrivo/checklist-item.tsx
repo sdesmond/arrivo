@@ -238,7 +238,7 @@ export function ChecklistItem({
               }}
               style={{
                 fontSize: "var(--fs-13)",
-                fontWeight: 500,
+                fontWeight: "var(--fw-medium)",
                 color: "var(--fg)",
                 background: "transparent",
                 border: "none",
@@ -253,7 +253,7 @@ export function ChecklistItem({
             />
           ) : !canEdit ? (
             checklist.title && (
-              <div style={{ fontWeight: 500, color: "var(--fg)", padding: "1px 0", marginBottom: 4 }}>
+              <div style={{ fontWeight: "var(--fw-medium)", color: "var(--fg)", padding: "1px 0", marginBottom: 4 }}>
                 {checklist.title}
               </div>
             )
@@ -274,7 +274,7 @@ export function ChecklistItem({
               }}
               style={{
                 fontSize: "var(--fs-13)",
-                fontWeight: checklist.title ? 500 : 400,
+                fontWeight: checklist.title ? "var(--fw-medium)" : "var(--fw-regular)",
                 color: checklist.title ? "var(--fg)" : "var(--fg-4)",
                 cursor: "text",
                 minHeight: 44,

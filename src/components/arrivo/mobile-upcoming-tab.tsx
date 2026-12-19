@@ -41,7 +41,9 @@ export function MobileUpcomingTab({ trips, now, dateFormat }: MobileUpcomingTabP
               coverImageUrl={trip.coverImageUrl}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
-              <div style={{ fontSize: "var(--fs-14)", fontWeight: 600, color: "var(--fg)" }}>{trip.name}</div>
+              <div style={{ fontSize: "var(--fs-14)", fontWeight: "var(--fw-semibold)", color: "var(--fg)" }}>
+                {trip.name}
+              </div>
               <div
                 style={{
                   fontFamily: "var(--font-mono-family, ui-monospace)",

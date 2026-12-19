@@ -51,7 +51,7 @@ export function TripsMobileLayout({
               style={{
                 fontFamily: "var(--font-heading-family, ui-sans-serif)",
                 fontSize: "var(--fs-26)",
-                fontWeight: 700,
+                fontWeight: "var(--fw-bold)",
                 letterSpacing: "-0.02em",
                 color: "var(--fg)",
               }}

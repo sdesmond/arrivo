@@ -135,7 +135,7 @@ export function PackingListsView({
             }}
             onBlur={() => setIsEditingTitle(false)}
             style={{
-              fontWeight: 600,
+              fontWeight: "var(--fw-semibold)",
               fontSize: "var(--fs-15)",
               color: "var(--fg)",
               background: "var(--surface)",
@@ -154,7 +154,7 @@ export function PackingListsView({
                 : undefined
             }
             style={{
-              fontWeight: 600,
+              fontWeight: "var(--fw-semibold)",
               fontSize: "var(--fs-15)",
               color: "var(--fg)",
               cursor: canEdit ? "pointer" : "default",

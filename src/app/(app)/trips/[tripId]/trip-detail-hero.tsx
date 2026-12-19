@@ -49,13 +49,15 @@ export function TripDetailHero({
         <Link
           href="/trips"
           className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 font-medium h-7 transition-colors hover:bg-surface"
-          style={{ fontSize: "0.8rem", color: "var(--fg)" }}
+          style={{ fontSize: "var(--fs-13)", color: "var(--fg)" }}
         >
           <ChevronLeft size={14} strokeWidth={1.5} />
           Trips
         </Link>
         <span style={{ color: "var(--fg-4)", fontSize: "var(--fs-13)" }}>/</span>
-        <span style={{ fontSize: "var(--fs-13)", fontWeight: 500, color: "var(--fg)" }}>{trip.name}</span>
+        <span style={{ fontSize: "var(--fs-13)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}>
+          {trip.name}
+        </span>
         <span className="flex-1" />
         <div className="flex items-center gap-2">
           {canEdit ? (
@@ -103,7 +105,7 @@ export function TripDetailHero({
             style={{
               fontFamily: "var(--font-mono-family, ui-monospace)",
               fontSize: "var(--fs-10-5)",
-              fontWeight: 500,
+              fontWeight: "var(--fw-medium)",
               letterSpacing: "0.08em",
               textTransform: "uppercase",
               color: "var(--cover-text-dim)",
@@ -115,8 +117,9 @@ export function TripDetailHero({
           <h1
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
+              // eslint-disable-next-line no-restricted-syntax -- fluid hero heading: clamp() has no --fs-* token equivalent
               fontSize: "clamp(28px, 5vw, 40px)",
-              fontWeight: 800,
+              fontWeight: "var(--fw-extrabold)",
               letterSpacing: "-0.03em",
               color: "var(--cover-text)",
               lineHeight: 1.05,

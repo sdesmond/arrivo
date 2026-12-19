@@ -197,7 +197,7 @@ export function CoverLocationSearch({
             borderRadius: 6,
             background: "var(--surface)",
             color: "var(--fg)",
-            fontSize: "0.875rem",
+            fontSize: "var(--fs-14)",
             outline: "none",
             boxSizing: "border-box",
           }}

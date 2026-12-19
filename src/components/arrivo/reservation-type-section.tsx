@@ -111,7 +111,7 @@ export function ReservationTypeSection({
       >
         <span
           className="flex items-center gap-2"
-          style={{ fontSize: "var(--fs-card-title)", fontWeight: 600, color: "var(--fg)" }}
+          style={{ fontSize: "var(--fs-card-title)", fontWeight: "var(--fw-semibold)", color: "var(--fg)" }}
         >
           <Icon size={16} strokeWidth={1.5} aria-hidden="true" />
           {label}
@@ -124,8 +124,8 @@ export function ReservationTypeSection({
               height: 22,
               minWidth: 22,
               padding: "0 8px",
-              fontSize: 11,
-              fontWeight: 600,
+              fontSize: "var(--fs-11)",
+              fontWeight: "var(--fw-semibold)",
               background: "var(--surface-2)",
               color: "var(--fg-2)",
             }}

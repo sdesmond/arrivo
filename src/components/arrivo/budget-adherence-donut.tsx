@@ -34,7 +34,7 @@ export function BudgetAdherenceDonut({ data }: BudgetAdherenceDonutProps): React
         centerLabel={total === 1 ? "Trip" : "Trips"}
         accessibleLabel={accessibleLabel}
       />
-      <p className="mt-2 text-center" style={{ color: "var(--fg-3)", fontSize: "0.8125rem" }}>
+      <p className="mt-2 text-center" style={{ color: "var(--fg-3)", fontSize: "var(--fs-13)" }}>
         On budget means within 2% of the budget total
       </p>
     </ChartCard>

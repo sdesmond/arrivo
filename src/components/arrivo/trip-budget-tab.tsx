@@ -138,7 +138,7 @@ export function TripBudgetTab({
               Actual spent
             </p>
             <div className="mt-1 flex items-center gap-2">
-              <p style={{ color: "var(--fg)", fontSize: "var(--fs-32)", fontWeight: 600 }}>
+              <p style={{ color: "var(--fg)", fontSize: "var(--fs-32)", fontWeight: "var(--fw-semibold)" }}>
                 {formatCurrency(actual, tripCurrency)}
               </p>
               {hasBudget && budgetStatus !== BudgetStatus.Neutral ? (
@@ -197,7 +197,10 @@ export function TripBudgetTab({
                 style={{ border: "1px solid var(--line)", background: "var(--surface)" }}
               >
                 <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-12)" }}>{CATEGORY_LABELS[tile.category]}</p>
-                <p className="mt-1" style={{ color: "var(--fg)", fontSize: "var(--fs-20)", fontWeight: 600 }}>
+                <p
+                  className="mt-1"
+                  style={{ color: "var(--fg)", fontSize: "var(--fs-20)", fontWeight: "var(--fw-semibold)" }}
+                >
                   {formatCurrency(tile.subtotal, tripCurrency)}
                 </p>
               </div>

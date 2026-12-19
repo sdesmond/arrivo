@@ -67,7 +67,7 @@ export function TripShareInviteForm({
       className="flex flex-col gap-2"
       style={{ padding: "10px", border: "1px dashed var(--line-strong)", borderRadius: 8 }}
     >
-      <span style={{ color: "var(--fg)", fontWeight: 500 }}>Invite person</span>
+      <span style={{ color: "var(--fg)", fontWeight: "var(--fw-medium)" }}>Invite person</span>
       <div className="flex items-center gap-2">
         <Combobox
           inputValue={inputValue}

@@ -89,7 +89,7 @@ export function DayCardHeader({
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
               fontSize: "var(--fs-card-title)",
-              fontWeight: 600,
+              fontWeight: "var(--fw-semibold)",
               color: "var(--fg)",
             }}
           >

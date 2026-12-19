@@ -80,7 +80,7 @@ export function NowCardEventRow({
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
             fontSize: "var(--fs-10-5)",
-            fontWeight: 500,
+            fontWeight: "var(--fw-medium)",
             letterSpacing: "0.06em",
             textTransform: "uppercase",
             color: "var(--accent-brand)",
@@ -98,7 +98,7 @@ export function NowCardEventRow({
               style={{
                 fontFamily: "var(--font-heading-family, ui-sans-serif)",
                 fontSize: "var(--fs-20)",
-                fontWeight: 700,
+                fontWeight: "var(--fw-bold)",
                 color: "var(--fg)",
                 letterSpacing: "-0.01em",
               }}
@@ -148,7 +148,7 @@ export function NowCardEventRow({
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
             fontSize: "var(--fs-10-5)",
-            fontWeight: 500,
+            fontWeight: "var(--fw-medium)",
             letterSpacing: "0.06em",
             textTransform: "uppercase",
             color: "var(--accent-brand)",
@@ -162,7 +162,7 @@ export function NowCardEventRow({
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
             fontSize: "var(--fs-20)",
-            fontWeight: 700,
+            fontWeight: "var(--fw-bold)",
             color: "var(--fg)",
             letterSpacing: "-0.01em",
           }}

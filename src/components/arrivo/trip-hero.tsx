@@ -59,7 +59,7 @@ export function TripHero({
                 style={{
                   fontFamily: "var(--font-mono-family, ui-monospace)",
                   fontSize: "var(--fs-10-5)",
-                  fontWeight: 500,
+                  fontWeight: "var(--fw-medium)",
                   letterSpacing: "0.08em",
                   textTransform: "uppercase",
                   color: "rgba(255,255,255,0.7)",
@@ -72,7 +72,7 @@ export function TripHero({
                 style={{
                   fontFamily: "var(--font-heading-family, ui-sans-serif)",
                   fontSize: "var(--fs-36)",
-                  fontWeight: 800,
+                  fontWeight: "var(--fw-extrabold)",
                   letterSpacing: "-0.03em",
                   color: "#fff",
                   lineHeight: 1.05,

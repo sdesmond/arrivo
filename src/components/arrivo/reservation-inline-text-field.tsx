@@ -29,7 +29,11 @@ const EDIT_INPUT_STYLE: React.CSSProperties = {
   padding: 0,
 };
 
-export const PLACEHOLDER_STYLE: React.CSSProperties = { color: "var(--fg-3)", fontSize: 13, fontStyle: "italic" };
+export const PLACEHOLDER_STYLE: React.CSSProperties = {
+  color: "var(--fg-3)",
+  fontSize: "var(--fs-13)",
+  fontStyle: "italic",
+};
 
 export function ReservationInlineTextField({
   value,

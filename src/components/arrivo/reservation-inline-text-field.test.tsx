@@ -26,7 +26,7 @@ describe("ReservationInlineTextField", () => {
   });
 
   it("exports the shared placeholder style", () => {
-    expect(PLACEHOLDER_STYLE).toMatchObject({ color: "var(--fg-3)", fontSize: 13, fontStyle: "italic" });
+    expect(PLACEHOLDER_STYLE).toMatchObject({ color: "var(--fg-3)", fontSize: "var(--fs-13)", fontStyle: "italic" });
   });
 
   it("enters edit mode on click, showing an input with the current value", async () => {

@@ -34,7 +34,9 @@ export function DonutChart({
                   formatter={(value, name) => (
                     <div className="flex w-full items-center justify-between gap-3">
                       <span style={{ color: "var(--fg-3)" }}>{name}</span>
-                      <span style={{ color: "var(--fg)", fontWeight: 600 }}>{formatter(Number(value))}</span>
+                      <span style={{ color: "var(--fg)", fontWeight: "var(--fw-semibold)" }}>
+                        {formatter(Number(value))}
+                      </span>
                     </div>
                   )}
                 />
@@ -49,12 +51,18 @@ export function DonutChart({
               <tspan
                 x="50%"
                 dy={centerLabel ? "-0.3em" : "0.3em"}
-                style={{ fontSize: 20, fontWeight: 600, fill: "var(--fg)" }}
+                // eslint-disable-next-line no-restricted-syntax -- SVG text sized in viewBox units, not scaled by --font-scale
+                style={{ fontSize: 20, fontWeight: "var(--fw-semibold)", fill: "var(--fg)" }}
               >
                 {centerFigure}
               </tspan>
               {centerLabel ? (
-                <tspan x="50%" dy="1.4em" style={{ fontSize: 12, fill: "var(--fg-3)" }}>
+                <tspan
+                  x="50%"
+                  dy="1.4em"
+                  // eslint-disable-next-line no-restricted-syntax -- SVG text sized in viewBox units, not scaled by --font-scale
+                  style={{ fontSize: 12, fill: "var(--fg-3)" }}
+                >
                   {centerLabel}
                 </tspan>
               ) : null}

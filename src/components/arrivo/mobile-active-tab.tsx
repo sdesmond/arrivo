@@ -56,7 +56,7 @@ function MobileSummaryEventRow({
         style={{
           fontFamily: "var(--font-mono-family, ui-monospace)",
           fontSize: "var(--fs-10-5)",
-          fontWeight: 500,
+          fontWeight: "var(--fw-medium)",
           letterSpacing: "0.06em",
           textTransform: "uppercase",
           color: "var(--accent-brand)",
@@ -69,7 +69,7 @@ function MobileSummaryEventRow({
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
             fontSize: "var(--fs-18)",
-            fontWeight: 700,
+            fontWeight: "var(--fw-bold)",
             color: "var(--fg)",
             letterSpacing: "-0.01em",
           }}
@@ -152,7 +152,7 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
             style={{
               fontFamily: "var(--font-mono-family, ui-monospace)",
               fontSize: "var(--fs-10-5)",
-              fontWeight: 500,
+              fontWeight: "var(--fw-medium)",
               letterSpacing: "0.06em",
               textTransform: "uppercase",
               color: "var(--fg-3)",
@@ -173,7 +173,7 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
               fontSize: "var(--fs-22)",
-              fontWeight: 700,
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
             }}
@@ -208,7 +208,7 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
               style={{
                 fontFamily: "var(--font-mono-family, ui-monospace)",
                 fontSize: "var(--fs-10-5)",
-                fontWeight: 500,
+                fontWeight: "var(--fw-medium)",
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
                 color: "var(--fg-3)",
@@ -253,7 +253,7 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
                 style={{
                   flex: 1,
                   fontSize: "var(--fs-13-5)",
-                  fontWeight: 500,
+                  fontWeight: "var(--fw-medium)",
                   color: "var(--fg)",
                   textDecoration: isEventPast(event, now) ? "line-through" : undefined,
                 }}
