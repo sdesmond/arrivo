@@ -7,3 +7,10 @@
 - source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-named-text-size-scale-in-globals-css-plan.md`
   summary: Second full-run failure of mfa.feature "Regenerating recovery codes retires the old ones" (same 15s `waitForResponse` timeout at `mfa.steps.ts:41`), now alongside a first failure of packing-tab.feature "New sections appear above existing sections and stay there after reload" (`packing-tab.steps.ts:369`, `locator.fill` timed out at 30s, "element was detached from the DOM, retrying").
   evidence: Run took 24.2m against 18.7m the run before, so the machine was slower. Both features pass together in isolation (39/39). No page snapshot was captured. Root cause is unproven; next step is a full run on the base branch without this change to see whether the same two scenarios fail there.
+
+- source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-contrast-test-and-fixes-for-every-failing-pair-plan.md`
+  summary: Pin `text-destructive` on its 10%/20% tint and extra surfaces (fg-4/fg-2/accent-brand on surface-2, accent-soft) in `CONTRAST_PAIRS`.
+  evidence: Unverified; destructive button/badge variants and fg-4 text on surface (~4.2:1) may fall under 4.5:1. Compute the ratios to settle.
+- source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-contrast-test-and-fixes-for-every-failing-pair-plan.md`
+  summary: Darken `--input`/`--border` (still 8% alpha, ~1.2:1) so real input borders meet 3:1; add cover-text-dim/sub pairs against the bottom scrim and move the warning Badge to tokens.
+  evidence: Decision 1 fixed only `--line-strong`; shadcn inputs read `--input`; hero dim/sub text and the warning variant have no pair.
