@@ -177,14 +177,19 @@
   --cover-text-dim: rgba(255, 255, 255, 0.65);
   --cover-text-sub: rgba(255, 255, 255, 0.72);
   /* Top scrim: keeps crumb and status text at 4.5:1 on the lightest cover (--cover-light). Solid
-     through the text band, then fades out. */
+     through the text band, then an eased fade (no visible edge). */
   --cover-light: #ffffff;
   --cover-scrim-top-color: rgba(0, 0, 0, 0.6);
   --cover-scrim-top: linear-gradient(
     to bottom,
-    var(--cover-scrim-top-color) 0%,
-    var(--cover-scrim-top-color) 48px,
-    transparent 96px
+    var(--cover-scrim-top-color) 0,
+    var(--cover-scrim-top-color) 32px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 90%, transparent) 44px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 72%, transparent) 58px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 50%, transparent) 72px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 28%, transparent) 86px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 10%, transparent) 100px,
+    transparent 112px
   );
 
   /* Shadows — light */

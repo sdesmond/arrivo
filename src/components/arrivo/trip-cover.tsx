@@ -124,7 +124,7 @@ export function TripCover({
         <div
           data-testid="cover-top-scrim"
           className="absolute inset-x-0 top-0 pointer-events-none"
-          style={{ height: 96, background: "var(--cover-scrim-top)" }}
+          style={{ height: 112, background: "var(--cover-scrim-top)" }}
         />
       )}
 
