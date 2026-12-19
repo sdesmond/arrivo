@@ -1,3 +1,9 @@
 - source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-stored-files-answer-with-validators-and-byte-ranges-plan.md`
   summary: E2E "Recorder persistence failure leaves sign-in and trip edits intact on mobile" timed out once waiting for the New trip dialog's Title field.
   evidence: First failure, 2026-12-17, in a full-suite run on a storage-only change (`app-activity.steps.ts:385`, 30s `locator.fill` timeout); the same scenario passed in the preceding full run and 3/3 when re-run alone. A repeat is investigated, not deferred again.
+- source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-named-text-size-scale-in-globals-css-plan.md`
+  summary: First failure of mfa.feature "Regenerating recovery codes retires the old ones": `page.waitForResponse` timed out at 15000ms in `tests/e2e/steps/mfa.steps.ts:41` during a full-scope run (1551 passed, 1 failed).
+  evidence: Passes in isolation (`run-e2e.mjs --grep=@feat:mfa`, 14/14), and the change is font-size tokens only, so a load timeout is likely. If it fails again, investigate; do not defer again.
+- source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-named-text-size-scale-in-globals-css-plan.md`
+  summary: Second full-run failure of mfa.feature "Regenerating recovery codes retires the old ones" (same 15s `waitForResponse` timeout at `mfa.steps.ts:41`), now alongside a first failure of packing-tab.feature "New sections appear above existing sections and stay there after reload" (`packing-tab.steps.ts:369`, `locator.fill` timed out at 30s, "element was detached from the DOM, retrying").
+  evidence: Run took 24.2m against 18.7m the run before, so the machine was slower. Both features pass together in isolation (39/39). No page snapshot was captured. Root cause is unproven; next step is a full run on the base branch without this change to see whether the same two scenarios fail there.
