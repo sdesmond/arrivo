@@ -3,7 +3,7 @@ title: "Named text size scale in globals.css"
 type: refactor
 ticket: "6"
 created: "2026-12-18"
-status: built
+status: done
 baseline_revision: "9395929c1fa12af7c79e9791b2882c1ff4c0c309"
 route: full
 route_source: auto
