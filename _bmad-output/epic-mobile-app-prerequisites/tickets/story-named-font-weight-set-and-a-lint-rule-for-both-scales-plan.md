@@ -3,7 +3,7 @@ title: "Named font weight set, and a lint rule for both scales"
 type: refactor
 ticket: "11"
 created: "2026-12-19"
-status: built
+status: done
 baseline_revision: "a7c5b24243459af888537fb4060b4193d95cf0e5"
 route: full
 route_source: auto
