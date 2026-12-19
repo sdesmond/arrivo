@@ -75,4 +75,17 @@ describe("TripCover", () => {
     expect(screen.queryByText("Missouri")).not.toBeInTheDocument();
     expect(screen.queryByText("United States")).not.toBeInTheDocument();
   });
+
+  it("lays the top scrim under the meta tag so white text stays legible on light covers", () => {
+    render(<TripCover name="Tokyo" metaTag="UPCOMING TRIP" />);
+
+    expect(screen.getByText("UPCOMING TRIP")).toBeInTheDocument();
+    expect(screen.getByTestId("cover-top-scrim").getAttribute("style")).toContain("var(--cover-scrim-top)");
+  });
+
+  it("omits the top scrim when there is no meta tag", () => {
+    render(<TripCover name="Tokyo" />);
+
+    expect(screen.queryByTestId("cover-top-scrim")).not.toBeInTheDocument();
+  });
 });
