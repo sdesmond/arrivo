@@ -34,7 +34,7 @@ interface TripShareInviteFormProps {
 
 const ERROR_ID = "invite-username-error";
 const HINT_ID = "invite-username-hint";
-const HINT_STYLE = { color: "var(--fg-3)", fontSize: "calc(12px * var(--font-scale))" };
+const HINT_STYLE = { color: "var(--fg-3)", fontSize: "var(--fs-12)" };
 
 export function TripShareInviteForm({
   disabled = false,
@@ -154,7 +154,7 @@ export function TripShareInviteForm({
         </p>
       ) : null}
       {error ? (
-        <p id={ERROR_ID} role="alert" style={{ color: "var(--danger)", fontSize: "calc(12px * var(--font-scale))" }}>
+        <p id={ERROR_ID} role="alert" style={{ color: "var(--danger)", fontSize: "var(--fs-12)" }}>
           {error}
         </p>
       ) : null}

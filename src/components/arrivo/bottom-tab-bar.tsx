@@ -47,7 +47,7 @@ export function BottomTabBar({ isAdmin = false }: BottomTabBarProps) {
                   className="flex min-h-11 flex-1 flex-col items-center justify-center gap-0.5 font-medium text-fg-3"
                   style={{
                     color: active ? "var(--accent-brand)" : "var(--fg-3)",
-                    fontSize: "calc(10.5px * var(--font-scale))",
+                    fontSize: "var(--fs-10-5)",
                   }}
                 >
                   <Icon size={20} strokeWidth={1.5} aria-hidden />
@@ -64,7 +64,7 @@ export function BottomTabBar({ isAdmin = false }: BottomTabBarProps) {
             className="flex-1 flex flex-col items-center justify-center gap-0.5 font-medium transition-colors"
             style={{
               color: active ? "var(--accent-brand)" : "var(--fg-3)",
-              fontSize: "calc(10.5px * var(--font-scale))",
+              fontSize: "var(--fs-10-5)",
             }}
             aria-current={active ? "page" : undefined}
             aria-label={tab.label}

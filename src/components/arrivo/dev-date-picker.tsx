@@ -44,7 +44,7 @@ function DevDatePickerInner() {
         alignItems: "flex-end",
         gap: 6,
         fontFamily: "var(--font-mono-family, ui-monospace)",
-        fontSize: "calc(11px * var(--font-scale))",
+        fontSize: "var(--fs-11)",
       }}
     >
       {open && (
@@ -63,7 +63,7 @@ function DevDatePickerInner() {
           <div
             style={{
               color: "#ff9a4d",
-              fontSize: "calc(10px * var(--font-scale))",
+              fontSize: "var(--fs-10)",
               letterSpacing: "0.06em",
               textTransform: "uppercase",
             }}
@@ -80,7 +80,7 @@ function DevDatePickerInner() {
               borderRadius: 6,
               color: "#ffcfa0",
               fontFamily: "inherit",
-              fontSize: "calc(12px * var(--font-scale))",
+              fontSize: "var(--fs-12)",
               padding: "4px 8px",
               width: "100%",
             }}
@@ -97,7 +97,7 @@ function DevDatePickerInner() {
                 padding: "5px 0",
                 cursor: "pointer",
                 fontFamily: "inherit",
-                fontSize: "calc(11px * var(--font-scale))",
+                fontSize: "var(--fs-11)",
                 fontWeight: 700,
               }}
             >
@@ -115,7 +115,7 @@ function DevDatePickerInner() {
                   padding: "5px 0",
                   cursor: "pointer",
                   fontFamily: "inherit",
-                  fontSize: "calc(11px * var(--font-scale))",
+                  fontSize: "var(--fs-11)",
                 }}
               >
                 Clear
@@ -137,7 +137,7 @@ function DevDatePickerInner() {
           padding: "4px 10px",
           cursor: "pointer",
           fontFamily: "inherit",
-          fontSize: "calc(10px * var(--font-scale))",
+          fontSize: "var(--fs-10)",
           fontWeight: 700,
           letterSpacing: "0.05em",
           textTransform: "uppercase",

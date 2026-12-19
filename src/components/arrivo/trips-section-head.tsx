@@ -13,7 +13,7 @@ export function SectionHead({ title, count, children, titleColor }: SectionHeadP
       <h2
         style={{
           fontFamily: "var(--font-heading-family, ui-sans-serif)",
-          fontSize: "calc(18px * var(--font-scale))",
+          fontSize: "var(--fs-18)",
           fontWeight: 600,
           letterSpacing: "-0.01em",
           color: titleColor ?? "var(--fg)",
@@ -25,7 +25,7 @@ export function SectionHead({ title, count, children, titleColor }: SectionHeadP
         <span
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
-            fontSize: "calc(10.5px * var(--font-scale))",
+            fontSize: "var(--fs-10-5)",
             fontWeight: 500,
             letterSpacing: "0.06em",
             textTransform: "uppercase",

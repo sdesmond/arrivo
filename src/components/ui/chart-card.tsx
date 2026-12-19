@@ -19,7 +19,7 @@ export function ChartCard({ children, className, title }: ChartCardProps): React
           className="mb-3"
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
-            fontSize: "calc(var(--fs-card-title) * var(--font-scale))",
+            fontSize: "var(--fs-card-title)",
             fontWeight: 600,
             color: "var(--fg)",
           }}

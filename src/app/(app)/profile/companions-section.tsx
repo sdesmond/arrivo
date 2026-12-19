@@ -19,7 +19,7 @@ const INPUT_STYLE: React.CSSProperties = {
   background: "var(--surface-2)",
   color: "var(--fg)",
   border: "1px solid var(--line)",
-  fontSize: "calc(13px * var(--font-scale))",
+  fontSize: "var(--fs-13)",
 };
 
 export function CompanionsSection({ companions }: CompanionsSectionProps) {
@@ -50,7 +50,7 @@ export function CompanionsSection({ companions }: CompanionsSectionProps) {
   return (
     <Section>
       {companions.length === 0 ? (
-        <p style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-3)" }}>No companions saved yet.</p>
+        <p style={{ fontSize: "var(--fs-13)", color: "var(--fg-3)" }}>No companions saved yet.</p>
       ) : (
         <div className="flex flex-col">
           {companions.map((companion) => (
@@ -84,7 +84,7 @@ export function CompanionsSection({ companions }: CompanionsSectionProps) {
               id="companion-name-error"
               role="status"
               aria-live="polite"
-              style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--destructive)", marginTop: 4 }}
+              style={{ fontSize: "var(--fs-11)", color: "var(--destructive)", marginTop: 4 }}
             >
               {nameError}
             </p>

@@ -76,7 +76,7 @@ export function TemplateFormDialog({
                 id={`template-${mode}-name-error`}
                 role="status"
                 className="pt-2"
-                style={{ color: "var(--destructive)", fontSize: "calc(13px * var(--font-scale))" }}
+                style={{ color: "var(--destructive)", fontSize: "var(--fs-13)" }}
               >
                 Template name is required.
               </p>

@@ -20,7 +20,7 @@ export interface ReservationInlineTextFieldProps {
 const EDIT_INPUT_STYLE: React.CSSProperties = {
   flex: 1,
   fontFamily: "var(--font-body, ui-sans-serif)",
-  fontSize: "calc(14px * var(--font-scale))",
+  fontSize: "var(--fs-14)",
   color: "var(--fg)",
   background: "transparent",
   border: "none",
@@ -158,7 +158,7 @@ export function ReservationInlineTextField({
         }}
         className="flex items-center gap-1 rounded-full px-2 py-0.5 transition-colors hover:bg-surface-2"
         style={{
-          fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+          fontSize: "var(--fs-action-chip)",
           color: value ? "var(--accent-ink)" : "var(--fg-4)",
           background: value ? "var(--accent-soft)" : "none",
           border: "1px solid transparent",

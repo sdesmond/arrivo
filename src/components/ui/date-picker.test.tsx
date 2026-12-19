@@ -80,15 +80,9 @@ describe("DatePicker", () => {
   });
 
   it("merges a caller style into the trigger without losing its colour", () => {
-    render(
-      <DatePicker
-        onChange={onChange}
-        aria-label="Departure date"
-        style={{ fontSize: "calc(13px * var(--font-scale))" }}
-      />
-    );
+    render(<DatePicker onChange={onChange} aria-label="Departure date" style={{ fontSize: "var(--fs-13)" }} />);
     const trigger = screen.getByLabelText("Departure date");
-    expect(trigger.style.fontSize).toBe("calc(13px * var(--font-scale))");
+    expect(trigger.style.fontSize).toBe("var(--fs-13)");
     expect(trigger.style.color).toBe("var(--fg-3)");
   });
 

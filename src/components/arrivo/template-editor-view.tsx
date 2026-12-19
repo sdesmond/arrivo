@@ -190,7 +190,7 @@ export function TemplateEditorView({
           href="/packing"
           className="inline-flex w-fit items-center gap-1.5 rounded-lg px-2 py-1 transition-colors hover:bg-surface"
           style={{
-            fontSize: "calc(13px * var(--font-scale))",
+            fontSize: "var(--fs-13)",
             color: "var(--fg-3)",
             textDecoration: "none",
           }}
@@ -212,7 +212,7 @@ export function TemplateEditorView({
             onBlur={() => void commitTitleEdit()}
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
-              fontSize: "calc(22px * var(--font-scale))",
+              fontSize: "var(--fs-22)",
               fontWeight: 700,
               letterSpacing: "-0.02em",
               color: "var(--fg)",
@@ -230,7 +230,7 @@ export function TemplateEditorView({
             }}
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
-              fontSize: "calc(22px * var(--font-scale))",
+              fontSize: "var(--fs-22)",
               fontWeight: 700,
               letterSpacing: "-0.02em",
               color: "var(--fg)",

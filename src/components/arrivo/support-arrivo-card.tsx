@@ -32,7 +32,7 @@ export function SupportArrivoCard({ className }: SupportArrivoCardProps) {
       <h2 id="support-arrivo-heading" className="font-semibold text-fg">
         Support Arrivo
       </h2>
-      <p className="mt-1" style={{ color: "var(--fg-3)", fontSize: "calc(13px * var(--font-scale))" }}>
+      <p className="mt-1" style={{ color: "var(--fg-3)", fontSize: "var(--fs-13)" }}>
         Arrivo is free, open-source software built by an independent developer. If it&apos;s useful to you and the
         people you travel with, a sponsorship or one-off tip helps fund new features, fixes and maintenance.
       </p>
@@ -48,7 +48,7 @@ export function SupportArrivoCard({ className }: SupportArrivoCardProps) {
               border: "1px solid var(--line-strong)",
               color: "var(--accent-ink)",
               background: "var(--accent-soft)",
-              fontSize: "calc(14px * var(--font-scale))",
+              fontSize: "var(--fs-14)",
             }}
           >
             <Heart aria-hidden="true" size={16} strokeWidth={1.5} />

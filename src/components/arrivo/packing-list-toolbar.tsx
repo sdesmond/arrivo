@@ -31,7 +31,7 @@ export function PackingListToolbar({
   return (
     <div className="flex items-center justify-between">
       {itemCount > 0 ? (
-        <span style={{ color: "var(--fg-2)", fontSize: "calc(13px * var(--font-scale))" }}>
+        <span style={{ color: "var(--fg-2)", fontSize: "var(--fs-13)" }}>
           {packedCount} of {itemCount} packed
         </span>
       ) : (

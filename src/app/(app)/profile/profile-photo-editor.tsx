@@ -86,7 +86,7 @@ export function ProfilePhotoEditor({ initialImage, initials }: ProfilePhotoEdito
           initials={initials}
           size={PHOTO_SIZE}
           tint={{ bg: "var(--surface-2)", color: "var(--fg)" }}
-          fontSize="calc(52px * var(--font-scale))"
+          fontSize="var(--fs-52)"
         />
         <button
           ref={uploadButtonRef}
@@ -100,7 +100,7 @@ export function ProfilePhotoEditor({ initialImage, initials }: ProfilePhotoEdito
             background: "color-mix(in oklab, var(--fg) 55%, transparent)",
             color: "var(--bg)",
             fontFamily: "var(--font-body, ui-sans-serif)",
-            fontSize: "calc(13px * var(--font-scale))",
+            fontSize: "var(--fs-13)",
             fontWeight: 500,
           }}
         >
@@ -151,7 +151,7 @@ export function ProfilePhotoEditor({ initialImage, initials }: ProfilePhotoEdito
         <div
           className="whitespace-nowrap"
           id="profile-photo-hint"
-          style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--fg-3)", lineHeight: 1.4 }}
+          style={{ fontSize: "var(--fs-12)", color: "var(--fg-3)", lineHeight: 1.4 }}
         >
           {AVATAR_UPLOAD_HINT}
         </div>

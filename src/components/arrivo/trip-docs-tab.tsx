@@ -99,7 +99,7 @@ export function TripDocsTab({ tripId, docs }: TripDocsTabProps) {
             </label>
             <div
               style={{
-                fontSize: "calc(11px * var(--font-scale))",
+                fontSize: "var(--fs-11)",
                 color: "var(--fg-2)",
                 marginTop: 8,
               }}
@@ -124,7 +124,7 @@ export function TripDocsTab({ tripId, docs }: TripDocsTabProps) {
           <div
             style={{
               textAlign: "right",
-              fontSize: "calc(11px * var(--font-scale))",
+              fontSize: "var(--fs-11)",
               color: "var(--fg-2)",
               marginBottom: 8,
             }}
@@ -162,7 +162,7 @@ export function TripDocsTab({ tripId, docs }: TripDocsTabProps) {
                 background: "var(--surface)",
                 color: "var(--fg)",
                 fontFamily: "var(--font-body, ui-sans-serif)",
-                fontSize: "calc(12px * var(--font-scale))",
+                fontSize: "var(--fs-12)",
                 boxSizing: "border-box",
               }}
             />

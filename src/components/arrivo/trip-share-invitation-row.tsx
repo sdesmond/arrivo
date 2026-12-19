@@ -56,7 +56,7 @@ export function TripShareInvitationRow({
         style={{
           width: 28,
           height: 28,
-          fontSize: "calc(10px * var(--font-scale))",
+          fontSize: "var(--fs-10)",
           fontWeight: 700,
           letterSpacing: "0.04em",
           background: "var(--accent-soft)",
@@ -69,13 +69,11 @@ export function TripShareInvitationRow({
         <div
           className="truncate"
           title={`@${invitation.inviteeUsername}`}
-          style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg)" }}
+          style={{ fontSize: "var(--fs-13)", color: "var(--fg)" }}
         >
           @{invitation.inviteeUsername}
         </div>
-        <div style={{ fontSize: "calc(11.5px * var(--font-scale))", color: "var(--fg-3)" }}>
-          {roleLabel(invitation.role)} access
-        </div>
+        <div style={{ fontSize: "var(--fs-11-5)", color: "var(--fg-3)" }}>{roleLabel(invitation.role)} access</div>
       </div>
       <div className="flex shrink-0 flex-col items-end gap-1">
         <span

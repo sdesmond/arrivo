@@ -100,7 +100,7 @@ export function PackingListsView({
           }}
           className="inline-flex items-center gap-1.5 self-start rounded-lg px-2 py-1 transition-colors hover:bg-surface"
           style={{
-            fontSize: "calc(13px * var(--font-scale))",
+            fontSize: "var(--fs-13)",
             color: "var(--fg-3)",
             border: "none",
             background: "none",
@@ -136,7 +136,7 @@ export function PackingListsView({
             onBlur={() => setIsEditingTitle(false)}
             style={{
               fontWeight: 600,
-              fontSize: "calc(15px * var(--font-scale))",
+              fontSize: "var(--fs-15)",
               color: "var(--fg)",
               background: "var(--surface)",
               borderColor: "var(--accent-brand)",
@@ -155,7 +155,7 @@ export function PackingListsView({
             }
             style={{
               fontWeight: 600,
-              fontSize: "calc(15px * var(--font-scale))",
+              fontSize: "var(--fs-15)",
               color: "var(--fg)",
               cursor: canEdit ? "pointer" : "default",
             }}

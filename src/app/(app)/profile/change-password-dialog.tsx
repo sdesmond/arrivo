@@ -30,7 +30,7 @@ type InvalidField = "current" | "new" | "confirm";
 
 /** Codes the form reports inline; any other failure gets the hook's toast. */
 const HANDLED_CODES = ["validation_failed", "locked_out", "password_policy_unavailable"];
-const TEXT_SIZE = { fontSize: "calc(12px * var(--font-scale))" };
+const TEXT_SIZE = { fontSize: "var(--fs-12)" };
 
 /**
  * The change-password form, in a dialog. A successful change signs the user out (the API ends the session and the

@@ -23,8 +23,8 @@ describe("TimePicker", () => {
   });
 
   it("applies a caller style such as a scaled font size", () => {
-    render(<TimePicker onChange={onChange} style={{ fontSize: "calc(13px * var(--font-scale))" }} />);
-    expect(getInput().style.fontSize).toBe("calc(13px * var(--font-scale))");
+    render(<TimePicker onChange={onChange} style={{ fontSize: "var(--fs-13)" }} />);
+    expect(getInput().style.fontSize).toBe("var(--fs-13)");
   });
 
   it("renders a time input with empty value when none given", () => {

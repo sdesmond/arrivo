@@ -42,7 +42,7 @@ export function NewTripCard({ onNewTrip }: NewTripCardProps) {
       </span>
       <span
         style={{
-          fontSize: "calc(14px * var(--font-scale))",
+          fontSize: "var(--fs-14)",
           fontWeight: 600,
           color: "var(--fg-2)",
           fontFamily: "var(--font-heading-family, ui-sans-serif)",
@@ -53,7 +53,7 @@ export function NewTripCard({ onNewTrip }: NewTripCardProps) {
       </span>
       <span
         style={{
-          fontSize: "calc(12.5px * var(--font-scale))",
+          fontSize: "var(--fs-12-5)",
           color: "var(--fg-4)",
           textAlign: "center",
           lineHeight: 1.5,

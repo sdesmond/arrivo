@@ -414,9 +414,10 @@ Then("the collapsed date editor trigger meets minimum sizing and scales its text
   await expect(trigger).toBeVisible();
   const { width, height, scaledFontSize } = await trigger.evaluate((element) => {
     const { width, height } = element.getBoundingClientRect();
-    element.style.setProperty("--font-scale", "2");
+    const root = document.documentElement;
+    root.style.setProperty("--font-scale", "2");
     const scaledFontSize = window.getComputedStyle(element).fontSize;
-    element.style.removeProperty("--font-scale");
+    root.style.removeProperty("--font-scale");
     return { width, height, scaledFontSize };
   });
   expect(width).toBeGreaterThanOrEqual(44);

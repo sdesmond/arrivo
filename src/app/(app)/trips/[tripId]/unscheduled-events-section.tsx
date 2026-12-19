@@ -62,17 +62,11 @@ export function UnscheduledEventsSection({
         style={{ background: "none", border: "none" }}
       >
         <div>
-          <div style={{ fontSize: "calc(15px * var(--font-scale))", fontWeight: 600, color: "var(--fg)" }}>
-            Unscheduled Events
-          </div>
-          <div style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--fg-3)" }}>
-            Preserved from removed trip dates
-          </div>
+          <div style={{ fontSize: "var(--fs-15)", fontWeight: 600, color: "var(--fg)" }}>Unscheduled Events</div>
+          <div style={{ fontSize: "var(--fs-12)", color: "var(--fg-3)" }}>Preserved from removed trip dates</div>
         </div>
         <div className="flex items-center gap-3" style={{ color: "var(--fg-3)" }}>
-          <span style={{ fontSize: "calc(12px * var(--font-scale))" }}>
-            {pluralize(unscheduledEvents.length, "event")}
-          </span>
+          <span style={{ fontSize: "var(--fs-12)" }}>{pluralize(unscheduledEvents.length, "event")}</span>
           {unscheduledOpen ? <ChevronDown size={16} strokeWidth={1.5} /> : <ChevronRight size={16} strokeWidth={1.5} />}
         </div>
       </button>
@@ -84,7 +78,7 @@ export function UnscheduledEventsSection({
               <div
                 className="px-3 pb-2"
                 style={{
-                  fontSize: "calc(11px * var(--font-scale))",
+                  fontSize: "var(--fs-11)",
                   fontWeight: 600,
                   letterSpacing: "0.08em",
                   textTransform: "uppercase",

@@ -33,12 +33,12 @@ export interface ReservationRowProps {
 }
 
 const TITLE_DISPLAY_STYLE: React.CSSProperties = {
-  fontSize: "calc(var(--fs-card-title) * var(--font-scale))",
+  fontSize: "var(--fs-card-title)",
   fontWeight: 600,
   color: "var(--fg)",
 };
 const TITLE_INPUT_STYLE: React.CSSProperties = {
-  fontSize: "calc(var(--fs-card-title) * var(--font-scale))",
+  fontSize: "var(--fs-card-title)",
   fontWeight: 600,
   flex: "none",
   width: 140,
@@ -118,7 +118,7 @@ export function ReservationRow({
             maxLength={FIELD_LIMITS.provider}
             placeholder=""
             displayStyle={TITLE_DISPLAY_STYLE}
-            inputStyle={{ fontSize: "calc(var(--fs-card-title) * var(--font-scale))", fontWeight: 600 }}
+            inputStyle={{ fontSize: "var(--fs-card-title)", fontWeight: 600 }}
             onSave={async (next) => {
               await patchReservation(reservation.id, { provider: next });
               setProvider(next.trim());
@@ -194,7 +194,7 @@ export function ReservationRow({
           onClick={() => setShowConfirmationCodeDialog(true)}
           className="flex items-center gap-1 rounded-full px-2 py-0.5 transition-colors hover:bg-surface-2"
           style={{
-            fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+            fontSize: "var(--fs-action-chip)",
             color: confirmationCode ? "var(--accent-ink)" : "var(--fg-4)",
             background: confirmationCode ? "var(--accent-soft)" : "none",
             border: "1px solid transparent",
@@ -212,7 +212,7 @@ export function ReservationRow({
             title="Show attached documents"
             className="flex items-center gap-1 rounded-full px-2 py-0.5 transition-colors hover:bg-surface-2"
             style={{
-              fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+              fontSize: "var(--fs-action-chip)",
               color: "var(--accent-ink)",
               background: "var(--accent-soft)",
               border: "1px solid transparent",
@@ -236,7 +236,7 @@ export function ReservationRow({
             title="Attach document"
             className="flex items-center gap-1 rounded-full px-2 py-0.5 transition-colors hover:bg-surface-2"
             style={{
-              fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+              fontSize: "var(--fs-action-chip)",
               color: "var(--fg-4)",
               border: "1px solid transparent",
             }}

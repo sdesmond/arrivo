@@ -15,7 +15,7 @@ export function Topbar({ onNewTrip }: TopbarProps) {
       <div
         style={{
           fontFamily: "var(--font-heading-family, ui-sans-serif)",
-          fontSize: "calc(16px * var(--font-scale))",
+          fontSize: "var(--fs-16)",
           fontWeight: 600,
           letterSpacing: "-0.01em",
           color: "var(--fg)",
@@ -36,7 +36,7 @@ export function Topbar({ onNewTrip }: TopbarProps) {
         <Input
           placeholder="Search trips, places, docs…"
           className="pl-8"
-          style={{ height: 34, fontSize: "calc(13px * var(--font-scale))" }}
+          style={{ height: 34, fontSize: "var(--fs-13)" }}
         />
       </div>
 

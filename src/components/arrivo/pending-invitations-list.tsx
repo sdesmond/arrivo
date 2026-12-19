@@ -109,7 +109,7 @@ export function PendingInvitationsList({ invitations }: PendingInvitationsListPr
                 <span className="font-medium truncate" style={{ color: "var(--fg)" }}>
                   {invitation.tripName}
                 </span>
-                <span style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--fg-3)" }}>
+                <span style={{ fontSize: "var(--fs-12)", color: "var(--fg-3)" }}>
                   Invited by {invitation.inviterName}
                 </span>
                 <div className="flex items-center gap-2">
@@ -118,7 +118,7 @@ export function PendingInvitationsList({ invitations }: PendingInvitationsListPr
                     style={{
                       background: "var(--surface)",
                       color: "var(--fg-2)",
-                      fontSize: "calc(12px * var(--font-scale))",
+                      fontSize: "var(--fs-12)",
                     }}
                   >
                     {ROLE_LABELS[invitation.role]}
@@ -128,7 +128,7 @@ export function PendingInvitationsList({ invitations }: PendingInvitationsListPr
                     style={{
                       background: "var(--warning-soft)",
                       color: "var(--warning-ink)",
-                      fontSize: "calc(12px * var(--font-scale))",
+                      fontSize: "var(--fs-12)",
                     }}
                   >
                     Pending

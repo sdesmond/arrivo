@@ -125,7 +125,7 @@ export function TripCover({
           className="absolute left-3 top-2.5 z-10"
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
-            fontSize: "calc(10.5px * var(--font-scale))",
+            fontSize: "var(--fs-10-5)",
             letterSpacing: "0.04em",
             textTransform: "uppercase",
             color: "white",
@@ -147,7 +147,7 @@ export function TripCover({
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
             fontWeight: 700,
-            fontSize: "calc(26px * var(--font-scale))",
+            fontSize: "var(--fs-26)",
             letterSpacing: "-0.02em",
             color: "white",
             lineHeight: 1.05,
@@ -165,7 +165,7 @@ export function TripCover({
                 display: "block",
                 fontFamily: "var(--font-mono-family, ui-monospace)",
                 fontWeight: 400,
-                fontSize: "calc(10.5px * var(--font-scale))",
+                fontSize: "var(--fs-10-5)",
                 letterSpacing: "0.06em",
                 color: "rgba(255,255,255,0.8)",
                 textTransform: "uppercase",

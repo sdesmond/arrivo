@@ -91,7 +91,7 @@ function createMarkerElement(
     badge.style.alignItems = "center";
     badge.style.justifyContent = "center";
     badge.style.fontWeight = "700";
-    badge.style.fontSize = "calc(12px * var(--font-scale))";
+    badge.style.fontSize = "var(--fs-12)";
     badge.style.lineHeight = "1";
     element.appendChild(badge);
   } else if (reservationMeta) {
@@ -369,7 +369,7 @@ export function MapTab({
             style={{
               minHeight: 44,
               minWidth: 44,
-              fontSize: "calc(13px * var(--font-scale))",
+              fontSize: "var(--fs-13)",
               fontWeight: isSelected ? 600 : 400,
               color: isSelected ? "var(--fg)" : "var(--fg-3)",
               background: "none",
@@ -397,7 +397,7 @@ export function MapTab({
           {resultsAnnouncementText}
         </span>
         <div id={resultsRegionId} data-testid="map-tab-empty" style={{ textAlign: "center", padding: "48px 24px" }}>
-          <p style={{ color: "var(--fg-3)", fontSize: "calc(14px * var(--font-scale))" }}>No located stops yet</p>
+          <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-14)" }}>No located stops yet</p>
         </div>
       </div>
     );
@@ -435,13 +435,9 @@ export function MapTab({
             }}
           >
             <div>
-              <p style={{ color: "var(--fg)", fontWeight: 600, fontSize: "calc(14px * var(--font-scale))" }}>
-                {selectedPin.name}
-              </p>
+              <p style={{ color: "var(--fg)", fontWeight: 600, fontSize: "var(--fs-14)" }}>{selectedPin.name}</p>
               {selectedPin.address && (
-                <p style={{ color: "var(--fg-3)", fontSize: "calc(13px * var(--font-scale))" }}>
-                  {selectedPin.address}
-                </p>
+                <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-13)" }}>{selectedPin.address}</p>
               )}
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button

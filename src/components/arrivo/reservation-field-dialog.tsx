@@ -94,9 +94,7 @@ export function ReservationFieldDialog(props: ReservationFieldDialogProps) {
         <DialogHeader>
           <DialogTitle>{props.title}</DialogTitle>
           {props.subtitle && (
-            <p style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--fg-4)", marginTop: -4 }}>
-              {props.subtitle}
-            </p>
+            <p style={{ fontSize: "var(--fs-11)", color: "var(--fg-4)", marginTop: -4 }}>{props.subtitle}</p>
           )}
         </DialogHeader>
         {props.mode === "location" ? (

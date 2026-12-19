@@ -79,7 +79,7 @@ export function NowCardEventRow({
           aria-hidden="true"
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
-            fontSize: "calc(10.5px * var(--font-scale))",
+            fontSize: "var(--fs-10-5)",
             fontWeight: 500,
             letterSpacing: "0.06em",
             textTransform: "uppercase",
@@ -97,7 +97,7 @@ export function NowCardEventRow({
             <span
               style={{
                 fontFamily: "var(--font-heading-family, ui-sans-serif)",
-                fontSize: "calc(20px * var(--font-scale))",
+                fontSize: "var(--fs-20)",
                 fontWeight: 700,
                 color: "var(--fg)",
                 letterSpacing: "-0.01em",
@@ -120,7 +120,7 @@ export function NowCardEventRow({
           aria-hidden="true"
           style={{
             fontFamily: "var(--font-body, ui-sans-serif)",
-            fontSize: "calc(13px * var(--font-scale))",
+            fontSize: "var(--fs-13)",
             color: "var(--fg-3)",
             marginTop: 4,
           }}
@@ -147,7 +147,7 @@ export function NowCardEventRow({
         <div
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
-            fontSize: "calc(10.5px * var(--font-scale))",
+            fontSize: "var(--fs-10-5)",
             fontWeight: 500,
             letterSpacing: "0.06em",
             textTransform: "uppercase",
@@ -161,7 +161,7 @@ export function NowCardEventRow({
           className="mt-1"
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
-            fontSize: "calc(20px * var(--font-scale))",
+            fontSize: "var(--fs-20)",
             fontWeight: 700,
             color: "var(--fg)",
             letterSpacing: "-0.01em",
@@ -173,7 +173,7 @@ export function NowCardEventRow({
         <div
           style={{
             fontFamily: "var(--font-body, ui-sans-serif)",
-            fontSize: "calc(13px * var(--font-scale))",
+            fontSize: "var(--fs-13)",
             color: "var(--fg-3)",
             marginTop: 4,
           }}

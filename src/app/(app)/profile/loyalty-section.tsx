@@ -19,7 +19,7 @@ const INPUT_STYLE: React.CSSProperties = {
   background: "var(--surface-2)",
   color: "var(--fg)",
   border: "1px solid var(--line)",
-  fontSize: "calc(13px * var(--font-scale))",
+  fontSize: "var(--fs-13)",
 };
 
 export function LoyaltySection({ loyaltyNumbers }: LoyaltySectionProps) {
@@ -63,12 +63,10 @@ export function LoyaltySection({ loyaltyNumbers }: LoyaltySectionProps) {
         <div className="flex flex-col gap-2">
           {loyaltyNumbers.map((loyaltyNumber) => (
             <div key={loyaltyNumber.id} className="flex items-center gap-2">
-              <span style={{ flex: 1, fontSize: "calc(13px * var(--font-scale))", color: "var(--fg)" }}>
-                {loyaltyNumber.programName}
-              </span>
+              <span style={{ flex: 1, fontSize: "var(--fs-13)", color: "var(--fg)" }}>{loyaltyNumber.programName}</span>
               <span
                 style={{
-                  fontSize: "calc(13px * var(--font-scale))",
+                  fontSize: "var(--fs-13)",
                   fontFamily: "var(--font-mono-family, ui-monospace)",
                   color: "var(--fg-2)",
                 }}

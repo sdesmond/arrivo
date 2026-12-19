@@ -164,7 +164,7 @@ export function DocViewer({ doc, open, onClose, finalFocusRef }: DocViewerProps)
               style={{
                 flex: 1,
                 fontFamily: "var(--font-body, ui-sans-serif)",
-                fontSize: "calc(14px * var(--font-scale, 1))",
+                fontSize: "var(--fs-14)",
                 fontWeight: 500,
                 color: "var(--fg)",
                 overflow: "hidden",

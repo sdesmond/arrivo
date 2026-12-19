@@ -37,7 +37,7 @@ export function ReservationEditDrawer({ tripId, type, open, onOpenChange }: Rese
           </div>
           <div>
             <DrawerTitle>Add {label} Reservation</DrawerTitle>
-            <p style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--fg-3)" }}>
+            <p style={{ fontSize: "var(--fs-11)", color: "var(--fg-3)" }}>
               Type: {label} (cannot be changed after saving)
             </p>
           </div>

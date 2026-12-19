@@ -302,7 +302,7 @@ describe("ReservationRow", () => {
 
     expect(screen.getByRole("button", { name: "Add dates" })).toHaveStyle({
       color: PLACEHOLDER_STYLE.color!,
-      fontSize: "calc(13px * var(--font-scale))",
+      fontSize: "var(--fs-13)",
       fontStyle: PLACEHOLDER_STYLE.fontStyle!,
     });
   });

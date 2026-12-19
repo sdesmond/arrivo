@@ -119,12 +119,10 @@ export function CompanionRow({ companion }: CompanionRowProps) {
       onKeyDown={isExpanded ? handleKeyDown : undefined}
     >
       <div className="flex items-center gap-2 py-2">
-        <span style={{ flex: 1, fontSize: "calc(13px * var(--font-scale))", fontWeight: 500, color: "var(--fg)" }}>
+        <span style={{ flex: 1, fontSize: "var(--fs-13)", fontWeight: 500, color: "var(--fg)" }}>
           {companion.name}
           {companion.age != null && (
-            <span style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--fg-3)", marginLeft: 6 }}>
-              ({companion.age})
-            </span>
+            <span style={{ fontSize: "var(--fs-12)", color: "var(--fg-3)", marginLeft: 6 }}>({companion.age})</span>
           )}
         </span>
         <Button
@@ -288,7 +286,7 @@ export function CompanionRow({ companion }: CompanionRowProps) {
             />
             <span
               style={{
-                fontSize: "calc(11px * var(--font-scale))",
+                fontSize: "var(--fs-11)",
                 color: "var(--fg-4)",
                 marginTop: 3,
                 display: "block",

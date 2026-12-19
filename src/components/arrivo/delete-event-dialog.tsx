@@ -36,7 +36,7 @@ export function DeleteEventDialog({
         <DialogHeader>
           <DialogTitle>Delete {eventName}?</DialogTitle>
         </DialogHeader>
-        <p style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" }}>
+        <p style={{ fontSize: "var(--fs-13)", color: "var(--fg-2)" }}>
           This event has {docCount} attached {pluralize(docCount, "document")}. What would you like to do with{" "}
           {docCount === 1 ? "it" : "them"}?
         </p>

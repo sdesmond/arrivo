@@ -124,7 +124,7 @@ export function DocRow({ doc, tripId }: DocRowProps) {
             minWidth: 44,
             flex: 1,
             fontFamily: "var(--font-body, ui-sans-serif)",
-            fontSize: "calc(14px * var(--font-scale))",
+            fontSize: "var(--fs-14)",
             color: "var(--fg)",
             background: "transparent",
             border: "none",
@@ -143,7 +143,7 @@ export function DocRow({ doc, tripId }: DocRowProps) {
           }}
           style={{
             fontFamily: "var(--font-body, ui-sans-serif)",
-            fontSize: "calc(14px * var(--font-scale))",
+            fontSize: "var(--fs-14)",
             color: "var(--fg)",
             cursor: "text",
             minHeight: 44,
@@ -227,7 +227,7 @@ export function DocRow({ doc, tripId }: DocRowProps) {
             <p
               role="alert"
               style={{
-                fontSize: "calc(12px * var(--font-scale))",
+                fontSize: "var(--fs-12)",
                 color: "var(--destructive)",
               }}
             >
