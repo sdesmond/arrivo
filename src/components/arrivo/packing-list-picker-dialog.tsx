@@ -51,7 +51,7 @@ export function PackingListPickerDialog({
                 <p
                   style={{
                     fontSize: "var(--fs-11)",
-                    fontWeight: 600,
+                    fontWeight: "var(--fw-semibold)",
                     letterSpacing: "0.06em",
                     textTransform: "uppercase",
                     color: "var(--fg-3)",
@@ -90,7 +90,7 @@ export function PackingListPickerDialog({
                 <p
                   style={{
                     fontSize: "var(--fs-11)",
-                    fontWeight: 600,
+                    fontWeight: "var(--fw-semibold)",
                     letterSpacing: "0.06em",
                     textTransform: "uppercase",
                     color: "var(--fg-3)",

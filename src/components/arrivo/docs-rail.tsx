@@ -31,7 +31,7 @@ export function DocsRail({ docs }: DocsRailProps) {
               <div
                 style={{
                   fontSize: "var(--fs-12-5)",
-                  fontWeight: 500,
+                  fontWeight: "var(--fw-medium)",
                   color: "var(--fg)",
                   lineHeight: 1.2,
                 }}

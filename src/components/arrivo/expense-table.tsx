@@ -204,7 +204,7 @@ export function ExpenseTable({
               style={{
                 color: "var(--fg-3)",
                 fontSize: "var(--fs-12)",
-                fontWeight: 600,
+                fontWeight: "var(--fw-semibold)",
                 letterSpacing: "0.04em",
                 textTransform: "uppercase",
               }}

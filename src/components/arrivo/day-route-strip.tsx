@@ -78,7 +78,7 @@ export function DayRouteStrip({
       )}
       {summary.status === "ready" && (
         <p className="min-w-0 flex-1 truncate" style={{ color: "var(--fg-3)", fontSize: "var(--fs-14)" }}>
-          <span style={{ color: "var(--fg)", fontWeight: 600 }}>
+          <span style={{ color: "var(--fg)", fontWeight: "var(--fw-semibold)" }}>
             {isPartial ? "~" : ""}
             {formatDistance(summary.totalDistanceMeters)}
           </span>

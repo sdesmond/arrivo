@@ -57,7 +57,9 @@ export function PastTripsList({ trips, dateFormat, onEditTrip, onDeleteTrip, vie
             coverImageUrl={trip.coverImageUrl}
           />
           <div className="flex-1 min-w-0">
-            <div style={{ fontSize: "var(--fs-14)", fontWeight: 500, color: "var(--fg)" }}>{trip.name}</div>
+            <div style={{ fontSize: "var(--fs-14)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}>
+              {trip.name}
+            </div>
           </div>
           <span
             style={{

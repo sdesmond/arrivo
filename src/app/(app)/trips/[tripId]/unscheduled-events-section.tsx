@@ -62,7 +62,9 @@ export function UnscheduledEventsSection({
         style={{ background: "none", border: "none" }}
       >
         <div>
-          <div style={{ fontSize: "var(--fs-15)", fontWeight: 600, color: "var(--fg)" }}>Unscheduled Events</div>
+          <div style={{ fontSize: "var(--fs-15)", fontWeight: "var(--fw-semibold)", color: "var(--fg)" }}>
+            Unscheduled Events
+          </div>
           <div style={{ fontSize: "var(--fs-12)", color: "var(--fg-3)" }}>Preserved from removed trip dates</div>
         </div>
         <div className="flex items-center gap-3" style={{ color: "var(--fg-3)" }}>
@@ -79,7 +81,7 @@ export function UnscheduledEventsSection({
                 className="px-3 pb-2"
                 style={{
                   fontSize: "var(--fs-11)",
-                  fontWeight: 600,
+                  fontWeight: "var(--fw-semibold)",
                   letterSpacing: "0.08em",
                   textTransform: "uppercase",
                   color: "var(--fg-3)",

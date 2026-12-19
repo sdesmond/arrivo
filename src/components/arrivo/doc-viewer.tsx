@@ -165,7 +165,7 @@ export function DocViewer({ doc, open, onClose, finalFocusRef }: DocViewerProps)
                 flex: 1,
                 fontFamily: "var(--font-body, ui-sans-serif)",
                 fontSize: "var(--fs-14)",
-                fontWeight: 500,
+                fontWeight: "var(--fw-medium)",
                 color: "var(--fg)",
                 overflow: "hidden",
                 textOverflow: "ellipsis",

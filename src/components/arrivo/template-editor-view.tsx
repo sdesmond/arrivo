@@ -213,7 +213,7 @@ export function TemplateEditorView({
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
               fontSize: "var(--fs-22)",
-              fontWeight: 700,
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
               background: "var(--surface)",
@@ -231,7 +231,7 @@ export function TemplateEditorView({
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
               fontSize: "var(--fs-22)",
-              fontWeight: 700,
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
               cursor: onRenameTemplate ? "pointer" : "default",

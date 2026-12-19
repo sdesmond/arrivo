@@ -121,7 +121,7 @@ export function TripCard({ trip, onEditTrip, onDeleteTrip, dateFormat }: TripCar
             <div
               style={{
                 fontSize: "var(--fs-15)",
-                fontWeight: 600,
+                fontWeight: "var(--fw-semibold)",
                 fontFamily: "var(--font-heading-family, ui-sans-serif)",
                 letterSpacing: "-0.01em",
                 color: "var(--fg)",

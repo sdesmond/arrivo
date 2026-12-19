@@ -155,7 +155,7 @@ export function AddReservationDocDialog({
                     }}
                   >
                     <DocKindBadge kind={doc.kind} />
-                    <span style={{ fontSize: "var(--fs-13)", fontWeight: 500 }}>{doc.name}</span>
+                    <span style={{ fontSize: "var(--fs-13)", fontWeight: "var(--fw-medium)" }}>{doc.name}</span>
                   </button>
                 ))}
               </div>

@@ -37,7 +37,7 @@ export function MetricRow({ label, metric, format, controls, stale }: MetricRowP
           className="py-2 text-center font-semibold tabular-nums break-words"
           title={bytes === undefined ? undefined : `${bytes} bytes`}
           style={{
-            fontSize: "1.875rem",
+            fontSize: "var(--fs-28)",
             lineHeight: 1.2,
             color: metric.status === "ok" ? "var(--fg)" : "var(--fg-3)",
           }}

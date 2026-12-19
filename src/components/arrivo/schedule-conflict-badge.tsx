@@ -34,7 +34,7 @@ export function ScheduleConflictBadge({
             background: "var(--warning-soft)",
             color: "var(--warning-ink)",
             fontSize: "var(--fs-12)",
-            fontWeight: 600,
+            fontWeight: "var(--fw-semibold)",
           }}
         >
           <TriangleAlert size={12} strokeWidth={1.5} aria-hidden="true" />

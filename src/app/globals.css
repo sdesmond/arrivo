@@ -112,6 +112,13 @@
   --fs-36: calc(36px * var(--font-scale));
   --fs-52: calc(52px * var(--font-scale));
 
+  /* Font weight scale. Plain numbers, so fontWeight: "var(--fw-semibold)" computes to 600. */
+  --fw-regular: 400;
+  --fw-medium: 500;
+  --fw-semibold: 600;
+  --fw-bold: 700;
+  --fw-extrabold: 800;
+
   /* Semantic aliases */
   --fs-chip-name: var(--fs-14);
   /* event chip event name */
@@ -326,7 +333,7 @@ html[data-font-size="large"] {
   h4,
   h5,
   h6 {
-    font-weight: 600;
+    font-weight: var(--fw-semibold);
     letter-spacing: -0.01em;
     margin: 0;
     text-wrap: balance;
@@ -511,7 +518,7 @@ html[data-font-size="large"] {
 
 .seg-item {
   font-size: 14px;
-  font-weight: 500;
+  font-weight: var(--fw-medium);
   padding: 8px 16px;
   border-radius: 6px;
   color: var(--fg-3);

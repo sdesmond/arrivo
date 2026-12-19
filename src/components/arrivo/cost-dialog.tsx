@@ -17,7 +17,7 @@ const currencyOptions = listSupportedCurrencies();
 const FIELD_LABEL_STYLE: React.CSSProperties = {
   fontFamily: "var(--font-mono-family, ui-monospace)",
   fontSize: "var(--fs-9)",
-  fontWeight: 700,
+  fontWeight: "var(--fw-bold)",
   letterSpacing: "0.08em",
   textTransform: "uppercase",
   color: "var(--fg-4)",

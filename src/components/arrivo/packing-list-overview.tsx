@@ -116,7 +116,7 @@ export function PackingListOverview({
                       className="h-11 min-w-0 flex-1 rounded px-1 py-0.5 outline-none"
                       style={{
                         fontSize: "var(--fs-14)",
-                        fontWeight: 500,
+                        fontWeight: "var(--fw-medium)",
                         color: "var(--fg)",
                         background: "var(--surface)",
                         border: "1px solid var(--accent-brand)",
@@ -138,7 +138,7 @@ export function PackingListOverview({
                       <span
                         style={{
                           flex: 1,
-                          fontWeight: 500,
+                          fontWeight: "var(--fw-medium)",
                           fontSize: "var(--fs-14)",
                           color: "var(--fg)",
                         }}

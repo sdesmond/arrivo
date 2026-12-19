@@ -25,7 +25,7 @@ export function AvatarStack({
   const overflow = initials.length - visible.length;
 
   const dim = size === "sm" ? 22 : 28;
-  const fontSize = size === "sm" ? "10.5px" : "12px";
+  const fontSize = size === "sm" ? "var(--fs-10-5)" : "var(--fs-12)";
 
   return (
     <div
@@ -55,7 +55,7 @@ export function AvatarStack({
             background: "var(--surface-3)",
             color: "var(--fg-3)",
             fontSize,
-            fontWeight: 600,
+            fontWeight: "var(--fw-semibold)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",

@@ -9,7 +9,7 @@ export function SectionHeading({ children }: SectionHeadingProps) {
       style={{
         fontFamily: "var(--font-mono-family, ui-monospace)",
         fontSize: "var(--fs-10-5)",
-        fontWeight: 500,
+        fontWeight: "var(--fw-medium)",
         textTransform: "uppercase",
         letterSpacing: "0.08em",
         color: "var(--fg-4)",

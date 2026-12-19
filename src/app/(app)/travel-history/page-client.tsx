@@ -72,7 +72,7 @@ export function TravelHistoryPageClient({
               className="shrink-0 inline-flex items-center gap-1 px-3.5 py-3 transition-colors relative"
               style={{
                 fontSize: "var(--fs-13)",
-                fontWeight: handlers.activeView === tabItem.id ? 600 : 400,
+                fontWeight: handlers.activeView === tabItem.id ? "var(--fw-semibold)" : "var(--fw-regular)",
                 color: handlers.activeView === tabItem.id ? "var(--fg)" : "var(--fg-3)",
                 background: "none",
                 border: "none",

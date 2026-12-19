@@ -16,7 +16,7 @@ export function Topbar({ onNewTrip }: TopbarProps) {
         style={{
           fontFamily: "var(--font-heading-family, ui-sans-serif)",
           fontSize: "var(--fs-16)",
-          fontWeight: 600,
+          fontWeight: "var(--fw-semibold)",
           letterSpacing: "-0.01em",
           color: "var(--fg)",
         }}

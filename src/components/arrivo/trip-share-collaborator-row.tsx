@@ -55,12 +55,12 @@ export function TripShareCollaboratorRow({
           color: collaborator.tint?.fg ?? "var(--accent-ink)",
         }}
         fontSize="var(--fs-10)"
-        style={{ fontWeight: 700, letterSpacing: "0.04em" }}
+        style={{ fontWeight: "var(--fw-bold)", letterSpacing: "0.04em" }}
       />
       <div className="min-w-0 flex-1">
         <div
           className="flex items-center gap-1.5"
-          style={{ fontSize: "var(--fs-13)", fontWeight: 500, color: "var(--fg)" }}
+          style={{ fontSize: "var(--fs-13)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}
         >
           <span>{collaborator.name}</span>
           {isCurrentUser ? (

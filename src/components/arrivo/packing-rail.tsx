@@ -36,7 +36,7 @@ export function PackingRail({ items }: PackingRailProps) {
               style={{
                 flex: 1,
                 fontSize: "var(--fs-12-5)",
-                fontWeight: 500,
+                fontWeight: "var(--fw-medium)",
                 color: "var(--fg)",
                 textDecoration: item.done ? "line-through" : "none",
               }}

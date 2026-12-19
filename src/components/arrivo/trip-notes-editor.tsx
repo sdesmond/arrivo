@@ -257,7 +257,7 @@ function TripNotesEditorComponent(
         onChange={(event) => handleTitleChange(event.target.value)}
         onKeyDown={handleTitleKeyDown}
         placeholder="Title"
-        style={{ ...inputBaseStyle, minHeight: 44, fontSize: "var(--fs-14)", fontWeight: 500 }}
+        style={{ ...inputBaseStyle, minHeight: 44, fontSize: "var(--fs-14)", fontWeight: "var(--fw-medium)" }}
       />
       <textarea
         aria-label="Note body"

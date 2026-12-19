@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 // eslint-disable-next-line no-restricted-imports -- source-scanning guard test reads repo files, not app storage
 import { readFile, readdir } from "node:fs/promises";
 import { join, relative } from "node:path";
-import { IconSize, TextSizeScale } from "./size-tokens";
+import { FontWeightScale, IconSize, TextSizeScale } from "./size-tokens";
 
 /** Project 44px minimum target (WCAG 2.5.5 AAA / Apple HIG) the itinerary row actions are drawn inside (`size-11`). */
 const ROW_ACTION_TARGET_PX = 44;
@@ -91,6 +91,37 @@ describe("TextSizeScale", () => {
     const contents = await Promise.all(files.map((file) => readFile(file, "utf8")));
     const offenders = files
       .filter((_file, index) => inline.test(contents[index]))
+      .map((file) => relative(SRC_DIR, file));
+    expect(offenders).toEqual([]);
+  });
+});
+
+describe("FontWeightScale", () => {
+  it("defines the weights in use as --fw-* tokens with matching numeric values", async () => {
+    const globalsCss = await readFile(join(SRC_DIR, "app", "globals.css"), "utf8");
+    const declared = Object.fromEntries(
+      [...globalsCss.matchAll(/^\s*--fw-([a-z]+):\s*(\d+);/gm)].map((match) => [match[1], Number(match[2])])
+    );
+    expect(declared).toEqual(FontWeightScale);
+  });
+
+  it("only references --fw-* tokens that the scale defines", async () => {
+    const files = (await listSourceFiles(SRC_DIR)).filter((file) => !file.endsWith("size-tokens.test.ts"));
+    const contents = await Promise.all(files.map((file) => readFile(file, "utf8")));
+    const undefinedUses = files.flatMap((file, index) =>
+      [...contents[index].matchAll(/var\(--fw-([a-z0-9-]+)\)/g)]
+        .filter((match) => !Object.hasOwn(FontWeightScale, match[1]))
+        .map((match) => `${relative(SRC_DIR, file)}: --fw-${match[1]}`)
+    );
+    expect(undefinedUses).toEqual([]);
+  });
+
+  it("leaves no inline fontWeight literal in src", async () => {
+    const literal = /fontWeight["']?\]?\s*[:=][^;},]*\b[1-9]00\b/;
+    const files = (await listSourceFiles(SRC_DIR)).filter((file) => !file.endsWith("size-tokens.test.ts"));
+    const contents = await Promise.all(files.map((file) => readFile(file, "utf8")));
+    const offenders = files
+      .filter((_file, index) => literal.test(contents[index]))
       .map((file) => relative(SRC_DIR, file));
     expect(offenders).toEqual([]);
   });

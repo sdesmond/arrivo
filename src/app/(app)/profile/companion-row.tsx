@@ -119,7 +119,7 @@ export function CompanionRow({ companion }: CompanionRowProps) {
       onKeyDown={isExpanded ? handleKeyDown : undefined}
     >
       <div className="flex items-center gap-2 py-2">
-        <span style={{ flex: 1, fontSize: "var(--fs-13)", fontWeight: 500, color: "var(--fg)" }}>
+        <span style={{ flex: 1, fontSize: "var(--fs-13)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}>
           {companion.name}
           {companion.age != null && (
             <span style={{ fontSize: "var(--fs-12)", color: "var(--fg-3)", marginLeft: 6 }}>({companion.age})</span>

@@ -90,7 +90,7 @@ function createMarkerElement(
     badge.style.display = "flex";
     badge.style.alignItems = "center";
     badge.style.justifyContent = "center";
-    badge.style.fontWeight = "700";
+    badge.style.fontWeight = "var(--fw-bold)";
     badge.style.fontSize = "var(--fs-12)";
     badge.style.lineHeight = "1";
     element.appendChild(badge);
@@ -370,7 +370,7 @@ export function MapTab({
               minHeight: 44,
               minWidth: 44,
               fontSize: "var(--fs-13)",
-              fontWeight: isSelected ? 600 : 400,
+              fontWeight: isSelected ? "var(--fw-semibold)" : "var(--fw-regular)",
               color: isSelected ? "var(--fg)" : "var(--fg-3)",
               background: "none",
               border: "none",
@@ -435,7 +435,9 @@ export function MapTab({
             }}
           >
             <div>
-              <p style={{ color: "var(--fg)", fontWeight: 600, fontSize: "var(--fs-14)" }}>{selectedPin.name}</p>
+              <p style={{ color: "var(--fg)", fontWeight: "var(--fw-semibold)", fontSize: "var(--fs-14)" }}>
+                {selectedPin.name}
+              </p>
               {selectedPin.address && (
                 <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-13)" }}>{selectedPin.address}</p>
               )}

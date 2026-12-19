@@ -43,7 +43,7 @@ export function NewTripCard({ onNewTrip }: NewTripCardProps) {
       <span
         style={{
           fontSize: "var(--fs-14)",
-          fontWeight: 600,
+          fontWeight: "var(--fw-semibold)",
           color: "var(--fg-2)",
           fontFamily: "var(--font-heading-family, ui-sans-serif)",
           letterSpacing: "-0.01em",

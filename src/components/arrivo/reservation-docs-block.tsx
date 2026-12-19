@@ -17,7 +17,7 @@ export function ReservationDocsBlock({ docs, onAdd, tripId }: ReservationDocsBlo
         style={{
           fontFamily: "var(--font-mono-family, ui-monospace)",
           fontSize: "var(--fs-9-5)",
-          fontWeight: 600,
+          fontWeight: "var(--fw-semibold)",
           letterSpacing: "0.08em",
           textTransform: "uppercase",
           color: "var(--fg-4)",

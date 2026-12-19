@@ -101,7 +101,7 @@ export function ProfilePhotoEditor({ initialImage, initials }: ProfilePhotoEdito
             color: "var(--bg)",
             fontFamily: "var(--font-body, ui-sans-serif)",
             fontSize: "var(--fs-13)",
-            fontWeight: 500,
+            fontWeight: "var(--fw-medium)",
           }}
         >
           {photoOperation === "upload" ? (

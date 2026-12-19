@@ -20,7 +20,7 @@ export function DocKindBadge({ kind }: DocKindBadgeProps) {
       style={{
         fontFamily: "var(--font-mono-family, ui-monospace)",
         fontSize: "var(--fs-9)",
-        fontWeight: 600,
+        fontWeight: "var(--fw-semibold)",
         letterSpacing: "0.06em",
         color,
         background: "var(--surface-2)",
