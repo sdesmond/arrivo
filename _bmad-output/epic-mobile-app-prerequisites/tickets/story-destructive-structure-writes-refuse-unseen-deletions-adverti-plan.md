@@ -3,7 +3,7 @@ title: "Destructive structure writes refuse unseen deletions; advertise offline-
 type: feature
 ticket: "4"
 created: "2026-12-18"
-status: built
+status: done
 baseline_revision: "64403c66ad16166388bd3a539a2b7ddea4ca1212"
 route: full
 route_source: auto

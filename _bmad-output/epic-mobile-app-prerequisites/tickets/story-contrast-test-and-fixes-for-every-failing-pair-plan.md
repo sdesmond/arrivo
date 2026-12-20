@@ -3,7 +3,7 @@ title: "Contrast test and fixes for every failing pair"
 type: feature
 ticket: "7"
 created: "2026-12-19"
-status: built
+status: done
 baseline_revision: "995c3698f9f77d87cc194e3aa9360e7170028b5e"
 route: full
 route_source: auto

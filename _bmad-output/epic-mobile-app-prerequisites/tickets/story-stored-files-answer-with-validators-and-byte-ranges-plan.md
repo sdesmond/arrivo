@@ -3,7 +3,7 @@ title: "Stored files answer with validators and byte ranges"
 type: feature
 ticket: "1"
 created: "2026-12-17"
-status: built
+status: done
 baseline_revision: "1c1a790ce62100829d6398f273bca4319b0b8446"
 route: full
 route_source: auto
