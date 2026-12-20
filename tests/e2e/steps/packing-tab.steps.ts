@@ -364,9 +364,18 @@ When("I add a packing item named {string}", async ({ page }, name: string) => {
 
 When("I add a packing label named {string}", async ({ page }, name: string) => {
   await ensureInsidePackingList(page);
-  await page.getByRole("button", { name: "List options" }).click();
-  await page.getByText("New section").click();
-  await page.getByPlaceholder("New section…").fill(name);
+  // A refresh from the previous add can land after the form opens and remount it, so a bare fill would
+  // wait on a detached input for the full test timeout; reopen the form and fill again instead.
+  const sectionInput = page.getByPlaceholder("New section…");
+  await expect(async () => {
+    if (!(await sectionInput.isVisible())) {
+      const newSection = page.getByText("New section", { exact: true });
+      if (!(await newSection.isVisible()))
+        await page.getByRole("button", { name: "List options" }).click({ timeout: 3_000 });
+      await newSection.click({ timeout: 3_000 });
+    }
+    await sectionInput.fill(name, { timeout: 3_000 });
+  }).toPass({ timeout: 20_000 });
   const response = page.waitForResponse(
     (candidate) =>
       candidate.request().method() === "POST" &&

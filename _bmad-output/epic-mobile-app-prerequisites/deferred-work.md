@@ -17,3 +17,11 @@
 - source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-design-export-with-drift-test-plan.md`
   summary: Design export: harden against future token shapes (dark-only cover pattern/scrim overrides, schema `required` keys, light/dark key parity, pinned fonttools and download timeout in build-design-fonts.py, Tailwind theme path via require.resolve).
   evidence: Reviewers flagged these as latent; none occurs in today's globals.css. Unverified beyond inspection.
+
+- source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-refactor-sweep-plan.md`
+  summary: Outcome of the investigation of the two repeated E2E failures (mfa.feature "Regenerating recovery codes retires the old ones", `mfa.steps.ts:41`; packing-tab.feature "New sections appear above existing sections", `packing-tab.steps.ts:369`).
+  evidence: mfa reproduced in a 6-worker run of `@feat:(mfa|packing-tab)` at the step "I enter a new recovery code". Root cause: `MfaCodeForm` clears the field (`form.reset()`) after the response is handled, and Playwright sees the response first; the step before already showed the same "That code didn't work" text from the earlier refusal, so its assertion passed at once and the next fill was wiped, leaving Verify with an empty required field and no POST. Fix is in `submitCode` (waits for the emptied field and enabled Verify after a refusal). Product code is correct. packing-tab did not reproduce (passed every run); inferred cause is a refresh from the previous add remounting the new-section input, so the step now reopens the form and refills inside `expect().toPass()`. The packing cause is unproven; if it fails again, capture a trace.
+
+- source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-refactor-sweep-plan.md`
+  summary: `--border` (8% alpha divider) is not pinned in `CONTRAST_PAIRS` and does not meet 3:1; B2 named it.
+  evidence: Dividers are WCAG-exempt and raising to 3:1 would visibly redesign every surface, which the plan says to stop and ask about. Needs a product decision; `--input` was fixed.

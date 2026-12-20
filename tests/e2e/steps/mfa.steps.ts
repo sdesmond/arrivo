@@ -36,7 +36,8 @@ function totpSecret(scenario: { getValue<T>(key: string): T | undefined }): stri
 
 /** Submits a code and waits for the answer, which must carry the expected status. */
 async function submitCode(page: Page, code: string, status = 204) {
-  await page.getByRole("textbox", { name: /Authentication code|Recovery code/ }).fill(code);
+  const input = page.getByRole("textbox", { name: /Authentication code|Recovery code/ });
+  await input.fill(code);
   // Not waitForApiResponse: it treats a refusal as a failure.
   const response = page.waitForResponse(
     (candidate) => candidate.request().method() === "POST" && new URL(candidate.url()).pathname === MFA_PATH,
@@ -44,6 +45,12 @@ async function submitCode(page: Page, code: string, status = 204) {
   );
   await page.getByRole("button", { name: "Verify" }).click();
   expect((await response).status()).toBe(status);
+  if (status === 204) return;
+  // The response event fires before the form handles the refusal. It then clears the field, and a code typed
+  // in that gap is wiped, so the next Verify click sends nothing. The same error text from an earlier refusal
+  // stays on screen, so the text cannot tell the two apart; the emptied field and the enabled button can.
+  await expect(input).toHaveValue("");
+  await expect(page.getByRole("button", { name: "Verify" })).toBeEnabled();
 }
 
 Given("my account has two-factor authentication on", async ({ scenario }) => {
