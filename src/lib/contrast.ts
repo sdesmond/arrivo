@@ -133,13 +133,50 @@ function parseOklch(value: string): Rgba {
   };
 }
 
-/** Parses a hex, `rgb()`/`rgba()` or `oklch()` colour. Throws on anything else. */
+function parseHsl(value: string): Rgba {
+  const { channels, alpha } = functionArguments(value);
+  if (channels.length !== 3) throw new Error(`Unparseable hsl colour "${value}"`);
+  const hueDegrees = Number.parseFloat(channels[0]);
+  const saturation = Number.parseFloat(channels[1]) / 100;
+  const lightness = Number.parseFloat(channels[2]) / 100;
+  if ([hueDegrees, saturation, lightness].some((channel) => Number.isNaN(channel))) {
+    throw new Error(`Unparseable hsl colour "${value}"`);
+  }
+  const hue = (((hueDegrees % 360) + 360) % 360) / 60;
+  const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation;
+  const second = chroma * (1 - Math.abs((hue % 2) - 1));
+  const offset = lightness - chroma / 2;
+  const sectors: [number, number, number][] = [
+    [chroma, second, 0],
+    [second, chroma, 0],
+    [0, chroma, second],
+    [0, second, chroma],
+    [second, 0, chroma],
+    [chroma, 0, second],
+  ];
+  const [red, green, blue] = sectors[Math.floor(hue) % 6];
+  return {
+    r: clampByte((red + offset) * 255),
+    g: clampByte((green + offset) * 255),
+    b: clampByte((blue + offset) * 255),
+    a: parseAlpha(alpha),
+  };
+}
+
+/** Parses a hex, `rgb()`/`rgba()`, `hsl()`/`hsla()` or `oklch()` colour. Throws on anything else. */
 export function parseColor(value: string): Rgba {
   const trimmed = value.trim();
   if (trimmed.startsWith("#")) return parseHex(trimmed);
   if (/^rgba?\(/i.test(trimmed)) return parseRgb(trimmed);
+  if (/^hsla?\(/i.test(trimmed)) return parseHsl(trimmed);
   if (/^oklch\(/i.test(trimmed)) return parseOklch(trimmed);
   throw new Error(`Unsupported colour "${value}"`);
+}
+
+/** Formats a colour as uppercase `#RRGGBBAA`, rounding and clamping each channel and the alpha. */
+export function toHex8(color: Rgba): string {
+  const byte = (value: number): string => Math.round(clampByte(value)).toString(16).padStart(2, "0").toUpperCase();
+  return `#${byte(color.r)}${byte(color.g)}${byte(color.b)}${byte(color.a * 255)}`;
 }
 
 /** Alpha-composites `foreground` over `background` (source-over). */
