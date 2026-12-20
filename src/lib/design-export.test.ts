@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll } from "vitest";
 // eslint-disable-next-line no-restricted-imports -- reads repo source files and committed design assets, not app storage
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import Ajv from "ajv";
 import {
@@ -8,6 +9,7 @@ import {
   DESIGN_FONT_FAMILIES,
   buildDesignExport,
   describeDrift,
+  findColorKeyGaps,
   findFirstDifference,
   findUnparseableValues,
   parseLinearGradient,
@@ -21,7 +23,7 @@ import { FontWeightScale, TextSizeScale } from "./size-tokens";
 
 const ROOT = join(__dirname, "..", "..");
 const css = readFileSync(join(ROOT, "src", "app", "globals.css"), "utf8");
-const tailwindTheme = readFileSync(join(ROOT, "node_modules", "tailwindcss", "theme.css"), "utf8");
+const tailwindTheme = readFileSync(createRequire(import.meta.url).resolve("tailwindcss/theme.css"), "utf8");
 const committedText = readFileSync(join(ROOT, "design", "tokens.json"), "utf8");
 const schema = JSON.parse(readFileSync(join(ROOT, "design", "tokens.schema.json"), "utf8"));
 
@@ -285,6 +287,49 @@ describe("buildDesignExport", () => {
   });
 });
 
+describe("dark theme and key parity", () => {
+  it("carries a dark-only cover pattern value and leaves light unchanged", () => {
+    const pattern = built.covers.patterns.horizontal;
+    expect(pattern.dark[0]).not.toEqual(pattern.light[0]);
+    const changed = buildWith([
+      /\.dark \.cover-pattern-horizontal \{[\s\S]*?\n\}/,
+      ".dark .cover-pattern-horizontal {\n  background: repeating-linear-gradient(0deg, rgba(1, 2, 3, 0.5) 0px, rgba(1, 2, 3, 0.5) 28px, transparent 28px, transparent 56px);\n}",
+    ]);
+    expect(changed.covers.patterns.horizontal.dark[0]).toMatchObject({ color: "#01020380" });
+    expect(changed.covers.patterns.horizontal.light).toEqual(pattern.light);
+  });
+
+  it("throws on a .dark cover rule it does not map", () => {
+    expect(() =>
+      buildDesignExport({ css: `${css}\n.dark .cover-pattern-wavy { filter: none; }`, tailwindTheme })
+    ).toThrow(".dark .cover-pattern-wavy");
+  });
+
+  it("throws when .dark overrides a scrim, directly or through a token it uses", () => {
+    const direct = css.replace(
+      /\.dark \{/,
+      ".dark {\n  --cover-scrim: linear-gradient(to top, #000000 0%, transparent 100%);"
+    );
+    expect(() => buildDesignExport({ css: direct, tailwindTheme })).toThrow(".dark changes --cover-scrim");
+    const indirect = css.replace(/\.dark \{/, ".dark {\n  --cover-scrim-top-color: rgba(9, 9, 9, 0.6);");
+    expect(() => buildDesignExport({ css: indirect, tailwindTheme })).toThrow(".dark changes --cover-scrim-top");
+  });
+
+  it("exports the same colour keys for light and dark", () => {
+    expect(findColorKeyGaps(built.colors.light, built.colors.dark)).toEqual([]);
+  });
+
+  it("names a key one theme lacks", () => {
+    expect(findColorKeyGaps({ a: "#000", b: "#000" }, { a: "#000" })).toEqual(["dark is missing --b"]);
+    expect(findColorKeyGaps({ a: "#000" }, { a: "#000", c: "#000" })).toEqual(["light is missing --c"]);
+  });
+
+  it("fails the build for a token that exists only under .dark", () => {
+    const darkOnly = css.replace(/\.dark \{/, ".dark {\n  --only-dark: #123456;");
+    expect(() => buildDesignExport({ css: darkOnly, tailwindTheme })).toThrow("light is missing --only-dark");
+  });
+});
+
 describe("findUnparseableValues", () => {
   it("flags every forbidden form with its path", () => {
     const flagged = findUnparseableValues({
@@ -364,6 +409,38 @@ describe("design/tokens.schema.json", () => {
     const withoutFonts = JSON.parse(committedText);
     delete withoutFonts.fonts;
     expect(validate(withoutFonts)).toBe(false);
+  });
+
+  it.each([
+    ["a top-level section", (data: DesignExport) => delete (data as Partial<DesignExport>).contrast, "contrast"],
+    [
+      "a nested section",
+      (data: DesignExport) => delete (data.status as Partial<DesignExport["status"]>).sheetBackdrop,
+      "sheetBackdrop",
+    ],
+    ["a core light colour", (data: DesignExport) => delete data.colors.light["fg-4"], "fg-4"],
+    ["a core dark colour", (data: DesignExport) => delete data.colors.dark.surface, "surface"],
+    ["a font weight", (data: DesignExport) => delete data.fonts.body.weights.bold, "bold"],
+  ])("rejects %s missing, naming it in the error", (_label, remove, name) => {
+    const broken = JSON.parse(committedText) as DesignExport;
+    remove(broken);
+    expect(validate(broken)).toBe(false);
+    expect(JSON.stringify(validate.errors)).toContain(name);
+  });
+
+  it("accepts contrast pairs carrying bgAlpha and themes, and rejects out-of-range values", () => {
+    const committed = JSON.parse(committedText) as DesignExport;
+    expect(committed.contrast.pairs.some((pair) => pair.bgAlpha !== undefined && pair.themes)).toBe(true);
+    expect(validate(committed)).toBe(true);
+    const withPair = (change: Record<string, unknown>) => {
+      const data = JSON.parse(committedText) as DesignExport;
+      Object.assign(data.contrast.pairs[0], change);
+      return data;
+    };
+    expect(validate(withPair({ bgAlpha: 2 }))).toBe(false);
+    expect(validate(withPair({ bgAlpha: 0 }))).toBe(false);
+    expect(validate(withPair({ themes: [] }))).toBe(false);
+    expect(validate(withPair({ themes: ["night"] }))).toBe(false);
   });
 });
 
