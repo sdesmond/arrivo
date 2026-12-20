@@ -29,6 +29,7 @@ export const PAGE_ORDER = [
   "self-hosting",
   "support/faq",
   "support/troubleshooting",
+  "support/privacy",
   "changelog",
 ];
 
