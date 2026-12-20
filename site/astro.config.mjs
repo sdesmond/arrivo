@@ -48,6 +48,7 @@ export default defineConfig({
             { slug: "support/faq" },
             { slug: "support/troubleshooting" },
             { slug: "support/ai-assistant" },
+            { slug: "support/privacy" },
             { slug: "changelog" },
           ],
         },
