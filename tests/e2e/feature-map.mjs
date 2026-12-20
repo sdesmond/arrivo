@@ -2146,9 +2146,13 @@ export const IGNORE_GLOBS = [
   "vitest.config.mts",
   "vitest.setup.mts",
   "src/lib/live-sync-test-helpers.ts", // imported only by unit tests
-  // Imported only by their unit test until the design export (story 8) uses them.
+  // Design export: imported only by its generator script and unit tests; the web runtime never loads it.
   "src/lib/contrast.ts",
   "src/lib/contrast-pairs.ts",
+  "src/lib/design-export.ts",
+  "scripts/generate-design-export.ts",
+  "scripts/build-design-fonts.py",
+  "design/**",
   // Runtime no E2E scenario reaches: the Docker healthcheck endpoint (covered by docker-smoke in CI).
   "src/lib/health.ts",
   "src/app/api/health/**",

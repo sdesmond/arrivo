@@ -14,6 +14,7 @@ import {
   readTokens,
   relativeLuminance,
   resolveToken,
+  toHex8,
   type ContrastPair,
 } from "./contrast";
 import { CONTRAST_PAIRS } from "./contrast-pairs";
@@ -220,5 +221,52 @@ describe("CONTRAST_PAIRS against globals.css", () => {
   it("lists each pair once", () => {
     const keys = CONTRAST_PAIRS.map((pair) => `${pair.fg}|${pair.bg}|${pair.layers?.join("+") ?? ""}|${pair.role}`);
     expect(new Set(keys).size).toBe(keys.length);
+  });
+});
+
+describe("hsl() parsing", () => {
+  it("parses space and comma syntax with an optional alpha", () => {
+    expect(toHex8(parseColor("hsl(0 100% 50%)"))).toBe("#FF0000FF");
+    expect(toHex8(parseColor("hsl(-1e-17 100% 50%)"))).toBe("#FF0000FF");
+    expect(toHex8(parseColor("hsl(120, 100%, 25%)"))).toBe("#008000FF");
+    expect(toHex8(parseColor("hsla(240 100% 50% / 0.5)"))).toBe("#0000FF80");
+    expect(toHex8(parseColor("hsl(199deg 70% 38%)"))).toBe("#1D7AA5FF");
+  });
+
+  it("wraps hues and handles grey", () => {
+    expect(toHex8(parseColor("hsl(360 100% 50%)"))).toBe("#FF0000FF");
+    expect(toHex8(parseColor("hsl(-120 100% 50%)"))).toBe("#0000FFFF");
+    expect(toHex8(parseColor("hsl(90 0% 50%)"))).toBe("#808080FF");
+  });
+
+  it("covers every hue sector", () => {
+    expect(toHex8(parseColor("hsl(30 100% 50%)"))).toBe("#FF8000FF");
+    expect(toHex8(parseColor("hsl(90 100% 50%)"))).toBe("#80FF00FF");
+    expect(toHex8(parseColor("hsl(150 100% 50%)"))).toBe("#00FF80FF");
+    expect(toHex8(parseColor("hsl(210 100% 50%)"))).toBe("#0080FFFF");
+    expect(toHex8(parseColor("hsl(270 100% 50%)"))).toBe("#8000FFFF");
+    expect(toHex8(parseColor("hsl(330 100% 50%)"))).toBe("#FF0080FF");
+  });
+
+  it("throws on malformed hsl", () => {
+    expect(() => parseColor("hsl(1 2)")).toThrow(/Unparseable hsl/);
+    expect(() => parseColor("hsl(a b c)")).toThrow(/Unparseable hsl/);
+  });
+});
+
+describe("toHex8", () => {
+  it("formats uppercase #RRGGBBAA", () => {
+    expect(toHex8({ r: 255, g: 0, b: 10, a: 1 })).toBe("#FF000AFF");
+    expect(toHex8({ r: 0, g: 0, b: 0, a: 0 })).toBe("#00000000");
+  });
+
+  it("rounds channels and alpha", () => {
+    expect(toHex8({ r: 12.4, g: 12.6, b: 0.5, a: 0.07 })).toBe("#0C0D0112");
+    expect(toHex8({ r: 0, g: 0, b: 0, a: 0.1 })).toBe("#0000001A");
+  });
+
+  it("clamps out-of-range values", () => {
+    expect(toHex8({ r: -5, g: 300, b: 128, a: 2 })).toBe("#00FF80FF");
+    expect(toHex8({ r: 0, g: 0, b: 0, a: -1 })).toBe("#00000000");
   });
 });
