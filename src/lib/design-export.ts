@@ -84,7 +84,7 @@ export interface DesignExport {
   colors: {
     light: Record<string, string>;
     dark: Record<string, string>;
-    categories: Record<string, { token: string; light: string; dark: string }>;
+    categories: Record<string, { chart: string; light: string; dark: string }>;
   };
   text: {
     sizes: Record<string, number>;
@@ -312,7 +312,7 @@ function buildCategories(light: TokenMap, dark: TokenMap): DesignExport["colors"
   for (const [category, reference] of Object.entries(CATEGORY_CHART_COLORS)) {
     const token = /^var\(--([\w-]+)\)$/.exec(reference)?.[1];
     if (!token) throw new Error(`Category colour "${reference}" is not a var(--token)`);
-    categories[category] = { token, light: hex(reference, light), dark: hex(reference, dark) };
+    categories[category] = { chart: token, light: hex(reference, light), dark: hex(reference, dark) };
   }
   return categories;
 }

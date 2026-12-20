@@ -116,9 +116,9 @@
           "additionalProperties": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["token", "light", "dark"],
+            "required": ["chart", "light", "dark"],
             "properties": {
-              "token": { "type": "string", "pattern": "^chart-[0-9]+$" },
+              "chart": { "type": "string", "pattern": "^chart-[0-9]+$" },
               "light": { "$ref": "#/definitions/color" },
               "dark": { "$ref": "#/definitions/color" }
             }

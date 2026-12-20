@@ -199,7 +199,7 @@ describe("buildDesignExport", () => {
     expect(Object.keys(built.covers.colors)).toHaveLength(9);
     expect(built.covers.tints.Tokyo.light).toMatch(/^#[0-9A-F]{8}$/);
     expect(built.covers.icons).toContain("plane");
-    expect(built.colors.categories.food).toEqual({ token: "chart-1", light: "#1D7AA5FF", dark: "#5AB7E2FF" });
+    expect(built.colors.categories.food).toEqual({ chart: "chart-1", light: "#1D7AA5FF", dark: "#5AB7E2FF" });
   });
 
   it("maps status tokens", () => {
