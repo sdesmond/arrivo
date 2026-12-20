@@ -1,4 +1,4 @@
-import { ContrastRole, type ContrastPair } from "./contrast";
+import { ContrastRole, Theme, type ContrastPair } from "./contrast";
 
 const { Text, Ui } = ContrastRole;
 
@@ -53,4 +53,52 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   },
   { fg: "line-strong", bg: "bg", role: Ui, where: "input border, outline button border" },
   { fg: "line-strong", bg: "surface", role: Ui, where: "selected segment outline, borders on a card" },
+  { fg: "fg-4", bg: "surface-2", role: Text, where: "section labels and placeholders on a muted fill" },
+  { fg: "fg-4", bg: "accent-soft", role: Text, where: "section labels on the today day-card header" },
+  { fg: "fg-2", bg: "accent-soft", role: Text, where: "secondary values on the today day-card header" },
+  { fg: "accent-brand", bg: "surface-2", role: Text, where: "link buttons on a muted fill" },
+  { fg: "accent-brand", bg: "accent-soft", role: Text, where: "link buttons on the today day-card header" },
+  {
+    fg: "destructive",
+    bg: "destructive",
+    bgAlpha: 0.1,
+    themes: [Theme.Light],
+    role: Text,
+    where: "destructive badge, light tint",
+  },
+  {
+    fg: "destructive",
+    bg: "destructive",
+    bgAlpha: 0.2,
+    themes: [Theme.Dark],
+    role: Text,
+    where: "destructive badge, dark tint",
+  },
+  {
+    fg: "destructive",
+    bg: "destructive",
+    bgAlpha: 0.2,
+    themes: [Theme.Light],
+    role: Text,
+    where: "destructive badge hover, light tint",
+  },
+  {
+    fg: "cover-text-dim",
+    bg: "cover-light",
+    layers: ["cover-scrim-bottom-color"],
+    role: Text,
+    where: "dim text at the bottom of a cover, over the bottom scrim",
+  },
+  {
+    fg: "cover-text-sub",
+    bg: "cover-light",
+    layers: ["cover-scrim-bottom-color"],
+    role: Text,
+    where: "sub text at the bottom of a cover, over the bottom scrim",
+  },
+  { fg: "input", bg: "bg", role: Ui, where: "input border on the page" },
+  { fg: "input", bg: "surface", role: Ui, where: "input border on a card" },
+  { fg: "input", bg: "surface-2", role: Ui, where: "outline button border on a muted fill" },
+  { fg: "border", bg: "bg", role: Ui, where: "default border on the page" },
+  { fg: "border", bg: "surface", role: Ui, where: "default border on a card" },
 ];

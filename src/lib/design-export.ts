@@ -110,7 +110,15 @@ export interface DesignExport {
   fonts: Record<DesignFontRole, DesignFont>;
   contrast: {
     thresholds: Record<string, number>;
-    pairs: { fg: string; bg: string; layers?: string[]; role: string; where: string }[];
+    pairs: {
+      fg: string;
+      bg: string;
+      layers?: string[];
+      bgAlpha?: number;
+      themes?: string[];
+      role: string;
+      where: string;
+    }[];
   };
 }
 
@@ -291,6 +299,33 @@ function parseShadow(value: string, tokens: TokenMap): DesignShadowLayer[] {
 
 // ---------------------------------------------------------------------------------------------
 // Sections
+
+/** Cover rules the export maps: the default stripes and each graphic pattern, with their `.dark` variants. */
+const MAPPED_COVER_CLASSES = new Set([
+  "cover-stripes",
+  ...GRAPHIC_COVER_PATTERNS.map((pattern) => `cover-pattern-${pattern}`),
+]);
+
+/** Throws on a `.dark .cover-*` rule the export has no place for, so a dark-only value cannot go missing silently. */
+function assertDarkCoverRulesMapped(css: string): void {
+  for (const match of stripComments(css).matchAll(/\.dark\s+\.(cover-[\w-]+)/g)) {
+    if (!MAPPED_COVER_CLASSES.has(match[1])) {
+      throw new Error(`globals.css has a ".dark .${match[1]}" rule the design export does not map`);
+    }
+  }
+}
+
+/** Keys present in one theme's colours but not the other, as "dark is missing --key" / "light is missing --key" messages. */
+export function findColorKeyGaps(light: Record<string, string>, dark: Record<string, string>): string[] {
+  return [
+    ...Object.keys(light)
+      .filter((key) => !(key in dark))
+      .map((key) => `dark is missing --${key}`),
+    ...Object.keys(dark)
+      .filter((key) => !(key in light))
+      .map((key) => `light is missing --${key}`),
+  ];
+}
 
 const NON_COLOR_TOKEN = /^(font-|fs-|fw-|shadow-|radius$)|^cover-scrim(-top)?$/;
 
@@ -481,10 +516,20 @@ export function buildDesignExport({ css, tailwindTheme }: DesignExportSources): 
   const darkTokens = readTokens(css, Theme.Dark);
   const light = buildColors(lightTokens);
   const dark = buildColors(darkTokens);
+  const parity = findColorKeyGaps(light, dark);
+  if (parity.length > 0) throw new Error(`Light and dark colours differ in keys: ${parity.join("; ")}`);
+  assertDarkCoverRulesMapped(css);
   const scrim = (name: string): DesignGradient => {
     const value = lightTokens[name];
     if (value === undefined) throw new Error(`Token --${name} is not defined`);
-    return parseLinearGradient(value, lightTokens);
+    const gradient = parseLinearGradient(value, lightTokens);
+    // The export has one scrim per cover, so a dark theme that changes it has nowhere to land.
+    if (JSON.stringify(parseLinearGradient(darkTokens[name] ?? value, darkTokens)) !== JSON.stringify(gradient)) {
+      throw new Error(
+        `.dark changes --${name} (or a token it uses); the design export carries one scrim for both themes`
+      );
+    }
+    return gradient;
   };
   const graphicPatterns: Record<string, DesignCoverPattern> = {};
   for (const pattern of GRAPHIC_COVER_PATTERNS) {
@@ -514,6 +559,8 @@ export function buildDesignExport({ css, tailwindTheme }: DesignExportSources): 
         fg: pair.fg,
         bg: pair.bg,
         ...(pair.layers ? { layers: [...pair.layers] } : {}),
+        ...(pair.bgAlpha === undefined ? {} : { bgAlpha: pair.bgAlpha }),
+        ...(pair.themes ? { themes: [...pair.themes] } : {}),
         role: pair.role,
         where: pair.where,
       })),

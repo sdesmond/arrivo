@@ -14,7 +14,7 @@ function Switch({ className, size = "default", style, ...props }: SwitchProps) {
       data-size={size}
       style={{ width: size === "sm" ? 24 : 32, height: size === "sm" ? 14 : 18, ...style }}
       className={cn(
-        "peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:top-1/2 after:h-11 after:-translate-y-1/2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-checked:bg-primary data-unchecked:bg-input data-disabled:cursor-not-allowed data-disabled:opacity-50",
+        "peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:top-1/2 after:h-11 after:-translate-y-1/2 focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 data-checked:bg-primary data-unchecked:bg-input-fill data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className
       )}
       {...props}

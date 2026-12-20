@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.10"
-# dependencies = ["fonttools", "truststore"]
+# dependencies = ["fonttools==4.69.1", "truststore==0.10.5"]
 # ///
 """Builds design/fonts/: one static TTF per weight in FontWeightScale for each family.
 
@@ -40,9 +40,13 @@ FAMILIES = [
 ]
 
 
+# Seconds to wait on the network before giving up, so a stalled connection fails instead of hanging.
+REQUEST_TIMEOUT_SECONDS = 60
+
+
 def download(directory: str, name: str) -> bytes:
     url = f"{RAW_BASE}/{directory}/{urllib.parse.quote(name)}"
-    with urllib.request.urlopen(url) as response:  # noqa: S310 - pinned https URL
+    with urllib.request.urlopen(url, timeout=REQUEST_TIMEOUT_SECONDS) as response:  # noqa: S310 - pinned https URL
         return response.read()
 
 

@@ -184,6 +184,19 @@ describe("evaluatePair", () => {
     expect(describeResult(result)).toContain("--bg on --bg + --scrim");
   });
 
+  it("tints the background by bgAlpha and names the tint in the message", () => {
+    const pair: ContrastPair = { fg: "ink", bg: "ink", bgAlpha: 0.1, role: ContrastRole.Text, where: "test" };
+    const results = evaluatePair(tokens, pair, Theme.Light);
+    expect(results.map((result) => result.backdrop)).toEqual(["bg", "surface"]);
+    expect(describeResult(results[0])).toContain("--ink on --ink/10% over --bg");
+  });
+
+  it("skips a pair outside its themes", () => {
+    const pair: ContrastPair = { fg: "ink", bg: "bg", themes: [Theme.Dark], role: ContrastRole.Text, where: "test" };
+    expect(evaluatePair(tokens, pair, Theme.Light)).toEqual([]);
+    expect(evaluatePair(tokens, pair, Theme.Dark)).toHaveLength(1);
+  });
+
   it("throws naming a token the pair needs but the CSS lacks", () => {
     const pair: ContrastPair = { fg: "missing", bg: "bg", role: ContrastRole.Text, where: "test" };
     expect(() => evaluatePair(tokens, pair, Theme.Light)).toThrow("Token --missing is not defined");
@@ -219,7 +232,10 @@ describe("CONTRAST_PAIRS against globals.css", () => {
   });
 
   it("lists each pair once", () => {
-    const keys = CONTRAST_PAIRS.map((pair) => `${pair.fg}|${pair.bg}|${pair.layers?.join("+") ?? ""}|${pair.role}`);
+    const keys = CONTRAST_PAIRS.map(
+      (pair) =>
+        `${pair.fg}|${pair.bg}|${pair.layers?.join("+") ?? ""}|${pair.bgAlpha ?? ""}|${pair.themes?.join("+") ?? ""}|${pair.role}`
+    );
     expect(new Set(keys).size).toBe(keys.length);
   });
 });

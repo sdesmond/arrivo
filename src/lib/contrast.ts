@@ -37,6 +37,10 @@ export interface ContrastPair {
   where: string;
   /** Tokens composited, in order, over `bg` before measuring (scrims). */
   layers?: string[];
+  /** Multiplies the alpha of `bg`, for a tint such as `bg-destructive/10` that has no token of its own. */
+  bgAlpha?: number;
+  /** Themes the pair appears in; omitted means both. */
+  themes?: Theme[];
 }
 
 export interface PairResult {
@@ -253,8 +257,10 @@ export function resolveToken(tokens: TokenMap, name: string, depth = 0): Rgba {
 
 /** Measures one pair in one theme. A translucent background is checked over each backdrop surface. */
 export function evaluatePair(tokens: TokenMap, pair: ContrastPair, theme: Theme): PairResult[] {
+  if (pair.themes && !pair.themes.includes(theme)) return [];
   const required = CONTRAST_THRESHOLD[pair.role];
   const stack = [pair.bg, ...(pair.layers ?? [])].map((name) => resolveToken(tokens, name));
+  if (pair.bgAlpha !== undefined) stack[0] = { ...stack[0], a: stack[0].a * pair.bgAlpha };
   const surface = stack.reduce((below, above) => compositeOver(above, below));
   const foreground = resolveToken(tokens, pair.fg);
   const measure = (background: Rgba, backdrop?: string): PairResult => {
@@ -267,7 +273,8 @@ export function evaluatePair(tokens: TokenMap, pair: ContrastPair, theme: Theme)
 
 /** One-line description of a failing result, naming the pair, theme and ratio. */
 export function describeResult(result: PairResult): string {
+  const tint = result.pair.bgAlpha === undefined ? "" : `/${Math.round(result.pair.bgAlpha * 100)}%`;
   const layers = result.pair.layers?.length ? ` + ${result.pair.layers.map((layer) => `--${layer}`).join(" + ")}` : "";
   const backdrop = result.backdrop ? ` over --${result.backdrop}` : "";
-  return `--${result.pair.fg} on --${result.pair.bg}${layers}${backdrop} (${result.pair.role}, ${result.theme}): ${result.ratio.toFixed(2)}:1, needs ${result.required}:1`;
+  return `--${result.pair.fg} on --${result.pair.bg}${tint}${layers}${backdrop} (${result.pair.role}, ${result.theme}): ${result.ratio.toFixed(2)}:1, needs ${result.required}:1`;
 }
