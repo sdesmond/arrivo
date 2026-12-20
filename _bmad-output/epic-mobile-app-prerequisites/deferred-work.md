@@ -14,3 +14,6 @@
 - source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-contrast-test-and-fixes-for-every-failing-pair-plan.md`
   summary: Darken `--input`/`--border` (still 8% alpha, ~1.2:1) so real input borders meet 3:1; add cover-text-dim/sub pairs against the bottom scrim and move the warning Badge to tokens.
   evidence: Decision 1 fixed only `--line-strong`; shadcn inputs read `--input`; hero dim/sub text and the warning variant have no pair.
+- source_plan: `_bmad-output/epic-mobile-app-prerequisites/tickets/story-design-export-with-drift-test-plan.md`
+  summary: Design export: harden against future token shapes (dark-only cover pattern/scrim overrides, schema `required` keys, light/dark key parity, pinned fonttools and download timeout in build-design-fonts.py, Tailwind theme path via require.resolve).
+  evidence: Reviewers flagged these as latent; none occurs in today's globals.css. Unverified beyond inspection.
