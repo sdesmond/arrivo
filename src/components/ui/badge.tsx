@@ -19,7 +19,7 @@ const badgeVariants = cva(
         // Arrivo custom variants
         soft: "[background:var(--accent-soft)] [color:var(--accent-ink)]",
         success: "[background:var(--badge-success-bg)] [color:var(--badge-success-fg)]",
-        warning: "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300",
+        warning: "[background:var(--warning-soft)] [color:var(--warning-ink)]",
         muted: "[background:var(--surface-2)] [color:var(--fg-2)]",
       },
     },
