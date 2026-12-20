@@ -141,31 +141,56 @@
   --surface-2: #efefec;
   --surface-3: #e6e6e2;
   --line: rgba(20, 20, 18, 0.08);
-  --line-strong: rgba(20, 20, 18, 0.14);
+  --line-strong: rgba(20, 20, 18, 0.48);
   --fg: #131311;
   --fg-2: #4a4a45;
-  --fg-3: #7a7a72;
-  --fg-4: #a0a098;
+  --fg-3: #5c5c55;
+  --fg-4: #73736c;
 
   /* Accent — Teal only */
-  --accent-brand: #0e8b80;
+  --accent-brand: #0a766c;
   --accent-soft: #d6efec;
   --accent-fg: #ffffff;
+  --fg-on-accent: var(--accent-fg);
   --accent-ink: #0a4a44;
 
   /* Warning / Danger — budget status indicators */
-  --warning: #b6790a;
+  --warning: #946100;
   --warning-soft: #fbeacb;
   --warning-ink: #6b4406;
   --danger: var(--destructive);
   --danger-soft: #fbe4e1;
   --danger-ink: #7a261d;
+  --danger-fg: #ffffff;
+
+  /* Success badge - emerald pair, same values the Badge success variant used */
+  --badge-success-bg: #ecfdf5;
+  --badge-success-fg: #007a55;
+
+  /* Toggle knob, and the dim behind sheets and dialogs */
+  --toggle-knob: #ffffff;
+  --overlay-scrim: rgba(0, 0, 0, 0.1);
 
   /* Cover / photo overlay tokens — same in both themes (scrim always on photo) */
   --cover-scrim: linear-gradient(to top, rgba(0, 0, 0, 0.75) 0%, rgba(0, 0, 0, 0.1) 60%, transparent 100%);
   --cover-text: #ffffff;
   --cover-text-dim: rgba(255, 255, 255, 0.65);
   --cover-text-sub: rgba(255, 255, 255, 0.72);
+  /* Top scrim: keeps crumb and status text at 4.5:1 on the lightest cover (--cover-light). Solid
+     through the text band, then an eased fade (no visible edge). */
+  --cover-light: #ffffff;
+  --cover-scrim-top-color: rgba(0, 0, 0, 0.6);
+  --cover-scrim-top: linear-gradient(
+    to bottom,
+    var(--cover-scrim-top-color) 0,
+    var(--cover-scrim-top-color) 32px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 90%, transparent) 44px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 72%, transparent) 58px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 50%, transparent) 72px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 28%, transparent) 86px,
+    color-mix(in srgb, var(--cover-scrim-top-color) 10%, transparent) 100px,
+    transparent 112px
+  );
 
   /* Shadows — light */
   --shadow-1: 0 1px 0 rgba(0, 0, 0, 0.02), 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -179,29 +204,29 @@
   --card-foreground: #131311;
   --popover: #ffffff;
   --popover-foreground: #131311;
-  --primary: #0e8b80;
+  --primary: #0a766c;
   --primary-foreground: #ffffff;
   --secondary: #f6f6f4;
   --secondary-foreground: #131311;
   --muted: #f6f6f4;
-  --muted-foreground: #7a7a72;
+  --muted-foreground: #5c5c55;
   --accent: #efefec;
   --accent-foreground: #131311;
-  --destructive: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.55 0.245 27.325);
   --border: rgba(20, 20, 18, 0.08);
   --input: rgba(20, 20, 18, 0.08);
-  --ring: #0e8b80;
+  --ring: #0a766c;
   --radius: 0.625rem;
 
   /* Sidebar */
   --sidebar: #f6f6f4;
   --sidebar-foreground: #131311;
-  --sidebar-primary: #0e8b80;
+  --sidebar-primary: #0a766c;
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #efefec;
   --sidebar-accent-foreground: #131311;
   --sidebar-border: rgba(20, 20, 18, 0.08);
-  --sidebar-ring: #0e8b80;
+  --sidebar-ring: #0a766c;
 
   /* Chart tokens — light. Hues spaced for no similar-hue-and-lightness adjacency; each is
      ≥3:1 non-text contrast (WCAG 1.4.11) against --surface (near-white). */
@@ -237,16 +262,17 @@ html[data-font-size="large"] {
   --surface-2: #1d212c;
   --surface-3: #262b38;
   --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.13);
+  --line-strong: rgba(255, 255, 255, 0.36);
   --fg: #ecedef;
   --fg-2: #b8bbc4;
-  --fg-3: #8b8f9a;
-  --fg-4: #61656e;
+  --fg-3: #9a9ea9;
+  --fg-4: #7a7e88;
 
   /* Accent — Teal dark */
   --accent-brand: #2bb5a6;
   --accent-soft: rgba(43, 181, 166, 0.14);
   --accent-fg: #07151a;
+  --fg-on-accent: var(--accent-fg);
   --accent-ink: #b6ece6;
 
   /* Warning / Danger — budget status indicators, dark */
@@ -256,6 +282,15 @@ html[data-font-size="large"] {
   --danger: var(--destructive);
   --danger-soft: rgba(255, 99, 71, 0.14);
   --danger-ink: #ffb3a8;
+  --danger-fg: #0e1014;
+
+  /* Success badge - emerald pair, dark */
+  --badge-success-bg: #002c22;
+  --badge-success-fg: #5ee9b5;
+
+  /* Toggle knob, and the dim behind sheets and dialogs */
+  --toggle-knob: #0e1014;
+  --overlay-scrim: rgba(0, 0, 0, 0.45);
 
   /* Shadows — dark */
   --shadow-1: 0 1px 0 rgba(255, 255, 255, 0.02), 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -274,7 +309,7 @@ html[data-font-size="large"] {
   --secondary: #1d212c;
   --secondary-foreground: #ecedef;
   --muted: #1d212c;
-  --muted-foreground: #8b8f9a;
+  --muted-foreground: #9a9ea9;
   --accent: #1d212c;
   --accent-foreground: #ecedef;
   --destructive: oklch(0.704 0.191 22.216);

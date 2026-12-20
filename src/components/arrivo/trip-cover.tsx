@@ -119,6 +119,15 @@ export function TripCover({
         </div>
       ) : null}
 
+      {/* Top scrim: holds the white meta tag at 4.5:1 on light covers */}
+      {metaTag && (
+        <div
+          data-testid="cover-top-scrim"
+          className="absolute inset-x-0 top-0 pointer-events-none"
+          style={{ height: 112, background: "var(--cover-scrim-top)" }}
+        />
+      )}
+
       {/* Meta tag (top-left) */}
       {metaTag && (
         <div
