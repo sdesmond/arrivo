@@ -99,4 +99,6 @@ export const CONTRAST_PAIRS: readonly ContrastPair[] = [
   { fg: "input", bg: "bg", role: Ui, where: "input border on the page" },
   { fg: "input", bg: "surface", role: Ui, where: "input border on a card" },
   { fg: "input", bg: "surface-2", role: Ui, where: "outline button border on a muted fill" },
+  { fg: "border", bg: "bg", role: Ui, where: "default border on the page" },
+  { fg: "border", bg: "surface", role: Ui, where: "default border on a card" },
 ];

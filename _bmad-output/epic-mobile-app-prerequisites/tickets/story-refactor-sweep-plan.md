@@ -79,7 +79,7 @@ Colour changes (ratio before -> after):
 - `--fg-4` light `#73736c` -> `#686861` (4.14 on surface-2, 3.96 on accent-soft -> >=4.5). Dark `#7a7e88` -> `#8e929d` (3.96 / 3.45 -> >=4.5).
 - `--destructive` light `oklch(0.55 ..)` -> `oklch(0.43 ..)`: 3.98 on surface at the 10% tint and 3.31 at the 20% hover tint -> >=4.5 (0.5 only fixed the 10% tint). Dark unchanged.
 - `--input` light `rgba(20,20,18,.08)` -> `.48`, dark `rgba(255,255,255,.07)` -> `.36` (1.18:1 -> >=3:1). New `--input-fill` keeps the old values; `bg-input/N` fills in button, checkbox, input, select, tabs now use `bg-input-fill/N`, so fills are unchanged. Outline button light border `border-border` -> `border-input`.
-- `--border` NOT changed: it is the decorative divider on every surface, WCAG-exempt, and raising it would redesign the app. Not pinned. Needs the user's call.
+- `--border` light `rgba(20,20,18,.08)` -> `.48`, dark `rgba(255,255,255,.07)` -> `.36` (>=3:1), matching `--input`. Raised after the user approved the heavier default borders (`globals.css` applies `border-border` to every element). Pinned on bg and surface.
 - New token `--cover-scrim-bottom-color` (same value, used by `--cover-scrim`); cover-text-dim/sub pass already.
 - Warning badge now `--warning-soft`/`--warning-ink`.
 - fg-2 and accent-brand on surface-2/accent-soft already passed.
@@ -110,7 +110,7 @@ B may move several tokens; each ratio and the old/new value goes in Implementati
 | 3 | blind, gap, edge | Schema test named "accepts" asserts only rejection; `themes`/`bgAlpha` bounds untested | low | patch | direct correction |
 | 4 | blind | `themeColors.required` omits border, input, input-fill, destructive, cover-scrim-bottom-color | low | patch | direct correction |
 | 5 | edge | `findColorKeyGaps` comment disagrees with return strings | low | patch | direct correction |
-| 6 | blind, intent, edge | `--border` (8% alpha) unchanged and unpinned though B2 names it | medium | defer | Raising it redesigns every divider; plan says stop and ask. Needs user decision; entered in deferred-work |
+| 6 | blind, intent, edge | `--border` (8% alpha) unchanged and unpinned though B2 names it | medium | patch | Done after the user approved the heavier borders: `--border` raised to 3:1 and pinned. No deferral |
 | 7 | blind, edge, intent | plan `built` with empty `review` | low | false | Review ran this step; frontmatter now records it |
 | 8 | edge, gap | mfa `submitCode` hangs on `sign_in_expired` (form unmounts) | low | false | No caller expects that status (401, 429 only); a hang would fail loudly |
 | 9 | blind | 429/5xx may not reset form | false | false | `mfa-code-form.tsx:58` resets in catch for every failure |
