@@ -3,7 +3,7 @@ title: "Privacy policy on the docs site"
 type: feature
 ticket: "9"
 created: "2026-12-19"
-status: built
+status: done
 baseline_revision: "741cfd73350efb3a019c7d3404d295dff5e75056"
 route: oneshot
 route_source: auto

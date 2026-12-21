@@ -3,7 +3,7 @@ title: "Trip create and day append accept client ids"
 type: feature
 ticket: "3"
 created: "2026-12-17"
-status: built
+status: done
 baseline_revision: "e36f3ccea280cb72d652c89efb37fdef516c84fd"
 route: full
 route_source: auto

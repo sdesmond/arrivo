@@ -3,7 +3,7 @@ title: "API docs state the wall-clock time convention"
 type: chore
 ticket: "5"
 created: "2026-12-18"
-status: built
+status: done
 baseline_revision: "f9a6437cc8a4ee1fbac375fa6bc28658a97e14c6"
 route: oneshot
 route_source: auto

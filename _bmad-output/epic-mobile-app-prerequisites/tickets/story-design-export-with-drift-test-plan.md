@@ -3,7 +3,7 @@ title: "Design export with drift test"
 type: feature
 ticket: "8"
 created: "2026-12-19"
-status: built
+status: done
 baseline_revision: "36662c6d90c38c0d2829529d041c467a161a2e51"
 route: full
 route_source: auto
