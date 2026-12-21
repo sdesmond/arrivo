@@ -130,7 +130,7 @@ export function ReservationCostChip({
         onClick={() => setShowCostDialog(true)}
         className="flex items-center gap-1 rounded-full px-2 py-0.5 transition-colors hover:bg-surface-2"
         style={{
-          fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+          fontSize: "var(--fs-action-chip)",
           color: expense ? "var(--accent-ink)" : "var(--fg-4)",
           background: expense ? "var(--accent-soft)" : "none",
           border: "1px solid transparent",

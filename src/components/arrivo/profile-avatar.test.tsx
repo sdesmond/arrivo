@@ -56,8 +56,8 @@ describe("ProfileAvatar", () => {
     const { container, rerender } = render(<ProfileAvatar initials="AL" size={50} />);
     expect(getAvatar(container).style.fontSize).toBe("20px");
 
-    rerender(<ProfileAvatar initials="AL" size={50} fontSize="calc(12px * var(--font-scale))" />);
-    expect(getAvatar(container).style.fontSize).toBe("calc(12px * var(--font-scale))");
+    rerender(<ProfileAvatar initials="AL" size={50} fontSize="var(--fs-12)" />);
+    expect(getAvatar(container).style.fontSize).toBe("var(--fs-12)");
   });
 
   it("uses the given tint, or the initials tint by default", () => {

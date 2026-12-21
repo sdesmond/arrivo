@@ -30,8 +30,8 @@ export function DocsRail({ docs }: DocsRailProps) {
             <div className="flex-1 min-w-0">
               <div
                 style={{
-                  fontSize: "calc(12.5px * var(--font-scale))",
-                  fontWeight: 500,
+                  fontSize: "var(--fs-12-5)",
+                  fontWeight: "var(--fw-medium)",
                   color: "var(--fg)",
                   lineHeight: 1.2,
                 }}
@@ -39,9 +39,7 @@ export function DocsRail({ docs }: DocsRailProps) {
               >
                 {doc.name}
               </div>
-              {doc.subtitle && (
-                <div style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--fg-4)" }}>{doc.subtitle}</div>
-              )}
+              {doc.subtitle && <div style={{ fontSize: "var(--fs-11)", color: "var(--fg-4)" }}>{doc.subtitle}</div>}
             </div>
           </div>
         ))}

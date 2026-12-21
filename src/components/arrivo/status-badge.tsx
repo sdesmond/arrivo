@@ -35,8 +35,8 @@ export function StatusBadge({ status, actual, budgetTotal }: StatusBadgeProps): 
       style={{
         backgroundColor: bg,
         color: ink,
-        fontSize: "calc(12px * var(--font-scale))",
-        fontWeight: 600,
+        fontSize: "var(--fs-12)",
+        fontWeight: "var(--fw-semibold)",
       }}
     >
       <Icon size={14} strokeWidth={1.5} aria-hidden="true" />

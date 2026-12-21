@@ -1,9 +1,9 @@
 import "server-only";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import { db } from "@/db";
-import { collaborators, trips } from "@/db/schema";
+import { collaborators, days, trips } from "@/db/schema";
 import type { Actor, IdempotentRequest, Trip, TripDetailPayload, TripListEntry } from "@/data/types";
 import { LiveSyncEventType, TransitMode } from "@/data/types";
 import {
@@ -27,6 +27,7 @@ import { detectPreferredCurrency } from "@/lib/utils";
 import { publishTripEvent, publishUserEvent, purgeTripTopic } from "@/lib/trip-events";
 import { buildDatelessDayRow, buildDayRows } from "@/lib/create-trip-days";
 import { resolveTripDateRange } from "@/lib/date-sync";
+import type { DbTransaction } from "@/lib/row-locks";
 import { lockClientIds } from "./client-ids";
 import { ConflictError } from "./conflict-error";
 import { refuseRecentlyDeleted } from "./deletion-records";
@@ -67,9 +68,23 @@ export async function updateTrip(
 ): Promise<Trip> {
   tripId = contract.params.parse({ tripId }).tripId;
   const body = contract.body.parse(input);
-  const { convertCurrency, resolution, confirmation, startDate, endDate, ...patch } = body;
+  const {
+    convertCurrency,
+    resolution,
+    confirmation,
+    startDate,
+    endDate,
+    days: expectedDays,
+    expectRemoved,
+    ...patch
+  } = body;
   await requireTripRole(tripId, actor.userId, "editor");
-  if (resolution && !confirmation) {
+  if ((expectedDays === undefined) !== (expectRemoved === undefined)) {
+    throw new ValidationFailedError("Send days and expectRemoved together.", {
+      days: ["Required together with expectRemoved."],
+    });
+  }
+  if (resolution && !confirmation && !expectedDays) {
     throw new ValidationFailedError("Send the confirmation from the preview with the resolution.", {
       confirmation: ["Required with a resolution."],
     });
@@ -94,6 +109,11 @@ export async function updateTrip(
     { replay, payload: body, revalidate: ["/trips"] },
     (transaction, markChanged) => ({
       authorize: async () => {
+        if (expectedDays)
+          await lockClientIds(
+            transaction,
+            expectedDays.map((day) => `day:${day.id}`)
+          );
         await lockTrip(transaction, tripId);
         await requireTripRole(tripId, actor.userId, "editor", transaction);
       },
@@ -110,18 +130,24 @@ export async function updateTrip(
         const effectiveStart = startDate === null ? null : (range.startDate ?? null);
         const effectiveEnd = effectiveStart === null ? null : (range.endDate ?? null);
         const datesDiffer = effectiveStart !== current.startDate || effectiveEnd !== current.endDate;
-        if ((confirmation || resolution) && (!changesDates || !datesDiffer || startDate === null)) {
+        if (!expectedDays && (confirmation || resolution) && (!changesDates || !datesDiffer || startDate === null)) {
           throw new ConflictError(
             "Trip dates changed before this confirmation was applied. Review the date change again."
           );
         }
-        if (changesDates && datesDiffer) {
+        if (expectedDays || (changesDates && datesDiffer)) {
           // A preview throws here, before any write, so the transaction rolls back and nothing is cached for replay.
           const change = await applyTripDateChange(
             transaction,
             tripId,
             current,
-            { startDate, endDate, resolution, confirmation },
+            {
+              startDate,
+              endDate,
+              resolution,
+              confirmation,
+              ...(expectedDays ? { days: expectedDays, expectRemoved } : {}),
+            },
             actor.userId
           );
           queued = await queueFileDeletions(transaction, change.documentUrls);
@@ -165,17 +191,25 @@ function resolveBudgetCurrency(code?: string): string | undefined {
   return normalizedCode;
 }
 
-/** Refuses an inverted or over-long range up front, so a bad range never reaches the transaction. */
-function assertDayRange(startDate: string | undefined, endDate: string | undefined): void {
+/**
+ * Refuses an inverted or over-long range, and a `dayIds` list that does not name exactly the days the dates produce
+ * (one for a dateless trip), up front, so a bad request never reaches the transaction.
+ */
+function assertDayRange(startDate: string | undefined, endDate: string | undefined, dayIds?: string[]): void {
   if (startDate && endDate && endDate < startDate) {
     const message = "End date must not be before the start date.";
     throw new ValidationFailedError(message, { endDate: [message] });
   }
+  let dayCount: number;
   try {
-    buildDayRows("range-check", startDate, endDate);
+    dayCount = buildDayRows("range-check", startDate, endDate).length || 1;
   } catch (error) {
     const message = error instanceof Error ? error.message : "Invalid date range.";
     throw new ValidationFailedError(message, { endDate: [message] });
+  }
+  if (dayIds && dayIds.length !== dayCount) {
+    const message = `Send exactly ${dayCount} day ${dayCount === 1 ? "ID" : "IDs"} for these dates.`;
+    throw new ValidationFailedError(message, { dayIds: [message] });
   }
 }
 
@@ -183,7 +217,7 @@ function assertDayRange(startDate: string | undefined, endDate: string | undefin
  * Whether a stored trip is what `body` would have created. Fields the account defaults can fill (currency, transit
  * mode) only count when the request named them, and the cover is ignored: it is generated after the create.
  */
-function isSameTrip(row: typeof trips.$inferSelect, body: CreateTripBody): boolean {
+function isSameTrip(row: typeof trips.$inferSelect, body: CreateTripBody, storedDayIds: string[]): boolean {
   const budgetTotal = row.budgetTotal === null ? undefined : Number(row.budgetTotal);
   return (
     row.name === body.name &&
@@ -196,8 +230,34 @@ function isSameTrip(row: typeof trips.$inferSelect, body: CreateTripBody): boole
     budgetTotal === body.budgetTotal &&
     JSON.stringify(row.tags ?? []) === JSON.stringify(body.tags ?? []) &&
     (body.budgetCurrency === undefined || row.budgetCurrency === body.budgetCurrency) &&
-    (!body.transitMode || row.transitMode === body.transitMode)
+    (!body.transitMode || row.transitMode === body.transitMode) &&
+    (!body.dayIds || JSON.stringify(body.dayIds) === JSON.stringify(storedDayIds))
   );
+}
+
+/** The stored day ids in day order, read only when the request names day ids to compare them with. */
+async function readDayIds(transaction: DbTransaction, body: CreateTripBody): Promise<string[]> {
+  if (!body.dayIds) return [];
+  const rows = await transaction
+    .select({ id: days.id, dayNumber: days.dayNumber })
+    .from(days)
+    .where(eq(days.tripId, body.id));
+  return rows.sort((first, second) => first.dayNumber - second.dayNumber).map((row) => row.id);
+}
+
+/**
+ * Refuses day ids that already exist or were deleted within the retention window. An id held by a trip the caller
+ * cannot see answers as not found, so the id's existence is not revealed.
+ */
+async function refuseTakenDayIds(transaction: DbTransaction, userId: string, dayIds: string[] | undefined) {
+  if (!dayIds) return;
+  const taken = await transaction
+    .select({ id: days.id, tripId: days.tripId })
+    .from(days)
+    .where(inArray(days.id, dayIds));
+  for (const row of taken) await requireTripRole(row.tripId, userId, "viewer", transaction);
+  if (taken.length > 0) throw new ConflictError("This ID was already used for a different day.");
+  for (const id of dayIds) await refuseRecentlyDeleted(transaction, "day", id);
 }
 
 /**
@@ -212,7 +272,7 @@ export async function createTrip(
   options: { acceptLanguage?: string } = {}
 ): Promise<Trip> {
   const body = createContract.body.parse(input);
-  assertDayRange(body.startDate, body.endDate);
+  assertDayRange(body.startDate, body.endDate, body.dayIds);
   let created: { ownerId: string; ownerUsername: string } | undefined;
   const { value, replayed } = await db.transaction((transaction) =>
     guardTransactionDeadline(transaction, () =>
@@ -221,7 +281,7 @@ export async function createTrip(
         { actor, request: replay, payload: body },
         {
           authorize: async () => {
-            await lockClientIds(transaction, [`trip:${body.id}`]);
+            await lockClientIds(transaction, [`trip:${body.id}`, ...(body.dayIds ?? []).map((id) => `day:${id}`)]);
             const [existing] = await transaction.select({ id: trips.id }).from(trips).where(eq(trips.id, body.id));
             if (existing) await requireTripRole(existing.id, actor.userId, "viewer", transaction);
           },
@@ -232,11 +292,15 @@ export async function createTrip(
               // Compare against what the create asked for; the row may have been edited since. Rows made before
               // creation records existed fall back to comparing the live row.
               const recorded = await matchesRecordedCreation(transaction, actor.userId, "trip", body.id, body);
-              if (recorded === false || (recorded === undefined && !isSameTrip(existing, body)))
+              if (
+                recorded === false ||
+                (recorded === undefined && !isSameTrip(existing, body, await readDayIds(transaction, body)))
+              )
                 throw new ConflictError("This ID was already used for a different trip.");
               return dbTripToType(existing);
             }
             await refuseRecentlyDeleted(transaction, "trip", body.id);
+            await refuseTakenDayIds(transaction, actor.userId, body.dayIds);
             const result = await createTripInTransaction(transaction, actor.userId, (owner) => {
               // A stored account currency this build no longer supports must not fail a request that never sent one.
               const preferredCurrency = [
@@ -262,7 +326,11 @@ export async function createTrip(
                 collaboratorName: owner.name ?? owner.username,
                 buildDayRows: (newTripId) => {
                   const dayRows = buildDayRows(newTripId, body.startDate, body.endDate);
-                  return dayRows.length > 0 ? dayRows : buildDatelessDayRow(newTripId);
+                  if (dayRows.length === 0) {
+                    const datelessRow = buildDatelessDayRow(newTripId);
+                    return body.dayIds ? { ...datelessRow, id: body.dayIds[0] } : datelessRow;
+                  }
+                  return body.dayIds ? dayRows.map((row, index) => ({ ...row, id: body.dayIds?.[index] })) : dayRows;
                 },
               };
             });

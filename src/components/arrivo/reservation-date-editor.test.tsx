@@ -65,7 +65,7 @@ it("scales every expanded date and time control with the font-size setting", asy
   render(<ReservationDateEditor {...props} onSaved={vi.fn()} />);
   await user.click(screen.getByRole("button", { name: /Aug/ }));
   for (const label of ["Start date", "Start time", "End date", "End time"]) {
-    expect(screen.getByLabelText(label).style.fontSize).toBe("calc(13px * var(--font-scale))");
+    expect(screen.getByLabelText(label).style.fontSize).toBe("var(--fs-13)");
   }
 });
 

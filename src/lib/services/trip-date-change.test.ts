@@ -12,8 +12,13 @@ import {
 } from "@/db/schema";
 import { TripDateConflictResolution, type TripDateChangeConfirmation } from "@/data/types";
 
-const { recordDeletions } = vi.hoisted(() => ({ recordDeletions: vi.fn() }));
-vi.mock("./deletion-records", () => ({ recordDeletions }));
+const { recordDeletions, refuseRecentlyDeleted, requireTripRole } = vi.hoisted(() => ({
+  recordDeletions: vi.fn(),
+  refuseRecentlyDeleted: vi.fn(),
+  requireTripRole: vi.fn(),
+}));
+vi.mock("./deletion-records", () => ({ recordDeletions, refuseRecentlyDeleted }));
+vi.mock("./trip-access", () => ({ requireTripRole }));
 
 import { ConfirmationRequiredError } from "./confirmation-required-error";
 import { ConflictError } from "./conflict-error";
@@ -27,6 +32,7 @@ interface Fixture {
   checklistRows?: Array<{ id: string }>;
   eventDocs?: Array<{ id?: string; eventId: string | null; url: string | null }>;
   existingDays: DayRow[];
+  takenDays?: { id: string; tripId: string }[];
   expenseRows?: Array<{ id: string }>;
   noteRows?: Array<{ id: string }>;
   reservationDocs?: Array<{ id?: string; eventId: string | null; url: string | null }>;
@@ -39,6 +45,7 @@ function createTransaction({
   checklistRows = [],
   eventDocs = [],
   existingDays,
+  takenDays = [],
   expenseRows = [],
   noteRows = [],
   reservationDocs = [],
@@ -55,7 +62,8 @@ function createTransaction({
   const transaction = {
     select: () => ({
       from: (table: unknown) => {
-        if (table === days) return { where: () => ({ orderBy: async () => existingDays }) };
+        if (table === days)
+          return { where: () => Object.assign(Promise.resolve(takenDays), { orderBy: async () => existingDays }) };
         if (table === events) return { where: async () => removedEvents };
         if (table === documents) {
           return {
@@ -478,4 +486,200 @@ it("keeps affected reservations and expenses without recording their deletion wh
     expect.anything()
   );
   expect(recordDeletions).not.toHaveBeenCalledWith(expect.anything(), "expense", expect.anything(), expect.anything());
+});
+
+it("refuses unseen deleted events before writing", async () => {
+  const { error, operations } = await applyChange(
+    { existingDays: twoDays, removedEvents: [dinner] },
+    {
+      ...shrink,
+      resolution: TripDateConflictResolution.DeleteEvents,
+      days: [{ id: "day-1", date: "2026-08-01" }],
+      expectRemoved: ["day-2"],
+    }
+  );
+  expect(error).toBeInstanceOf(ConflictError);
+  expect(operations.deletes).toEqual([]);
+  expect(operations.updates).toEqual([]);
+});
+
+it("applies a guarded shrink with listed content and no confirmation echo", async () => {
+  const { error, operations } = await applyChange(
+    { existingDays: twoDays, removedEvents: [dinner] },
+    {
+      ...shrink,
+      resolution: TripDateConflictResolution.DeleteEvents,
+      days: [{ id: "day-1", date: "2026-08-01" }],
+      expectRemoved: ["day-2", dinner.id],
+    }
+  );
+  expect(error).toBeUndefined();
+  expect(operations.deletes).toContain(events);
+});
+
+it.each([
+  ["day", {}, []],
+  ["note", { noteRows: [{ id: "note" }] }, ["day-2"]],
+  ["checklist", { checklistRows: [{ id: "checklist" }] }, ["day-2"]],
+  [
+    "reservation",
+    {
+      reservationRows: [
+        { id: "reservation", provider: "Hotel", type: "hotel", startAt: new Date("2026-08-02T12:00:00Z"), endAt: null },
+      ],
+    },
+    ["day-2"],
+  ],
+] as const)("refuses unseen %s deletions", async (_name, content, expectRemoved) => {
+  const { error, operations } = await applyChange({ existingDays: twoDays, ...content } as Fixture, {
+    ...shrink,
+    resolution: TripDateConflictResolution.DeleteEvents,
+    days: [{ id: "day-1", date: "2026-08-01" }],
+    expectRemoved: [...expectRemoved],
+  });
+  expect(error).toBeInstanceOf(ConflictError);
+  expect(operations.deletes).toEqual([]);
+  expect(operations.updates).toEqual([]);
+});
+
+it.each([
+  { expectedDays: [] },
+  { expectedDays: [{ id: "day-1", date: "2026-08-02" }] },
+  { expectedDays: [{ id: "different", date: "2026-08-01" }] },
+])("rejects a mismatched resulting list", async ({ expectedDays }) => {
+  const { error } = await applyChange(
+    { existingDays: twoDays },
+    {
+      ...shrink,
+      days: expectedDays,
+      expectRemoved: ["day-2"],
+    }
+  );
+  expect(error).toBeInstanceOf(ConflictError);
+});
+
+it("keeps unseen events as unscheduled", async () => {
+  const { error, operations } = await applyChange(
+    { existingDays: twoDays, removedEvents: [dinner] },
+    {
+      ...shrink,
+      resolution: TripDateConflictResolution.KeepAsUnscheduled,
+      days: [{ id: "day-1", date: "2026-08-01" }],
+      expectRemoved: ["day-2"],
+    }
+  );
+  expect(error).toBeUndefined();
+  expect(operations.updates).toContainEqual({ table: events, values: expect.objectContaining({ dayId: null }) });
+});
+
+const expanded = {
+  startDate: "2026-08-01",
+  endDate: "2026-08-03",
+  days: [
+    { id: "day-1", date: "2026-08-01" },
+    { id: "day-2", date: "2026-08-02" },
+    { id: "new-day", date: "2026-08-03" },
+  ],
+  expectRemoved: [],
+};
+
+it.each([true, false])("uses added client ids (dateless: %s)", async (dateless) => {
+  const existingDays = dateless ? twoDays.map((day) => ({ ...day, date: null })) : twoDays;
+  const { error, operations } = await applyChange(
+    { existingDays },
+    expanded,
+    dateless ? { startDate: null, endDate: null } : dated
+  );
+  expect(error).toBeUndefined();
+  expect(refuseRecentlyDeleted).toHaveBeenCalledWith(expect.anything(), "day", "new-day");
+  expect(operations.inserts).toContainEqual({
+    table: days,
+    values: [expect.objectContaining({ id: "new-day", date: "2026-08-03" })],
+  });
+});
+
+it("refuses a taken added day id", async () => {
+  const { error, operations } = await applyChange(
+    { existingDays: twoDays, takenDays: [{ id: "new-day", tripId: "other" }] },
+    expanded
+  );
+  expect(error).toBeInstanceOf(ConflictError);
+  expect(requireTripRole).toHaveBeenCalledWith("other", "user-1", "viewer", expect.anything());
+  expect(operations.inserts).toEqual([]);
+});
+
+it("answers not found, not conflict, when a taken day id sits in a trip the actor cannot see", async () => {
+  const notFound = new Error("not found");
+  requireTripRole.mockRejectedValueOnce(notFound);
+  const { error, operations } = await applyChange(
+    { existingDays: twoDays, takenDays: [{ id: "new-day", tripId: "other" }] },
+    expanded
+  );
+  expect(error).toBe(notFound);
+  expect(operations.inserts).toEqual([]);
+});
+
+it.each([
+  [
+    "a wrong id",
+    [
+      { id: "other-day", date: null },
+      { id: "day-2", date: null },
+    ],
+  ],
+  [
+    "a dated row",
+    [
+      { id: "day-1", date: "2026-08-01" },
+      { id: "day-2", date: null },
+    ],
+  ],
+  ["a short list", [{ id: "day-1", date: null }]],
+])("refuses a mismatched list (%s) while clearing dates", async (_name, list) => {
+  const { error, operations } = await applyChange(
+    { existingDays: twoDays },
+    { startDate: null, days: list, expectRemoved: [] }
+  );
+  expect(error).toBeInstanceOf(ConflictError);
+  expect(operations.updates).toEqual([]);
+});
+
+it("refuses a mismatched list on a dateless trip that stays dateless", async () => {
+  const datelessDays = twoDays.map((day) => ({ ...day, date: null }));
+  const { error, operations } = await applyChange(
+    { existingDays: datelessDays },
+    { startDate: null, days: [{ id: "day-1", date: null }], expectRemoved: [] },
+    { startDate: null, endDate: null }
+  );
+  expect(error).toBeInstanceOf(ConflictError);
+  expect(operations.updates).toEqual([]);
+});
+
+it("accepts a matching list on a dateless trip that stays dateless", async () => {
+  const datelessDays = twoDays.map((day) => ({ ...day, date: null }));
+  const { error } = await applyChange(
+    { existingDays: datelessDays },
+    { startDate: null, days: datelessDays.map((day) => ({ id: day.id, date: null })), expectRemoved: [] },
+    { startDate: null, endDate: null }
+  );
+  expect(error).toBeUndefined();
+});
+
+it("propagates recently deleted id refusal", async () => {
+  refuseRecentlyDeleted.mockRejectedValueOnce(new ConflictError("Deleted"));
+  const { error, operations } = await applyChange({ existingDays: twoDays }, expanded);
+  expect(error).toBeInstanceOf(ConflictError);
+  expect(operations.inserts).toEqual([]);
+});
+
+it("validates a dateless result while clearing dates", async () => {
+  const { error } = await applyChange(
+    { existingDays: twoDays },
+    {
+      startDate: null,
+      days: twoDays.map((day) => ({ id: day.id, date: null })),
+      expectRemoved: [],
+    }
+  );
+  expect(error).toBeUndefined();
 });

@@ -49,13 +49,13 @@ export function TripDetailHero({
         <Link
           href="/trips"
           className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2.5 font-medium h-7 transition-colors hover:bg-surface"
-          style={{ fontSize: "0.8rem", color: "var(--fg)" }}
+          style={{ fontSize: "var(--fs-13)", color: "var(--fg)" }}
         >
           <ChevronLeft size={14} strokeWidth={1.5} />
           Trips
         </Link>
-        <span style={{ color: "var(--fg-4)", fontSize: "calc(13px * var(--font-scale))" }}>/</span>
-        <span style={{ fontSize: "calc(13px * var(--font-scale))", fontWeight: 500, color: "var(--fg)" }}>
+        <span style={{ color: "var(--fg-4)", fontSize: "var(--fs-13)" }}>/</span>
+        <span style={{ fontSize: "var(--fs-13)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}>
           {trip.name}
         </span>
         <span className="flex-1" />
@@ -104,8 +104,8 @@ export function TripDetailHero({
           <div
             style={{
               fontFamily: "var(--font-mono-family, ui-monospace)",
-              fontSize: "calc(10.5px * var(--font-scale))",
-              fontWeight: 500,
+              fontSize: "var(--fs-10-5)",
+              fontWeight: "var(--fw-medium)",
               letterSpacing: "0.08em",
               textTransform: "uppercase",
               color: "var(--cover-text-dim)",
@@ -117,8 +117,9 @@ export function TripDetailHero({
           <h1
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
+              // eslint-disable-next-line no-restricted-syntax -- fluid hero heading: clamp() has no --fs-* token equivalent
               fontSize: "clamp(28px, 5vw, 40px)",
-              fontWeight: 800,
+              fontWeight: "var(--fw-extrabold)",
               letterSpacing: "-0.03em",
               color: "var(--cover-text)",
               lineHeight: 1.05,
@@ -129,7 +130,7 @@ export function TripDetailHero({
           </h1>
           <div
             className="flex items-center gap-4 flex-wrap"
-            style={{ color: "var(--cover-text-sub)", fontSize: "calc(12.5px * var(--font-scale))" }}
+            style={{ color: "var(--cover-text-sub)", fontSize: "var(--fs-12-5)" }}
           >
             <span className="flex items-center gap-1.5">
               <Calendar size={13} strokeWidth={1.5} />

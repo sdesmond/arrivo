@@ -27,8 +27,8 @@ export function PlaceRowNameField({
 }: PlaceRowNameFieldProps) {
   const canEdit = useCanEditTrip();
   const nameStyle: React.CSSProperties = {
-    fontSize: "calc(14px * var(--font-scale))",
-    fontWeight: 600,
+    fontSize: "var(--fs-14)",
+    fontWeight: "var(--fw-semibold)",
     color: "var(--fg)",
     lineHeight: 1.2,
   };
@@ -44,8 +44,8 @@ export function PlaceRowNameField({
           onBlur={onBlur}
           onKeyDown={onKeyDown}
           style={{
-            fontSize: "calc(14px * var(--font-scale))",
-            fontWeight: 600,
+            fontSize: "var(--fs-14)",
+            fontWeight: "var(--fw-semibold)",
             color: "var(--fg)",
             background: "var(--surface-2)",
             border: "1px solid var(--accent-brand)",

@@ -50,8 +50,8 @@ export function TripsMobileLayout({
             <h1
               style={{
                 fontFamily: "var(--font-heading-family, ui-sans-serif)",
-                fontSize: "calc(26px * var(--font-scale))",
-                fontWeight: 700,
+                fontSize: "var(--fs-26)",
+                fontWeight: "var(--fw-bold)",
                 letterSpacing: "-0.02em",
                 color: "var(--fg)",
               }}
@@ -73,7 +73,7 @@ export function TripsMobileLayout({
               onClick={() => onTabChange(tab)}
               className="px-4 py-2 font-medium transition-colors"
               style={{
-                fontSize: "calc(13px * var(--font-scale))",
+                fontSize: "var(--fs-13)",
                 minHeight: 44,
                 color: mobileTab === tab ? "var(--accent-brand)" : "var(--fg-3)",
                 borderBottom: mobileTab === tab ? "2px solid var(--accent-brand)" : "2px solid transparent",

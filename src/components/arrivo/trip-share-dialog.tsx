@@ -94,7 +94,7 @@ function TripShareDialogContent({ tripId, onRequestClose }: TripShareDialogConte
                 {pendingRemoval ? (
                   <p
                     aria-label={`${collaborator.name} will be removed`}
-                    style={{ color: "var(--danger)", fontSize: "calc(12px * var(--font-scale))" }}
+                    style={{ color: "var(--danger)", fontSize: "var(--fs-12)" }}
                   >
                     Will be removed on Save
                   </p>

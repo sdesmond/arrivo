@@ -90,13 +90,13 @@ export function SidebarNav({ user, invitationCount, isAdmin = false }: SidebarNa
                 initials={initials}
                 size={28}
                 tint={avatarTint}
-                fontSize="calc(12px * var(--font-scale))"
+                fontSize="var(--fs-12)"
               />
               <div className="flex-1 min-w-0">
-                <div className="font-medium text-fg truncate" style={{ fontSize: "calc(13px * var(--font-scale))" }}>
+                <div className="font-medium text-fg truncate" style={{ fontSize: "var(--fs-13)" }}>
                   {user?.name ?? user?.username ?? "—"}
                 </div>
-                <div className="text-fg-3 truncate" style={{ fontSize: "calc(11px * var(--font-scale))" }}>
+                <div className="text-fg-3 truncate" style={{ fontSize: "var(--fs-11)" }}>
                   {user ? `@${user.username}` : ""}
                 </div>
               </div>

@@ -13,6 +13,8 @@ export const API_META = {
     "edit-conflicts",
     "live-updates",
     "stored-files",
+    "stored-file-validators",
+    "offline-structure-writes",
   ],
   idempotencyRetentionHours: IDEMPOTENCY_RETENTION_HOURS,
 } as const satisfies ApiMeta;

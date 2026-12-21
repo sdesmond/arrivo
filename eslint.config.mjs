@@ -2,6 +2,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import eslintConfigPrettier from "eslint-config-prettier";
+import { fontTokenSelectors } from "./eslint-font-selectors.mjs";
 
 const storagePortMessage =
   "Use the StorageAdapter port from @/lib/storage instead of importing storage backends directly.";
@@ -111,6 +112,7 @@ const eslintConfig = defineConfig([
           selector: "ExpressionStatement[directive='use server']",
           message: 'Add an /api/v1 route. "use server" is prohibited in src.',
         },
+        ...fontTokenSelectors,
       ],
     },
   },

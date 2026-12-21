@@ -382,3 +382,14 @@ After(async ({ page }) => {
   }
   states.delete(page);
 });
+
+When("I replay a cover upload with its client ID", async ({ page }) => {
+  const multipart = { id: state(page).key, file: coverPart("cover.png", PNG_BYTES, "image/png") };
+  expect((await upload(page, multipart)).status()).toBe(204);
+  const original = await cover(page);
+  const files = await storedCoverFiles(page);
+  expect(files).toHaveLength(1);
+  expect((await upload(page, multipart)).status()).toBe(204);
+  expect(await cover(page)).toEqual(original);
+  expect(await storedCoverFiles(page)).toEqual(files);
+});

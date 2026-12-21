@@ -58,8 +58,8 @@ export function TripHero({
               <div
                 style={{
                   fontFamily: "var(--font-mono-family, ui-monospace)",
-                  fontSize: "calc(10.5px * var(--font-scale))",
-                  fontWeight: 500,
+                  fontSize: "var(--fs-10-5)",
+                  fontWeight: "var(--fw-medium)",
                   letterSpacing: "0.08em",
                   textTransform: "uppercase",
                   color: "rgba(255,255,255,0.7)",
@@ -71,8 +71,8 @@ export function TripHero({
               <h1
                 style={{
                   fontFamily: "var(--font-heading-family, ui-sans-serif)",
-                  fontSize: "calc(36px * var(--font-scale))",
-                  fontWeight: 800,
+                  fontSize: "var(--fs-36)",
+                  fontWeight: "var(--fw-extrabold)",
                   letterSpacing: "-0.03em",
                   color: "#fff",
                   lineHeight: 1.05,
@@ -83,7 +83,7 @@ export function TripHero({
               </h1>
               <div
                 className="flex items-center gap-4"
-                style={{ color: "rgba(255,255,255,0.75)", fontSize: "calc(13px * var(--font-scale))" }}
+                style={{ color: "rgba(255,255,255,0.75)", fontSize: "var(--fs-13)" }}
               >
                 <span className="flex items-center gap-1.5">
                   <Calendar size={13} strokeWidth={1.5} />

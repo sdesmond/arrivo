@@ -14,3 +14,23 @@ export const IconSize = {
   /** Sidebar nav item icon */
   navItem: 18,
 } as const;
+
+/**
+ * Text size scale — base px values. Each has a `--fs-<px>` token in globals.css
+ * (`.` becomes `-`: 10.5 -> `--fs-10-5`) that already includes `--font-scale`.
+ */
+export const TextSizeScale = [
+  9, 9.5, 10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5, 14, 15, 16, 18, 20, 22, 26, 28, 32, 36, 52,
+] as const;
+
+/**
+ * Font weight scale: name to numeric weight. Each has a `--fw-<name>` token in globals.css.
+ * Use `"var(--fw-<name>)"` for inline `fontWeight`; a new weight is a deliberate addition here.
+ */
+export const FontWeightScale = {
+  regular: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700,
+  extrabold: 800,
+} as const;

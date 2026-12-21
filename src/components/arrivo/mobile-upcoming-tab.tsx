@@ -41,13 +41,13 @@ export function MobileUpcomingTab({ trips, now, dateFormat }: MobileUpcomingTabP
               coverImageUrl={trip.coverImageUrl}
             />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5 p-3">
-              <div style={{ fontSize: "calc(14px * var(--font-scale))", fontWeight: 600, color: "var(--fg)" }}>
+              <div style={{ fontSize: "var(--fs-14)", fontWeight: "var(--fw-semibold)", color: "var(--fg)" }}>
                 {trip.name}
               </div>
               <div
                 style={{
                   fontFamily: "var(--font-mono-family, ui-monospace)",
-                  fontSize: "calc(10.5px * var(--font-scale))",
+                  fontSize: "var(--fs-10-5)",
                   color: "var(--fg-3)",
                   letterSpacing: "0.04em",
                   textTransform: "uppercase",
@@ -55,7 +55,7 @@ export function MobileUpcomingTab({ trips, now, dateFormat }: MobileUpcomingTabP
               >
                 {tripDays} {pluralize(tripDays, "DAY", "DAYS")}
               </div>
-              <div style={{ fontSize: "calc(12.5px * var(--font-scale))", color: "var(--fg-3)" }}>{dateLine}</div>
+              <div style={{ fontSize: "var(--fs-12-5)", color: "var(--fg-3)" }}>{dateLine}</div>
               <div className="mt-1 flex items-center gap-1.5">
                 <Badge variant="soft">{inDays === null ? "unscheduled" : `in ${inDays}d`}</Badge>
                 {(trip.docs?.length ?? 0) > 0 ? (

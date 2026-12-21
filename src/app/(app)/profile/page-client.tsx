@@ -75,8 +75,8 @@ export function ProfilePageClient({
         className="px-4 sm:px-6"
         style={{
           fontFamily: "var(--font-heading-family, ui-sans-serif)",
-          fontSize: "calc(22px * var(--font-scale))",
-          fontWeight: 700,
+          fontSize: "var(--fs-22)",
+          fontWeight: "var(--fw-bold)",
           letterSpacing: "-0.02em",
           color: "var(--fg)",
           marginBottom: 24,
@@ -148,13 +148,13 @@ export function ProfilePageClient({
               <Section>
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center gap-2">
-                    <span style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" }}>Theme</span>
+                    <span style={{ fontSize: "var(--fs-13)", color: "var(--fg-2)" }}>Theme</span>
                     <div style={{ width: 130 }}>
                       <ThemeSelect />
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" }}>Font size</span>
+                    <span style={{ fontSize: "var(--fs-13)", color: "var(--fg-2)" }}>Font size</span>
                     <div style={{ width: 130 }}>
                       <FontSizeSelect />
                     </div>

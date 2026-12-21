@@ -195,7 +195,7 @@ export function PackingRow({
               </p>
             )}
             {isLabel && itemCount !== undefined ? (
-              <p style={{ color: "var(--fg-3)", fontSize: "calc(12px * var(--font-scale))" }}>
+              <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-12)" }}>
                 {packedCount !== undefined
                   ? `${packedCount} of ${itemCount} packed`
                   : `${itemCount} ${itemCount === 1 ? "item" : "items"}`}

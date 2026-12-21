@@ -73,6 +73,7 @@ const STORAGE = [
   "src/lib/url-policy.ts",
   "src/lib/avatar-image.ts",
   "src/app/api/storage/**",
+  "src/lib/api/etag.ts",
 ];
 // Password sign-in through the API, reached by the features that drive the sign-in form.
 const SIGN_IN = [
@@ -379,7 +380,7 @@ export const FEATURE_MAP = [
       "tests/e2e/document-fixture.ts",
       ...STORAGE,
     ],
-    [...API_SHARED_STEMS, "api-documents", "api-deleted-client-ids", "api-covers", "api-cover-search"]
+    [...API_SHARED_STEMS, "api-documents", "api-storage", "api-deleted-client-ids", "api-covers", "api-cover-search"]
   ),
   entry(
     "api-sharing",
@@ -763,6 +764,7 @@ export const FEATURE_MAP = [
     "src/lib/idempotency-window.ts",
     "src/lib/services/deletion-records.ts",
     "src/lib/api/route.ts",
+    "src/lib/api/etag.ts",
     "src/lib/api/idempotency.ts",
     "src/lib/sql-state.ts",
     // Schedules the sweep on dynamic requests.
@@ -1247,6 +1249,7 @@ export const FEATURE_MAP = [
   entry("documents", [
     "src/lib/sql-state.ts",
     "src/lib/api/stream-route.ts",
+    "src/lib/api/etag.ts",
     "src/app/api/storage/**",
     "src/app/api/v1/documents/**",
     "tests/e2e/document-fixture.ts",
@@ -2143,6 +2146,13 @@ export const IGNORE_GLOBS = [
   "vitest.config.mts",
   "vitest.setup.mts",
   "src/lib/live-sync-test-helpers.ts", // imported only by unit tests
+  // Design export: imported only by its generator script and unit tests; the web runtime never loads it.
+  "src/lib/contrast.ts",
+  "src/lib/contrast-pairs.ts",
+  "src/lib/design-export.ts",
+  "scripts/generate-design-export.ts",
+  "scripts/build-design-fonts.py",
+  "design/**",
   // Runtime no E2E scenario reaches: the Docker healthcheck endpoint (covered by docker-smoke in CI).
   "src/lib/health.ts",
   "src/app/api/health/**",

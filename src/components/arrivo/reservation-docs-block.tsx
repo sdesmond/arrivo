@@ -16,8 +16,8 @@ export function ReservationDocsBlock({ docs, onAdd, tripId }: ReservationDocsBlo
       <div
         style={{
           fontFamily: "var(--font-mono-family, ui-monospace)",
-          fontSize: "calc(9.5px * var(--font-scale))",
-          fontWeight: 600,
+          fontSize: "var(--fs-9-5)",
+          fontWeight: "var(--fw-semibold)",
           letterSpacing: "0.08em",
           textTransform: "uppercase",
           color: "var(--fg-4)",
@@ -34,7 +34,7 @@ export function ReservationDocsBlock({ docs, onAdd, tripId }: ReservationDocsBlo
           onClick={onAdd}
           className="flex items-center gap-1.5 rounded-[6px] px-2 py-1.5 transition-colors hover:bg-surface-2 w-full"
           style={{
-            fontSize: "calc(12px * var(--font-scale))",
+            fontSize: "var(--fs-12)",
             color: "var(--fg-4)",
             background: "none",
             border: "none",

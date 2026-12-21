@@ -28,7 +28,7 @@ export function ReadOnlyChip({ children }: { children: React.ReactNode }) {
     <span
       className={CHIP_CLASS}
       style={{
-        fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+        fontSize: "var(--fs-action-chip)",
         color: "var(--accent-ink)",
         background: "var(--accent-soft)",
       }}
@@ -103,10 +103,7 @@ export function PlaceRowTimeChip({
         {timeLabel}
       </ReadOnlyChip>
     ) : canEditTrip ? (
-      <span
-        className={CHIP_CLASS}
-        style={{ fontSize: "calc(var(--fs-action-chip) * var(--font-scale))", color: "var(--fg-4)" }}
-      >
+      <span className={CHIP_CLASS} style={{ fontSize: "var(--fs-action-chip)", color: "var(--fg-4)" }}>
         <Clock size={IconSize.actionChip} strokeWidth={1.5} />
         Set dates to add a time
       </span>
@@ -116,7 +113,7 @@ export function PlaceRowTimeChip({
       onClick={onOpenTime}
       className={cn(CHIP_CLASS, "transition-colors hover:bg-surface-2")}
       style={{
-        fontSize: "calc(var(--fs-action-chip) * var(--font-scale))",
+        fontSize: "var(--fs-action-chip)",
         color: startAt ? "var(--accent-ink)" : "var(--fg-4)",
         background: startAt ? "var(--accent-soft)" : "none",
         border: "1px solid transparent",

@@ -63,6 +63,12 @@ export const updateTrip = defineEndpoint<Trip>()({
     convertCurrency: z.boolean().optional(),
     resolution: z.enum(TripDateConflictResolution).optional(),
     confirmation: dateChangeConfirmation.optional(),
+    days: z
+      .array(z.strictObject({ id: z.uuid().toLowerCase(), date: z.iso.date().nullable() }))
+      .max(45)
+      .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length, "Each day ID can appear once.")
+      .optional(),
+    expectRemoved: z.array(z.uuid().toLowerCase()).max(5000).optional(),
   }),
 });
 
@@ -82,6 +88,13 @@ export const createTrip = defineEndpoint<Trip>()({
     ...createTripSchema.omit({ coverImageUrl: true }).shape,
     budgetCurrency,
     transitMode: z.enum(TransitMode).nullable().optional(),
+    // One id per day the trip is created with, in day order; the service checks the count against the dates.
+    dayIds: z
+      .array(z.uuid().toLowerCase())
+      .min(1)
+      .max(45)
+      .refine((ids) => new Set(ids).size === ids.length, { message: "Each day ID can appear once." })
+      .optional(),
   }),
 });
 export const listTrips = defineEndpoint<{ trips: TripListEntry[] }>()({

@@ -271,7 +271,7 @@ describe("ReservationRow", () => {
 
     const provider = screen.getByRole("button", { name: "Grand Hotel" });
     expect(provider).toBeInTheDocument();
-    expect(provider).toHaveStyle({ fontWeight: 600 });
+    expect(provider.style.fontWeight).toBe("var(--fw-semibold)");
 
     const expectedRange = formatReservationDateRange(populatedReservation.startAt, populatedReservation.endAt);
     expect(screen.getByRole("button", { name: expectedRange })).toBeInTheDocument();
@@ -302,7 +302,7 @@ describe("ReservationRow", () => {
 
     expect(screen.getByRole("button", { name: "Add dates" })).toHaveStyle({
       color: PLACEHOLDER_STYLE.color!,
-      fontSize: "calc(13px * var(--font-scale))",
+      fontSize: "var(--fs-13)",
       fontStyle: PLACEHOLDER_STYLE.fontStyle!,
     });
   });
@@ -695,7 +695,7 @@ describe("ReservationRow", () => {
     const serviceNumber = screen.getByRole("button", { name: "AA123" });
     expect(provider).toBeInTheDocument();
     expect(serviceNumber).toBeInTheDocument();
-    expect(serviceNumber).toHaveStyle({ fontWeight: 600 });
+    expect(serviceNumber.style.fontWeight).toBe("var(--fw-semibold)");
   });
 
   it("updates the flight number after an inline edit", async () => {

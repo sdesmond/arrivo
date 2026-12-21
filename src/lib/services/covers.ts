@@ -13,6 +13,9 @@ import { getStorageAdapter } from "@/lib/storage/storage-adapter";
 import { assertUploadContentMatchesType, assertValidCoverUpload, createUploadStorageName } from "@/lib/upload-policy";
 import { isOwnTripCoverFile, isValidCoverImageUrl } from "@/lib/url-policy";
 import { deriveGraphicCover } from "@/lib/utils";
+import { lockClientIds } from "./client-ids";
+import { matchesRecordedCreation, recordCreation } from "./creation-records";
+import { ConflictError } from "./conflict-error";
 import { trackUnsplashDownload } from "./cover-search";
 import { requireTripRole, TripNotFoundError } from "./trip-access";
 import { lockTrip, runTripWrite } from "./trip-write";
@@ -114,19 +117,21 @@ export async function removeTripCover(
  * (type, size, content) run before anything is stored. The cover update and the queued removal of the replaced own
  * file share one transaction; the old file is removed only after it commits. A write that fails before the commit
  * removes the new file; one that fails after it keeps the file, since the trip row now points at it. There is no
- * `Idempotency-Key`: every attempt stores a fresh file, so a retry replaces the cover again.
+ * `Idempotency-Key`: a client ID lets a retry skip storage and updates entirely.
  */
 export async function uploadTripCoverImage(actor: Actor, tripId: string, input: unknown, file: File): Promise<null> {
   tripId = uploadContract.params.parse({ tripId }).tripId;
-  uploadContract.body.parse(input);
+  const body = uploadContract.body.parse(input);
   await requireTripRole(tripId, actor.userId, "editor");
   assertValidCoverUpload(file);
   await assertUploadContentMatchesType(file);
-  const url = await getStorageAdapter().put(createUploadStorageName("trip-cover", tripId, file.type), file);
+  const store = () => getStorageAdapter().put(createUploadStorageName("trip-cover", tripId, file.type), file);
+  let url = body.id ? undefined : await store();
   let queued: QueuedFileDeletion[] = [];
   try {
-    await runTripWrite<null>(actor, tripId, { payload: {} }, (transaction, markChanged) => ({
+    await runTripWrite<null>(actor, tripId, { payload: body }, (transaction, markChanged) => ({
       authorize: async () => {
+        if (body.id) await lockClientIds(transaction, [`trip-cover:${body.id}`]);
         await lockTrip(transaction, tripId);
         await requireTripRole(tripId, actor.userId, "editor", transaction);
       },
@@ -137,19 +142,28 @@ export async function uploadTripCoverImage(actor: Actor, tripId: string, input: 
           .from(trips)
           .where(eq(trips.id, tripId));
         if (!current) throw new TripNotFoundError();
+        if (body.id) {
+          const recorded = await matchesRecordedCreation(transaction, actor.userId, "trip-cover", body.id, { tripId });
+          if (recorded === true) return null;
+          if (recorded === false) throw new ConflictError("This ID was already used for a different trip cover.");
+        }
+        url ??= await store();
         await transaction
           .update(trips)
           .set({ coverImageUrl: url, coverPhotographer: null, coverPhotographerUrl: null })
           .where(eq(trips.id, tripId));
         queued = await queueReplacedCover(transaction, tripId, current.coverImageUrl, url);
+        if (body.id) await recordCreation(transaction, actor.userId, "trip-cover", body.id, { tripId });
         markChanged();
         return null;
       },
     }));
   } catch (error) {
     // A failure after the commit (the write effects) leaves a trip row that points at this file: keep it.
-    const [committed] = await db.select({ id: trips.id }).from(trips).where(eq(trips.coverImageUrl, url));
-    if (!committed) await discardStoredFile(url);
+    if (url) {
+      const [committed] = await db.select({ id: trips.id }).from(trips).where(eq(trips.coverImageUrl, url));
+      if (!committed) await discardStoredFile(url);
+    }
     throw error;
   }
   if (queued.length) await removeQueuedFiles(queued);

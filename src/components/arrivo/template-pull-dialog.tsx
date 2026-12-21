@@ -49,7 +49,7 @@ export function TemplatePullDialog({ open, onOpenChange, templates, onPull }: Te
 
         <div className="px-5 py-4">
           {templates.length === 0 ? (
-            <p style={{ color: "var(--fg-2)", fontSize: "calc(14px * var(--font-scale))" }}>
+            <p style={{ color: "var(--fg-2)", fontSize: "var(--fs-14)" }}>
               No templates yet —{" "}
               <Link
                 href="/packing"
@@ -74,7 +74,7 @@ export function TemplatePullDialog({ open, onOpenChange, templates, onPull }: Te
                       checked={selectedIds.has(template.id)}
                       onChange={() => toggleId(template.id)}
                     />
-                    <span style={{ fontSize: "calc(14px * var(--font-scale))" }}>{template.name}</span>
+                    <span style={{ fontSize: "var(--fs-14)" }}>{template.name}</span>
                   </label>
                 </li>
               ))}

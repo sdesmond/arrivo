@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { DayItemOrder, DayRecord } from "@/data/types";
-import { dayFieldSchemas } from "@/lib/validation-schemas";
+import { dayFieldSchemas, isoDate } from "@/lib/validation-schemas";
 import { defineEndpoint } from "../endpoint";
 
 const uuidLower = z.uuid().toLowerCase();
@@ -37,12 +37,18 @@ export const updateDay = defineEndpoint<DayRecord>()({
   }),
 });
 
-/** Appends a day to the trip. A client `id` makes the create retry-safe. */
+/**
+ * Appends a day to the trip. A client `id` makes the create retry-safe. A `date` is the date the client expects the day
+ * to land on: it is a guard, not a value, and anything but the next date is a 409.
+ */
 export const addDay = defineEndpoint<DayRecord>()({
   method: "POST",
   path: "/api/v1/trips/:tripId/days",
   params: z.object({ tripId: uuidLower }),
-  body: z.strictObject({ id: uuidLower.optional() }),
+  body: z.strictObject({
+    id: uuidLower.optional(),
+    date: isoDate("Invalid date format. Expected YYYY-MM-DD.").optional(),
+  }),
 });
 
 /**
@@ -53,6 +59,10 @@ export const deleteDay = defineEndpoint<null>()({
   method: "DELETE",
   path: "/api/v1/days/:dayId",
   params: z.object({ dayId: uuidLower }),
-  body: z.strictObject({ tripId: uuidLower, confirmDestructive: z.boolean().optional() }),
+  body: z.strictObject({
+    tripId: uuidLower,
+    confirmDestructive: z.boolean().optional(),
+    seenItemIds: z.array(uuidLower).max(500).optional(),
+  }),
   status: 204,
 });

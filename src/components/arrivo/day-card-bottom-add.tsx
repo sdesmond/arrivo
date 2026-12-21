@@ -54,7 +54,7 @@ export function DayCardBottomAdd({
           }}
           className="flex min-h-11 items-center gap-2 rounded-[6px] px-3 py-2 transition-colors hover:bg-surface"
           style={{
-            fontSize: "calc(12.5px * var(--font-scale))",
+            fontSize: "var(--fs-12-5)",
             color: "var(--fg-4)",
             border: "none",
             background: "none",

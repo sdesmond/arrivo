@@ -63,7 +63,7 @@ export function UnscheduledSection({
                 coverImageUrl={trip.coverImageUrl}
               />
               <div className="flex-1 min-w-0">
-                <div style={{ fontSize: "calc(14px * var(--font-scale))", fontWeight: 500, color: "var(--fg)" }}>
+                <div style={{ fontSize: "var(--fs-14)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}>
                   {trip.name}
                 </div>
               </div>

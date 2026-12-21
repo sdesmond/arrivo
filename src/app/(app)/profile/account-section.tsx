@@ -35,8 +35,8 @@ export function ProfileAccountSection({
         <h2
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
-            fontSize: "calc(18px * var(--font-scale))",
-            fontWeight: 700,
+            fontSize: "var(--fs-18)",
+            fontWeight: "var(--fw-bold)",
             color: "var(--fg)",
           }}
         >
@@ -67,7 +67,7 @@ export function ProfileAccountSection({
             style={{
               color: "var(--destructive)",
               background: "transparent",
-              fontSize: "calc(13px * var(--font-scale))",
+              fontSize: "var(--fs-13)",
             }}
             onMouseEnter={(event) =>
               (event.currentTarget.style.background = "color-mix(in srgb, var(--destructive) 10%, transparent)")

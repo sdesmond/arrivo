@@ -54,13 +54,13 @@ export function TripShareCollaboratorRow({
           bg: collaborator.tint?.bg ?? "var(--accent-soft)",
           color: collaborator.tint?.fg ?? "var(--accent-ink)",
         }}
-        fontSize="calc(10px * var(--font-scale))"
-        style={{ fontWeight: 700, letterSpacing: "0.04em" }}
+        fontSize="var(--fs-10)"
+        style={{ fontWeight: "var(--fw-bold)", letterSpacing: "0.04em" }}
       />
       <div className="min-w-0 flex-1">
         <div
           className="flex items-center gap-1.5"
-          style={{ fontSize: "calc(13px * var(--font-scale))", fontWeight: 500, color: "var(--fg)" }}
+          style={{ fontSize: "var(--fs-13)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}
         >
           <span>{collaborator.name}</span>
           {isCurrentUser ? (
@@ -73,9 +73,7 @@ export function TripShareCollaboratorRow({
           ) : null}
         </div>
         {collaborator.username ? (
-          <div style={{ fontSize: "calc(11.5px * var(--font-scale))", color: "var(--fg-3)" }}>
-            @{collaborator.username}
-          </div>
+          <div style={{ fontSize: "var(--fs-11-5)", color: "var(--fg-3)" }}>@{collaborator.username}</div>
         ) : null}
       </div>
       {isLocked ? (

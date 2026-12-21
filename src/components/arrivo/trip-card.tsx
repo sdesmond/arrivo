@@ -120,8 +120,8 @@ export function TripCard({ trip, onEditTrip, onDeleteTrip, dateFormat }: TripCar
           <div>
             <div
               style={{
-                fontSize: "calc(15px * var(--font-scale))",
-                fontWeight: 600,
+                fontSize: "var(--fs-15)",
+                fontWeight: "var(--fw-semibold)",
                 fontFamily: "var(--font-heading-family, ui-sans-serif)",
                 letterSpacing: "-0.01em",
                 color: "var(--fg)",
@@ -133,7 +133,7 @@ export function TripCard({ trip, onEditTrip, onDeleteTrip, dateFormat }: TripCar
             <div
               data-testid="trip-card-date-range"
               style={{
-                fontSize: "calc(12.5px * var(--font-scale))",
+                fontSize: "var(--fs-12-5)",
                 color: "var(--fg-3)",
                 marginTop: 3,
                 fontVariantNumeric: "tabular-nums",
@@ -148,10 +148,7 @@ export function TripCard({ trip, onEditTrip, onDeleteTrip, dateFormat }: TripCar
         </div>
 
         {/* Meta row */}
-        <div
-          className="flex items-center gap-3"
-          style={{ fontSize: "calc(12.5px * var(--font-scale))", color: "var(--fg-3)" }}
-        >
+        <div className="flex items-center gap-3" style={{ fontSize: "var(--fs-12-5)", color: "var(--fg-3)" }}>
           <span className="flex items-center gap-1">
             <Calendar size={13} strokeWidth={1.5} />
             {tripDays} {pluralize(tripDays, "day")}

@@ -19,7 +19,7 @@ export interface ReservationDateEditorProps {
 
 const FIELD_LABEL_STYLE: React.CSSProperties = { color: "var(--fg-3)", minWidth: 68 };
 const FIELD_VALUE_STYLE: React.CSSProperties = { color: "var(--fg-2)" };
-const TEXT_SIZE = "calc(13px * var(--font-scale))";
+const TEXT_SIZE = "var(--fs-13)";
 // Pickers carry their own text size, so give them the editor size to follow the font-size setting.
 const CONTROL_STYLE: React.CSSProperties = { fontSize: TEXT_SIZE };
 
@@ -196,11 +196,7 @@ export function ReservationDateEditor({ reservationId, type, startAt, endAt, onS
             />
           </div>
           {dateError && (
-            <p
-              role="status"
-              aria-live="polite"
-              style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--destructive)" }}
-            >
+            <p role="status" aria-live="polite" style={{ fontSize: "var(--fs-11)", color: "var(--destructive)" }}>
               {dateError}
             </p>
           )}

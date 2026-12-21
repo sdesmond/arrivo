@@ -257,7 +257,7 @@ function TripNotesEditorComponent(
         onChange={(event) => handleTitleChange(event.target.value)}
         onKeyDown={handleTitleKeyDown}
         placeholder="Title"
-        style={{ ...inputBaseStyle, minHeight: 44, fontSize: "calc(14px * var(--font-scale))", fontWeight: 500 }}
+        style={{ ...inputBaseStyle, minHeight: 44, fontSize: "var(--fs-14)", fontWeight: "var(--fw-medium)" }}
       />
       <textarea
         aria-label="Note body"
@@ -272,7 +272,7 @@ function TripNotesEditorComponent(
           ...inputBaseStyle,
           resize: "vertical",
           lineHeight: 1.5,
-          fontSize: "calc(13px * var(--font-scale))",
+          fontSize: "var(--fs-13)",
           color: "var(--fg-2)",
         }}
       />
@@ -283,7 +283,7 @@ function TripNotesEditorComponent(
             id="trip-note-editor-error"
             role="alert"
             aria-live="polite"
-            style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--destructive)" }}
+            style={{ fontSize: "var(--fs-12)", color: "var(--destructive)" }}
           >
             {error}
           </p>
@@ -298,7 +298,7 @@ function TripNotesEditorComponent(
               border: "1px solid var(--line)",
               borderRadius: "var(--radius-sm)",
               color: "var(--fg)",
-              fontSize: "calc(12px * var(--font-scale))",
+              fontSize: "var(--fs-12)",
               padding: "0 12px",
               cursor: "pointer",
             }}

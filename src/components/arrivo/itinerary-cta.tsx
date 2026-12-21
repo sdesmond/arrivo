@@ -32,7 +32,7 @@ export function ItineraryCta({ reservationCount, onActivate }: ItineraryCtaProps
       <span
         aria-hidden="true"
         className="flex items-center gap-2"
-        style={{ fontSize: "calc(14px * var(--font-scale))", fontWeight: 500, color: "var(--fg)" }}
+        style={{ fontSize: "var(--fs-14)", fontWeight: "var(--fw-medium)", color: "var(--fg)" }}
       >
         <Luggage size={18} strokeWidth={1.5} />
         {copy}

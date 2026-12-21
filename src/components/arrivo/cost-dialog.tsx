@@ -16,8 +16,8 @@ const currencyOptions = listSupportedCurrencies();
 
 const FIELD_LABEL_STYLE: React.CSSProperties = {
   fontFamily: "var(--font-mono-family, ui-monospace)",
-  fontSize: "calc(9px * var(--font-scale))",
-  fontWeight: 700,
+  fontSize: "var(--fs-9)",
+  fontWeight: "var(--fw-bold)",
   letterSpacing: "0.08em",
   textTransform: "uppercase",
   color: "var(--fg-4)",
@@ -38,11 +38,7 @@ function FieldRow({ children, label, error }: RowProps) {
       <span style={FIELD_LABEL_STYLE}>{label}</span>
       {children}
       {error ? (
-        <p
-          role="status"
-          aria-live="polite"
-          style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--destructive)" }}
-        >
+        <p role="status" aria-live="polite" style={{ fontSize: "var(--fs-11)", color: "var(--destructive)" }}>
           {error}
         </p>
       ) : null}
@@ -158,9 +154,7 @@ export function CostDialog({
         <DialogHeader>
           <DialogTitle>Cost</DialogTitle>
           {eventName ? (
-            <p style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--fg-4)", marginTop: -4 }}>
-              {eventName}
-            </p>
+            <p style={{ fontSize: "var(--fs-11)", color: "var(--fg-4)", marginTop: -4 }}>{eventName}</p>
           ) : null}
         </DialogHeader>
 

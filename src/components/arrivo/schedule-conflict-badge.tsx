@@ -33,8 +33,8 @@ export function ScheduleConflictBadge({
           style={{
             background: "var(--warning-soft)",
             color: "var(--warning-ink)",
-            fontSize: "calc(12px * var(--font-scale))",
-            fontWeight: 600,
+            fontSize: "var(--fs-12)",
+            fontWeight: "var(--fw-semibold)",
           }}
         >
           <TriangleAlert size={12} strokeWidth={1.5} aria-hidden="true" />

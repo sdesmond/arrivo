@@ -16,9 +16,7 @@ export function CoverAttributionDialog({ photographer, photographerUrl, open, on
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{photographer}</DialogTitle>
-          <p style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-3)" }}>
-            Photo by {photographer} on Unsplash.
-          </p>
+          <p style={{ fontSize: "var(--fs-13)", color: "var(--fg-3)" }}>Photo by {photographer} on Unsplash.</p>
         </DialogHeader>
         {photographerUrl ? (
           <a
@@ -27,7 +25,7 @@ export function CoverAttributionDialog({ photographer, photographerUrl, open, on
             rel="noopener noreferrer"
             style={{
               color: "var(--accent-brand)",
-              fontSize: "calc(13px * var(--font-scale))",
+              fontSize: "var(--fs-13)",
               textDecoration: "underline",
             }}
           >

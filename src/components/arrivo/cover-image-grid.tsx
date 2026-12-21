@@ -60,7 +60,7 @@ export function CoverImageGrid({
               position: "absolute",
               bottom: 4,
               left: 4,
-              fontSize: 11,
+              fontSize: "var(--fs-11)",
               color: "var(--fg)",
               background: "var(--surface)",
               padding: "1px 4px",

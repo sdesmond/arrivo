@@ -21,15 +21,15 @@ export function TemplateLibrary({ templates, onNew, onRename, onDelete }: Templa
           <h1
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
-              fontSize: "calc(22px * var(--font-scale))",
-              fontWeight: 700,
+              fontSize: "var(--fs-22)",
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
             }}
           >
             Packing Templates
           </h1>
-          <p style={{ color: "var(--fg-3)", fontSize: "calc(14px * var(--font-scale))" }}>
+          <p style={{ color: "var(--fg-3)", fontSize: "var(--fs-14)" }}>
             Saving reusable packing setups for future trips.
           </p>
         </div>
@@ -71,8 +71,8 @@ export function TemplateLibrary({ templates, onNew, onRename, onDelete }: Templa
                   style={{
                     color: "var(--fg)",
                     fontFamily: "var(--font-body, ui-sans-serif)",
-                    fontSize: "calc(15px * var(--font-scale))",
-                    fontWeight: 600,
+                    fontSize: "var(--fs-15)",
+                    fontWeight: "var(--fw-semibold)",
                   }}
                 >
                   {template.name}

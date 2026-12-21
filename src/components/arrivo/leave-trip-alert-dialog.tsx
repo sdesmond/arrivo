@@ -46,7 +46,7 @@ export function LeaveTripAlertDialog({
           </AlertDialogDescription>
         </AlertDialogHeader>
         {error ? (
-          <p role="alert" style={{ fontSize: "calc(12px * var(--font-scale))", color: "var(--destructive)" }}>
+          <p role="alert" style={{ fontSize: "var(--fs-12)", color: "var(--destructive)" }}>
             {error}
           </p>
         ) : null}

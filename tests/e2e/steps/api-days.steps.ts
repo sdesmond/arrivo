@@ -5,7 +5,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { days, documents, events, pendingFileDeletions, trips } from "../../../src/db/schema";
 import { withE2EDb } from "../e2e-db";
-import { E2E_TRIP_FOURTH_DATE } from "../e2e-seed-data";
+import { E2E_TRIP_FOURTH_DATE, E2E_TRIP_THIRD_DATE } from "../e2e-seed-data";
 import { E2E_STORAGE_DIRECTORY } from "../../../scripts/e2e-storage.mjs";
 import { apiClient } from "../anonymous-api";
 import { Given, When, Then, After } from "../fixtures";
@@ -42,6 +42,14 @@ async function daySnapshot(tripId: string): Promise<DayApiSnapshot> {
   );
   return { days: await storedDays(tripId), endDate: trip.endDate };
 }
+When("I delete the last day listing {string} content", async ({ page }, visibility: string) => {
+  const current = dayApi(page);
+  await deleteDay(page, dayIdAt(page, "last"), {
+    tripId: current.tripId,
+    confirmDestructive: true,
+    seenItemIds: visibility === "seen" ? [current.populated!.eventId] : [],
+  });
+});
 const DAY_ORDINALS: Record<string, number> = { first: 0, second: 1, third: 2, last: 2 };
 function dayIdAt(page: Page, which: string): string {
   // "last" and "third" name the same day of the three-day trip.
@@ -221,6 +229,32 @@ When("I append a day with a client ID through the day API", async ({ page }) => 
   current.retryBody = { id: current.clientId };
   expect((await postDay(page, current.retryBody)).status()).toBe(200);
 });
+When("I append a day with a client ID and the next date through the day API", async ({ page }) => {
+  const current = dayApi(page);
+  current.clientId = randomUUID();
+  current.retryBody = { id: current.clientId, date: E2E_TRIP_FOURTH_DATE };
+  expect((await postDay(page, current.retryBody)).status()).toBe(200);
+});
+When("I retry the client ID day append naming another date", async ({ page }) => {
+  await postDay(page, { id: dayApi(page).clientId, date: E2E_TRIP_THIRD_DATE });
+});
+When("I send the keyed day append with the next date twice", async ({ page }) => {
+  const current = dayApi(page);
+  current.responses = [];
+  current.clientId = randomUUID();
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const body = { id: current.clientId, date: E2E_TRIP_FOURTH_DATE };
+    expect((await postDay(page, body, state(page).key)).status()).toBe(200);
+  }
+});
+When("I append a day naming the trip's last existing date through the day API", async ({ page }) => {
+  await postDay(page, { date: E2E_TRIP_THIRD_DATE });
+});
+When("I append a day naming the date after the next through the day API", async ({ page }) => {
+  const next = new Date(`${E2E_TRIP_FOURTH_DATE}T00:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  await postDay(page, { date: next.toISOString().slice(0, 10) });
+});
 When("I retry the client ID day append", async ({ page }) => {
   await postDay(page, dayApi(page).retryBody);
 });
@@ -263,7 +297,7 @@ When("I submit day append case {string}", async ({ page }, testCase: string) => 
   const bodies: Record<string, unknown> = {
     "malformed-id": { id: "not-a-uuid" },
     "unknown-key": { label: "Day 4" },
-    "date-key": { date: "2030-01-01" },
+    "bad-date": { date: "2030-13-45" },
   };
   await postDay(page, bodies[testCase]);
 });

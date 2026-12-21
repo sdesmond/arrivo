@@ -77,11 +77,8 @@ export function DayRouteStrip({
         </div>
       )}
       {summary.status === "ready" && (
-        <p
-          className="min-w-0 flex-1 truncate"
-          style={{ color: "var(--fg-3)", fontSize: "calc(14px * var(--font-scale))" }}
-        >
-          <span style={{ color: "var(--fg)", fontWeight: 600 }}>
+        <p className="min-w-0 flex-1 truncate" style={{ color: "var(--fg-3)", fontSize: "var(--fs-14)" }}>
+          <span style={{ color: "var(--fg)", fontWeight: "var(--fw-semibold)" }}>
             {isPartial ? "~" : ""}
             {formatDistance(summary.totalDistanceMeters)}
           </span>
@@ -89,10 +86,7 @@ export function DayRouteStrip({
         </p>
       )}
       {isUnavailable && (
-        <p
-          className="min-w-0 flex-1 truncate"
-          style={{ color: "var(--fg-3)", fontSize: "calc(14px * var(--font-scale))" }}
-        >
+        <p className="min-w-0 flex-1 truncate" style={{ color: "var(--fg-3)", fontSize: "var(--fs-14)" }}>
           Route unavailable
         </p>
       )}

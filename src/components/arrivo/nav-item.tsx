@@ -27,7 +27,7 @@ export function NavItem({ icon: Icon, label, href, count, countLabel, countTint,
         "hover:bg-surface",
         active ? "bg-surface-2 text-fg" : "text-fg-2"
       )}
-      style={{ fontSize: "calc(var(--fs-nav) * var(--font-scale))" }}
+      style={{ fontSize: "var(--fs-nav)" }}
     >
       <Icon
         size={IconSize.navItem}
@@ -40,8 +40,8 @@ export function NavItem({ icon: Icon, label, href, count, countLabel, countTint,
           className="ml-auto"
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
-            fontSize: "calc(var(--fs-nav-badge) * var(--font-scale))",
-            fontWeight: 500,
+            fontSize: "var(--fs-nav-badge)",
+            fontWeight: "var(--fw-medium)",
             letterSpacing: "0.04em",
             color: countTint === "warning" ? "var(--warning)" : "var(--fg-3)",
           }}

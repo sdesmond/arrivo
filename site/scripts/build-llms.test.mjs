@@ -143,6 +143,11 @@ test("every real docs page is in the LLM guide or deliberately excluded", () => 
   assert.deepEqual(findUnlistedPages(DOCS_DIR, { order: PAGE_ORDER, excluded: EXCLUDED_PAGES }), []);
 });
 
+test("the privacy policy is in the LLM guide so assistants can answer data questions", () => {
+  assert.ok(PAGE_ORDER.includes("support/privacy"));
+  assert.ok(!EXCLUDED_PAGES.includes("support/privacy"));
+});
+
 const SAMPLE_PAGES = [
   {
     slug: "get-started",

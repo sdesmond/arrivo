@@ -512,6 +512,59 @@ describe("addDay", () => {
     expect(mocks.afterTripWrite).not.toHaveBeenCalled();
   });
 
+  describe("with a date", () => {
+    it("appends when the date is the next date", async () => {
+      allDays = [dayRow(1), dayRow(2, { date: "2026-05-02" })];
+      await expect(addDay(actor, tripId, { date: "2026-05-03" })).resolves.toMatchObject({
+        dayNumber: 3,
+        date: "2026-05-03",
+      });
+      expect(sets).toEqual([{ table: trips, values: { endDate: "2026-05-03", updatedAt: mocks.now } }]);
+    });
+
+    it("answers 409 when it is not the next date, writing nothing", async () => {
+      allDays = [dayRow(1), dayRow(2, { date: "2026-05-02" })];
+      await expect(addDay(actor, tripId, { date: "2026-05-04" })).rejects.toBeInstanceOf(ConflictError);
+      await expect(addDay(actor, tripId, { date: "2026-05-02" })).rejects.toBeInstanceOf(ConflictError);
+      expect(mocks.insert).not.toHaveBeenCalled();
+      expect(mocks.update).not.toHaveBeenCalled();
+    });
+
+    it("answers 409 for a trip with no dates, writing nothing", async () => {
+      tripRows = [{ startDate: null }];
+      allDays = [dayRow(1, { date: null })];
+      await expect(addDay(actor, tripId, { date: "2026-05-02" })).rejects.toBeInstanceOf(ConflictError);
+      expect(mocks.insert).not.toHaveBeenCalled();
+    });
+
+    it("replays the stored day for the same id and date with no write", async () => {
+      const stored = dayRow(4, { id: clientId, date: "2026-05-04" });
+      dayReads = [[stored], [stored]];
+      await expect(addDay(actor, tripId, { id: clientId, date: "2026-05-04" })).resolves.toMatchObject({
+        id: clientId,
+        date: "2026-05-04",
+      });
+      expect(mocks.insert).not.toHaveBeenCalled();
+      expect(mocks.afterTripWrite).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["another date", "2026-05-09"],
+      ["no date", null],
+    ])("answers 409 when the stored day with the id has %s", async (_label, storedDate) => {
+      const stored = dayRow(4, { id: clientId, date: storedDate });
+      dayReads = [[stored], [stored]];
+      await expect(addDay(actor, tripId, { id: clientId, date: "2026-05-04" })).rejects.toBeInstanceOf(ConflictError);
+      expect(mocks.insert).not.toHaveBeenCalled();
+    });
+
+    it("keeps a replay with only an id working when the stored day has a date", async () => {
+      const stored = dayRow(4, { id: clientId, date: "2026-05-04" });
+      dayReads = [[stored], [stored]];
+      await expect(addDay(actor, tripId, { id: clientId })).resolves.toMatchObject({ id: clientId });
+    });
+  });
+
   it("needs viewer access to a trip that already holds the id, then reports the conflict", async () => {
     const foreign = dayRow(4, { id: clientId, tripId: otherTripId });
     dayReads = [[foreign], [foreign]];
@@ -660,6 +713,40 @@ describe("addDay", () => {
 const deleteReplay = { key: "delete-1", method: "DELETE", path: `/api/v1/days/${dayId}` };
 
 describe("deleteDay", () => {
+  it("refuses a guarded delete with unseen content before confirmation", async () => {
+    eventRows = [{ id: "event" }];
+    await expect(deleteDay(actor, dayId, { tripId, seenItemIds: [] })).rejects.toBeInstanceOf(ConflictError);
+    expect(calls).not.toContain("delete-day");
+  });
+  it.each([
+    ["note", () => (noteRows = [{ id: "note" }])],
+    ["checklist", () => (checklistRows = [{ id: "list" }])],
+  ])("refuses a guarded delete with an unseen %s", async (_name, populate) => {
+    populate();
+    await expect(deleteDay(actor, dayId, { tripId, seenItemIds: [], confirmDestructive: true })).rejects.toBeInstanceOf(
+      ConflictError
+    );
+    expect(calls).not.toContain("delete-day");
+  });
+  it("applies a guarded delete when every event, note and checklist is listed", async () => {
+    const [eventId, noteId, listId] = [
+      "423e4567-e89b-12d3-a456-426614174001",
+      "423e4567-e89b-12d3-a456-426614174002",
+      "423e4567-e89b-12d3-a456-426614174003",
+    ];
+    eventRows = [{ id: eventId }];
+    noteRows = [{ id: noteId }];
+    checklistRows = [{ id: listId }];
+    await expect(
+      deleteDay(actor, dayId, { tripId, seenItemIds: [eventId, noteId, listId], confirmDestructive: true })
+    ).resolves.toBeNull();
+    expect(calls).toContain("delete-day");
+  });
+  it("allows a guarded delete with previously removed content", async () => {
+    await expect(
+      deleteDay(actor, dayId, { tripId, seenItemIds: [dayId], confirmDestructive: true })
+    ).resolves.toBeNull();
+  });
   it("removes an empty last day, ends the trip on the preceding date and revalidates the trips list", async () => {
     await expect(deleteDay(actor, dayId, { tripId })).resolves.toBeNull();
     expect(calls.slice(0, 3)).toEqual(["trip-lock", "delete-day", "commit"]);

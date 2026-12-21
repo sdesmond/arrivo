@@ -83,7 +83,7 @@ export function TripNotesRow({
               <span
                 className="line-clamp-1 block"
                 style={{
-                  fontSize: "calc(13px * var(--font-scale))",
+                  fontSize: "var(--fs-13)",
                   color: "var(--fg)",
                   overflowWrap: "anywhere",
                 }}
@@ -93,7 +93,7 @@ export function TripNotesRow({
               <span
                 className="line-clamp-1 block"
                 style={{
-                  fontSize: "calc(12px * var(--font-scale))",
+                  fontSize: "var(--fs-12)",
                   color: "var(--fg-2)",
                   overflowWrap: "anywhere",
                 }}

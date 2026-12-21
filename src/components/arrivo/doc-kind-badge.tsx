@@ -19,8 +19,8 @@ export function DocKindBadge({ kind }: DocKindBadgeProps) {
       className="inline-flex items-center gap-1 rounded-[4px] px-1.5 py-0.5 shrink-0"
       style={{
         fontFamily: "var(--font-mono-family, ui-monospace)",
-        fontSize: "calc(9px * var(--font-scale))",
-        fontWeight: 600,
+        fontSize: "var(--fs-9)",
+        fontWeight: "var(--fw-semibold)",
         letterSpacing: "0.06em",
         color,
         background: "var(--surface-2)",

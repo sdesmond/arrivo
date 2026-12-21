@@ -41,7 +41,7 @@ export function CoverImagePickerUrl({ onImageSelected, onClose }: CoverImagePick
           borderRadius: 6,
           padding: "8px 12px",
           width: "100%",
-          fontSize: 14,
+          fontSize: "var(--fs-14)",
           background: "var(--surface)",
           color: "var(--fg)",
         }}

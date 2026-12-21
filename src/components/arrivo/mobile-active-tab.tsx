@@ -55,8 +55,8 @@ function MobileSummaryEventRow({
       <div
         style={{
           fontFamily: "var(--font-mono-family, ui-monospace)",
-          fontSize: "calc(10.5px * var(--font-scale))",
-          fontWeight: 500,
+          fontSize: "var(--fs-10-5)",
+          fontWeight: "var(--fw-medium)",
           letterSpacing: "0.06em",
           textTransform: "uppercase",
           color: "var(--accent-brand)",
@@ -68,8 +68,8 @@ function MobileSummaryEventRow({
         <span
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
-            fontSize: "calc(18px * var(--font-scale))",
-            fontWeight: 700,
+            fontSize: "var(--fs-18)",
+            fontWeight: "var(--fw-bold)",
             color: "var(--fg)",
             letterSpacing: "-0.01em",
           }}
@@ -86,7 +86,7 @@ function MobileSummaryEventRow({
       <div
         style={{
           fontFamily: "var(--font-body, ui-sans-serif)",
-          fontSize: "calc(13px * var(--font-scale))",
+          fontSize: "var(--fs-13)",
           color: "var(--fg-3)",
           marginTop: 4,
         }}
@@ -108,7 +108,7 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
     return (
       <div
         className="flex items-center justify-center"
-        style={{ paddingTop: 64, color: "var(--fg-3)", fontSize: "calc(14px * var(--font-scale))" }}
+        style={{ paddingTop: 64, color: "var(--fg-3)", fontSize: "var(--fs-14)" }}
       >
         No active trip right now
       </div>
@@ -151,8 +151,8 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
             className="mb-1 flex items-center gap-1.5"
             style={{
               fontFamily: "var(--font-mono-family, ui-monospace)",
-              fontSize: "calc(10.5px * var(--font-scale))",
-              fontWeight: 500,
+              fontSize: "var(--fs-10-5)",
+              fontWeight: "var(--fw-medium)",
               letterSpacing: "0.06em",
               textTransform: "uppercase",
               color: "var(--fg-3)",
@@ -172,8 +172,8 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
           <h2
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
-              fontSize: "calc(22px * var(--font-scale))",
-              fontWeight: 700,
+              fontSize: "var(--fs-22)",
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
             }}
@@ -207,8 +207,8 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
             <span
               style={{
                 fontFamily: "var(--font-mono-family, ui-monospace)",
-                fontSize: "calc(10.5px * var(--font-scale))",
-                fontWeight: 500,
+                fontSize: "var(--fs-10-5)",
+                fontWeight: "var(--fw-medium)",
                 letterSpacing: "0.06em",
                 textTransform: "uppercase",
                 color: "var(--fg-3)",
@@ -216,7 +216,7 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
             >
               TODAY · {todayMonth.toUpperCase()} {todayDate}
             </span>
-            <span style={{ fontSize: "calc(12.5px * var(--font-scale))", color: "var(--fg-3)" }}>
+            <span style={{ fontSize: "var(--fs-12-5)", color: "var(--fg-3)" }}>
               {pluralize(todayEvents.length, "stop")}
             </span>
           </div>
@@ -234,7 +234,7 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
               <span
                 style={{
                   fontFamily: "var(--font-mono-family, ui-monospace)",
-                  fontSize: "calc(10.5px * var(--font-scale))",
+                  fontSize: "var(--fs-10-5)",
                   color: "var(--fg-3)",
                   letterSpacing: "0.04em",
                   width: 42,
@@ -252,8 +252,8 @@ export function MobileActiveTab({ trip, todayEvents, summaryEvents = todayEvents
               <span
                 style={{
                   flex: 1,
-                  fontSize: "calc(13.5px * var(--font-scale))",
-                  fontWeight: 500,
+                  fontSize: "var(--fs-13-5)",
+                  fontWeight: "var(--fw-medium)",
                   color: "var(--fg)",
                   textDecoration: isEventPast(event, now) ? "line-through" : undefined,
                 }}

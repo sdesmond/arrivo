@@ -172,8 +172,8 @@ export function NowCard({
             className="flex items-center gap-1.5 mb-1"
             style={{
               fontFamily: "var(--font-mono-family, ui-monospace)",
-              fontSize: "calc(10.5px * var(--font-scale))",
-              fontWeight: 500,
+              fontSize: "var(--fs-10-5)",
+              fontWeight: "var(--fw-medium)",
               letterSpacing: "0.06em",
               textTransform: "uppercase",
               color: "var(--fg-3)",
@@ -193,8 +193,8 @@ export function NowCard({
           <h2
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
-              fontSize: "calc(28px * var(--font-scale))",
-              fontWeight: 700,
+              fontSize: "var(--fs-28)",
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
               lineHeight: 1.1,
@@ -202,9 +202,7 @@ export function NowCard({
           >
             {trip.name}
           </h2>
-          <div style={{ color: "var(--fg-3)", fontSize: "calc(13.5px * var(--font-scale))", marginTop: 4 }}>
-            {dateLine}
-          </div>
+          <div style={{ color: "var(--fg-3)", fontSize: "var(--fs-13-5)", marginTop: 4 }}>{dateLine}</div>
         </div>
 
         {/* Chips row */}

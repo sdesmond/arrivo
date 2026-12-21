@@ -74,7 +74,7 @@ export function NoteItem({
     <div
       id={displayOnly ? undefined : `note-${note.id}`}
       className={cn("group flex items-start gap-3 px-3 py-2.5 relative", canEdit && !isEditing && "pr-12")}
-      style={{ fontSize: "calc(13px * var(--font-scale))", color: "var(--fg-2)" }}
+      style={{ fontSize: "var(--fs-13)", color: "var(--fg-2)" }}
     >
       {/* The slot stays while editing so the content doesn't shift when the grip hides. */}
       {hasDragSlot && (
@@ -119,7 +119,7 @@ export function NoteItem({
           className="min-w-0"
           style={{
             flex: 1,
-            fontSize: "calc(13px * var(--font-scale))",
+            fontSize: "var(--fs-13)",
             color: "var(--fg-2)",
             background: "transparent",
             border: "none",

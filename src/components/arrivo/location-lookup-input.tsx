@@ -102,7 +102,7 @@ export function LocationLookupInput({
             borderRadius: 8,
             background: "var(--surface)",
             color: "var(--fg-muted, var(--fg))",
-            fontSize: "0.875rem",
+            fontSize: "var(--fs-14)",
             boxShadow: "0 10px 30px color-mix(in srgb, var(--surface-3) 45%, transparent)",
           }}
         >
@@ -147,9 +147,7 @@ export function LocationLookupInput({
             >
               <div>{suggestion.primaryText}</div>
               {suggestion.secondaryText ? (
-                <div style={{ color: "var(--fg-3)", fontSize: "calc(12px * var(--font-scale))" }}>
-                  {suggestion.secondaryText}
-                </div>
+                <div style={{ color: "var(--fg-3)", fontSize: "var(--fs-12)" }}>{suggestion.secondaryText}</div>
               ) : null}
             </li>
           ))}

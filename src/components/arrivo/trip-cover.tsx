@@ -119,13 +119,22 @@ export function TripCover({
         </div>
       ) : null}
 
+      {/* Top scrim: holds the white meta tag at 4.5:1 on light covers */}
+      {metaTag && (
+        <div
+          data-testid="cover-top-scrim"
+          className="absolute inset-x-0 top-0 pointer-events-none"
+          style={{ height: 112, background: "var(--cover-scrim-top)" }}
+        />
+      )}
+
       {/* Meta tag (top-left) */}
       {metaTag && (
         <div
           className="absolute left-3 top-2.5 z-10"
           style={{
             fontFamily: "var(--font-mono-family, ui-monospace)",
-            fontSize: "calc(10.5px * var(--font-scale))",
+            fontSize: "var(--fs-10-5)",
             letterSpacing: "0.04em",
             textTransform: "uppercase",
             color: "white",
@@ -146,8 +155,8 @@ export function TripCover({
           className="absolute bottom-3.5 left-3.5 z-10"
           style={{
             fontFamily: "var(--font-heading-family, ui-sans-serif)",
-            fontWeight: 700,
-            fontSize: "calc(26px * var(--font-scale))",
+            fontWeight: "var(--fw-bold)",
+            fontSize: "var(--fs-26)",
             letterSpacing: "-0.02em",
             color: "white",
             lineHeight: 1.05,
@@ -164,8 +173,8 @@ export function TripCover({
               style={{
                 display: "block",
                 fontFamily: "var(--font-mono-family, ui-monospace)",
-                fontWeight: 400,
-                fontSize: "calc(10.5px * var(--font-scale))",
+                fontWeight: "var(--fw-regular)",
+                fontSize: "var(--fs-10-5)",
                 letterSpacing: "0.06em",
                 color: "rgba(255,255,255,0.8)",
                 textTransform: "uppercase",

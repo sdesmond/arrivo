@@ -119,11 +119,7 @@ export function AddDocDialog({ eventId, eventName, open, onOpenChange, tripDocs 
       <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>Attach document</DialogTitle>
-          {eventName && (
-            <p style={{ fontSize: "calc(11px * var(--font-scale))", color: "var(--fg-4)", marginTop: -4 }}>
-              {eventName}
-            </p>
-          )}
+          {eventName && <p style={{ fontSize: "var(--fs-11)", color: "var(--fg-4)", marginTop: -4 }}>{eventName}</p>}
         </DialogHeader>
 
         <div className="flex flex-col gap-3">
@@ -151,7 +147,7 @@ export function AddDocDialog({ eventId, eventName, open, onOpenChange, tripDocs 
                     }}
                   >
                     <DocKindBadge kind={doc.kind} />
-                    <span style={{ fontSize: "calc(13px * var(--font-scale))", fontWeight: 500 }}>{doc.name}</span>
+                    <span style={{ fontSize: "var(--fs-13)", fontWeight: "var(--fw-medium)" }}>{doc.name}</span>
                   </button>
                 ))}
               </div>
@@ -162,7 +158,7 @@ export function AddDocDialog({ eventId, eventName, open, onOpenChange, tripDocs 
                   background: "none",
                   border: "none",
                   color: "var(--fg-3)",
-                  fontSize: "calc(12px * var(--font-scale))",
+                  fontSize: "var(--fs-12)",
                   cursor: "pointer",
                   padding: "4px 0",
                   minHeight: 44,
@@ -212,7 +208,7 @@ export function AddDocDialog({ eventId, eventName, open, onOpenChange, tripDocs 
                   cursor: isUploading ? "not-allowed" : "pointer",
                   opacity: isUploading ? 0.6 : 1,
                   color: pendingFile ? "var(--fg)" : "var(--fg-4)",
-                  fontSize: "calc(13px * var(--font-scale))",
+                  fontSize: "var(--fs-13)",
                   textAlign: "center",
                 }}
               >
@@ -226,7 +222,7 @@ export function AddDocDialog({ eventId, eventName, open, onOpenChange, tripDocs 
                     background: "none",
                     border: "none",
                     color: "var(--fg-3)",
-                    fontSize: "calc(12px * var(--font-scale))",
+                    fontSize: "var(--fs-12)",
                     cursor: "pointer",
                     padding: "4px 0",
                     minHeight: 44,

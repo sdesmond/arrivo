@@ -36,7 +36,7 @@ export function PackingListPickerDialog({
         {isEmpty ? (
           <p
             style={{
-              fontSize: "calc(13px * var(--font-scale))",
+              fontSize: "var(--fs-13)",
               color: "var(--fg-3)",
               textAlign: "center",
               padding: "16px 0",
@@ -50,8 +50,8 @@ export function PackingListPickerDialog({
               <section>
                 <p
                   style={{
-                    fontSize: "calc(11px * var(--font-scale))",
-                    fontWeight: 600,
+                    fontSize: "var(--fs-11)",
+                    fontWeight: "var(--fw-semibold)",
                     letterSpacing: "0.06em",
                     textTransform: "uppercase",
                     color: "var(--fg-3)",
@@ -71,7 +71,7 @@ export function PackingListPickerDialog({
                       className="flex items-center rounded-lg px-3 transition-colors hover:bg-surface text-left"
                       style={{
                         minHeight: "2.75rem",
-                        fontSize: "calc(13.5px * var(--font-scale))",
+                        fontSize: "var(--fs-13-5)",
                         color: "var(--fg)",
                         background: "none",
                         border: "none",
@@ -89,8 +89,8 @@ export function PackingListPickerDialog({
               <section>
                 <p
                   style={{
-                    fontSize: "calc(11px * var(--font-scale))",
-                    fontWeight: 600,
+                    fontSize: "var(--fs-11)",
+                    fontWeight: "var(--fw-semibold)",
                     letterSpacing: "0.06em",
                     textTransform: "uppercase",
                     color: "var(--fg-3)",
@@ -110,7 +110,7 @@ export function PackingListPickerDialog({
                       className="flex items-center rounded-lg px-3 transition-colors hover:bg-surface text-left"
                       style={{
                         minHeight: "2.75rem",
-                        fontSize: "calc(13.5px * var(--font-scale))",
+                        fontSize: "var(--fs-13-5)",
                         color: "var(--fg)",
                         background: "none",
                         border: "none",

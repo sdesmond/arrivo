@@ -31,8 +31,8 @@ export function PlaceRowLinkedEvent({
         <div className="flex items-center gap-2 min-w-0">
           <span
             style={{
-              fontSize: "calc(14px * var(--font-scale))",
-              fontWeight: 600,
+              fontSize: "var(--fs-14)",
+              fontWeight: "var(--fw-semibold)",
               color: "var(--fg)",
               lineHeight: 1.2,
             }}
@@ -45,7 +45,7 @@ export function PlaceRowLinkedEvent({
           <div
             style={{
               marginTop: 6,
-              fontSize: "calc(var(--fs-card-sub) * var(--font-scale))",
+              fontSize: "var(--fs-card-sub)",
               color: "var(--fg-2)",
               lineHeight: 1.5,
             }}

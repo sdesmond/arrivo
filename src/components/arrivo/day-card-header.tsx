@@ -88,18 +88,15 @@ export function DayCardHeader({
           <div
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
-              fontSize: "calc(var(--fs-card-title) * var(--font-scale))",
-              fontWeight: 600,
+              fontSize: "var(--fs-card-title)",
+              fontWeight: "var(--fw-semibold)",
               color: "var(--fg)",
             }}
           >
             {dateDisplay}
           </div>
           <div className="flex items-center gap-2">
-            <span
-              className="flex items-center gap-1"
-              style={{ fontSize: "calc(var(--fs-card-sub) * var(--font-scale))", color: "var(--fg-3)" }}
-            >
+            <span className="flex items-center gap-1" style={{ fontSize: "var(--fs-card-sub)", color: "var(--fg-3)" }}>
               <MapPin size={IconSize.cardSub} strokeWidth={1.5} />
               {stopsCount} stops
             </span>
@@ -154,7 +151,7 @@ export function DayCardHeader({
               }}
               style={{
                 gridArea: "1 / 1",
-                fontSize: "calc(var(--fs-card-sub) * var(--font-scale))",
+                fontSize: "var(--fs-card-sub)",
                 color: "var(--fg-3)",
                 background: "transparent",
                 border: "none",
@@ -169,7 +166,7 @@ export function DayCardHeader({
               style={{
                 gridArea: "1 / 1",
                 visibility: "hidden",
-                fontSize: "calc(var(--fs-card-sub) * var(--font-scale))",
+                fontSize: "var(--fs-card-sub)",
                 fontFamily: "inherit",
                 padding: "1px 0",
                 whiteSpace: "pre",
@@ -183,7 +180,7 @@ export function DayCardHeader({
             <span
               style={{
                 display: "block",
-                fontSize: "calc(var(--fs-card-sub) * var(--font-scale))",
+                fontSize: "var(--fs-card-sub)",
                 color: "var(--fg-3)",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
@@ -210,7 +207,7 @@ export function DayCardHeader({
               }
             }}
             style={{
-              fontSize: "calc(var(--fs-card-sub) * var(--font-scale))",
+              fontSize: "var(--fs-card-sub)",
               color: subtitle ? "var(--fg-3)" : "var(--fg-4)",
               cursor: "text",
               minHeight: "1.2em",

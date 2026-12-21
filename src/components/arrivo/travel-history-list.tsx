@@ -63,8 +63,8 @@ export function TravelHistoryList({
               <h1
                 style={{
                   fontFamily: "var(--font-heading-family, ui-sans-serif)",
-                  fontSize: "calc(22px * var(--font-scale))",
-                  fontWeight: 700,
+                  fontSize: "var(--fs-22)",
+                  fontWeight: "var(--fw-bold)",
                   letterSpacing: "-0.02em",
                   color: "var(--fg)",
                 }}
@@ -110,8 +110,8 @@ export function TravelHistoryList({
           <h1
             style={{
               fontFamily: "var(--font-heading-family, ui-sans-serif)",
-              fontSize: "calc(26px * var(--font-scale))",
-              fontWeight: 700,
+              fontSize: "var(--fs-26)",
+              fontWeight: "var(--fw-bold)",
               letterSpacing: "-0.02em",
               color: "var(--fg)",
             }}
