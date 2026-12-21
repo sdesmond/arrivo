@@ -2,6 +2,23 @@
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-21
+
+No migrations, Docker, port or environment changes. Nothing to do when updating.
+
+### Added
+
+- A [privacy policy](https://sdesmond.github.io/arrivo/support/privacy/) page on the docs site.
+- For apps using `/api/v1`: stored files send an `ETag` and answer conditional and range requests; trip creation and
+  day append accept ids chosen by the app; day removal and trip date changes can refuse to delete content the app has
+  not seen; and a retried cover upload no longer stores a second file. `GET /api/v1/meta` lists the new
+  `stored-file-validators` and `offline-structure-writes` capabilities.
+
+### Changed
+
+- Some text, borders, badges, switches and overlays are darker or stronger in both light and dark themes so they meet
+  contrast guidelines. Text on light trip covers has a shaded backdrop to keep it readable.
+
 ## [0.11.0] - 2026-12-16
 
 ### Upgrading
@@ -360,7 +377,8 @@
 - Passport and Known Traveler Numbers are encrypted at rest (AES-256-GCM). Docker installs encrypt existing values
   during the upgrade.
 
-[Unreleased]: https://github.com/sdesmond/arrivo/compare/v0.11.0...HEAD
+[Unreleased]: https://github.com/sdesmond/arrivo/compare/v0.12.0...HEAD
+[0.12.0]: https://github.com/sdesmond/arrivo/compare/v0.11.0...v0.12.0
 [0.11.0]: https://github.com/sdesmond/arrivo/compare/v0.10.0...v0.11.0
 [0.10.0]: https://github.com/sdesmond/arrivo/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/sdesmond/arrivo/compare/v0.8.0...v0.9.0
