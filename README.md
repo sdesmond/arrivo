@@ -42,6 +42,8 @@ For how schema changes and migrations work (generate, review, commit `drizzle/`)
 
 ## Documentation
 
+Try Arrivo's API by [importing OpenAPI into Hoppscotch](./docs/hoppscotch.md). See the [API v1 reference](./docs/api-v1.md) for request fields and responses.
+
 The published docs (<https://sdesmond.github.io/arrivo/>) are built from [`site/`](./site) (Astro Starlight); `cd site && npm install && npm run dev` previews them. The self-hosting and changelog pages are generated from `docs/self-hosting.md` and `CHANGELOG.md`, so edit those files, not the site copies. The guide is also published as one file for AI assistants: <https://sdesmond.github.io/arrivo/llms-full.txt>.
 
 ## Self-hosting

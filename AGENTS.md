@@ -217,6 +217,10 @@ Before starting any new development task, you MUST ask the user whether they wan
 - E2E tests run against the `arrivo_e2e` database — `global-setup.ts` seeds it fresh before each run; do not assume any pre-existing state in step definitions
 - E2E runs against a production build, not `next dev`: `scripts/run-e2e.mjs` builds into `.next-e2e`, then every E2E app (port 3001, bootstrap 3002, password-policy apps) runs `next start` on that build with its own `DATABASE_URL` and storage (`scripts/e2e-server.mjs`).
 
+## API client documentation
+
+Hoppscotch imports `docs/openapi.json` directly. For every API change, keep the API reference and generated OpenAPI spec in sync with v1 contracts. Review `docs/hoppscotch.md` and update affected setup, authentication, examples or coverage notes in the same change, including changes to routes outside v1.
+
 <!-- bmad:context -->
 <!-- Verified 2026-10-16 against ba7407c. Managed by bmad-project-context; edits inside this block are replaced on refresh. Keep anything you want preserved outside the markers. -->
 
