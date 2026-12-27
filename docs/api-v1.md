@@ -1,5 +1,7 @@
 # API v1 reference
 
+To send requests from Hoppscotch, follow the [OpenAPI import and sign-in guide](./hoppscotch.md).
+
 Every endpoint under `/api/v1`, what it takes, what it returns and how it fails. The contracts in `src/lib/api/contract/*.ts` are the source of truth; `src/lib/api/api-reference.test.ts` fails when a route is added, removed or changes its `Idempotency-Key` support without this page following. Design decisions live in the ADRs: [contracts, replay, deadlines and uploads](decisions/adr-api-contracts.md), [authentication staging](decisions/adr-api-staged-auth.md), [client UUIDs and deletion records](decisions/adr-client-uuids-are-locked-before-the-trip-lock.md), [document scope](decisions/adr-documents-have-one-scope.md). The roadmap is [plans/mobile-api.md](plans/mobile-api.md).
 
 **Who can call it.** The Arrivo web app, with an `arrivo_session` cookie, and a native app, with a bearer token from [app sign-in](#app-sign-in). Browser requests must pass the same-origin check below. Native bearer requests to protected endpoints are exempt when they carry no nonempty Arrivo session cookie. Every endpoint, the admin ones included, accepts both.
