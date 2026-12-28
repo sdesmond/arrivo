@@ -186,6 +186,21 @@ describe("trip-events", () => {
       unsubscribeSecond();
     });
 
+    it("delivers a membership change only to the intended user's subscribers", () => {
+      const recipient = vi.fn();
+      const other = vi.fn();
+      const unsubscribeRecipient = subscribeUser("user-1", recipient);
+      const unsubscribeOther = subscribeUser("user-2", other);
+      const event = { type: LiveSyncEventType.MembershipChanged, tripId: "trip-1" } as const;
+
+      publishUserEvent("user-1", event);
+
+      expect(recipient).toHaveBeenCalledExactlyOnceWith(event);
+      expect(other).not.toHaveBeenCalled();
+      unsubscribeRecipient();
+      unsubscribeOther();
+    });
+
     it("does not deliver to a different user's topic", () => {
       const callback = vi.fn();
       const unsubscribe = subscribeUser("user-1", callback);

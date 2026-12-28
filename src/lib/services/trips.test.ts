@@ -497,14 +497,28 @@ function preparedValues(): { tripValues: Record<string, unknown>; days: unknown 
   return { tripValues: prepared.tripValues, days: prepared.buildDayRows(newId) };
 }
 
-it("creates the trip under the client id, then records, covers and revalidates after commit", async () => {
+function expectCreatorSignal(): void {
+  expect(mocks.publishUser).toHaveBeenCalledExactlyOnceWith(actor.userId, {
+    type: "membership-changed",
+    tripId: newId,
+  });
+  expect(mocks.revalidate.mock.invocationCallOrder[0]).toBeLessThan(mocks.publishUser.mock.invocationCallOrder[0]);
+  expect(mocks.publishTrip).not.toHaveBeenCalled();
+}
+
+function expectNoCreationSignal(): void {
+  expect(mocks.publishUser).not.toHaveBeenCalled();
+  expect(mocks.publishTrip).not.toHaveBeenCalled();
+}
+
+it("creates the trip under the client id, then records, covers, revalidates and signals the creator after commit", async () => {
   stubCreate();
   selectResults = [[], [], [storedRow]];
   mocks.generateCover.mockResolvedValue({ coverImageUrl: "https://images.example/a.jpg", coverPhotographer: "Ann" });
   const result = await createTrip(
     actor,
     { id: newId.toUpperCase(), name: "Paris", destinationName: "Paris", destinationCenter: [2.35, 48.85] },
-    undefined,
+    { key: "k", method: "POST", path: "/api/v1/trips" },
     { acceptLanguage: "en-GB" }
   );
   expect(result).toMatchObject({ id: newId, name: "Paris" });
@@ -535,12 +549,28 @@ it("creates the trip under the client id, then records, covers and revalidates a
   expect(JSON.stringify(mocks.execute.mock.calls[0][0])).toContain("arrivo.keep_version");
   expect(mocks.execute.mock.invocationCallOrder[0]).toBeLessThan(mocks.dbUpdate.mock.invocationCallOrder[0]);
   expect(mocks.revalidate).toHaveBeenCalledWith("/trips");
+  expectCreatorSignal();
 });
 
-it("records what a new trip was created from", async () => {
+it("publishes nothing when trip creation fails to commit", async () => {
   stubCreate();
   selectResults = [[], [], [storedRow]];
-  await createTrip(actor, { id: newId, name: "Paris" });
+  const transaction = mocks.transaction.getMockImplementation()!;
+  const failure = new Error("commit failed");
+  mocks.transaction.mockImplementationOnce(async (work) => {
+    await transaction(work);
+    throw failure;
+  });
+  await expect(createTrip(actor, { id: newId, name: "Paris" })).rejects.toBe(failure);
+  expect(mocks.createInTransaction).toHaveBeenCalledOnce();
+  expectNoCreationSignal();
+});
+
+it("records the creation data and signals the creator even without a cover", async () => {
+  stubCreate();
+  selectResults = [[], [], [storedRow]];
+  await createTrip(actor, { id: newId.toUpperCase(), name: "Paris" });
+  expectCreatorSignal();
   expect(mocks.recordCreation).toHaveBeenCalledWith(
     expect.anything(),
     "user",
@@ -554,6 +584,7 @@ it("returns the trip for a retry that matches its recorded creation, though the 
   selectResults = [[], [{ ...storedRow, name: "Edited elsewhere" }]];
   mocks.matchesRecordedCreation.mockResolvedValueOnce(true);
   await expect(createTrip(actor, { id: newId, name: "Paris" })).resolves.toMatchObject({ name: "Edited elsewhere" });
+  expectNoCreationSignal();
   expect(mocks.recordCreation).not.toHaveBeenCalled();
   expect(mocks.createInTransaction).not.toHaveBeenCalled();
 });
@@ -562,6 +593,7 @@ it("answers 409 for a body that differs from the recorded creation, even if it m
   selectResults = [[], [storedRow]];
   mocks.matchesRecordedCreation.mockResolvedValueOnce(false);
   await expect(createTrip(actor, { id: newId, name: "Paris" })).rejects.toBeInstanceOf(ConflictError);
+  expectNoCreationSignal();
   expect(mocks.createInTransaction).not.toHaveBeenCalled();
 });
 it("refuses a recently deleted trip id before creating anything", async () => {
@@ -602,6 +634,7 @@ it("keeps a failed cover save from failing the create", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(createTrip(actor, { id: newId, name: "Paris" })).resolves.toMatchObject({ id: newId });
   expect(error).toHaveBeenCalledWith("Cover image save failed:", expect.any(Error));
+  expectCreatorSignal();
   expect(mocks.revalidate).toHaveBeenCalledWith("/trips");
   // A photo URL is not a file this app stored, so there is nothing to remove.
   expect(mocks.discardFile).not.toHaveBeenCalled();
@@ -623,6 +656,7 @@ it("removes the stored map tile when the cover save fails", async () => {
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(createTrip(actor, { id: newId, name: "Paris" })).resolves.toMatchObject({ id: newId });
   expect(mocks.discardFile).toHaveBeenCalledExactlyOnceWith(tile);
+  expectCreatorSignal();
   error.mockRestore();
 });
 
@@ -635,6 +669,7 @@ it("keeps a cover chosen while generation ran and removes the unused tile", asyn
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
   await expect(createTrip(actor, { id: newId, name: "Paris" })).resolves.toMatchObject({ id: newId });
   expect(mocks.discardFile).toHaveBeenCalledExactlyOnceWith(tile);
+  expectCreatorSignal();
   expect(error).not.toHaveBeenCalled();
   error.mockRestore();
 });
@@ -645,6 +680,7 @@ it("leaves a chosen cover alone when a generated photo is not applied", async ()
   mocks.generateCover.mockResolvedValue({ coverImageUrl: "https://images.example/a.jpg" });
   mocks.set.mockReturnValue({ where: () => ({ returning: async () => [] }) });
   await createTrip(actor, { id: newId, name: "Paris" });
+  expectCreatorSignal();
   expect(mocks.discardFile).not.toHaveBeenCalled();
 });
 
@@ -663,6 +699,7 @@ it("returns the stored response of a replay without effects", async () => {
   await expect(
     createTrip(actor, { id: newId, name: "Paris" }, { key: "k", method: "POST", path: "/p" })
   ).resolves.toEqual({ id: newId, name: "Paris" });
+  expectNoCreationSignal();
   expect(mocks.recordCreated).not.toHaveBeenCalled();
   expect(mocks.generateCover).not.toHaveBeenCalled();
   expect(mocks.revalidate).not.toHaveBeenCalled();
@@ -673,6 +710,7 @@ it("returns the current row for the same id and content with no write and no cov
   selectResults = [[{ id: newId }], [storedRow]];
   await expect(createTrip(actor, { id: newId, name: "Paris" })).resolves.toMatchObject({ id: newId, name: "Paris" });
   expect(mocks.requireRole).toHaveBeenCalledWith(newId, "user", "viewer", expect.anything());
+  expectNoCreationSignal();
   expect(mocks.createInTransaction).not.toHaveBeenCalled();
   expect(mocks.generateCover).not.toHaveBeenCalled();
   expect(mocks.recordCreated).not.toHaveBeenCalled();

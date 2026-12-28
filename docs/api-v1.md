@@ -1570,7 +1570,8 @@ These routes take no `Idempotency-Key` or `If-Match`, are not rate limited, and 
 
 The caller's own channel: changes to their access to trips and to their invitations. Each frame is `data: <JSON>` followed by a blank line. A `{ "type": "heartbeat" }` frame is sent as soon as the stream opens and then on a fixed interval, so a client can tell a quiet stream from a dead one. Events on this channel:
 
-- `membership-changed`, `invitation-changed`, `trip-deleted`: `{ type, tripId }`
+- `membership-changed`: `{ type, tripId }`. Creating a trip makes the creator its first manager. After the trip commits, only the creator's personal channel receives this event for the new trip. Re-read `GET /api/v1/trips` to refresh the trip list.
+- `invitation-changed`, `trip-deleted`: `{ type, tripId }`
 - `membership-left`: `{ type, tripId }`, the caller left a trip from another tab or device.
 - `membership-removed`: `{ type, tripId, removedUserId, tripName, removedByName, removedByUsername }`, a manager removed the caller.
 

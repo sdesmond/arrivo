@@ -296,6 +296,7 @@ export const FEATURE_MAP = [
       "src/app/api/v1/trips/*/documents/**",
       "src/lib/services/documents.ts",
       "src/lib/services/checklists.ts",
+      "src/lib/services/trips.ts",
       ...STORAGE,
     ],
     [...API_SHARED_STEMS, "api-live-updates"]

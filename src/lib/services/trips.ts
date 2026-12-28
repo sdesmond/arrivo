@@ -374,6 +374,7 @@ export async function createTrip(
       }
     }
     revalidatePath("/trips");
+    publishUserEvent(actor.userId, { type: LiveSyncEventType.MembershipChanged, tripId: body.id });
   }
   return value;
 }
