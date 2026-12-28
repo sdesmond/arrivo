@@ -10,10 +10,13 @@ Feature: Live updates and stored files for app sessions
     When the app checks a checklist item through the API
     Then the stream delivers an "itinerary-changed" event for the trip
 
-  Scenario: An app holding only a bearer token opens its own live-update stream
+  Scenario: An app learns about a trip created in the same user's browser session
     Given the app signs in over the API holding only a bearer token
     When the app opens the user live-update stream
     Then the stream answers 200 as an event stream and sends a heartbeat first
+    When I create another trip in my browser session
+    Then the user stream delivers a membership change for the new trip
+    And the app finds the new trip in its trip list
 
   Scenario: An app holding only a bearer token downloads a trip document
     Given the app signs in over the API holding only a bearer token

@@ -1,6 +1,7 @@
 // An app client over the live-update streams and stored files: it signs in for a token and sends only
 // `Authorization: Bearer`, with a separate request context so no browser cookie can leak into a request.
 import { expect, request, type APIRequestContext, type Page } from "@playwright/test";
+import { randomUUID } from "node:crypto";
 import { After, Given, Then, When } from "../fixtures";
 import { itemUrl, state } from "../api-support";
 
@@ -9,6 +10,7 @@ interface LiveClient {
   origin: string;
   token?: string;
   documentUrl?: string;
+  createdTripId?: string;
   stream?: { controller: AbortController; response: Response; reader: ReadableStreamDefaultReader<Uint8Array> };
   received: string;
   outcome?: Response;
@@ -69,11 +71,15 @@ function open(client: LiveClient, path: string, headers: Record<string, string>,
   return fetch(new URL(path, client.origin), { headers, redirect: "manual", signal });
 }
 
-async function readUntil(client: LiveClient, marker: string): Promise<void> {
+async function readUntil(
+  client: LiveClient,
+  marker: string,
+  matches = (received: string) => received.includes(marker)
+): Promise<void> {
   const { reader } = client.stream!;
   const decoder = new TextDecoder();
   const deadline = Date.now() + STREAM_WAIT_MS;
-  while (!client.received.includes(marker)) {
+  while (!matches(client.received)) {
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new Error(`Timed out waiting for ${marker} in the stream; got: ${client.received}`);
     const chunk = await Promise.race([
@@ -136,6 +142,41 @@ Then("the stream answers 200 as an event stream and sends a heartbeat first", as
   await readUntil(client, '"heartbeat"');
   expect(client.received.startsWith("data: ")).toBe(true);
   expect(client.received).toContain('"heartbeat"');
+});
+
+When("I create another trip in my browser session", async ({ page, scenario }) => {
+  const client = liveClient(page);
+  const id = randomUUID();
+  const response = await page.request.post("/api/v1/trips", {
+    headers: { ...JSON_HEADERS, "x-arrivo-client": "web", origin: client.origin },
+    data: { id, name: scenario.uniqueName("Live updates") },
+  });
+  expect(response.status()).toBe(200);
+  scenario.registerCleanup({ entity: "trip", id });
+  client.createdTripId = (await response.json()).id;
+  expect(client.createdTripId).toBe(id);
+});
+
+Then("the user stream delivers a membership change for the new trip", async ({ page }) => {
+  const client = liveClient(page);
+  await readUntil(client, "membership-changed", (received) => {
+    const frames = received.split("\n\n");
+    frames.pop(); // The trailing fragment may still be incomplete.
+    return frames.some((frame) => {
+      if (!frame.startsWith("data: ")) return false;
+      const event = JSON.parse(frame.slice("data: ".length));
+      return event.type === "membership-changed" && event.tripId === client.createdTripId;
+    });
+  });
+});
+
+Then("the app finds the new trip in its trip list", async ({ page }) => {
+  const client = liveClient(page);
+  const response = await client.api.get("/api/v1/trips", { headers: bearer(client) });
+  expect(response.status()).toBe(200);
+  expect((await response.json()).trips).toContainEqual(
+    expect.objectContaining({ trip: expect.objectContaining({ id: client.createdTripId }) })
+  );
 });
 
 When("the app checks a checklist item through the API", async ({ page }) => {
