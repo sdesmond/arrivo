@@ -196,8 +196,9 @@ describe("MobileActiveTab", () => {
       />
     );
 
-    const itineraryRow = screen.getAllByText("Morning Coffee")[1]?.closest("a");
-    expect(screen.getAllByText("Morning Coffee")[1]).toHaveStyle({ textDecoration: "line-through" });
+    expect(screen.queryByText("Now")).not.toBeInTheDocument();
+    const itineraryRow = screen.getByText("Morning Coffee").closest("a");
+    expect(screen.getByText("Morning Coffee")).toHaveStyle({ textDecoration: "line-through" });
     expect(itineraryRow).toHaveStyle({ opacity: "0.5" });
 
     const untimedRow = screen.getByRole("link", { name: /Free Explore/i });
@@ -235,6 +236,7 @@ describe("MobileActiveTab", () => {
             id: "linked-now",
             name: "Check-in — Hotel Avenida Palace",
             startAt: "2026-05-13T11:30:00Z",
+            endAt: "2026-05-13T12:30:00Z",
             position: 0,
             linkedReservationId: "res-1",
             reservationType: "lodging",

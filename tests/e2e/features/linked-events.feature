@@ -47,11 +47,12 @@ Feature: Linked Events
     Then I see a new Day 4 with a "Check-in" Linked Event
     And I see a new Day 5 with a "Check-out" Linked Event
 
-  Scenario: Now Card shows a Linked Event in the current-time window
+  Scenario: After check-in the trip summary shows only the upcoming check-out
     Given I am signed in
     And the trip has a Lodging reservation whose Check-in is "now"
     When I view the trip list
-    Then the Now Card shows the "Check-in" Linked Event with the "Now" pill and "Linked" badge
+    Then the Now Card shows the "Check-out" Linked Event with the "Next Event" pill and "Linked" badge
+    And the trip summary has no Now event
 
   Scenario: Tapping the itinerary CTA opens Reservations with the type picker
     Given I am signed in
