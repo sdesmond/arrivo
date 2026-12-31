@@ -281,6 +281,12 @@ When("I view the trip list", async ({ page }) => {
   await page.goto("/trips");
 });
 
+Then("the trip summary has no Now event", async ({ page }) => {
+  const nowCard = page.getByTestId("now-card");
+  await expect(nowCard.getByText("Now", { exact: true })).toHaveCount(0);
+  await expect(nowCard).not.toContainText("Check-in");
+});
+
 Then(
   "the Now Card shows the {string} Linked Event with the {string} pill and {string} badge",
   async ({ page }, eventName: string, pill: string, badgeText: string) => {

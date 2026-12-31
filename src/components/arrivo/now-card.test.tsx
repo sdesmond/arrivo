@@ -89,6 +89,7 @@ const linkedEventNow: TripEvent = {
   tripId: "trip-1",
   name: "Check-in — Hotel Avenida Palace",
   startAt: "2026-05-13T11:00:00Z",
+  endAt: "2026-05-13T12:30:00Z",
   position: new Date("2026-05-13T11:00:00Z").getTime(),
   linkedReservationId: "res-1",
   reservationType: "lodging",
@@ -119,7 +120,14 @@ const activeTrip: Trip = {
 };
 
 const todayEvents: TripEvent[] = [
-  { version: 1, id: "ev-1", name: "Museum Visit", startAt: "2026-05-13T10:00:00Z", position: 0 },
+  {
+    version: 1,
+    id: "ev-1",
+    name: "Museum Visit",
+    startAt: "2026-05-13T10:00:00Z",
+    endAt: "2026-05-13T12:30:00Z",
+    position: 0,
+  },
   { version: 1, id: "ev-2", name: "Dinner", startAt: "2026-05-13T19:00:00Z", position: 1 },
 ];
 
@@ -271,7 +279,7 @@ describe("NowCard", () => {
     expect(screen.getByText("BJ")).toBeInTheDocument();
   });
 
-  it("renders current event when todayEvents has a past event", () => {
+  it("omits Now after a start-only event with nothing upcoming", () => {
     render(
       <NowCard
         trip={activeTrip}
@@ -280,7 +288,8 @@ describe("NowCard", () => {
       />,
       { wrapper: Wrapper }
     );
-    expect(screen.getByText("Museum Visit")).toBeInTheDocument();
+    expect(screen.queryByText("Now")).not.toBeInTheDocument();
+    expect(screen.queryByText("Museum Visit")).not.toBeInTheDocument();
     expect(screen.queryByText("Next Event")).not.toBeInTheDocument();
   });
 
@@ -602,7 +611,7 @@ describe("NowCard", () => {
       />,
       { wrapper: Wrapper }
     );
-    expect(screen.getByText("Now")).toBeInTheDocument();
+    expect(screen.queryByText("Now")).not.toBeInTheDocument();
     expect(screen.getByText("Next Event")).toBeInTheDocument();
     expect(screen.getByText("Temple Tour")).toBeInTheDocument();
     expect(container.textContent).toContain("Thursday · 2:00 PM");
@@ -707,9 +716,10 @@ describe("NowCard", () => {
       id: "ev-manual",
       name: "Breakfast",
       startAt: "2026-05-13T10:00:00Z",
+      endAt: "2026-05-13T12:30:00Z",
       position: 0,
     };
-    const linkedEvent: TripEvent = { ...linkedEventNow, startAt: "2026-05-13T13:00:00Z" };
+    const linkedEvent: TripEvent = { ...linkedEventNextUp, startAt: "2026-05-13T13:00:00Z" };
     render(<NowCard trip={activeTrip} todayEvents={[manualEvent, linkedEvent]} dateFormat="MM/DD/YYYY" />, {
       wrapper: Wrapper,
     });
@@ -734,6 +744,7 @@ describe("NowCard", () => {
       tripId: "trip-1",
       name: "Hotel Avenida Palace",
       startAt: "2026-05-13T11:00:00Z",
+      endAt: "2026-05-13T12:30:00Z",
       position: new Date("2026-05-13T11:00:00Z").getTime(),
       linkedReservationId: "res-same",
       reservationType: "lodging",
